@@ -501,6 +501,25 @@ If the cloud OTA API continues to return “No upgraded version” for a long ti
      - If such a mode exists, consult chip‑family documentation and community tooling for **read‑only** flash inspection first (before attempting any writes).
    - This is invasive work; it should be treated as a last resort and documented carefully if attempted. Do **not** assume that methods used on other JL/Allwinner boards are safe here without verification.
 
+## Glasses emulators for app testing (HeyCyan, EyeVue, TuneBuds, Even G2)
+
+
+
+
+
+
+
+App bugs these rigs found (check whether your branch has the fix):
+- HeyCyan: Wi-Fi Direct join torn down by our own discovery timeout at connect +4.0 s, and the vendor `.aar`
+  battery parser throwing on short frames (guarded in the patched `.aar`) (add.223/224). In `main`.
+- TuneBuds: Wi-Fi Direct selection when the camera chip reports no Wi-Fi mask, and lost sessions behind a queued
+  media count (add.228/230). In `main`.
+- Mentra display glasses (G1/G2/Display/NIMO/AR99): Device Bind could not pair because the picker's teardown
+  cancelled the pairing scan (`NOT_FOUND` about 10 ms after the scan started), and phone notifications were only
+  forwarded after visiting the MemoMind screen (add.234). Fixed on branch `mentra-display-pairing-scan` (pairing scan
+  in its own session; display-glasses panel with Show test text, Clear display, Forward notifications). Not in
+  2.4.3.
+
 ## General guidance for future Codex agents
 
 - Treat the vendor SDK (`.aar`) and decompiled code as authoritative for protocol details; keep our glue code thin and well‑logged.
