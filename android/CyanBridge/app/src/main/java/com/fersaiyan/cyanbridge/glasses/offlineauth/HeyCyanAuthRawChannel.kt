@@ -1,6 +1,9 @@
 package com.fersaiyan.cyanbridge.glasses.offlineauth
 
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
+import com.oudmon.ble.base.bluetooth.LargeDataParser
 import com.oudmon.ble.base.bluetooth.BleOperateManager
 import com.oudmon.ble.base.bluetooth.queue.BleDataBean
 import com.oudmon.ble.base.bluetooth.queue.BleThreadManager
@@ -10,6 +13,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 
  
+
 
 
 
@@ -82,14 +86,53 @@ object HeyCyanAuthRawChannel {
     }
 
     private fun writeRaw(frame: ByteArray) {
+         
+        resetVendorParser()
         runCatching { LargeDataHandler.getInstance().packageLength() }  
         BleThreadManager.getInstance().addData(BleDataBean(frame, PACKAGE_LENGTH))
         Log.d(TAG, "wrote raw frame len=${frame.size} head=0x%02X".format(frame.firstOrNull()?.toInt()?.and(0xFF) ?: 0))
     }
 
      
+    private var partial: ByteArray? = null
+    private const val BC_HEADER_LENGTH = 6
+
+     
+
+
+
+
+
     fun onNotify(data: ByteArray?) {
         if (data == null || data.isEmpty()) return
+        if (isRcspReply(data)) resetVendorParser()
+        val frame = reassemble(data) ?: return
+        handleFrame(frame)
+    }
+
+     
+    internal fun reassemble(data: ByteArray): ByteArray? = synchronized(lock) {
+        val startsBc = (data[0].toInt() and 0xFF) == BC_HEADER
+        val buffered = partial
+        val candidate = when {
+            buffered != null && !startsBc && !isRcspReply(data) -> buffered + data
+            else -> data.also { partial = null }
+        }
+        if ((candidate[0].toInt() and 0xFF) != BC_HEADER || candidate.size < BC_HEADER_LENGTH) {
+            partial = null
+            return@synchronized candidate
+        }
+        val declared = (candidate[2].toInt() and 0xFF) or ((candidate[3].toInt() and 0xFF) shl 8)
+        if (candidate.size < BC_HEADER_LENGTH + declared) {
+            partial = candidate
+            null
+        } else {
+            partial = null
+            candidate
+        }
+    }
+
+    private fun handleFrame(data: ByteArray) {
          
         detectNak(data)?.let { cmd -> runCatching { nakListener?.invoke(cmd) } }
 
@@ -119,6 +162,27 @@ object HeyCyanAuthRawChannel {
             return parsed.opcode
         }
         return null
+    }
+
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+
+     
+
+
+
+
+
+
+
+    internal fun resetVendorParser() {
+        mainHandler.post {
+            runCatching {
+                val parser = LargeDataParser.getInstance()
+                parser.tempData = ByteArray(0)
+                parser.dataLength = 0
+                LargeDataParser::class.java.getDeclaredField("end").apply { isAccessible = true }.setBoolean(parser, true)
+            }.onFailure { Log.w(TAG, "Vendor BigData parser reset failed", it) }
+        }
     }
 
      
