@@ -33,9 +33,23 @@ class HeyCyanGateController(
     private var connectionUnlockDone = false
 
      
+
+
+
+
+    @Volatile
+    private var missedPress = false
+
+     
     fun onConnectionReset() {
         connectionUnlockDone = false
+        missedPress = false
         HeyCyanGateState.clear()
+    }
+
+     
+    fun allowRetryAfterMissedPress() {
+        missedPress = false
     }
 
      
@@ -50,6 +64,8 @@ class HeyCyanGateController(
         if (!enabled) return OfflineUnlockResult.DISABLED
         if (connectionUnlockDone) return OfflineUnlockResult.ALREADY_UNLOCKED
         val result = runUnlock(prompt)
+        if (result == OfflineUnlockResult.IN_PROGRESS) return result
+        if (result == OfflineUnlockResult.BIND_REJECTED) missedPress = true
          
         if (result != OfflineUnlockResult.TRANSPORT_ERROR && result != OfflineUnlockResult.NOT_CONNECTED) {
             connectionUnlockDone = true
@@ -70,8 +86,15 @@ class HeyCyanGateController(
     ): OfflineUnlockResult {
         HeyCyanGateState.recordNak(cmdId)
         if (!enabled) return OfflineUnlockResult.DISABLED
+        if (missedPress) {
+            Log.i(TAG, "gated command 0x%02X NAKed after a missed press; waiting for a reconnect or user action".format(cmdId))
+            return OfflineUnlockResult.BIND_REJECTED
+        }
         Log.i(TAG, "gated command 0x%02X returned the 03 NAK; attempting offline unlock".format(cmdId))
         val result = runUnlock(prompt)
+         
+        if (result == OfflineUnlockResult.IN_PROGRESS) return result
+        if (result == OfflineUnlockResult.BIND_REJECTED) missedPress = true
         connectionUnlockDone = connectionUnlockDone ||
             result == OfflineUnlockResult.SUCCESS || result == OfflineUnlockResult.ALREADY_UNLOCKED
         onResult(result)
@@ -85,7 +108,7 @@ class HeyCyanGateController(
     private suspend fun runUnlock(prompt: () -> Unit): OfflineUnlockResult {
         if (!unlocking.compareAndSet(false, true)) {
             Log.i(TAG, "offline unlock already in progress; skipping concurrent trigger")
-            return OfflineUnlockResult.ALREADY_UNLOCKED
+            return OfflineUnlockResult.IN_PROGRESS
         }
         return try {
             coordinatorFactory().attemptOfflineUnlock(onPromptFrontButton = prompt)

@@ -19,6 +19,7 @@ object HeyCyanGateTrigger {
     private val controller = HeyCyanGateController()
     private var activityRef: WeakReference<Activity> = WeakReference(null)
     @Volatile private var promptHandle: ExpressiveDialogs.Handle? = null
+    @Volatile private var resultHandle: ExpressiveDialogs.Handle? = null
 
      
     @Volatile private var syncRetry: (suspend () -> Unit)? = null
@@ -28,7 +29,11 @@ object HeyCyanGateTrigger {
         set(value) { controller.enabled = value }
 
      
-    fun registerGatedRetry(retry: suspend () -> Unit) { syncRetry = retry }
+    fun registerGatedRetry(retry: suspend () -> Unit) {
+        syncRetry = retry
+         
+        controller.allowRetryAfterMissedPress()
+    }
     fun clearGatedRetry() { syncRetry = null }
 
      
@@ -39,7 +44,9 @@ object HeyCyanGateTrigger {
         activityRef = WeakReference(activity)
         controller.onConnectionReset()
         HeyCyanAuthRawChannel.setNakListener { cmd -> onGatedNak(cmd, scope) }
+        val connectedAt = android.os.SystemClock.uptimeMillis()
         scope.launch {
+            awaitNotifications(connectedAt)
             val result = controller.onHeyCyanConnected(
                 prompt = { showPrompt(activity) },
                 onResult = { dismissPromptAndReport(activity, it) },
@@ -47,6 +54,22 @@ object HeyCyanGateTrigger {
             Log.i(TAG, "connect-time gate unlock result=$result")
         }
     }
+
+     
+
+
+
+
+    private suspend fun awaitNotifications(connectedAt: Long) {
+        val deadline = connectedAt + NOTIFY_WAIT_MS
+        while (HeyCyanAuthRawChannel.lastNotifyUptimeMs <= connectedAt &&
+            android.os.SystemClock.uptimeMillis() < deadline
+        ) {
+            kotlinx.coroutines.delay(200)
+        }
+    }
+
+    private const val NOTIFY_WAIT_MS = 10_000L
 
     fun onHeyCyanDisconnected() {
         controller.onConnectionReset()
@@ -72,6 +95,7 @@ object HeyCyanGateTrigger {
     private fun showPrompt(activity: Activity) {
         activity.runOnUiThread {
             dismissPrompt()
+            dismissResult()  
             promptHandle = HeyCyanGatePrompt.showFrontButtonPrompt(
                 activity = activity,
                 windowMs = HeyCyanAuthProtocol.BIND_BUTTON_WINDOW_MS,
@@ -83,12 +107,18 @@ object HeyCyanGateTrigger {
     private fun dismissPromptAndReport(activity: Activity, result: OfflineUnlockResult) {
         activity.runOnUiThread {
             dismissPrompt()
-            HeyCyanGatePrompt.showResult(activity, result)
+            dismissResult()
+            resultHandle = HeyCyanGatePrompt.showResult(activity, result)
         }
     }
 
     private fun dismissPrompt() {
         promptHandle?.dismiss()
         promptHandle = null
+    }
+
+    private fun dismissResult() {
+        resultHandle?.dismiss()
+        resultHandle = null
     }
 }

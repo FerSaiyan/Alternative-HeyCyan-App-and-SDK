@@ -103,8 +103,14 @@ object HeyCyanAuthRawChannel {
 
 
 
+     
+    @Volatile
+    var lastNotifyUptimeMs: Long = 0L
+        private set
+
     fun onNotify(data: ByteArray?) {
         if (data == null || data.isEmpty()) return
+        lastNotifyUptimeMs = android.os.SystemClock.uptimeMillis()
         if (isRcspReply(data)) resetVendorParser()
         val frame = reassemble(data) ?: return
         handleFrame(frame)

@@ -28,6 +28,9 @@ enum class OfflineUnlockResult {
 
      
     DISABLED,
+
+     
+    IN_PROGRESS,
 }
 
  

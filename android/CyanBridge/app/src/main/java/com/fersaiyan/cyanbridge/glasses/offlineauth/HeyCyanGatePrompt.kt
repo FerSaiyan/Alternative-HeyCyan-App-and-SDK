@@ -88,7 +88,9 @@ object HeyCyanGatePrompt {
             -> "Connection problem" to
                 "Lost communication with the glasses during activation. Reconnect and try again."
 
-            OfflineUnlockResult.DISABLED -> return null
+            OfflineUnlockResult.DISABLED,
+            OfflineUnlockResult.IN_PROGRESS,
+            -> return null
         }
         return ExpressiveDialogs.alert(
             activity = activity,

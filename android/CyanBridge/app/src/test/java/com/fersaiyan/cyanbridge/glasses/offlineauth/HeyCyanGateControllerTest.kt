@@ -20,9 +20,20 @@ class HeyCyanGateControllerTest {
 
     private fun controllerFor(glasses: SimulatedHeyCyanGlasses) = HeyCyanGateController(
         coordinatorFactory = {
-            HeyCyanOfflineAuthCoordinator(isEnabled = { true }, transportFactory = { glasses })
+            HeyCyanOfflineAuthCoordinator(isEnabled = { true }, transportFactory = { prompt -> Prompting(glasses, prompt) })
         },
     )
+
+     
+    private class Prompting(
+        private val glasses: SimulatedHeyCyanGlasses,
+        private val prompt: () -> Unit,
+    ) : GlassesAuthTransport by glasses {
+        override fun onPromptFrontButton() {
+            prompt()
+            glasses.onPromptFrontButton()
+        }
+    }
 
     @Test
     fun enabledByDefault() {
@@ -87,5 +98,50 @@ class HeyCyanGateControllerTest {
         assertEquals(OfflineUnlockResult.BOUND_TO_OTHER, result)
         assertEquals(0, retries)
         assertEquals(0x45, HeyCyanGateState.lastNakCommand)
+    }
+
+     
+
+
+
+    @Test
+    fun concurrentTriggerIsSilent() = runBlocking {
+        val controller = controllerFor(SimulatedHeyCyanGlasses(userPressesFrontButton = true))
+        val reported = mutableListOf<OfflineUnlockResult>()
+        var nested: OfflineUnlockResult? = null
+        var nestedRetries = 0
+
+        val result = controller.onGatedNak(
+            cmdId = 0x41,
+            prompt = {
+                nested = runBlocking {
+                    controller.onGatedNak(cmdId = 0x41, onResult = { reported += it }, retry = { nestedRetries++ })
+                }
+            },
+            onResult = { reported += it },
+        )
+        assertEquals(OfflineUnlockResult.SUCCESS, result)
+        assertEquals(OfflineUnlockResult.IN_PROGRESS, nested)
+        assertEquals(listOf(OfflineUnlockResult.SUCCESS), reported)
+        assertEquals(0, nestedRetries)
+    }
+
+     
+    @Test
+    fun missedPressStopsBackgroundRepromptsUntilUserActionOrReconnect() = runBlocking {
+        val controller = controllerFor(SimulatedHeyCyanGlasses(userPressesFrontButton = false))
+        var prompts = 0
+
+        assertEquals(OfflineUnlockResult.BIND_REJECTED, controller.onGatedNak(cmdId = 0x41, prompt = { prompts++ }))
+        assertEquals(OfflineUnlockResult.BIND_REJECTED, controller.onGatedNak(cmdId = 0x41, prompt = { prompts++ }))
+        assertEquals(1, prompts)
+
+        controller.allowRetryAfterMissedPress()  
+        controller.onGatedNak(cmdId = 0x41, prompt = { prompts++ })
+        assertEquals(2, prompts)
+
+        controller.onConnectionReset()  
+        controller.onGatedNak(cmdId = 0x41, prompt = { prompts++ })
+        assertEquals(3, prompts)
     }
 }
