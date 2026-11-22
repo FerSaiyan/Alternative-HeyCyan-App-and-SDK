@@ -2,14 +2,6 @@ package com.fersaiyan.cyanbridge.glasses.offlineauth
 
 import android.util.Log
 import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
-import com.oudmon.ble.base.bluetooth.BleOperateManager
-import com.oudmon.ble.base.communication.LargeDataHandler
-import com.oudmon.ble.base.communication.bigData.resp.GlassModelControlResponse
-import kotlinx.coroutines.CancellableContinuation
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeout
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
  
 
@@ -46,6 +38,7 @@ class HeyCyanOfflineAuthCoordinator(
         val transport = transportFactory(onPromptFrontButton)
         val machine = HeyCyanOfflineAuthStateMachine(transport, symmetricAuth)
         val result = machine.unlock()
+        HeyCyanGateState.recordRun(machine.lastCapabilityByte, machine.deviceAuthOk, machine.bindOk, result)
         Log.i(TAG, "offline unlock result=$result steps=${machine.steps}")
         return result
     }
@@ -66,47 +59,39 @@ class HeyCyanOfflineAuthCoordinator(
 
 
 
-
-
-
 internal class SdkGlassesAuthTransport(
     private val promptFrontButton: () -> Unit,
-    private val commandTimeoutMs: Long = HeyCyanAuthProtocol.BIND_BUTTON_WINDOW_MS + 5_000L,
+    private val channel: HeyCyanAuthRawChannel = HeyCyanAuthRawChannel,
+     
+    private val commandTimeoutMs: Long = 6_000L,
+     
+    private val bindArmTimeoutMs: Long = 8_000L,
 ) : GlassesAuthTransport {
 
-    override fun isConnected(): Boolean = BleOperateManager.getInstance().isConnected
+    override fun isConnected(): Boolean = channel.isConnected()
 
     override fun onPromptFrontButton() = promptFrontButton()
 
-    override suspend fun send(frame: ByteArray): AuthResponse = withTimeout(commandTimeoutMs) {
-        suspendCancellableCoroutine { cont ->
-            runCatching {
-                LargeDataHandler.getInstance().glassesControl(frame) { cmdType, response ->
-                    if (cont.isActive) cont.resume(responseFrom(cmdType, response))
-                }
-            }.onFailure { cont.resumeIfActive(it) }
+    override suspend fun send(frame: ByteArray): AuthResponse {
+        return when (val head = frame.firstOrNull()?.toInt()?.and(0xFF)) {
+            0xFE -> {
+                 
+                val reply = channel.exchange(frame, commandTimeoutMs) { channel.isRcspReply(it) }
+                AuthResponse(opcode = 0xFE, payload = reply.copyOfRange(HeyCyanAuthProtocol.RCSP_HEADER.size, reply.size))
+            }
+            HeyCyanAuthProtocol.BC_HEADER -> {
+                val request = HeyCyanAuthProtocol.parseBcFrame(frame)
+                    ?: error("malformed outbound 0xBC frame")
+                val op = request.opcode
+                val isBindArm = op == HeyCyanAuthProtocol.CMD_BIND &&
+                    request.payload.firstOrNull()?.toInt()?.and(0xFF) == HeyCyanAuthProtocol.BIND_MODE_BIND
+                val timeout = if (isBindArm) bindArmTimeoutMs else commandTimeoutMs
+                val reply = channel.exchange(frame, timeout) { channel.isBcReply(it, op) }
+                val parsed = HeyCyanAuthProtocol.parseBcFrame(reply)
+                    ?: error("malformed 0xBC reply for op=0x%02X".format(op))
+                AuthResponse(opcode = parsed.opcode, payload = parsed.payload)
+            }
+            else -> error("unknown auth frame header $head")
         }
-    }
-
-    private fun CancellableContinuation<AuthResponse>.resumeIfActive(t: Throwable) {
-        if (isActive) resumeWithException(t)
-    }
-
-     
-
-
-
-
-    private fun responseFrom(cmdType: Int, response: GlassModelControlResponse): AuthResponse =
-        AuthResponse(opcode = cmdType, payload = rawPayloadOf(response))
-
-    private fun rawPayloadOf(response: GlassModelControlResponse): ByteArray {
-         
-         
-         
-         
-         
-        val ok = response.errorCode == 0
-        return byteArrayOf(if (ok) HeyCyanAuthProtocol.BIND_RESULT_OK.toByte() else HeyCyanAuthProtocol.BIND_RESULT_REJECTED.toByte())
     }
 }

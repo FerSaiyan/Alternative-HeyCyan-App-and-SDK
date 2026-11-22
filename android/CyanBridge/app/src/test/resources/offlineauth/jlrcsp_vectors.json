@@ -1,0 +1,281 @@
+{
+"_about": "JieLi RCSP symmetric block cipher (NOT AES) for HeyCyan AM01W_2.00.27 / A02S_2.00.20. All vectors are FIRMWARE-EXECUTED in the pi32v2 p-code emulator (add.241) via FUN_0603c3da (key schedule) + FUN_0603c52e (8-round SPN core). Reproduced exactly by jlrcsp_cipher.py.",
+"default_link_key": "06775f87918dd423005df1d8cf0c142b",
+"key2": "112233445566778899aabbccddeeff10",
+"vectors_dir0_defaultkey": [
+{
+"challenge": "00000000000000000000000000000000",
+"response": "3ca24fa2823ef27cd7efc37323d2aabb"
+},
+{
+"challenge": "ffffffffffffffffffffffffffffffff",
+"response": "c4b07d029823fdfbadddab776b3e6361"
+},
+{
+"challenge": "000102030405060708090a0b0c0d0e0f",
+"response": "312caff3988e95e6c6957cd6628c6776"
+},
+{
+"challenge": "0f101112131415161718191a1b1c1d1e",
+"response": "d77644489b2f49cb5c26fccb7f467314"
+},
+{
+"challenge": "01000000000000000000000000000000",
+"response": "75b6f19b6454a8d3816436f4e2ea6a71"
+},
+{
+"challenge": "00000000000000000000000000000080",
+"response": "7f4c5c2de95755c2ddc866b58dfd161b"
+},
+{
+"challenge": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"response": "639a191c813e06565cc84fae10ee1eab"
+},
+{
+"challenge": "55555555555555555555555555555555",
+"response": "9d5817305aa1df6968e31f298c788532"
+},
+{
+"challenge": "71471d94ec8993c744bcd8cfcb3cc5a6",
+"response": "d13fea9a82617e7dff62fe0ecd73c673"
+},
+{
+"challenge": "6819a8e6caa4e23b69bd418941da1edc",
+"response": "d89baa08d367c7e932bfd04240d62bf3"
+},
+{
+"challenge": "4ed83613c682494c19e2740ea94a4f39",
+"response": "c8d358023293380ec295d4f2528cbb0a"
+},
+{
+"challenge": "4920c6ae776db8be592551547a3428e1",
+"response": "7e045e2820b9be7b14706012b93c233b"
+},
+{
+"challenge": "414d180a3571de14f241770bea0537b5",
+"response": "fe4ba537a2ee477ae166f12176937303"
+},
+{
+"challenge": "dd78a93a16592a906bb244a8f2e6cb5a",
+"response": "39a8c101914cceb4f597e906def029be"
+},
+{
+"challenge": "837eba11f2b0cb3609b3d85e48c5f432",
+"response": "ce46a8a62614fc9179c44c841b6a82cd"
+},
+{
+"challenge": "5cf848225fc0afc9d53e111e624a8060",
+"response": "31ff253a4f6a8b259654d0d8db792a84"
+},
+{
+"challenge": "4d4314c0b59687cb950f8f9e79e2ffc8",
+"response": "4c5f2a21d26a54c428275a98707b98dd"
+},
+{
+"challenge": "fd789cfd0afbc080d0a0b14e83b7be0b",
+"response": "423aebd9e6c417d27e70d68979f43e56"
+},
+{
+"challenge": "d5741fae367b8aebce2d956336b5cf8e",
+"response": "731a1ba4cdbd98a64136aac741381b15"
+},
+{
+"challenge": "fad19c64cf60d4ce95b01bd00b85fe73",
+"response": "f24a374c160deb751671f49ed49507fa"
+},
+{
+"challenge": "54e9d2732db74dadebe5e1473794dc9d",
+"response": "5b5ff67912125a3aae9411d324ca8154"
+},
+{
+"challenge": "8ad941ef664964cb5a47473bb30db7af",
+"response": "2282aba5ae6083324b792de582efb80e"
+},
+{
+"challenge": "027b26a952a2472b26106ce035d99f0c",
+"response": "dd9fa8f07102c82cb46902110b7324f4"
+},
+{
+"challenge": "e46a8235870de78f583b2e2833a562d8",
+"response": "7655ab9c662cda54cd2ae7cb55500e88"
+},
+{
+"challenge": "170112e65d95f17ab6842dc7e6dc8ff5",
+"response": "07f04d8fc47e2f8a163653a88f11b07e"
+},
+{
+"challenge": "425b57cfea04d531c766c72f43a77606",
+"response": "ab3ab63f326b857b5adb20bde6240d72"
+},
+{
+"challenge": "cb538fc306e7c2b5d21b1c9403f3256e",
+"response": "fe0c0281d8506b15e6c465a2e4784bfe"
+},
+{
+"challenge": "da84b9554787a7cadf9f0be79b6a6b50",
+"response": "5f08f2cec126f30f7fe2d0683ebb424f"
+},
+{
+"challenge": "564994d804f033f2b3ac32de4477d88f",
+"response": "6012dca8ed576d6dcf7fb4bda67f47b1"
+},
+{
+"challenge": "e6be9f5e56ecd471d7bef1e9f346bacf",
+"response": "25bb13823b235e20a86e66b2eff81f5b"
+}
+],
+"vectors_dir1_defaultkey": [
+{
+"challenge": "00000000000000000000000000000000",
+"response": "3ca24fa2823ef27cd7efc37323d2aabb"
+},
+{
+"challenge": "ffffffffffffffffffffffffffffffff",
+"response": "10cab45a5f188247f56faeace0ddb813"
+},
+{
+"challenge": "000102030405060708090a0b0c0d0e0f",
+"response": "2e729ffc973f7b91e313666d20d6d5e5"
+},
+{
+"challenge": "0f101112131415161718191a1b1c1d1e",
+"response": "05297efa14db824cb4be138d413f41d8"
+},
+{
+"challenge": "01000000000000000000000000000000",
+"response": "d1b63f9e2c5ded8297e35ff1da0c4131"
+},
+{
+"challenge": "00000000000000000000000000000080",
+"response": "01d3ff7f294a10789ffe4cb55e9af87e"
+},
+{
+"challenge": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+"response": "acd4f1d04c92c169ee01e383197d37fe"
+},
+{
+"challenge": "55555555555555555555555555555555",
+"response": "a838689c6e00539cedd22164a4c3ddf6"
+},
+{
+"challenge": "71471d94ec8993c744bcd8cfcb3cc5a6",
+"response": "05f0a52dbbd2ad5d8f843dd6af0c3a16"
+},
+{
+"challenge": "6819a8e6caa4e23b69bd418941da1edc",
+"response": "cce9efe651bc9fce560d234fc20344c2"
+},
+{
+"challenge": "4ed83613c682494c19e2740ea94a4f39",
+"response": "c686f229fc68d00c9bc588d3111f0000"
+},
+{
+"challenge": "4920c6ae776db8be592551547a3428e1",
+"response": "e8ca64fb8724e3d3cdf7fdb3758f8a11"
+},
+{
+"challenge": "414d180a3571de14f241770bea0537b5",
+"response": "d308bec3f08ed2503e986c053d6f48d2"
+},
+{
+"challenge": "dd78a93a16592a906bb244a8f2e6cb5a",
+"response": "c4dae06ba7c007decb8a40b8b95567a0"
+},
+{
+"challenge": "837eba11f2b0cb3609b3d85e48c5f432",
+"response": "4cdc3f107d4d0cf92654a9ad5b28f5b4"
+},
+{
+"challenge": "5cf848225fc0afc9d53e111e624a8060",
+"response": "f549a220bcfa5f8067ad1f8ba662834b"
+},
+{
+"challenge": "4d4314c0b59687cb950f8f9e79e2ffc8",
+"response": "8553c5da9fa58e412fc7a3987a451be7"
+},
+{
+"challenge": "fd789cfd0afbc080d0a0b14e83b7be0b",
+"response": "7bba6c8be81272e6903763c70323fa86"
+},
+{
+"challenge": "d5741fae367b8aebce2d956336b5cf8e",
+"response": "6ec601cedfa829e4ca683669b1eef10e"
+},
+{
+"challenge": "fad19c64cf60d4ce95b01bd00b85fe73",
+"response": "ec05bc4685cf56a7906a35f5a9ca2f9f"
+},
+{
+"challenge": "54e9d2732db74dadebe5e1473794dc9d",
+"response": "50878e04b8aa24115f484c4c3c33b215"
+},
+{
+"challenge": "8ad941ef664964cb5a47473bb30db7af",
+"response": "eedff2acd6ce20d9277e3fd0e0dd5826"
+},
+{
+"challenge": "027b26a952a2472b26106ce035d99f0c",
+"response": "ff16e94f97c5bde5e197c1567423e1d3"
+},
+{
+"challenge": "e46a8235870de78f583b2e2833a562d8",
+"response": "f49594df9b6f266d962624e79cd576bd"
+},
+{
+"challenge": "170112e65d95f17ab6842dc7e6dc8ff5",
+"response": "241ff6b959cbcc7aef0ffe8023f9d5ea"
+},
+{
+"challenge": "425b57cfea04d531c766c72f43a77606",
+"response": "d384b38e505ee9d38b70b894898f0d66"
+},
+{
+"challenge": "cb538fc306e7c2b5d21b1c9403f3256e",
+"response": "d8331a55a964ee14595ab9ddf4e282b9"
+},
+{
+"challenge": "da84b9554787a7cadf9f0be79b6a6b50",
+"response": "09a98edd71cb7e20c3f212033556b321"
+},
+{
+"challenge": "564994d804f033f2b3ac32de4477d88f",
+"response": "e06197dcdcb3d450e0899b943380db75"
+},
+{
+"challenge": "e6be9f5e56ecd471d7bef1e9f346bacf",
+"response": "9cde25863b9ef0d38a2507754c64a962"
+}
+],
+"vectors_dir0_key2": [
+{
+"challenge": "00000000000000000000000000000000",
+"response": "e92786563758c0e337f88a242e371433"
+},
+{
+"challenge": "ffffffffffffffffffffffffffffffff",
+"response": "77fad9acbce6b35a751f300977b83130"
+},
+{
+"challenge": "000102030405060708090a0b0c0d0e0f",
+"response": "fbc158bee6f307f4be50d5678f237f13"
+},
+{
+"challenge": "0f101112131415161718191a1b1c1d1e",
+"response": "6d9fca3d407bcf95ab1a5abf34467e0c"
+},
+{
+"challenge": "01000000000000000000000000000000",
+"response": "a2539fc76b973acd0184a54d621513d7"
+},
+{
+"challenge": "00000000000000000000000000000080",
+"response": "d1ac210c627b19e71d3ae148816b0728"
+}
+],
+"counts": {
+"dir0": 30,
+"dir1": 30,
+"key2": 6,
+"total": 66
+}
+}
