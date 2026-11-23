@@ -13,14 +13,9 @@ import javax.crypto.spec.SecretKeySpec
 
 
 
-
-
-
-
-
 class HeyCyanSymmetricAuth(
     private val key: ByteArray = HeyCyanAuthProtocol.DEFAULT_LINK_KEY,
-    private val cipher: ChallengeCipher = JieLiRcspPlaceholderCipher,
+    private val cipher: ChallengeCipher = JieLiRcspCipher,
 ) {
     init {
         require(key.size == 16) { "link key must be 16 bytes" }
@@ -41,29 +36,6 @@ class HeyCyanSymmetricAuth(
      
     fun interface ChallengeCipher {
         fun transform(key: ByteArray, block: ByteArray): ByteArray
-    }
-
-     
-
-
-
-
-
-
-
-    object JieLiRcspPlaceholderCipher : ChallengeCipher {
-        override fun transform(key: ByteArray, block: ByteArray): ByteArray {
-            val state = block.copyOf()
-            for (round in 0 until 8) {
-                for (i in state.indices) {
-                    val mixed = (state[i].toInt() and 0xFF) xor (key[(i + round) % key.size].toInt() and 0xFF)
-                     
-                    val rotated = ((mixed + round + i) and 0xFF)
-                    state[i] = (((rotated shl 1) or (rotated ushr 7)) and 0xFF).toByte()
-                }
-            }
-            return state
-        }
     }
 
      
