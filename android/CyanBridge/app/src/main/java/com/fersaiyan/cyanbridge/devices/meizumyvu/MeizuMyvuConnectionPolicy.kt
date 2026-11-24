@@ -27,6 +27,18 @@ internal object MeizuMyvuConnectionPolicy {
         return "no known starrynet channel pair" in reason && HEYCYAN_CHARACTERISTICS.any { it in reason }
     }
 
+    /** Automatic reconnects in a row before a failure is worth interrupting the user. */
+    const val PROMPT_AFTER_AUTO_RETRIES = 3
+
+    /**
+     * Whether a FAILED state should open the support prompt. [autoReconnectAttempt] is the
+     * upstream retry streak (0 = no retry scheduled: a hard failure such as Bluetooth off or
+     * a missing permission). One-off drops heal on the next retry, so the prompt waits for a
+     * streak; field logs showed a prompt on the very first drop, 2 s before a retry.
+     */
+    fun shouldPromptFailure(autoReconnectAttempt: Int, wrongGlasses: Boolean): Boolean =
+        wrongGlasses || autoReconnectAttempt <= 0 || autoReconnectAttempt >= PROMPT_AFTER_AUTO_RETRIES
+
     /** [wrongGlasses]: the last failure showed these are not MYVU glasses; only the user may retry. */
     fun shouldRequestConnection(
         state: ConnectionState,

@@ -57,4 +57,15 @@ class MeizuMyvuConnectionPolicyTest {
         assertFalse(MeizuMyvuConnectionPolicy.shouldRequestConnection(ConnectionState.IDLE, 0, Long.MAX_VALUE, wrongGlasses = true))
         assertTrue(MeizuMyvuConnectionPolicy.shouldRequestConnection(ConnectionState.IDLE, 0, Long.MAX_VALUE, wrongGlasses = false))
     }
+
+    @Test
+    fun `failure prompt waits for an automatic retry streak`() {
+        // First and second automatic retries are still pending: no prompt.
+        assertFalse(MeizuMyvuConnectionPolicy.shouldPromptFailure(autoReconnectAttempt = 1, wrongGlasses = false))
+        assertFalse(MeizuMyvuConnectionPolicy.shouldPromptFailure(autoReconnectAttempt = 2, wrongGlasses = false))
+        assertTrue(MeizuMyvuConnectionPolicy.shouldPromptFailure(autoReconnectAttempt = 3, wrongGlasses = false))
+        // No retry scheduled (Bluetooth off, permission missing) or wrong glasses: prompt at once.
+        assertTrue(MeizuMyvuConnectionPolicy.shouldPromptFailure(autoReconnectAttempt = 0, wrongGlasses = false))
+        assertTrue(MeizuMyvuConnectionPolicy.shouldPromptFailure(autoReconnectAttempt = 1, wrongGlasses = true))
+    }
 }
