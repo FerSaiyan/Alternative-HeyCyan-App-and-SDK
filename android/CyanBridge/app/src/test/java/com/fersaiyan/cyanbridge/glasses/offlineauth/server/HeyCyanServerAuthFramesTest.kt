@@ -1,0 +1,106 @@
+package com.fersaiyan.cyanbridge.glasses.offlineauth.server
+
+import com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanAuthProtocol
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+ 
+class HeyCyanServerAuthFramesTest {
+
+    @Test
+    fun le32RoundTrips() {
+        for (v in listOf(0L, 1L, 0xFFL, 0x1234L, 1_700_000_000L, 0xFFFFFFFFL)) {
+            val enc = HeyCyanServerAuthFrames.le32(v)
+            assertEquals(4, enc.size)
+            assertEquals(v, HeyCyanServerAuthFrames.readLe32(enc, 0))
+        }
+    }
+
+    @Test
+    fun le32IsLittleEndian() {
+        assertArrayEquals(byteArrayOf(0x78, 0x56, 0x34, 0x12), HeyCyanServerAuthFrames.le32(0x12345678L))
+    }
+
+    @Test
+    fun ticketFrameHasCorrectStructureAndCrc() {
+        val issued = 1_700_000_000L
+        val expires = issued + 172_800L
+        val sig = ByteArray(256) { (it and 0xFF).toByte() }
+
+        val frame = HeyCyanServerAuthFrames.serverSignatureFrame(issued, expires, sig)
+
+         
+        val parsed = HeyCyanAuthProtocol.parseBcFrame(frame)
+        assertTrue("outer frame must parse and pass CRC", parsed != null)
+        assertEquals(HeyCyanServerAuthFrames.CMD_DEVICE_AUTH, parsed!!.opcode)
+
+        val inner = parsed.payload
+         
+        assertEquals(4 + HeyCyanServerAuthFrames.TICKET_DATA_LEN, inner.size)
+        assertEquals(HeyCyanServerAuthFrames.SUBOP_WRITE, inner[0].toInt() and 0xFF)
+        assertEquals(HeyCyanServerAuthFrames.MODE_WRITE_TICKET, inner[1].toInt() and 0xFF)
+        assertEquals(0x08, inner[2].toInt() and 0xFF)
+        assertEquals(0x01, inner[3].toInt() and 0xFF)
+        val dataLen = (inner[2].toInt() and 0xFF) or ((inner[3].toInt() and 0xFF) shl 8)
+        assertEquals(HeyCyanServerAuthFrames.TICKET_DATA_LEN, dataLen)
+
+         
+        assertEquals(HeyCyanServerAuthFrames.toDeviceEpoch(issued), HeyCyanServerAuthFrames.readLe32(inner, 4))
+        assertEquals(HeyCyanServerAuthFrames.toDeviceEpoch(expires), HeyCyanServerAuthFrames.readLe32(inner, 8))
+        assertArrayEquals(sig, inner.copyOfRange(12, 12 + 256))
+    }
+
+    @Test
+    fun deviceEpochConversionRoundTrips() {
+        val unix = 1_700_000_000L
+        assertEquals(unix, HeyCyanServerAuthFrames.fromDeviceEpoch(HeyCyanServerAuthFrames.toDeviceEpoch(unix)))
+        assertEquals(unix - 946_656_000L, HeyCyanServerAuthFrames.toDeviceEpoch(unix))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun ticketRejectsWrongSignatureLength() {
+        HeyCyanServerAuthFrames.serverSignatureFrame(1L, 2L, ByteArray(255))
+    }
+
+    @Test
+    fun challengeRequestFrameIsLiteral0101() {
+        val frame = HeyCyanServerAuthFrames.challengeRequestFrame()
+        val parsed = HeyCyanAuthProtocol.parseBcFrame(frame)!!
+        assertEquals(HeyCyanServerAuthFrames.CMD_DEVICE_AUTH, parsed.opcode)
+        assertArrayEquals(byteArrayOf(0x01, 0x01), parsed.payload)
+    }
+
+    @Test
+    fun signedMessageLayout() {
+        val mac = byteArrayOf(0xAA.toByte(), 0xBB.toByte(), 0xCC.toByte(), 0xDD.toByte(), 0xEE.toByte(), 0xFF.toByte())
+        val msg = HeyCyanServerAuthFrames.signedMessage(mac, 0x11111111L, 0x22222222L)
+         
+        assertEquals(18, msg.size)
+        assertArrayEquals("GSAT".toByteArray(Charsets.US_ASCII), msg.copyOfRange(0, 4))
+        assertArrayEquals(mac, msg.copyOfRange(4, 10))
+        assertArrayEquals(byteArrayOf(0x11, 0x11, 0x11, 0x11), msg.copyOfRange(10, 14))
+        assertArrayEquals(byteArrayOf(0x22, 0x22, 0x22, 0x22), msg.copyOfRange(14, 18))
+    }
+
+    @Test
+    fun replyInterpretation() {
+        assertTrue(HeyCyanServerAuthFrames.isAuthAccepted(byteArrayOf(0x02, 0x01)))
+        assertFalse(HeyCyanServerAuthFrames.isAuthAccepted(byteArrayOf(0x02, 0x00)))
+        assertFalse(HeyCyanServerAuthFrames.isAuthAccepted(byteArrayOf(0x02)))
+    }
+
+    @Test
+    fun challengeFromReplyStripsLeadingEchoAndReturnsBytes() {
+        val challenge = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)
+         
+        assertArrayEquals(challenge, HeyCyanServerAuthFrames.challengeFromReply(byteArrayOf(0x01, 0x01) + challenge))
+         
+        assertArrayEquals(challenge, HeyCyanServerAuthFrames.challengeFromReply(challenge))
+         
+        assertNull(HeyCyanServerAuthFrames.challengeFromReply(ByteArray(0)))
+    }
+}

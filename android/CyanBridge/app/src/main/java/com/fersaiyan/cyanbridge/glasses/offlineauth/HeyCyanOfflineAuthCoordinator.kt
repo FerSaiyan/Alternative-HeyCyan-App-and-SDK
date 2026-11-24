@@ -1,9 +1,15 @@
 package com.fersaiyan.cyanbridge.glasses.offlineauth
 
 import android.util.Log
+import com.fersaiyan.cyanbridge.glasses.offlineauth.server.HeyCyanServerAuthClient
+import com.fersaiyan.cyanbridge.glasses.offlineauth.server.HeyCyanServerAuthConfigProvider
+import com.fersaiyan.cyanbridge.glasses.offlineauth.server.HeyCyanServerGateUnlocker
+import com.fersaiyan.cyanbridge.glasses.offlineauth.server.HeyCyanTicketCache
+import com.fersaiyan.cyanbridge.glasses.offlineauth.server.PrefsTicketStore
 import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
 
  
+
 
 
 
@@ -24,6 +30,12 @@ class HeyCyanOfflineAuthCoordinator(
         SdkGlassesAuthTransport(prompt)
     },
     private val symmetricAuth: HeyCyanSymmetricAuth = HeyCyanSymmetricAuth(),
+     
+
+
+
+    private val serverDeviceAuthFactory: (GlassesAuthTransport) -> (suspend () -> OfflineUnlockResult)? =
+        ::defaultServerDeviceAuth,
 ) {
      
 
@@ -31,20 +43,36 @@ class HeyCyanOfflineAuthCoordinator(
 
 
     suspend fun attemptOfflineUnlock(onPromptFrontButton: () -> Unit = {}): OfflineUnlockResult {
-        if (!isEnabled()) {
-            Log.i(TAG, "offline native auth disabled; not attempting")
+        val transport = transportFactory(onPromptFrontButton)
+        val serverDeviceAuth = serverDeviceAuthFactory(transport)
+        if (!isEnabled() && serverDeviceAuth == null) {
+            Log.i(TAG, "offline auth disabled and server path inactive; not attempting")
             return OfflineUnlockResult.DISABLED
         }
-        val transport = transportFactory(onPromptFrontButton)
-        val machine = HeyCyanOfflineAuthStateMachine(transport, symmetricAuth)
+        val machine = HeyCyanOfflineAuthStateMachine(transport, symmetricAuth, serverDeviceAuth = serverDeviceAuth)
         val result = machine.unlock()
         HeyCyanGateState.recordRun(machine.lastCapabilityByte, machine.deviceAuthOk, machine.bindOk, result)
-        Log.i(TAG, "offline unlock result=$result steps=${machine.steps}")
+        Log.i(TAG, "offline unlock result=$result (server=${serverDeviceAuth != null}) steps=${machine.steps}")
         return result
     }
 
     companion object {
         const val TAG = "HeyCyanOfflineAuth"
+
+         
+        private fun defaultServerDeviceAuth(transport: GlassesAuthTransport): (suspend () -> OfflineUnlockResult)? {
+            if (!HeyCyanServerAuthConfigProvider.isActive()) return null
+            val mac = AppPrefs.DeviceProfile.lastMac.get()?.takeIf { it.isNotBlank() } ?: return null
+            val config = HeyCyanServerAuthConfigProvider.fromBuildConfig()
+            val unlocker = HeyCyanServerGateUnlocker(
+                transport = transport,
+                api = HeyCyanServerAuthClient(config),
+                cache = HeyCyanTicketCache(PrefsTicketStore()),
+                config = config,
+                log = { Log.i(TAG, "server-gate: $it") },
+            )
+            return { unlocker.unlock(mac).toOfflineResult() }
+        }
     }
 }
 

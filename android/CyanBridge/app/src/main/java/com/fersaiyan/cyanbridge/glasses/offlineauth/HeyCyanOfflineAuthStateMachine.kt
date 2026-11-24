@@ -44,6 +44,8 @@ enum class OfflineUnlockResult {
 
 
 
+
+
 class HeyCyanOfflineAuthStateMachine(
     private val transport: GlassesAuthTransport,
     private val symmetricAuth: HeyCyanSymmetricAuth = HeyCyanSymmetricAuth(),
@@ -51,6 +53,13 @@ class HeyCyanOfflineAuthStateMachine(
     private val bindPressWindowMs: Long = HeyCyanAuthProtocol.BIND_BUTTON_WINDOW_MS,
      
     private val bindPollIntervalMs: Long = 1_000L,
+     
+
+
+
+
+
+    private val serverDeviceAuth: (suspend () -> OfflineUnlockResult)? = null,
 ) {
      
     val steps: List<String> get() = _steps
@@ -101,19 +110,39 @@ class HeyCyanOfflineAuthStateMachine(
             return OfflineUnlockResult.NOT_REQUIRED
         }
 
-         
-        if (requirement.deviceAuthRequired) {
-            when (val r = runDeviceAuth()) {
-                OfflineUnlockResult.SUCCESS -> Unit  
-                else -> return r
+        if (serverDeviceAuth != null) {
+             
+             
+            if (requirement.bindRequired) {
+                when (val r = runBind()) {
+                    OfflineUnlockResult.SUCCESS, OfflineUnlockResult.ALREADY_UNLOCKED -> Unit
+                    else -> return r
+                }
             }
-        }
-
-         
-        if (requirement.bindRequired) {
-            when (val r = runBind()) {
-                OfflineUnlockResult.SUCCESS, OfflineUnlockResult.ALREADY_UNLOCKED -> Unit
-                else -> return r
+            if (requirement.deviceAuthRequired) {
+                log("server-device-auth")
+                when (val r = serverDeviceAuth.invoke()) {
+                    OfflineUnlockResult.SUCCESS -> Unit
+                    else -> {
+                        deviceAuthOk = false
+                        return r
+                    }
+                }
+                deviceAuthOk = true
+            }
+        } else {
+             
+            if (requirement.deviceAuthRequired) {
+                when (val r = runDeviceAuth()) {
+                    OfflineUnlockResult.SUCCESS -> Unit  
+                    else -> return r
+                }
+            }
+            if (requirement.bindRequired) {
+                when (val r = runBind()) {
+                    OfflineUnlockResult.SUCCESS, OfflineUnlockResult.ALREADY_UNLOCKED -> Unit
+                    else -> return r
+                }
             }
         }
 

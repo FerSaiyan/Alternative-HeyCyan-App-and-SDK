@@ -99,6 +99,17 @@ object AppPrefs {
          */
         val offlineNativeAuthEnabled = boolean("offline_native_auth_enabled", false)
         val classOverride = optionalStringFamily("override_*")
+
+        /**
+         * Manual off switch for the HeyCyan server-ticket gate unlock (glasses command-gate unlock via
+         * the vendor's own signing server; reader: glasses/offlineauth/server). Default on, but the
+         * path is additionally gated by [HeyCyanServerAuthConfig.isProvisioned]: it stays inert until
+         * HeyCyan allowlists CyanBridge's app id and credentials are supplied at build time.
+         */
+        val serverTicketAuthEnabled = boolean("server_ticket_auth_enabled", true)
+
+        /** Per-device cached server-signed ticket, keyed by normalized MAC (family "server_ticket_<mac>"). */
+        val serverAuthTicket = optionalStringFamily("server_ticket_*")
     }
 
     object VersionCheck : PrefsFile("version_check") {
