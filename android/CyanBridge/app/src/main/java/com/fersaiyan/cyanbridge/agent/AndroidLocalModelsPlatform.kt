@@ -3,6 +3,7 @@ package com.fersaiyan.cyanbridge.agent
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.fersaiyan.cyanbridge.localmodels.engine.LlamaCppLocalInferenceEngine
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogEntry
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogRepository
 import com.fersaiyan.cyanbridge.localmodels.device.DeviceCapabilityService
@@ -170,7 +171,8 @@ class AndroidLocalModelsPlatform(context: Context) : LocalModelsPlatform {
             runtimeOptions = LocalModelRuntime.entries.map { it.label },
             runtimeIndex = draft.runtime.ordinal,
             runtimeNote = runtimeNote(draft.runtime),
-            gpuLayersEnabled = draft.backend != LocalComputeBackend.CPU,
+            gpuLayersEnabled = draft.backend != LocalComputeBackend.CPU &&
+                (draft.runtime != LocalModelRuntime.LLAMA_CPP || LlamaCppLocalInferenceEngine.GPU_AVAILABLE),
             templateOptions = templateOptions,
             templateIndex = draft.templateIndex.coerceIn(0, templateOptions.lastIndex.coerceAtLeast(0)),
         )
@@ -417,12 +419,17 @@ class AndroidLocalModelsPlatform(context: Context) : LocalModelsPlatform {
     }
 
     private fun backendNote(backend: LocalComputeBackend, runtime: LocalModelRuntime): String = when (backend) {
-        LocalComputeBackend.GPU -> if (runtime == LocalModelRuntime.LITERT) {
-            "Recommended default. LiteRT uses the device GPU and falls back to CPU if initialization fails."
-        } else {
-            "Recommended default. llama.cpp offloads compatible layers to the GPU."
+        LocalComputeBackend.GPU -> when {
+            runtime == LocalModelRuntime.LITERT ->
+                "Recommended default. LiteRT uses the device GPU and falls back to CPU if initialization fails."
+            LlamaCppLocalInferenceEngine.GPU_AVAILABLE -> "Recommended default. llama.cpp offloads compatible layers to the GPU."
+            else -> "GPU isn't available for GGUF models in this version: llama.cpp runs them on the CPU. Choose CPU."
         }
-        LocalComputeBackend.CPU -> "Most compatible, but usually slower on modern phones."
+        LocalComputeBackend.CPU -> if (runtime == LocalModelRuntime.LLAMA_CPP && !LlamaCppLocalInferenceEngine.GPU_AVAILABLE) {
+            "Recommended for GGUF models: llama.cpp runs on the CPU in this version."
+        } else {
+            "Most compatible, but usually slower on modern phones."
+        }
         LocalComputeBackend.NPU_EXPERIMENTAL -> if (runtime == LocalModelRuntime.LITERT) {
             "Uses LiteRT's NPU backend when the device and model package support it; otherwise CyanBridge falls back to GPU/CPU."
         } else {

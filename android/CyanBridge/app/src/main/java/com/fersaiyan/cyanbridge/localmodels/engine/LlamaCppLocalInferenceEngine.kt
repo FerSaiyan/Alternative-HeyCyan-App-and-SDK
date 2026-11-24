@@ -26,7 +26,7 @@ class LlamaCppLocalInferenceEngine : LocalInferenceEngine {
         // The former wrapper was CPU-only too. Report the backend actually compiled into this bridge.
         val result = EngineLoadResult(
             activeBackend = LocalComputeBackend.CPU, activeGpuLayers = 0,
-            fallbackReason = if (config.computeBackend != LocalComputeBackend.CPU) "Upstream llama.cpp Android build uses CPU execution." else null,
+            fallbackReason = if (config.computeBackend != LocalComputeBackend.CPU) "This llama.cpp build runs on the CPU." else null,
         )
         loadResult = result
         Log.i(TAG, "Loaded upstream=${UpstreamLlamaBridge.REVISION} mediaCaps=${UpstreamLlamaBridge.capabilities(handle)} projector=${config.projectorPath}")
@@ -75,6 +75,12 @@ class LlamaCppLocalInferenceEngine : LocalInferenceEngine {
     override fun loadedModelPath(): String? = modelPath
 
     companion object {
+        /**
+         * Whether the bundled llama.cpp has a GPU backend. It is CPU-only (no GGML_VULKAN/GGML_OPENCL in
+         * llama-runtime/CMakeLists.txt); settings default GGUF models to CPU and say so while this is false.
+         */
+        const val GPU_AVAILABLE = false
+
         private const val TAG = "LlamaCppLocalEngine"
         private val JSON_OBJECT_GRAMMAR = """
             root ::= object

@@ -28,6 +28,7 @@ import com.fersaiyan.cyanbridge.localmodels.settings.LocalModelRuntime
 import com.fersaiyan.cyanbridge.localmodels.provider.LocalModelRequestPriority
 import com.fersaiyan.cyanbridge.localmodels.storage.InstalledLocalModel
 import com.fersaiyan.cyanbridge.localmodels.storage.LocalModelStorageRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -468,13 +469,19 @@ object LocalChatSessionManager {
                             it
                         },
                         onFailure = { err ->
-                            Log.e(TAG, "Local generation failed requestId=$reqId", err)
-                            DiagnosticEvents.error(
-                                DiagnosticSubsystem.MODEL, "generation failed",
-                                mapOf("backend" to (activeBackend?.name ?: "?")), err,
-                            )
                             lastGenerationCappedByMaxTokens = false
-                            state = LocalSessionState.Error(err.message ?: "Local generation failed")
+                            if (err is CancellationException) {
+                                // Stopped or superseded, not failed: the model is still loaded (log_mwv3s7x5).
+                                Log.i(TAG, "Local generation cancelled requestId=$reqId")
+                                state = LocalSessionState.Ready(modelId)
+                            } else {
+                                Log.e(TAG, "Local generation failed requestId=$reqId", err)
+                                DiagnosticEvents.error(
+                                    DiagnosticSubsystem.MODEL, "generation failed",
+                                    mapOf("backend" to (activeBackend?.name ?: "?")), err,
+                                )
+                                state = LocalSessionState.Error(err.message ?: "Local generation failed")
+                            }
                             throw err
                         },
                     )

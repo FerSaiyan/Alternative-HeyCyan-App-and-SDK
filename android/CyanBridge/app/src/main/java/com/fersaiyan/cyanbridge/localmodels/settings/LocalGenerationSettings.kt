@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.localmodels.settings
 
+import com.fersaiyan.cyanbridge.localmodels.engine.LlamaCppLocalInferenceEngine
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogEntry
 
 /**
@@ -122,7 +123,11 @@ data class LocalGenerationSettings(
                 templateOverrideId = null,
                 experimentalStructuredJson = false,
                 // NPU-compiled packages run only on the NPU.
-                computeBackend = if (entry?.npuOnly == true) LocalComputeBackend.NPU_EXPERIMENTAL else LocalComputeBackend.GPU,
+                computeBackend = when {
+                    entry?.npuOnly == true -> LocalComputeBackend.NPU_EXPERIMENTAL
+                    defaultRuntime == LocalModelRuntime.LLAMA_CPP && !LlamaCppLocalInferenceEngine.GPU_AVAILABLE -> LocalComputeBackend.CPU
+                    else -> LocalComputeBackend.GPU
+                },
                 cpuThreads = defaultCpuThreads(),
                 gpuLayers = -1,
                 modelRuntime = defaultRuntime,

@@ -17,6 +17,7 @@ import com.fersaiyan.cyanbridge.shared.chat.ChatThreadEvent
 import com.fersaiyan.cyanbridge.shared.chat.ChatThreadStateReducer
 import com.fersaiyan.cyanbridge.shared.chat.ChatThreadUiState
 import com.fersaiyan.cyanbridge.shared.chat.DailySummaryProgressUiState
+import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelUnavailableException
 import com.fersaiyan.cyanbridge.shared.platform.PlatformLogger
 import com.fersaiyan.cyanbridge.shared.platform.platformCurrentTimeMillis
 import com.fersaiyan.cyanbridge.shared.ui.UiMessage
@@ -126,6 +127,9 @@ interface ChatVoiceRecorder {
 sealed interface ChatThreadEffect {
     data class Message(val message: UiMessage) : ChatThreadEffect
     data object PromptLocalModelSetup : ChatThreadEffect
+
+    /** The installed local models can't run this request (e.g. a recording sent to a text-only model). */
+    data class LocalModelNeedsSetup(val message: String) : ChatThreadEffect
     data object RequestMicrophonePermission : ChatThreadEffect
 
     /** A local model failed; the host may offer to send logs. */
@@ -440,12 +444,19 @@ class ChatThreadViewModel(
                 }
                 notify("Generation stopped")
             } catch (t: Throwable) {
-                PlatformLogger.e(TAG, "Assistant generation failed", t)
-                if (useLocalStreaming) {
-                    effectChannel.send(ChatThreadEffect.LocalGenerationFailed(t, request.imagePaths.size, request.audioPath != null))
+                val unavailable = LocalModelUnavailableException.findIn(t)
+                if (unavailable != null) {
+                    // A setup step (no model, or none takes this attachment), not a crash: no log-report prompt.
+                    PlatformLogger.w(TAG, "Local model unavailable: ${unavailable.message}")
+                    effectChannel.send(ChatThreadEffect.LocalModelNeedsSetup(unavailable.message ?: "Configure Local Models first."))
+                } else {
+                    PlatformLogger.e(TAG, "Assistant generation failed", t)
+                    if (useLocalStreaming) {
+                        effectChannel.send(ChatThreadEffect.LocalGenerationFailed(t, request.imagePaths.size, request.audioPath != null))
+                    }
+                    showRelayHint(t.message)
+                    notify(t.message ?: "Failed to get response")
                 }
-                showRelayHint(t.message)
-                notify(t.message ?: "Failed to get response")
             } finally {
                 endGeneration()
                 onFinished?.invoke()
