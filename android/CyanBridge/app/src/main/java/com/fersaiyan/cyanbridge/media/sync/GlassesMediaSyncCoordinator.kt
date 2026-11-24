@@ -122,6 +122,8 @@ internal class GlassesMediaSyncCoordinator(
     private val seenP2pPeers = mutableSetOf<String>()
     /** Any Wi-Fi Direct peer at all in this sync (even a non-matching one): the radio side worked. */
     private var downloadAnyPeerSeen = false
+    /** A peer our selector accepted AS the glasses was discovered (distinct from any P2P peer, e.g. a nearby TV). */
+    private var downloadGlassesPeerSeen = false
      
 
 
@@ -428,6 +430,7 @@ internal class GlassesMediaSyncCoordinator(
                         return
                     }
 
+                    downloadGlassesPeerSeen = true
                     Log.i(
                         "DataDownload",
                         "Official flow connecting to peer: ${target.deviceName} / ${target.deviceAddress}"
@@ -457,6 +460,7 @@ internal class GlassesMediaSyncCoordinator(
                     return
                 }
 
+                downloadGlassesPeerSeen = true
                 noMatchPeerCount = 0
                 adaptiveSyncSession?.mark(
                     AdaptiveSyncCheckpoint.MATCHING_PEER_FOUND,
@@ -1007,6 +1011,7 @@ internal class GlassesMediaSyncCoordinator(
         downloadP2pRestartCount = 0
         seenP2pPeers.clear()
         downloadAnyPeerSeen = false
+        downloadGlassesPeerSeen = false
         downloadGlassesConfirmedWifiDirect = false
         downloadWifiLinkUp = false
         downloadLastGlassesWifiError = null
@@ -1191,12 +1196,16 @@ internal class GlassesMediaSyncCoordinator(
 
 
     private fun glassesWifiStartHint(): String? {
-        val wifiSeen = downloadAnyPeerSeen || downloadP2pConnected || !downloadBleIp.isNullOrBlank()
+        // "Reached the glasses" = OUR glasses peer was found / connected / gave an IP — NOT merely that some P2P peer
+        // was seen (a nearby TV or streaming stick counts as a peer and used to suppress this hint: field 2026-11-24).
+        val glassesReached = downloadGlassesPeerSeen || downloadP2pConnected || !downloadBleIp.isNullOrBlank()
+        val otherPeersSeen = downloadAnyPeerSeen && !downloadGlassesPeerSeen
         return GlassesWifiStartHint.message(
             glassesCondition(),
-            peerSeen = wifiSeen,
+            peerSeen = glassesReached,
             glassesWifiUp = downloadGlassesConfirmedWifiDirect,
             peerName = runCatching { GlassesP2pPeerSelector.expectedOfficialP2pName() }.getOrNull(),
+            otherPeersSeen = otherPeersSeen,
         )
     }
 

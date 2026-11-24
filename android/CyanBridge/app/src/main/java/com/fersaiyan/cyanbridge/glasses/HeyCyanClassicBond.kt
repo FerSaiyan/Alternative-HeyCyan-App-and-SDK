@@ -6,6 +6,8 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.pm.PackageManager
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesSession
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesSessionCoordinator
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -37,6 +39,8 @@ object HeyCyanClassicBond {
     private var attempts = 0
     /** Android started pairing (BONDING): a later BOND_NONE is the user declining, not a request to repeat. */
     private var sawBonding = false
+    /** Addresses whose Classic pairing the user declined this session: don't auto-retry on every reconnect. */
+    private val declined = mutableSetOf<String>()
     private var appContext: Context? = null
 
     private val stopScan = Runnable {
@@ -54,6 +58,16 @@ object HeyCyanClassicBond {
     @SuppressLint("MissingPermission")
     fun onHeyCyanConnected(context: Context, address: String?) {
         if (address.isNullOrBlank() || target != null) return
+        if (address.uppercase() in declined) {
+            Log.i(TAG, "$address Classic pairing was declined this session; not retrying automatically")
+            return
+        }
+        // A media sync owns the link: a Classic scan/pairing now slows Wi-Fi Direct and churns the BLE link
+        // (field log 2026-11-24: repeated connect/declined/disconnect during a sync). Bond after the sync instead.
+        if (GlassesSessionCoordinator.currentSession() == GlassesSession.MEDIA_SYNC) {
+            Log.i(TAG, "media sync in progress; deferring the Classic bond")
+            return
+        }
         if (!hasPermission(context, connect = true) || !hasPermission(context, connect = false)) {
             Log.i(TAG, "Bluetooth permissions missing; no Classic bond attempt")
             return
@@ -122,7 +136,10 @@ object HeyCyanClassicBond {
                 DiagnosticEvents.info(DiagnosticSubsystem.BLE, "classic bond: bonded")
                 finish(null)
             }
-            BluetoothDevice.BOND_NONE -> if (sawBonding) finish("pairing declined or failed")
+            BluetoothDevice.BOND_NONE -> if (sawBonding) {
+                target?.let { declined += it.uppercase() }
+                finish("pairing declined or failed")
+            }
         }
     }
 

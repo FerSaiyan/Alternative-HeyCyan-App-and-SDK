@@ -53,6 +53,18 @@ class GlassesConditionTest {
         assertTrue("Restart the glasses" in GlassesWifiStartHint.message(GlassesCondition(), false, glassesWifiUp = false)!!)
     }
 
+    /** Field 2026-11-24: glasses up, but the phone saw TVs/streaming sticks and not the glasses (crowded Wi-Fi Direct). */
+    @Test
+    fun otherWifiDirectDevicesCrowdOutTheGlasses() {
+        val crowded = GlassesWifiStartHint.message(
+            GlassesCondition(), peerSeen = false, glassesWifiUp = true, peerName = "CY 01_X", otherPeersSeen = true,
+        )!!
+        assertTrue("other Wi-Fi Direct devices" in crowded && "Move the phone closer" in crowded, crowded)
+        // Without other peers, the plain "did not find them" hint stays.
+        val plain = GlassesWifiStartHint.message(GlassesCondition(), false, glassesWifiUp = true, otherPeersSeen = false)!!
+        assertTrue("did not find them" in plain && "other Wi-Fi Direct devices" !in plain, plain)
+    }
+
     /** BR22 firmware: Wi-Fi start refused at <= 15 % while not charging; a session stops at <= 9 %. */
     @Test
     fun lowBatteryIsExplainedBeforeAndAfterASync() {
