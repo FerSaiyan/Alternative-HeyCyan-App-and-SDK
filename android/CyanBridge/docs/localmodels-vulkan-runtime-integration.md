@@ -1,95 +1,62 @@
-# Local Models Vulkan Runtime Integration
+# llama.cpp runtime: CPU variants and the Vulkan GPU path
 
-This app uses `io.github.ljcamargo:llamacpp-kotlin:0.4.0` and prefers GPU execution, with an automatic CPU fallback when GPU initialization is unavailable.
+`:llama-runtime` builds upstream llama.cpp v1.0.0 + `libmtmd` from source (pinned revision and SHA-256 in
+`llama-runtime/src/main/cpp/CMakeLists.txt`) behind a small JNI bridge (`bridge.cpp`, `UpstreamLlamaBridge`).
+It runs GGUF models; LiteRT-LM packages use a different runtime.
 
-This guide describes the "build your own runtime" path so we can ship a custom Android AAR with Vulkan-enabled llama.cpp and load it in this app without changing the chat product surface.
+## Backends are runtime modules
 
-## 1) Outcome
+The build uses `GGML_BACKEND_DL`: ggml's backends are separate libraries that `backends.cpp` loads at run time,
+by file name, which Android's linker resolves inside the APK (native libraries are not extracted).
 
-- Build a custom llama runtime AAR with Vulkan backend support.
-- Keep app code unchanged at call sites (same `org.nehuatl.llamacpp` API surface).
-- Switch runtime at build time via Gradle property:
-  - `-PlocalLlamaRuntimeAarPath=app/libs/local-llama/custom-llama-runtime.aar`
+- **CPU (always).** arm64 builds seven CPU variants (`libggml-cpu-android_armv8.0_1.so` up to ARMv9.2 + SME,
+  `GGML_CPU_ALL_VARIANTS`) plus KleidiAI matmul kernels. The loader scores every variant with ggml's
+  `ggml_backend_score` (kernel HWCAP bits) and loads the best one. An ARMv8.0 phone scores 0 on every
+  dotprod/i8mm variant, so it never loads one. (The old `llamacpp-kotlin` wrapper loaded a dotprod build on
+  ARMv8.0 phones and crashed with SIGILL; see `worklog.md`.) x86_64 (emulators) has one baseline CPU module.
+- **Vulkan (arm64, opt-in).** `libggml-vulkan.so` is loaded only for a GPU load (`gpuLayers != 0`). Creating a
+  Vulkan instance happens there and nowhere else, so CPU users never touch the GPU driver. A CPU load made after
+  Vulkan was loaded passes an empty device list, so it stays on the CPU.
 
-## 2) Prerequisites
+## App behaviour
 
-- Android Studio + SDK/NDK installed.
-- CMake + Ninja on the build host.
-- Vulkan-capable target device (Android 11+ recommended, Vulkan 1.2 preferred).
+- GGUF models default to **CPU**. Saving Local Models settings with **GPU** selected opts in
+  (`LlamaGpuGuard.optIn`). A GPU value stored by older versions, which ran on the CPU anyway, does not turn
+  Vulkan on.
+- `LlamaGpuGuard` writes a marker before the first GPU load and the first GPU reply in a process, and clears it
+  when the step returns. A Vulkan driver crash kills the process natively; the marker survives, and from then on
+  this phone uses the CPU for that app version. Saving GPU again allows one more try. A Kotlin-visible failure
+  (no GPU, `vkCreateDevice` error) is not a crash: the engine falls back to the CPU.
+- Diagnostics report `llama_gpu` (not in this build / available, not chosen / on / blocked) and the load result
+  (`gpu=<device> layers=<n>` in the engine log, `EngineLoadResult.activeBackend`).
 
-## 3) Build a custom runtime AAR (fork)
+## Building with Vulkan
 
-Use `ljcamargo/kotlinllamacpp` as a starting point because its Kotlin/JNI package shape matches the current app integration.
-
-Recommended high-level fork tasks:
-
-1. Fork and clone `https://github.com/ljcamargo/kotlinllamacpp`.
-2. Update native backend wiring to a llama.cpp revision with Android Vulkan support.
-3. Ensure CMake enables Vulkan backend at native build time (and links `vulkan`).
-4. Preserve Java/Kotlin package and JNI method signatures (`org.nehuatl.llamacpp`) so app code remains compatible.
-
-Backend flags to ensure in the fork's native CMake/Gradle flow:
-
-- `GGML_VULKAN=ON`
-- `CMAKE_BUILD_TYPE=Release`
-- `ANDROID_ABI=arm64-v8a`
-
-Optional compatibility flag:
-
-- `GGML_OPENCL=ON` for devices where OpenCL path is better supported than Vulkan.
-
-Build the forked AAR (example):
+Vulkan needs `glslc`, `vulkan.hpp` and SPIRV-Headers on the build host. The NDK has none of them. Use the LunarG
+Linux SDK (tested: 1.4.363.1):
 
 ```bash
-JAVA_HOME="/opt/android-studio/jbr" ./gradlew :llamaCpp:assembleRelease
+# local.properties (not committed)
+vulkan.sdk=/home/<you>/tools/vulkan-sdk/1.4.363.1/x86_64
 ```
 
-Expected output (path may vary by fork layout):
+or `-PvulkanSdk=...`, or `$VULKAN_SDK`. Without an SDK the build is CPU-only, `BuildConfig.LLAMA_VULKAN` is
+false, and Local Models settings say GPU isn't available for GGUF models. ggml-vulkan resolves every Vulkan
+call through a runtime dispatcher (only `vkGetInstanceProcAddr` is linked), so the SDK's newer headers are safe
+with Android API 28's `libvulkan.so`.
 
-- `llamaCpp/build/outputs/aar/llamaCpp-release.aar`
+## Host smoke test
 
-## 4) Integrate into this app
-
-This repo now supports local runtime override in `app/build.gradle` via `localLlamaRuntimeAarPath`.
-
-### Option A: helper script
+`scripts/localmodels/test_upstream_llama_jni.sh` builds the same CMake project on Linux and runs the JNI
+contract (`src/testHost/.../UpstreamLlamaBridge.java`): chat streaming, grammar, media rejection, embeddings,
+and with a 4th argument `gpu` (and `VULKAN_SDK`) a full-offload Vulkan reply plus a CPU load after Vulkan.
 
 ```bash
-./scripts/localmodels/use_local_llama_runtime.sh /absolute/path/to/llamaCpp-release.aar
-JAVA_HOME="/opt/android-studio/jbr" ./gradlew :app:assembleDebug -PlocalLlamaRuntimeAarPath=app/libs/local-llama/custom-llama-runtime.aar
+VULKAN_SDK=~/tools/vulkan-sdk/1.4.363.1/x86_64 \
+CYAN_JNI_INCLUDE_DIR=$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include \
+  scripts/localmodels/test_upstream_llama_jni.sh <llama.cpp v1.0.0 source> chat.gguf embedding.gguf gpu
 ```
 
-### Option B: direct property
-
-```bash
-JAVA_HOME="/opt/android-studio/jbr" ./gradlew :app:assembleDebug -PlocalLlamaRuntimeAarPath=/absolute/path/to/llamaCpp-release.aar
-```
-
-If the file is missing, Gradle now fails fast with a clear error.
-
-## 5) App runtime expectations
-
-This app already supports selecting compute backend and GPU layers in Local Models settings.
-
-- If GPU init succeeds, generation runs in GPU mode.
-- If GPU init fails, app falls back to CPU with explicit status/fallback reason.
-
-Manifest is prepared with optional native loader declarations:
-
-- `libvulkan.so`
-- `libOpenCL.so`
-
-## 6) Verification checklist
-
-1. Install debug build on a Vulkan-capable device.
-2. Confirm Local Models -> Generation Settings uses the default GPU backend and automatic GPU-layer selection.
-3. Run warm-up probe and confirm backend in result line.
-4. Confirm no fallback message appears for GPU-capable devices.
-5. Send a normal chat prompt and validate status badge shows GPU generation path.
-
-## 7) Rollback
-
-To return to the published runtime:
-
-- Build without `localLlamaRuntimeAarPath`.
-- Or remove the local AAR property from your command/CI.
+Desktop Vulkan passing says nothing about phone GPUs. Upstream has open Mali issues (slow cooperative-matrix
+prefill, crashes, NaN output with Qwen3.5 vision), so check speed and output quality on real phones (Mali,
+Adreno, Xclipse) before making GPU the default.

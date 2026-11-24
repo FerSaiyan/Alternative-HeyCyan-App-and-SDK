@@ -17,7 +17,7 @@ class LlamaCppTextEmbeddingEngine(
     override suspend fun embed(text: String): TextEmbeddingResult = withContext(Dispatchers.IO) {
         require(text.isNotBlank())
         require(modelFile.isFile) { "Embedding GGUF is missing" }
-        if (handle == 0L) handle = UpstreamLlamaBridge.load(modelFile.absolutePath, null, contextSize, cpuThreads, true)
+        if (handle == 0L) handle = UpstreamLlamaBridge.load(modelFile.absolutePath, null, contextSize, cpuThreads, true, 0)
         val start = System.nanoTime()
         val result = TextEmbeddingResult(
             vector = UpstreamLlamaBridge.embed(handle, text.toByteArray(Charsets.UTF_8)),

@@ -86,12 +86,17 @@ FFmpeg recording, and Android transport/AP notes.
 
 The `:llama-runtime` dependency is built automatically with the app. No manual
 llama.cpp checkout or `llamaSourceDir` argument is required. CMake downloads
-upstream revision `0c1e57098bba43ac29e6e3b677cdceebdd22334f`, verifies its pinned
+upstream llama.cpp v1.0.0 (`b1b770d90d94cad9e9ea5b993bdbc383a522fb28`), verifies its pinned
 SHA-256, and builds both llama.cpp and its multimodal `libmtmd` library. The
-first build needs Internet access to fetch that archive; subsequent builds
-reuse the source and native compilation state in CMake's staging directory.
-Gradle installs the pinned NDK/CMake toolchain through the configured Android
-SDK when needed.
+first build needs Internet access to fetch that archive (and KleidiAI for arm64);
+subsequent builds reuse the source and native compilation state in CMake's staging
+directory. Gradle installs the pinned NDK/CMake toolchain through the configured
+Android SDK when needed.
+
+For llama.cpp's experimental Vulkan GPU path, point the build at a Vulkan SDK
+(`vulkan.sdk=/path/to/vulkansdk/<version>/x86_64` in `local.properties`, `-PvulkanSdk=...`
+or `$VULKAN_SDK`). Without one the build is CPU-only and the app says so. See
+[docs/localmodels-vulkan-runtime-integration.md](docs/localmodels-vulkan-runtime-integration.md).
 
 For development with an existing local checkout, `-PllamaSourceDir=/path/to/llama.cpp`
 is an optional override. The fast-build script accepts the equivalent

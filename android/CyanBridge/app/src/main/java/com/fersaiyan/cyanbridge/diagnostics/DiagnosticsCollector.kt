@@ -161,6 +161,9 @@ object DiagnosticsCollector {
             runCatching { LocalModelSettingsRepository.getForModel(context, model.id) }.getOrNull()?.let { s ->
                 put("local_runtime", s.modelRuntime.name)
                 put("local_backend_selected", s.computeBackend.name)
+                if (s.modelRuntime == com.fersaiyan.cyanbridge.localmodels.settings.LocalModelRuntime.LLAMA_CPP) {
+                    put("llama_gpu", com.fersaiyan.cyanbridge.localmodels.engine.LlamaGpuGuard.describe(context))
+                }
                 put("local_threads_ctx", "${s.cpuThreads} threads, ctx ${s.contextSize}, max ${s.maxTokens}")
             }
         }
