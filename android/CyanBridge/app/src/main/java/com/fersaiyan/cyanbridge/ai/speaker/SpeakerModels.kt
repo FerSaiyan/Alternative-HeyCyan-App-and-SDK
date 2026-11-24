@@ -92,8 +92,7 @@ object SpeakerModels {
 
     /**
      * NPU embedding variants in cyanbridge-npu-models: Snapdragon builds use the KaldiFbankNpu front end, MediaTek and
-     * Exynos builds the v3 log-approximation graph. On the 2026-11-19 LibriSpeech protocol (refit 2026-11-23,
-     * /mnt/seagate/ML/speaker-npu-thresholds-20261123) both give the same embeddings (min cosine 0.99999976) and the
+     * Exynos builds the v3 log-approximation graph. On the 2026-11-19 LibriSpeech protocol (refit 2026-11-23) both give the same embeddings (min cosine 0.99999976) and the
      * same thresholds, so they share one template id. Their embeddings differ from the int8 CPU model's (mean window
      * cosine 0.953), hence a separate id and template.
      */

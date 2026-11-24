@@ -25,13 +25,12 @@ data class DownloadExpectation(
     val sha256: String?,
 )
 
- 
-
-
-
-
-
-
+/**
+ * The EyeVue vendor's update server (app `com.eyevue.glassapp` 1.0.68, captured 2026-09-30): an anonymous GET with the
+ * glasses' firmware version and model code, answered with BLE and Wi-Fi packages on a public
+ * Alibaba OSS bucket. No account, token or signature is involved. A null package means the
+ * glasses already run the newest one.
+ */
 object EyevueOfficialFirmware {
     val HOSTS = listOf("https://platform.eyevue-glass.com/api", "https://api.eyevueai.com/api")
     private val SAFE = Regex("[A-Za-z0-9._-]{1,32}")

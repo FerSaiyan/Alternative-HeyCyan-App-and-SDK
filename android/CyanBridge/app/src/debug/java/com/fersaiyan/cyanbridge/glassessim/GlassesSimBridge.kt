@@ -124,8 +124,8 @@ class GlassesSimBridge(
     companion object {
         private const val TAG = "GlassesSimBridge"
 
-        // Vendor broadcast contract (decompiled from glasses_sdk_20250723_v01.aar:
-        // QCBluetoothCallbackCloneReceiver.onReceive / BleOperateManager.mySendBroadcast).
+        // Vendor broadcast contract (QCBluetoothCallbackCloneReceiver.onReceive /
+        // BleOperateManager.mySendBroadcast).
         const val ACTION_CHAR_CHANGED = "com.swatchdevice.pro.characteristic_changed_qc"
         const val ACTION_CHAR_WRITE = "com.swatchdevice.pro.characteristic_write_qc"
         const val EXTRA_ADDRESS = "ADDRESS"

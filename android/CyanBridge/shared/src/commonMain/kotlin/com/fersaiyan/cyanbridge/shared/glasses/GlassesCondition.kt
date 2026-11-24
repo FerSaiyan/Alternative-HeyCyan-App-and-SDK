@@ -67,18 +67,18 @@ object GlassesConditionState {
     fun clear() = synchronized(lock) { current = GlassesCondition() }
 }
 
- 
-
-
-
-
-
-
-
-
-
-
-
+/**
+ * What to tell the user when a HeyCyan media sync never saw the glasses' Wi-Fi Direct peer.
+ *
+ * Firmware facts (BR22 AM01CY 2.00.10; same rules in the V2.2
+ * builds around the field build 2.20.10):
+ * - The transfer-mode reply carrying the peer name (`dataType 1`, `errorCode 1`) is sent only after the Wi-Fi chip
+ *   reported that Wi-Fi Direct is up; the glasses then wait up to 119 s for the phone.
+ * - Charging never blocks the Wi-Fi start; only low battery while not charging does (start <= 15 %, session <= 9 %).
+ * - The 0x0B temperature is the Wi-Fi chip's CPU; the glasses stop a session at >= 107 C (throttling from 70 C).
+ * - `09 ff 02` is a watchdog: about 32 s after Wi-Fi Direct came up nothing connected.
+ * In log_mwqq8cyw the glasses were up as "CY 01_..." and the phone never found them, so the hint points at the phone.
+ */
 object GlassesWifiStartHint {
     /** The glasses stop a running session at this temperature (BR22 aglink case 0x13). */
     const val STOP_CELSIUS = 107

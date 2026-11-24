@@ -11,9 +11,6 @@ package com.fersaiyan.cyanbridge.glasses.offlineauth
 
 
 
-
-
-
 object HeyCyanAuthProtocol {
 
      
@@ -32,7 +29,6 @@ object HeyCyanAuthProtocol {
     const val CMD_CAMERA = 0x41
 
      
-
 
 
 
@@ -186,7 +182,6 @@ object HeyCyanAuthProtocol {
     fun authResetFrame(): ByteArray = RCSP_RESET_AUTH.copyOf()
 
      
-
 
 
 

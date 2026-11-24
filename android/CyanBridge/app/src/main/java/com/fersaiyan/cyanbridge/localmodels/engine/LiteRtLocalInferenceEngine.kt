@@ -66,8 +66,7 @@ class LiteRtLocalInferenceEngine(private val context: Context = MyApplication.CO
     /**
      * System-prompt cache (LiteRT-LM 0.19 [cloneOrNull]): one conversation primed with a request's system turn
      * (prefillPrefaceOnInit), cloned for every request with the same system turn and sampler, so only the user
-     * turn is prefilled (host CPU, Gemma 4 E2B, 653-token spoken-decision turn: first token 4.4-4.8 s -> 0.7-0.9 s;
-     * /mnt/seagate/ML/litertlm-clone-research-20261123/REPORT.md). CPU/GPU only (the NPU executor cannot clone),
+     * turn is prefilled (host CPU, Gemma 4 E2B, 653-token spoken-decision turn: first token 4.4-4.8 s -> 0.7-0.9 s). CPU/GPU only (the NPU executor cannot clone),
      * never persisted, rebuilt after every load. Guarded by [mutex].
      */
     private class PrimedRoot(val key: String, val conversation: Conversation)
@@ -80,7 +79,7 @@ class LiteRtLocalInferenceEngine(private val context: Context = MyApplication.CO
      * (no clone). Guarded by [mutex].
      */
     /**
-     * GPU/NPU system-prompt reuse ("spare", /mnt/seagate/ML/gpu-prefill-research-20261123/REPORT.md): once a spoken
+     * GPU/NPU system-prompt reuse ("spare"): once a spoken
      * question's conversation is gone, its system turn is prefilled into a new conversation in the background (while
      * the answer is spoken), and the next spoken question with the same system turn uses it. No clone, so no KV-cache
      * copies (on the GPU each clone cost two 37.7 MB copies, ~1.3 s each). Device Run, 44 paired questions: first

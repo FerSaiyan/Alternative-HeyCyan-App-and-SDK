@@ -122,11 +122,11 @@ internal class GlassesMediaSyncCoordinator(
     private val seenP2pPeers = mutableSetOf<String>()
     /** Any Wi-Fi Direct peer at all in this sync (even a non-matching one): the radio side worked. */
     private var downloadAnyPeerSeen = false
-     
-
-
-
-
+    /**
+     * The glasses confirmed Wi-Fi Direct up at least once in this sync (transfer reply dataType 1 / errorCode 1,
+     * sent only after their Wi-Fi chip reports P2P success). Kept across command resends,
+     * which reset the per-attempt callback fields.
+     */
     private var downloadGlassesConfirmedWifiDirect = false
     /** The Wi-Fi Direct link to the glasses came up at least once in this sync (group formed or BLE-reported IP). */
     private var downloadWifiLinkUp = false
@@ -1185,11 +1185,11 @@ internal class GlassesMediaSyncCoordinator(
     private fun glassesCondition(): GlassesCondition =
         GlassesConditionState.snapshot().freshAt(System.currentTimeMillis(), GLASSES_CONDITION_MAX_AGE_MS)
 
-     
-
-
-
-
+    /**
+     * Plain explanation when this sync never saw the glasses' Wi-Fi Direct peer (no peer at all, no group, no
+     * BLE-reported IP). The glasses' transfer-mode reply `dataType 1 / errorCode 1` means their Wi-Fi Direct is up
+     * which puts the problem on the phone side. Null otherwise.
+     */
     private fun glassesWifiStartHint(): String? {
         val wifiSeen = downloadAnyPeerSeen || downloadP2pConnected || !downloadBleIp.isNullOrBlank()
         return GlassesWifiStartHint.message(
@@ -1200,10 +1200,10 @@ internal class GlassesMediaSyncCoordinator(
         )
     }
 
-     
-
-
-
+    /**
+     * Plain explanation when the Wi-Fi Direct link came up in this sync but a VPN covers the app: its tunnel also
+     * carries the requests for the glasses' private address.
+     */
     private fun vpnBlockHint(): String? = GlassesSyncVpnHint.message(
         p2pNetwork.vpnState(),
         glassesReached = downloadWifiLinkUp || downloadP2pConnected || !downloadBleIp.isNullOrBlank(),

@@ -15,7 +15,6 @@ import javax.crypto.spec.SecretKeySpec
 
 
 
-
 class HeyCyanSymmetricAuth(
     private val key: ByteArray = HeyCyanAuthProtocol.DEFAULT_LINK_KEY,
     private val cipher: ChallengeCipher = JieLiRcspCipher,
@@ -54,7 +53,6 @@ class HeyCyanSymmetricAuth(
     }
 
      
-
 
 
 

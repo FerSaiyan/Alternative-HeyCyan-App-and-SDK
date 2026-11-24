@@ -1,5 +1,5 @@
 {
-"_about": "JieLi RCSP symmetric block cipher (NOT AES) for HeyCyan AM01W_2.00.27 / A02S_2.00.20. All vectors are FIRMWARE-EXECUTED in the pi32v2 p-code emulator (add.241) via FUN_0603c3da (key schedule) + FUN_0603c52e (8-round SPN core). Reproduced exactly by jlrcsp_cipher.py.",
+"_about": "JieLi RCSP symmetric block cipher (NOT AES) for HeyCyan. Known-answer test vectors for the JieLiRcspCipher port (key schedule + 8-round SPN core, both directions).",
 "default_link_key": "06775f87918dd423005df1d8cf0c142b",
 "key2": "112233445566778899aabbccddeeff10",
 "vectors_dir0_defaultkey": [

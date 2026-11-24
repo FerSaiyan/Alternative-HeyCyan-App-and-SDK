@@ -16,15 +16,9 @@ package com.fersaiyan.cyanbridge.glasses.offlineauth
 
 
 
-
-
 object JieLiRcspCipher : HeyCyanSymmetricAuth.ChallengeCipher {
 
      
-
-
-
-
     const val RCSP_DIR = 1
 
      
@@ -63,7 +57,7 @@ object JieLiRcspCipher : HeyCyanSymmetricAuth.ChallengeCipher {
     )
 
      
-    private const val KCONST_225F_OFF = 0x2f
+    private const val KCONST_SUB_OFF = 0x2f
 
     private fun bit(i: Int): Int = (MASK ushr i) and 1
 
@@ -84,7 +78,7 @@ object JieLiRcspCipher : HeyCyanSymmetricAuth.ChallengeCipher {
             }
             for (k in 0 until 16) {
                 val word = w[(r + 1 + k) % 17]
-                val kc = KCONST_WIDE[KCONST_225F_OFF + r * 0x10 - k].toInt() and 0xFF  
+                val kc = KCONST_WIDE[KCONST_SUB_OFF + r * 0x10 - k].toInt() and 0xFF  
                 out[0x10 + r * 0x10 + k] = ((word + kc) and 0xFF).toByte()
             }
         }
@@ -136,7 +130,7 @@ object JieLiRcspCipher : HeyCyanSymmetricAuth.ChallengeCipher {
         }
     }
 
-    private fun perm(s: IntArray) {  
+    private fun perm(s: IntArray) {
         val src = s.copyOf()
         for (i in 0 until 16) s[i] = src[PERM[i]]
     }
