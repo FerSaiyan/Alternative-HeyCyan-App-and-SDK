@@ -85,7 +85,7 @@ class AndroidLocalModelsPlatform(context: Context) : LocalModelsPlatform {
 
     override fun catalog(huggingFaceToken: String): List<LocalModelCatalogUiItem> {
         val installedByCatalogId = installedModels.associateBy { it.catalogId }
-        return LocalModelCatalogRepository.curatedModels.map { entry ->
+        return LocalModelCatalogRepository.availableModels.map { entry ->
             val installed = installedByCatalogId[entry.id]
             // Per-SoC NPU entries show this phone's file (size, source) or why there is none.
             val resolved = NpuCatalogVariants.forDevice(context, entry).entry

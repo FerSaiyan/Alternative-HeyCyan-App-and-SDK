@@ -7,12 +7,13 @@ import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.google.ai.edge.litert.Accelerator
+import com.google.ai.edge.litert.CompiledModel
+import com.google.ai.edge.litert.Environment
+import com.google.ai.edge.litert.TensorBuffer
 import org.tensorflow.lite.Interpreter
 import org.tensorflow.lite.DataType
 import org.tensorflow.lite.Tensor
-import org.tensorflow.lite.gpu.CompatibilityList
-import org.tensorflow.lite.gpu.GpuDelegate
-import org.tensorflow.lite.nnapi.NnApiDelegate
 import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtNpuModel
 import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtNpuModelFactory
 import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtNpuSupport
@@ -47,8 +48,10 @@ class LiteRtVisionBackend(
     private var npuRunner: NpuFloatRunner? = null
     private var depthInterpreter: Interpreter? = null
 
-    private var gpuDelegate: GpuDelegate? = null
-    private var nnApiDelegate: NnApiDelegate? = null
+    // Detector on the GPU (LiteRT 2.x CompiledModel). detectorInterpreter stays loaded on CPU for tensor metadata
+    // and as the fallback, as with the NPU detector.
+    @Volatile
+    private var gpuDetector: GpuDetector? = null
 
     private var activeAcceleratorInfo: AcceleratorInfo = AcceleratorInfo(
         type = AcceleratorType.XNNPACK_CPU,
@@ -126,31 +129,16 @@ class LiteRtVisionBackend(
                     details = "Qualcomm NPU via LiteRT CompiledModel ($aotName)"
                     Log.i(TAG, details)
                 } ?: run {
-                    try {
-                        val nnApi = NnApiDelegate(
-                            NnApiDelegate.Options().apply {
-                                setUseNnapiCpu(false)
-                                setAllowFp16(true)
-                            }
-                        )
-                        options.addDelegate(nnApi)
-                        detectorInterpreter = Interpreter(modelBuffer, options)
-                        nnApiDelegate = nnApi
-                        accelType = AcceleratorType.NPU_ON_DEVICE
-                        details = "Snapdragon NPU / NNAPI Delegate initialized successfully"
-                        Log.i(TAG, details)
-                    } catch (e: Exception) {
-                        Log.w(TAG, "NPU / NNAPI delegation failed, falling back to GPU: ${e.message}")
-                        options.delegates.clear()
-                        tryGpuDelegate(modelBuffer, options)?.let { (acc, det, ops) ->
-                            accelType = acc
-                            details = det
-                            delegatedOps = ops
-                        }
+                    // NNAPI is gone from LiteRT 2.x: without an NPU build for this phone, the GPU is next.
+                    Log.i(TAG, "No NPU detector for this phone, falling back to GPU")
+                    tryGpuDetector(modelFile)?.let { (acc, det, ops) ->
+                        accelType = acc
+                        details = det
+                        delegatedOps = ops
                     }
                 }
                 LocalComputeBackend.GPU -> {
-                    tryGpuDelegate(modelBuffer, options)?.let { (acc, det, ops) ->
+                    tryGpuDetector(modelFile)?.let { (acc, det, ops) ->
                         accelType = acc
                         details = det
                         delegatedOps = ops
@@ -165,7 +153,7 @@ class LiteRtVisionBackend(
                 options.setUseXNNPACK(true)
                 options.setNumThreads(4)
                 detectorInterpreter = Interpreter(modelBuffer, options)
-                if (npuDetector == null && npuRunner == null) {
+                if (npuDetector == null && npuRunner == null && gpuDetector == null) {
                     accelType = AcceleratorType.XNNPACK_CPU
                     details = "LiteRT XNNPACK CPU engine initialized (4 threads)"
                     Log.i(TAG, details)
@@ -184,6 +172,21 @@ class LiteRtVisionBackend(
                 detectorInputType = tensor.dataType()
                 detectorInputScale = tensor.quantizationParams().scale.takeIf { it > 0f } ?: 1f
                 detectorInputZeroPoint = tensor.quantizationParams().zeroPoint
+            }
+            // One inference proves the GPU path end to end (tensor types and sizes) before frames depend on it.
+            gpuDetector?.let { gpu ->
+                val interpreter = detectorInterpreter ?: return@let
+                runCatching {
+                    val zeros = ByteBuffer.allocateDirect(interpreter.getInputTensor(0).numBytes()).order(ByteOrder.nativeOrder())
+                    runGpuDetector(gpu, interpreter, zeros)
+                }.onFailure { error ->
+                    Log.w(TAG, "LiteRT GPU detector failed its first inference, falling back to CPU: ${error.message}", error)
+                    gpu.close()
+                    gpuDetector = null
+                    accelType = AcceleratorType.XNNPACK_CPU
+                    details = "LiteRT XNNPACK CPU engine initialized (4 threads)"
+                    delegatedOps = 0
+                }
             }
             val tensorSummary = detectorInterpreter?.let { interpreter ->
                 val input = interpreter.getInputTensor(0)
@@ -226,7 +229,7 @@ class LiteRtVisionBackend(
             return null
         }
         return runCatching { LiteRtNpuModelFactory.open(context, aotFile.absolutePath) to aotName }
-            .onFailure { Log.w(TAG, "NPU detector failed to load; using NNAPI/GPU/CPU: ${it.message}", it) }
+            .onFailure { Log.w(TAG, "NPU detector failed to load; using GPU/CPU: ${it.message}", it) }
             .getOrNull()
     }
 
@@ -251,7 +254,7 @@ class LiteRtVisionBackend(
             return null
         }
         return runCatching { NpuFloatRunner.open(context, artifact, file.absolutePath) }
-            .onFailure { Log.w(TAG, "NPU detector failed to load; using NNAPI/GPU/CPU: ${it.message}", it) }
+            .onFailure { Log.w(TAG, "NPU detector failed to load; using GPU/CPU: ${it.message}", it) }
             .getOrNull()
     }
 
@@ -315,26 +318,46 @@ class LiteRtVisionBackend(
         return locateModel("${modelFile.nameWithoutExtension}_$tag.tflite")
     }
 
-    private fun tryGpuDelegate(
-        modelBuffer: ByteBuffer,
-        options: Interpreter.Options,
-    ): Triple<AcceleratorType, String, Int>? {
-        val compatList = CompatibilityList()
-        if (compatList.isDelegateSupportedOnThisDevice) {
-            try {
-                val gpu = GpuDelegate()
-                options.addDelegate(gpu)
-                detectorInterpreter = Interpreter(modelBuffer, options)
-                gpuDelegate = gpu
-                val details = "LiteRT GPU Delegate initialized successfully"
-                Log.i(TAG, details)
-                return Triple(AcceleratorType.GPU_DELEGATE, details, 0)
-            } catch (gpuEx: Exception) {
-                Log.w(TAG, "LiteRT GPU delegate failed, falling back to CPU: ${gpuEx.message}")
-                options.delegates.clear()
+    /** LiteRT 2.x has no GpuDelegate for the Interpreter; the GPU runs the detector through CompiledModel. */
+    private fun tryGpuDetector(modelFile: File): Triple<AcceleratorType, String, Int>? {
+        val opened = runCatching { GpuDetector.open(modelFile.absolutePath) }
+        opened.exceptionOrNull()?.let { gpuEx ->
+            Log.w(TAG, "LiteRT GPU accelerator failed, falling back to CPU: ${gpuEx.message}")
+            return null
+        }
+        val gpu = opened.getOrNull() ?: run {
+            Log.i(TAG, "LiteRT reports no GPU accelerator on this device; using CPU")
+            return null
+        }
+        gpuDetector = gpu
+        val details = "LiteRT GPU accelerator (CompiledModel) initialized successfully"
+        Log.i(TAG, details)
+        return Triple(AcceleratorType.GPU_DELEGATE, details, 0)
+    }
+
+    /** Same model on the GPU; the CPU interpreter supplies tensor types, shapes and quantization. */
+    private fun runGpuDetector(gpu: GpuDetector, interpreter: Interpreter, input: ByteBuffer): DetectorOutput {
+        val outputTensors = (0 until interpreter.outputTensorCount).map(interpreter::getOutputTensor)
+        val outputBuffers = gpu.run(input, interpreter.getInputTensor(0).dataType(), outputTensors.map { it.dataType() })
+        require(outputBuffers.size == outputTensors.size) {
+            "GPU model has ${outputBuffers.size} outputs, expected ${outputTensors.size}"
+        }
+        outputTensors.zip(outputBuffers).forEach { (tensor, buffer) ->
+            require(buffer.capacity() == tensor.numBytes()) {
+                "GPU output ${tensor.name()} has ${buffer.capacity()} bytes, expected ${tensor.numBytes()}"
             }
         }
-        return null
+        return decodeDetectorOutputs(outputTensors, outputBuffers)
+    }
+
+    private fun disableGpuDetector(error: Throwable) {
+        Log.w(TAG, "GPU detector failed; continuing on CPU: ${error.message}", error)
+        gpuDetector?.close()
+        gpuDetector = null
+        activeAcceleratorInfo = activeAcceleratorInfo.copy(
+            type = AcceleratorType.XNNPACK_CPU,
+            details = "GPU failed (${error.message}); LiteRT XNNPACK CPU",
+        )
     }
 
     private fun initDepthModel() {
@@ -434,6 +457,10 @@ class LiteRtVisionBackend(
             } ?: npuDetector?.let { npu ->
                 runCatching { runNpuDetector(npu, interp, inputBuffer) }
                     .onFailure { disableNpuDetector(it) }
+                    .getOrNull()
+            } ?: gpuDetector?.let { gpu ->
+                runCatching { runGpuDetector(gpu, interp, inputBuffer) }
+                    .onFailure { disableGpuDetector(it) }
                     .getOrNull()
             } ?: runDetector(interp, inputBuffer.apply { rewind() })
         } catch (error: Exception) {
@@ -969,10 +996,10 @@ class LiteRtVisionBackend(
         npuDetector = null
         npuRunner?.close()
         npuRunner = null
+        gpuDetector?.close()
+        gpuDetector = null
         detectorInterpreter?.close()
         depthInterpreter?.close()
-        gpuDelegate?.close()
-        nnApiDelegate?.close()
         detectorInterpreter = null
         depthInterpreter = null
     }
@@ -997,5 +1024,81 @@ class LiteRtVisionBackend(
             "refrigerator", "book", "clock", "vase", "scissors", "teddy bear", "hair drier",
             "toothbrush"
         )
+    }
+}
+
+/**
+ * The detector on the GPU through LiteRT 2.x CompiledModel (Accelerator.GPU, libLiteRtClGlAccelerator.so from
+ * litert-gpu). FP16 precision, as the GpuDelegate it replaces allowed (precisionLossAllowed). Outputs come back as
+ * native-order bytes laid out like the Interpreter's, so the CPU decoding applies unchanged. Not thread-safe.
+ */
+private class GpuDetector private constructor(
+    private val env: Environment,
+    private val model: CompiledModel,
+) : AutoCloseable {
+    private val inputs: List<TensorBuffer> = model.createInputBuffers()
+    private val outputs: List<TensorBuffer> = model.createOutputBuffers()
+
+    fun run(input: ByteBuffer, inputType: DataType, outputTypes: List<DataType>): List<ByteBuffer> {
+        require(inputs.size == 1) { "Expected one input, model has ${inputs.size}" }
+        require(outputTypes.size == outputs.size) { "Expected ${outputTypes.size} outputs, model has ${outputs.size}" }
+        val source = input.duplicate().order(ByteOrder.nativeOrder()).apply { rewind() }
+        when (inputType) {
+            DataType.FLOAT32 -> inputs[0].writeFloat(FloatArray(source.remaining() / Float.SIZE_BYTES).also { source.asFloatBuffer().get(it) })
+            DataType.UINT8, DataType.INT8 -> inputs[0].writeInt8(ByteArray(source.remaining()).also { source.get(it) })
+            else -> throw IllegalStateException("Unsupported YOLO input type on GPU: $inputType")
+        }
+        model.run(inputs, outputs)
+        return outputs.mapIndexed { index, output ->
+            when (outputTypes[index]) {
+                DataType.FLOAT32 -> output.readFloat().let { values ->
+                    ByteBuffer.allocateDirect(values.size * Float.SIZE_BYTES).order(ByteOrder.nativeOrder())
+                        .also { it.asFloatBuffer().put(values) }
+                }
+                DataType.UINT8, DataType.INT8 -> ByteBuffer.wrap(output.readInt8()).order(ByteOrder.nativeOrder())
+                DataType.INT32 -> output.readInt().let { values ->
+                    ByteBuffer.allocateDirect(values.size * Int.SIZE_BYTES).order(ByteOrder.nativeOrder())
+                        .also { it.asIntBuffer().put(values) }
+                }
+                DataType.INT64 -> output.readLong().let { values ->
+                    ByteBuffer.allocateDirect(values.size * Long.SIZE_BYTES).order(ByteOrder.nativeOrder())
+                        .also { it.asLongBuffer().put(values) }
+                }
+                else -> throw IllegalStateException("Unsupported YOLO output type on GPU: ${outputTypes[index]}")
+            }
+        }
+    }
+
+    override fun close() {
+        inputs.forEach { it.close() }
+        outputs.forEach { it.close() }
+        model.close()
+        env.close()
+    }
+
+    companion object {
+        /** Null when LiteRT finds no GPU accelerator on this device (the old CompatibilityList check). */
+        fun open(modelPath: String): GpuDetector? {
+            val env = Environment.create()
+            try {
+                if (Accelerator.GPU !in env.getAvailableAccelerators()) {
+                    env.close()
+                    return null
+                }
+                val options = CompiledModel.Options(Accelerator.GPU).apply {
+                    gpuOptions = CompiledModel.GpuOptions(precision = CompiledModel.GpuOptions.Precision.FP16)
+                }
+                val model = CompiledModel.create(modelPath, options, env)
+                return try {
+                    GpuDetector(env, model)
+                } catch (error: Throwable) {
+                    model.close()
+                    throw error
+                }
+            } catch (error: Throwable) {
+                env.close()
+                throw error
+            }
+        }
     }
 }

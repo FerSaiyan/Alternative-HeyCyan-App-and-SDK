@@ -69,4 +69,38 @@ class LocalModelCatalogTest {
         assertEquals("qwen3.5-0.8b-q4", LocalModelCatalogRepository.recommendedStarterForRam(4.0)?.id)
         assertNull(LocalModelCatalogRepository.recommendedStarterForRam(3.0))
     }
+
+    @Test
+    fun qwenLiteRtPackagesReplaceTheGgufOnlyOnLiteRtLm020AndLater() {
+        val saved = LocalModelCatalogRepository.liteRtLmVersion
+        try {
+            for (old in listOf(null, "0.19.1")) {
+                LocalModelCatalogRepository.liteRtLmVersion = old
+                val ids = LocalModelCatalogRepository.availableModels.map { it.id }
+                assertTrue("qwen3.5-0.8b-q4" in ids, "GGUF listed on $old")
+                assertTrue("qwen3.5-0.8b-litert" !in ids && "qwen3.5-2b-litert" !in ids, "LiteRT Qwen hidden on $old")
+                assertEquals("qwen3.5-0.8b-q4", LocalModelCatalogRepository.recommendedStarterForRam(4.0)?.id)
+            }
+            LocalModelCatalogRepository.liteRtLmVersion = "0.20.0"
+            val ids = LocalModelCatalogRepository.availableModels.map { it.id }
+            assertTrue("qwen3.5-0.8b-litert" in ids && "qwen3.5-2b-litert" in ids)
+            assertTrue("qwen3.5-0.8b-q4" !in ids, "the GGUF is replaced")
+            assertEquals("qwen3.5-0.8b-litert", LocalModelCatalogRepository.recommendedStarterForRam(4.0)?.id)
+            // Installed GGUFs still resolve.
+            assertEquals("qwen3.5-0.8b-q4", LocalModelCatalogRepository.findById("qwen3.5-0.8b-q4")?.id)
+            val qwen = LocalModelCatalogRepository.findById("qwen3.5-0.8b-litert")!!
+            assertTrue(qwen.sourceUrl!!.contains("/resolve/7c656dc9") && qwen.sha256?.length == 64)
+        } finally {
+            LocalModelCatalogRepository.liteRtLmVersion = saved
+        }
+    }
+
+    @Test
+    fun liteRtLmVersionsCompareNumerically() {
+        assertTrue(LocalModelCatalogRepository.versionAtLeast("0.20.0", "0.20.0"))
+        assertTrue(LocalModelCatalogRepository.versionAtLeast("0.21.1", "0.20.0"))
+        assertTrue(LocalModelCatalogRepository.versionAtLeast("1.0", "0.20.0"))
+        assertTrue(!LocalModelCatalogRepository.versionAtLeast("0.19.1", "0.20.0"))
+        assertTrue(!LocalModelCatalogRepository.versionAtLeast("0.9.9", "0.20.0"))
+    }
 }
