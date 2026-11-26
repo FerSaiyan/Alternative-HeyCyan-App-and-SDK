@@ -13,7 +13,6 @@ package com.fersaiyan.cyanbridge.glasses.offlineauth
 
 
 
-
 object HeyCyanAuthProtocol {
 
      

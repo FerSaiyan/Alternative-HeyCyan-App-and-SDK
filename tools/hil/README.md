@@ -160,7 +160,7 @@ proof that Gmail sent or delivered the message.
    - Pass condition is a new usable `AUTO_LOOP_THUMB_*.jpg` created by the real glasses thumbnail path.
    - Optionally waits for a new `Glasses scene ...` candidate fact when the phone has a compatible Gemma 4 visual model configured.
 
-## Root and Frida on Pixel_9a (since 2026-11-12)
+## Root on Pixel_9a (since 2026-11-12)
 
 `Pixel_9a` is rooted with Magisk v31.1 in the system image's ramdisk
 (`system-images/android-37.2-beta3/google_apis_playstore_ps16k/x86_64/ramdisk.img`; the stock
@@ -169,14 +169,8 @@ does not work; use `adb shell su -c ...`. Only `Shell` has a superuser grant (Ma
 interactive prompt: grants are made in Magisk's Superuser tab). Read-only CI instances boot rooted
 too, and CI's install path is unchanged.
 
-Frida: `/data/local/tmp/frida-server-17.15.5` (matches the host's frida 17.15.5):
-
-```bash
-adb -s emulator-5614 shell "su -c '/data/local/tmp/frida-server-17.15.5 -D >/dev/null 2>&1 </dev/null'"
-frida -D emulator-5614 -f <package> -l script.js     # or -p <pid> of a foreground app
-```
-
-
+- The official HeyCyan app (`com.glasssutdio.wear`) cannot run here as a sideload: Google Play's
+  install protection shows "Get this app from Play" and the app exits.
 
 ## Persistent automation emulator setup
 

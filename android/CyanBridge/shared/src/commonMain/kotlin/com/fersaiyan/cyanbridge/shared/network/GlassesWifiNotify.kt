@@ -31,11 +31,11 @@ sealed interface GlassesWifiNotify {
         override val type: Int get() = TYPE_WIFI_ERROR
         val isNoisyVendorError: Boolean get() = code == NOISY_WIFI_ERROR_CODE
 
-         
-
-
-
-
+        /**
+         * What the glasses mean (AM01CY 2.00.10):
+         * 1 = their transfer session was torn down, 2 = their watchdog fired because nothing connected or downloaded
+         * for ~32 s after their Wi-Fi Direct came up, 3 = the phone connected and then disconnected.
+         */
         val reasonDescription: String?
             get() = when (reason) {
                 1 -> "glasses ended the transfer session"
