@@ -286,6 +286,24 @@ internal class GlassesMediaSyncCoordinator(
             return
         }
 
+        // Glasses that refused activation on this connection also refuse the Wi-Fi start: say why now
+        // instead of waiting for the sync timeout.
+        com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateTrigger.syncBlockedBy()?.let { blocked ->
+            Log.w("DataDownload", "Sync not started: glasses gate settled as $blocked on this connection")
+            com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.info(
+                com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.SYNC,
+                "sync blocked by glasses activation",
+                mapOf("result" to blocked.name),
+            )
+            if (isHighQualityImageTransfer()) {
+                val text = com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGatePrompt.textFor(blocked)
+                finishHighQualityImageFailure(text?.second ?: "The glasses refused the transfer.")
+                return
+            }
+            com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateTrigger.explain(activity, blocked)
+            return
+        }
+
         // Check WiFi is enabled (required for WiFi Direct / P2P)
         val wifiManager = com.fersaiyan.cyanbridge.network.DeviceWifi.wifiManager(activity)
         if (wifiManager == null) {
