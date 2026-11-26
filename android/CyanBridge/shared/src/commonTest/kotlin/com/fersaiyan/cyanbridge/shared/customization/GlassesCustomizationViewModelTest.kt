@@ -20,6 +20,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -33,7 +34,9 @@ class GlassesCustomizationViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
-    private val glasses = GlassesFirmwareInfo(CustomizationFamily.HEYCYAN, "W610", "AC707N", "2.0.1", "V821_HW1", "1.2.3")
+    private val glasses = GlassesFirmwareInfo(
+        CustomizationFamily.HEYCYAN, "W610", "AC707N", "2.0.1", "V821_HW1", "1.2.3", unitMac = "A4:C1:38:0B:5E:7F",
+    )
 
     /** One `PUT /jobs/{id}/assets/{slot}` the relay received. */
     private data class AssetPut(val path: String, val contentType: String, val headers: Map<String, String>, val size: Int)
@@ -44,6 +47,7 @@ class GlassesCustomizationViewModelTest {
         val bodies = mutableMapOf<String, String>()
         val puts = mutableListOf<AssetPut>()
         var createStatus = 201
+        var createError = """{"error":"subscription_required","message":"Upgrade","currentPlan":"cheap"}"""
         var glasses: GlassesFirmwareInfo? = null
         var jobStatus = "draft"
         var apiDeployed = true
@@ -64,7 +68,7 @@ class GlassesCustomizationViewModelTest {
                 method == "POST" && path == "/api/customization/jobs" -> if (createStatus == 201) {
                     HttpResult(201, """{"job":${job()}}""")
                 } else {
-                    HttpResult(createStatus, """{"error":"subscription_required","message":"Upgrade","currentPlan":"cheap"}""")
+                    HttpResult(createStatus, createError)
                 }
                 path.endsWith("/submit") -> {
                     jobStatus = submitStatus
@@ -158,6 +162,7 @@ class GlassesCustomizationViewModelTest {
 
         val created = Json.parseToJsonElement(platform.bodies.getValue("POST /api/customization/jobs")).jsonObject
         assertEquals("heycyan", created["device_family"]!!.jsonPrimitive.content)
+        assertEquals("A4:C1:38:0B:5E:7F", created["unitMac"]!!.jsonPrimitive.content)
         assertEquals("2.0.1", created["ble_firmware_version"]!!.jsonPrimitive.content)
         assertEquals("8", created["wake_sample_count"]!!.jsonPrimitive.content)
         assertEquals("true", created["options"]!!.jsonObject["disable_led_flash"]!!.jsonPrimitive.content)
@@ -177,6 +182,39 @@ class GlassesCustomizationViewModelTest {
         assertEquals(emptyList(), after.samples)
         assertEquals("queued", after.jobs.single().status)
         assertTrue(after.progress!!.startsWith("Sent"))
+    }
+
+    @Test
+    fun withoutTheUnitMacNothingIsSentAndTheCardSaysWhy() = runTest(dispatcher) {
+        val platform = FakePlatform().apply { glasses = this@GlassesCustomizationViewModelTest.glasses.copy(unitMac = null) }
+        val vm = GlassesCustomizationViewModel(platform, dispatcher)
+
+        vm.toggleExpanded()
+        assertEquals(CustomizationPhase.READY, vm.state.value.phase)
+        vm.setDisableLed(true)
+        vm.setConsent(true)
+        vm.submit()
+
+        assertTrue(platform.calls.none { it.startsWith("POST ") }, "no job may be created: ${platform.calls}")
+        assertEquals(GlassesCustomizationViewModel.UNIT_MAC_MISSING, vm.state.value.progress)
+        assertFalse(vm.state.value.busy)
+    }
+
+    @Test
+    fun aRefusedUnitMacFromTheServerIsExplained() = runTest(dispatcher) {
+        val platform = FakePlatform().apply {
+            glasses = this@GlassesCustomizationViewModelTest.glasses
+            createStatus = 400
+            createError = """{"error":"unit_mac_invalid","message":"unitMac must be a Bluetooth address","field":"unitMac"}"""
+        }
+        val vm = GlassesCustomizationViewModel(platform, dispatcher)
+
+        vm.toggleExpanded()
+        vm.setDisableLed(true)
+        vm.setConsent(true)
+        vm.submit()
+
+        assertEquals(GlassesCustomizationViewModel.UNIT_MAC_MISSING, vm.state.value.progress)
     }
 
     @Test

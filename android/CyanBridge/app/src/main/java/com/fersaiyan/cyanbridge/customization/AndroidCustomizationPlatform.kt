@@ -23,6 +23,7 @@ import com.fersaiyan.cyanbridge.shared.customization.GlassesMicCapture
 import com.fersaiyan.cyanbridge.shared.customization.HttpResult
 import com.fersaiyan.cyanbridge.shared.customization.PickedDocument
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
+import com.fersaiyan.cyanbridge.shared.devices.UnitMac
 import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsFota
 import com.oudmon.ble.base.bluetooth.BleOperateManager
 import kotlinx.coroutines.Dispatchers
@@ -52,10 +53,13 @@ class AndroidCustomizationPlatform(context: Context) : CustomizationPlatform {
                 if (!BleOperateManager.getInstance().isConnected) return missing("Connect your HeyCyan glasses, then check again.")
                 val info = GlassesDeviceInfoReader.readGlassesDeviceInfo()
                     ?: return missing("The HeyCyan glasses did not report their firmware versions. Check again.")
+                // The glasses' own classic Bluetooth address, read through the vendor SDK (not the BLE scan address).
+                val mac = UnitMac.fromHeyCyanSdk(GlassesDeviceInfoReader.readClassicBluetoothAddress())
                 found(
                     CustomizationFamily.HEYCYAN, name.ifBlank { "HeyCyan" },
                     bleHw = info.hardwareVersion, bleFw = info.firmwareVersion,
                     wifiHw = info.wifiHardwareVersion, wifiFw = info.wifiFirmwareVersion,
+                    unitMac = mac,
                 )
             }
             DeviceClass.EYEVUE -> {
@@ -66,14 +70,23 @@ class AndroidCustomizationPlatform(context: Context) : CustomizationPlatform {
                 val version = info.version ?: return missing("The EyeVue glasses reported no firmware version.")
                 val state = manager.state.value
                 val hardware = listOfNotNull(state.project, state.customer).joinToString("").ifBlank { info.projectCode ?: "BR28" }
-                found(CustomizationFamily.EYEVUE, state.deviceName ?: name.ifBlank { "EyeVue" }, hardware, shortVersion(version), null, null)
+                found(
+                    CustomizationFamily.EYEVUE, state.deviceName ?: name.ifBlank { "EyeVue" }, hardware, shortVersion(version), null, null,
+                    unitMac = info.edrAddress,
+                )
             }
             DeviceClass.TUNEBUDS -> {
                 val manager = TuneBudsManager.getInstance(context)
                 if (!manager.isConnected()) return missing("Connect your TuneBuds glasses, then check again.")
                 val state = manager.refreshVersions()
                 val version = state.firmwareVersion ?: return missing("The TuneBuds glasses did not report their firmware version. Check again.")
-                found(CustomizationFamily.TUNEBUDS, state.model ?: name.ifBlank { "TuneBuds" }, state.model ?: "BT895x", version, null, state.coprocessorVersion)
+                // TuneBuds are reached over classic Bluetooth (SPP) at the address decoded from their advert
+                // (UnitMac.fromTuneBudsAdvert), so the connected address is the unit's classic address.
+                found(
+                    CustomizationFamily.TUNEBUDS, state.model ?: name.ifBlank { "TuneBuds" }, state.model ?: "BT895x", version, null,
+                    state.coprocessorVersion,
+                    unitMac = UnitMac.normalize(manager.state.value.deviceAddress),
+                )
             }
             else -> missing("Select and connect HeyCyan, EyeVue or TuneBuds glasses to customize them.")
         }
@@ -88,6 +101,7 @@ class AndroidCustomizationPlatform(context: Context) : CustomizationPlatform {
         bleFw: String?,
         wifiHw: String?,
         wifiFw: String?,
+        unitMac: String?,
     ): GlassesDetection {
         val ble = versionToken(bleFw) ?: return missing("The glasses reported no Bluetooth firmware version.")
         return GlassesDetection.Found(
@@ -98,6 +112,7 @@ class AndroidCustomizationPlatform(context: Context) : CustomizationPlatform {
                 bleFirmwareVersion = ble,
                 wifiHardwareVersion = versionToken(wifiHw),
                 wifiFirmwareVersion = versionToken(wifiFw),
+                unitMac = unitMac,
             ),
         )
     }

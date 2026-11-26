@@ -34,6 +34,11 @@ data class GlassesFirmwareInfo(
     val bleFirmwareVersion: String,
     val wifiHardwareVersion: String? = null,
     val wifiFirmwareVersion: String? = null,
+    /**
+     * The unit's classic Bluetooth address (`AA:BB:CC:DD:EE:FF`, see [com.fersaiyan.cyanbridge.shared.devices.UnitMac]);
+     * the build is tied to it. Null when the glasses did not report it: then no request is sent.
+     */
+    val unitMac: String? = null,
 ) {
     val label: String
         get() = buildString {
@@ -282,6 +287,7 @@ object CustomizationJson {
         val g = request.glasses
         put("device_family", g.family.wire)
         put("device_model", g.model)
+        g.unitMac?.let { put("unitMac", it) }
         put("ble_hardware_version", g.bleHardwareVersion)
         put("ble_firmware_version", g.bleFirmwareVersion)
         g.wifiHardwareVersion?.takeIf { it.isNotBlank() }?.let { put("wifi_hardware_version", it) }
