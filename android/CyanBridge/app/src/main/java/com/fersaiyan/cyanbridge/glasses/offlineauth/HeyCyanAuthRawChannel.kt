@@ -7,7 +7,6 @@ import com.oudmon.ble.base.bluetooth.LargeDataParser
 import com.oudmon.ble.base.bluetooth.BleOperateManager
 import com.oudmon.ble.base.bluetooth.queue.BleDataBean
 import com.oudmon.ble.base.bluetooth.queue.BleThreadManager
-import com.oudmon.ble.base.communication.LargeDataHandler
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
@@ -35,7 +34,13 @@ object HeyCyanAuthRawChannel {
     private const val TAG = "HeyCyanAuthRaw"
 
      
-    private const val PACKAGE_LENGTH = 244
+
+
+
+
+
+
+    internal const val PACKAGE_LENGTH = 20
 
     private val BC_HEADER = HeyCyanAuthProtocol.BC_HEADER
     private val RCSP_B0 = 0xFE
@@ -88,7 +93,7 @@ object HeyCyanAuthRawChannel {
     private fun writeRaw(frame: ByteArray) {
          
         resetVendorParser()
-        runCatching { LargeDataHandler.getInstance().packageLength() }  
+         
         BleThreadManager.getInstance().addData(BleDataBean(frame, PACKAGE_LENGTH))
         Log.d(TAG, "wrote raw frame len=${frame.size} head=0x%02X".format(frame.firstOrNull()?.toInt()?.and(0xFF) ?: 0))
     }
