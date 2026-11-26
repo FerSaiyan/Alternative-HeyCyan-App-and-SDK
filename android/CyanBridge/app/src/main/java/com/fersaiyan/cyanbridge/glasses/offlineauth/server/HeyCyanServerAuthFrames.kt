@@ -138,13 +138,18 @@ object HeyCyanServerAuthFrames {
 
 
 
-
     fun challengeFromReply(replyPayload: ByteArray): ByteArray? {
-        if (replyPayload.isEmpty()) return null
-        var body = replyPayload
-        if (body.size >= 2 && (body[0].toInt() and 0xFF) == SUBOP_CHALLENGE && (body[1].toInt() and 0xFF) == 0x01) {
-            body = body.copyOfRange(2, body.size)
-        }
-        return body.takeIf { it.isNotEmpty() }
+         
+         
+         
+        if (replyPayload.size < CHALLENGE_HEADER_LEN + CHALLENGE_LEN) return null
+        if ((replyPayload[0].toInt() and 0xFF) != SUBOP_CHALLENGE) return null
+        if ((replyPayload[1].toInt() and 0xFF) == 0) return null
+        val len = (replyPayload[2].toInt() and 0xFF) or ((replyPayload[3].toInt() and 0xFF) shl 8)
+        if (len != CHALLENGE_LEN) return null
+        return replyPayload.copyOfRange(CHALLENGE_HEADER_LEN, CHALLENGE_HEADER_LEN + CHALLENGE_LEN)
     }
+
+    private const val CHALLENGE_HEADER_LEN = 4
+    const val CHALLENGE_LEN = 16
 }

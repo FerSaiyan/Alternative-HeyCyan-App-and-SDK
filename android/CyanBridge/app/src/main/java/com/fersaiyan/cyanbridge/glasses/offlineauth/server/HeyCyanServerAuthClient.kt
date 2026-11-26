@@ -123,7 +123,7 @@ class HeyCyanServerAuthClient(
         val keyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
         val pubB64 = Base64.getEncoder().encodeToString(keyPair.public.encoded)  
         val reqJson = JSONObject()
-            .put("keyType", 1)
+            .put("keyType", "aiKeys")
             .put("publicKey", pubB64)
             .put("type", 1)
             .put("app", config.appId)

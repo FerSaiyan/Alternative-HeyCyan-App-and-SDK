@@ -34,7 +34,7 @@ class HeyCyanServerGateUnlockerTest {
         private val ownMac: ByteArray,
         private val clock: Long,
         private val bonded: Boolean = true,
-        private val challenge: ByteArray = byteArrayOf(9, 8, 7, 6),
+        private val challenge: ByteArray = ByteArray(16) { (9 - it).toByte() },
         private val connected: Boolean = true,
          
         private val requiresClock: Boolean = false,
@@ -55,7 +55,7 @@ class HeyCyanServerGateUnlockerTest {
             val mode = p.payload[1].toInt() and 0xFF
             return when {
                 subop == HeyCyanServerAuthFrames.SUBOP_CHALLENGE ->  
-                    AuthResponse(0x72, byteArrayOf(0x01, 0x01) + challenge)
+                    AuthResponse(0x72, byteArrayOf(0x01, 0x01, 0x10, 0x00) + challenge)
                 subop == HeyCyanServerAuthFrames.SUBOP_WRITE && mode == HeyCyanServerAuthFrames.MODE_WRITE_TICKET -> {
                     val start = HeyCyanServerAuthFrames.readLe32(p.payload, 4)  
                     val end = HeyCyanServerAuthFrames.readLe32(p.payload, 8)

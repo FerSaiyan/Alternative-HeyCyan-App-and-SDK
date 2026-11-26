@@ -94,13 +94,22 @@ class HeyCyanServerAuthFramesTest {
     }
 
     @Test
-    fun challengeFromReplyStripsLeadingEchoAndReturnsBytes() {
-        val challenge = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)
+    fun challengeFromReplyReturnsOnlyThe16ChallengeBytes() {
          
-        assertArrayEquals(challenge, HeyCyanServerAuthFrames.challengeFromReply(byteArrayOf(0x01, 0x01) + challenge))
+        val challenge = ByteArray(16) { (0x60 + it).toByte() }
+        val reply = byteArrayOf(0x01, 0x01, 0x10, 0x00) + challenge
+        assertArrayEquals(challenge, HeyCyanServerAuthFrames.challengeFromReply(reply))
          
-        assertArrayEquals(challenge, HeyCyanServerAuthFrames.challengeFromReply(challenge))
-         
+        assertEquals(32, HeyCyanSignatureCodec.encodeHex(HeyCyanServerAuthFrames.challengeFromReply(reply)!!).length)
+    }
+
+    @Test
+    fun challengeFromReplyRejectsRefusalsAndOtherLayouts() {
+        val challenge = ByteArray(16) { it.toByte() }
+        assertNull("status 0 = refused", HeyCyanServerAuthFrames.challengeFromReply(byteArrayOf(0x01, 0x00, 0x10, 0x00) + challenge))
+        assertNull("wrong length field", HeyCyanServerAuthFrames.challengeFromReply(byteArrayOf(0x01, 0x01, 0x08, 0x00) + challenge))
+        assertNull("not a challenge reply", HeyCyanServerAuthFrames.challengeFromReply(byteArrayOf(0x02, 0x01, 0x10, 0x00) + challenge))
+        assertNull("truncated", HeyCyanServerAuthFrames.challengeFromReply(byteArrayOf(0x01, 0x01, 0x10, 0x00, 0x01)))
         assertNull(HeyCyanServerAuthFrames.challengeFromReply(ByteArray(0)))
     }
 }
