@@ -128,10 +128,15 @@ class HeyCyanServerAuthClient(
             .put("type", 1)
             .put("app", config.appId)
             .toString()
-        val req = Request.Builder().url(base + "encryption/getKeys")
-            .post(reqJson.toByteArray().toRequestBody("application/json; charset=utf-8".toMediaType()))
-            .addHeader("token", config.accountToken)
-            .build()
+         
+        val body = reqJson.toByteArray(Charsets.UTF_8)
+        val target = "/" + base.toHttpPath() + "encryption/getKeys"
+        val headers = HeyCyanRequestSigner(config.bootstrapKeyId, config.bootstrapSecret)
+            .headers("POST", target, body, config.accountToken)
+        val reqBuilder = Request.Builder().url(base + "encryption/getKeys")
+            .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+        headers.forEach { (k, v) -> reqBuilder.addHeader(k, v) }
+        val req = reqBuilder.build()
         val text = http.newCall(req).execute().use { resp ->
             val t = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) {

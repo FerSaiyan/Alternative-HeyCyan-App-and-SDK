@@ -156,10 +156,15 @@ android {
         def heyCyanAuthAltBaseUrl = project.findProperty("HEYCYAN_AUTH_ALT_BASE_URL") ?: ""
         def heyCyanAuthAppId = project.findProperty("HEYCYAN_AUTH_APP_ID") ?: ""
         def heyCyanAuthToken = project.findProperty("HEYCYAN_AUTH_TOKEN") ?: ""
+        // Key id + secret HeyCyan issues to sign getKeys; without them the server path stays inert.
+        def heyCyanAuthBootstrapKeyId = project.findProperty("HEYCYAN_AUTH_BOOTSTRAP_KEY_ID") ?: ""
+        def heyCyanAuthBootstrapSecret = project.findProperty("HEYCYAN_AUTH_BOOTSTRAP_SECRET") ?: ""
         buildConfigField "String", "HEYCYAN_AUTH_BASE_URL", "\"${heyCyanAuthBaseUrl}\""
         buildConfigField "String", "HEYCYAN_AUTH_ALT_BASE_URL", "\"${heyCyanAuthAltBaseUrl}\""
         buildConfigField "String", "HEYCYAN_AUTH_APP_ID", "\"${heyCyanAuthAppId}\""
         buildConfigField "String", "HEYCYAN_AUTH_TOKEN", "\"${heyCyanAuthToken}\""
+        buildConfigField "String", "HEYCYAN_AUTH_BOOTSTRAP_KEY_ID", "\"${heyCyanAuthBootstrapKeyId}\""
+        buildConfigField "String", "HEYCYAN_AUTH_BOOTSTRAP_SECRET", "\"${heyCyanAuthBootstrapSecret}\""
 
         def proCheapSku = project.findProperty("PRO_CHEAP_SKU") ?: "pro_cheap"
         def proStandardSku = project.findProperty("PRO_STANDARD_SKU") ?: "pro_standard"
