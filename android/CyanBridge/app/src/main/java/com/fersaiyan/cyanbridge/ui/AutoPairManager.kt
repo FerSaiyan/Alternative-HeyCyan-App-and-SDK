@@ -17,6 +17,8 @@ import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620Manager
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraSdkModel
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesSession
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesSessionCoordinator
 import com.hjq.permissions.Permission
 import com.hjq.permissions.XXPermissions
 import com.oudmon.ble.base.bluetooth.BleOperateManager
@@ -120,6 +122,7 @@ object AutoPairManager {
                     delay(20_000L)
                     continue
                 }
+                if (!connected) heyCyanDurationsApplied.set(false)
 
                 val attempted = tryConnectOnce(appContext, reason = "loop")
                 if (!attempted) {
@@ -469,11 +472,30 @@ object AutoPairManager {
         }
     }
 
+    /**
+     * The maximum capture durations are a setting on the glasses, so they are sent once per connection. They
+     * use the same command type as the media-sync Wi-Fi start, and the vendor SDK keeps one pending reply per
+     * command type: re-sending them during a sync took the Wi-Fi start's reply (false "did not acknowledge
+     * transfer mode" errors).
+     */
+    private val heyCyanDurationsApplied = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** The HeyCyan link went down: the next connection gets the durations again. */
+    fun onHeyCyanDisconnected() {
+        heyCyanDurationsApplied.set(false)
+    }
+
     private fun scheduleHeyCyanMaximumDurations() {
+        if (!heyCyanDurationsApplied.compareAndSet(false, true)) return
         scope.launch {
             val manager = BleOperateManager.getInstance()
             repeat(60) {
                 if (manager.isConnected) {
+                    if (GlassesSessionCoordinator.isOwnedBy(GlassesSession.MEDIA_SYNC)) {
+                        // Never during a sync; a later loop tick applies them.
+                        heyCyanDurationsApplied.set(false)
+                        return@launch
+                    }
                     setHeyCyanCaptureDuration(dataType = 0x02, seconds = HEY_CYAN_MAX_VIDEO_SECONDS)
                     delay(150L)
                     setHeyCyanCaptureDuration(dataType = 0x06, seconds = HEY_CYAN_MAX_AUDIO_SECONDS)
@@ -481,6 +503,7 @@ object AutoPairManager {
                 }
                 delay(100L)
             }
+            heyCyanDurationsApplied.set(false)
             Log.w(TAG, "HeyCyan maximum capture durations were not applied: connection timed out")
         }
     }

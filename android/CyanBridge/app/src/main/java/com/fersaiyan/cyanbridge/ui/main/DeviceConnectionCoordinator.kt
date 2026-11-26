@@ -200,6 +200,7 @@ internal class DeviceConnectionCoordinator(
                 com.fersaiyan.cyanbridge.glasses.GlassesWifiChipInfo.clear()
                 com.fersaiyan.cyanbridge.glasses.HeyCyanClassicBond.cancel("glasses disconnected")
                 com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateTrigger.onHeyCyanDisconnected()
+                com.fersaiyan.cyanbridge.ui.AutoPairManager.onHeyCyanDisconnected()
             }
             wifiChipLinkUp = false
             wifiChipReadJob?.cancel()
