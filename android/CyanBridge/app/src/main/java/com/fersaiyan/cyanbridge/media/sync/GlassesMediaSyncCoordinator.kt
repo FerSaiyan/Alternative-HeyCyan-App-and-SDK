@@ -239,6 +239,14 @@ internal class GlassesMediaSyncCoordinator(
         }
     }
 
+    /**
+     * Adaptive sync asks for the glasses to own the Wi-Fi Direct group: with the phone as owner several
+     * firmwares accept the HTTP connection but never serve the media list. The HeyCyan app and Custom flows
+     * leave the choice to Android, as the vendor app does.
+     */
+    private fun syncGroupOwnerIntent(): Int? =
+        if (downloadFlowMode == GlassesSyncFlow.ADAPTIVE) ADAPTIVE_GROUP_OWNER_INTENT else null
+
     fun startDataDownload(
         mode: GlassesSyncFlow = GlassesSyncFlow.CUSTOM,
         retryCount: Int = 0,
@@ -454,7 +462,7 @@ internal class GlassesMediaSyncCoordinator(
                         "Official flow connecting to peer: ${target.deviceName} / ${target.deviceAddress}"
                     )
                     downloadP2pLink?.markConnectRequested()
-                    downloadWifiP2pManager?.connectToDevice(target)
+                    downloadWifiP2pManager?.connectToDevice(target, syncGroupOwnerIntent())
                     return
                 }
 
@@ -489,7 +497,7 @@ internal class GlassesMediaSyncCoordinator(
                     "Connecting to peer: ${target.deviceName} / ${target.deviceAddress}"
                 )
                 downloadP2pLink?.markConnectRequested()
-                downloadWifiP2pManager?.connectToDevice(target)
+                downloadWifiP2pManager?.connectToDevice(target, syncGroupOwnerIntent())
             }
 
             override fun onThisDeviceChanged(device: WifiP2pDevice) {
@@ -3037,6 +3045,8 @@ internal class GlassesMediaSyncCoordinator(
         private const val TRANSFER_MODE_COMMAND_TIMEOUT_MS = 10_000L
         private const val CUSTOM_MAX_P2P_RESTARTS = 3
         private const val ADAPTIVE_INITIAL_PHASE_TIMEOUT_MS = 85_000L
+        /** Wi-Fi Direct group-owner intent 0 = prefer the glasses as group owner. */
+        private const val ADAPTIVE_GROUP_OWNER_INTENT = 0
         private const val ADAPTIVE_COMMAND_RETRY_AT_MS = 12_000L
         private const val ADAPTIVE_DISCOVERY_RESTART_AT_MS = 20_000L
         private const val ADAPTIVE_IP_RETRY_AT_MS = 28_000L
