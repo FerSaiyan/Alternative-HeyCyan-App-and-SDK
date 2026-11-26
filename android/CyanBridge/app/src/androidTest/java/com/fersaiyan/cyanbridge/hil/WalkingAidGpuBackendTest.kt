@@ -88,8 +88,19 @@ class WalkingAidGpuBackendTest {
         if (created) modelSource.copyTo(target)
         log("model", "source" to modelArg, "installed" to target.path, "created_by_test" to created,
             "bytes" to target.length(), "sha256" to sha256(target))
+        // Optional GPU companion (wg_gpu_model): installed where WalkingAidModelInstaller puts it, same rules.
+        val gpuTarget = File(context.filesDir, "yolo11n_gpu_floatio.tflite")
+        val gpuCreated = args.getString("wg_gpu_model")?.takeIf { it.isNotBlank() && !gpuTarget.exists() }?.let { arg ->
+            stageFile(arg).copyTo(gpuTarget); true
+        } ?: false
+        log("gpu_model", "installed" to gpuTarget.exists(), "created_by_test" to gpuCreated,
+            "sha256" to gpuTarget.takeIf { it.isFile }?.let(::sha256))
         try {
             acceleratorProbe(target)
+            // Raw CompiledModel outputs per model file (|-separated; staged like wg_model) on CPU / GPU fp16 / GPU fp32.
+            args.getString("wg_raw_models")?.split('|')?.map(String::trim)?.filter(String::isNotEmpty)?.forEach { path ->
+                runCatching { rawProbe(stageFile(path), fixtureDir) }.onFailure { log("raw", "model" to path, "error" to it.toString()) }
+            }
 
             val tCpu = System.nanoTime()
             val cpu = LiteRtVisionBackend(context, LocalComputeBackend.CPU, loadDepth = false)
@@ -176,6 +187,7 @@ class WalkingAidGpuBackendTest {
             assertTrue("GPU backend produced no detection results (${gpu.detectorInitError})", gpuOk > 0)
         } finally {
             if (created) target.delete()
+            if (gpuCreated) gpuTarget.delete()
         }
     }
 
@@ -184,6 +196,72 @@ class WalkingAidGpuBackendTest {
      * types a GPU CompiledModel of the same file asks for (OpenCL/GL/AHWB types mean the GPU accelerator owns the
      * input; HostMemory only suggests the CPU took the graph over).
      */
+    /** First fixture image through CompiledModel on CPU and GPU: per-output min/max/mean and scores >= 0.35. */
+    private fun rawProbe(model: File, fixtureDir: File) {
+        val rgb = fixtureDir.listFiles { f -> f.name.endsWith(".rgb") }!!.minByOrNull { it.name }!!
+        val bytes = rgb.readBytes()
+        val meta = Interpreter(model).use { itp ->
+            val input = itp.getInputTensor(0)
+            Triple(input.dataType(), (0 until itp.outputTensorCount).map { i ->
+                val t = itp.getOutputTensor(i)
+                listOf(t.name(), t.dataType(), t.quantizationParams().scale, t.quantizationParams().zeroPoint)
+            }, input.shape().contentToString())
+        }
+        val (inType, outs, inShape) = meta
+        val runs = listOf(
+            "cpu" to CompiledModel.Options(Accelerator.CPU),
+            "gpu_fp16" to CompiledModel.Options(Accelerator.GPU).apply {
+                gpuOptions = CompiledModel.GpuOptions(precision = CompiledModel.GpuOptions.Precision.FP16)
+            },
+            "gpu_fp32" to CompiledModel.Options(Accelerator.GPU).apply {
+                gpuOptions = CompiledModel.GpuOptions(precision = CompiledModel.GpuOptions.Precision.FP32)
+            },
+        )
+        for ((label, options) in runs) {
+            val env = Environment.create()
+            try {
+                val compiled = CompiledModel.create(model.path, options, env)
+                try {
+                    val ins = compiled.createInputBuffers()
+                    val outBufs = compiled.createOutputBuffers()
+                    if (inType == org.tensorflow.lite.DataType.FLOAT32) {
+                        ins[0].writeFloat(FloatArray(bytes.size) { (bytes[it].toInt() and 0xFF) / 255f })
+                    } else {
+                        ins[0].writeInt8(bytes)
+                    }
+                    compiled.run(ins, outBufs)
+                    val stats = JSONArray()
+                    outBufs.forEachIndexed { i, buf ->
+                        val (name, type, scale, zero) = outs[i]
+                        val values: FloatArray = if (type == org.tensorflow.lite.DataType.FLOAT32) {
+                            buf.readFloat()
+                        } else {
+                            val sc = scale as Float; val zp = zero as Int
+                            buf.readInt8().let { raw ->
+                                FloatArray(raw.size) { j ->
+                                    val q = if (type == org.tensorflow.lite.DataType.UINT8) raw[j].toInt() and 0xFF else raw[j].toInt()
+                                    if (sc == 0f) q.toFloat() else (q - zp) * sc
+                                }
+                            }
+                        }
+                        stats.put(JSONObject(mapOf("name" to name, "type" to type.toString(), "n" to values.size,
+                            "min" to (values.minOrNull() ?: 0f).toDouble(), "max" to (values.maxOrNull() ?: 0f).toDouble(),
+                            "mean" to values.average(), "ge035" to values.count { it >= 0.35f })))
+                    }
+                    log("raw", "model" to model.name, "run" to label, "input" to "$inType $inShape", "image" to rgb.name,
+                        "outputs" to stats)
+                    ins.forEach { it.close() }; outBufs.forEach { it.close() }
+                } finally {
+                    compiled.close()
+                }
+            } catch (t: Throwable) {
+                log("raw", "model" to model.name, "run" to label, "error" to t.toString())
+            } finally {
+                env.close()
+            }
+        }
+    }
+
     private fun acceleratorProbe(model: File) {
         val env = runCatching { Environment.create() }.getOrElse {
             log("probe", "error" to it.toString())

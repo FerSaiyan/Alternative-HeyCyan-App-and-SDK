@@ -77,6 +77,7 @@ object WalkingAidModelInstaller {
         if (target.exists()) target.delete()
         check(partial.renameTo(target)) { "Could not install ${entry.displayName}" }
         installNpuCompanion(context, entry) { percent -> onProgress(WalkingAidModelDownloadProgress(percent.toLong(), 100L)) }
+        installGpuCompanion(context, entry)
         if (entry.id in NPU_MODELS) installReader(context) { percent -> onProgress(WalkingAidModelDownloadProgress(percent.toLong(), 100L)) }
     }
 
@@ -97,12 +98,31 @@ object WalkingAidModelInstaller {
     }
 
     /**
-     * For detectors installed before their NPU builds existed (2.5.0 and older): fetch them in the background, plus
-     * the ride/bus reader models that go with YOLO11n.
+     * The float-I/O build of [entry] for the GPU ([WalkingAidModelCatalog.gpuCompanions]), which LiteRtVisionBackend
+     * uses on the GPU. Not fatal: without it Walking Aid stays on the NPU/CPU.
      */
-    fun ensureNpuCompanions(context: Context) {
-        WalkingAidModelCatalog.entries.filter { it.id in NPU_MODELS && isInstalled(context, it) }
-            .forEach { installNpuCompanion(context, it) }
+    suspend fun installGpuCompanion(context: Context, entry: WalkingAidModelCatalogEntry): Boolean {
+        val companion = WalkingAidModelCatalog.gpuCompanions[entry.id] ?: return false
+        if (isInstalled(context, companion)) return true
+        return runCatching { install(context, companion) {} }
+            .onFailure { Log.w(TAG, "GPU build of ${entry.displayName} not installed: ${it.message}") }.isSuccess
+    }
+
+    /** The installed GPU companion of the detector file [detector], if any. */
+    fun gpuCompanionFile(context: Context, detector: File): File? =
+        WalkingAidModelCatalog.entries.firstOrNull { installedFile(context, it).name == detector.name }
+            ?.let { WalkingAidModelCatalog.gpuCompanions[it.id] }
+            ?.takeIf { isInstalled(context, it) }
+            ?.let { installedFile(context, it) }
+
+    /**
+     * For detectors installed before their NPU/GPU builds existed (2.5.x and older): fetch them in the background,
+     * plus the ride/bus reader models that go with YOLO11n.
+     */
+    suspend fun ensureNpuCompanions(context: Context) {
+        val installed = WalkingAidModelCatalog.entries.filter { isInstalled(context, it) }
+        installed.filter { it.id in NPU_MODELS }.forEach { installNpuCompanion(context, it) }
+        installed.forEach { installGpuCompanion(context, it) }
         installReader(context)
     }
 
