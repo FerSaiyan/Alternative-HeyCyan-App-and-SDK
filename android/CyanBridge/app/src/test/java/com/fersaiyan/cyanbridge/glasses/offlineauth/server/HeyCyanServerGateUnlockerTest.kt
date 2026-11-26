@@ -165,16 +165,40 @@ class HeyCyanServerGateUnlockerTest {
     }
 
     @Test
-    fun clockIsSetBeforeAnyTicketCommand() = runBlocking {
+    fun clockIsSetToUtc8ForTheTicketThenRestoredToLocal() = runBlocking {
         val kp = keyPair()
         val glasses = SimServerGlasses(kp.public, macBytes, now, requiresClock = true)
-        val record = byteArrayOf(0x26, 0x11, 0x26, 0x10, 0x00, 0x00, 0x01, 0x2B, 0x01)
+        val local = byteArrayOf(0x26, 0x11, 0x26, 0x02, 0x00, 0x00, 0x01, 0x2B, 0x01)
+        val sent = mutableListOf<ByteArray>()
+        val recording = object : GlassesAuthTransport by glasses {
+            override suspend fun send(frame: ByteArray): AuthResponse {
+                val p = HeyCyanAuthProtocol.parseBcFrame(frame)
+                if (p?.opcode == HeyCyanAuthProtocol.CMD_CLOCK) sent += p.payload
+                return glasses.send(frame)
+            }
+        }
         val unlocker = HeyCyanServerGateUnlocker(
-            glasses, FakeApi(kp), memCache(), provisionedConfig, clockPayload = { record },
+            recording, FakeApi(kp), memCache(), provisionedConfig, clockPayload = { local },
         )
         assertEquals(ServerUnlockResult.SUCCESS, unlocker.unlock(macStr))
         assertEquals(HeyCyanAuthProtocol.CMD_CLOCK, glasses.opcodes.first())
-        assertEquals(1, glasses.opcodes.count { it == HeyCyanAuthProtocol.CMD_CLOCK })
+        assertEquals(HeyCyanAuthProtocol.CMD_CLOCK, glasses.opcodes.last())
+        assertEquals(2, sent.size)
+        assertEquals("ticket clock is UTC+8", 0x11, sent[0][7].toInt())
+        assertEquals("language byte kept", 0x01, sent[0][6].toInt())
+        assertTrue("local record restored last", sent[1].contentEquals(local))
+    }
+
+    @Test
+    fun clockIsRestoredEvenWhenTheTicketIsRefused() = runBlocking {
+        val kp = keyPair()
+        val glasses = SimServerGlasses(kp.public, macBytes, now, bonded = false)
+        val unlocker = HeyCyanServerGateUnlocker(
+            glasses, FakeApi(kp), memCache(), provisionedConfig, clockPayload = { ByteArray(9) },
+        )
+        assertEquals(ServerUnlockResult.AUTH_REJECTED, unlocker.unlock(macStr))
+        assertEquals(HeyCyanAuthProtocol.CMD_CLOCK, glasses.opcodes.last())
+        assertTrue(unlocker.steps.contains("clock-restored"))
     }
 
     @Test

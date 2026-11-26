@@ -52,6 +52,7 @@ enum class ServerUnlockResult {
 
 
 
+
 class HeyCyanServerGateUnlocker(
     private val transport: GlassesAuthTransport,
     private val api: HeyCyanServerAuthApi,
@@ -64,7 +65,11 @@ class HeyCyanServerGateUnlocker(
 
 
 
+
+
+
     private val clockPayload: (() -> ByteArray)? = null,
+    private val nowMillis: () -> Long = System::currentTimeMillis,
 ) {
     val steps: List<String> get() = _steps
     private val _steps = mutableListOf<String>()
@@ -91,7 +96,19 @@ class HeyCyanServerGateUnlocker(
     }
 
     private suspend fun run(mac: String): ServerUnlockResult {
-        syncClock()
+        val local = clockPayload ?: return runTicket(mac)
+        setClock(
+            { HeyCyanAuthProtocol.clockRecordInZone(local(), nowMillis(), HeyCyanAuthProtocol.TICKET_CLOCK_ZONE) },
+            "clock-set",
+        )
+        try {
+            return runTicket(mac)
+        } finally {
+            setClock(local, "clock-restored")
+        }
+    }
+
+    private suspend fun runTicket(mac: String): ServerUnlockResult {
         val cached = cache.getValid(mac)
         if (cached != null) {
             step("cache-hit")
@@ -127,15 +144,14 @@ class HeyCyanServerGateUnlocker(
     }
 
      
-    private suspend fun syncClock() {
-        val record = clockPayload ?: return
+    private suspend fun setClock(record: () -> ByteArray, label: String) {
         try {
             transport.send(HeyCyanAuthProtocol.clockFrame(record()))
-            step("clock-set")
+            step(label)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (t: Throwable) {
-            step("clock-set-failed:${t.message}")
+            step("$label-failed:${t.message}")
         }
     }
 

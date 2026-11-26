@@ -178,6 +178,34 @@ object HeyCyanAuthProtocol {
     fun clockFrame(timeRecord: ByteArray): ByteArray = bcFrame(CMD_CLOCK, timeRecord)
 
      
+    const val CLOCK_RECORD_LEN = 9
+
+     
+
+
+
+
+
+    fun clockRecordInZone(base: ByteArray, nowMillis: Long, zone: java.util.TimeZone): ByteArray {
+        val c = java.util.Calendar.getInstance(zone).apply { timeInMillis = nowMillis + 1_000L }
+        fun bcd(v: Int): Byte = (((v / 10) shl 4) or (v % 10)).toByte()
+        val out = base.copyOf(CLOCK_RECORD_LEN)
+        out[0] = bcd(c.get(java.util.Calendar.YEAR) % 2000)
+        out[1] = bcd(c.get(java.util.Calendar.MONTH) + 1)
+        out[2] = bcd(c.get(java.util.Calendar.DAY_OF_MONTH))
+        out[3] = bcd(c.get(java.util.Calendar.HOUR_OF_DAY))
+        out[4] = bcd(c.get(java.util.Calendar.MINUTE))
+        out[5] = bcd(c.get(java.util.Calendar.SECOND))
+        val offsetHours = zone.getOffset(nowMillis) / 3_600_000f
+        out[7] = ((((24f + offsetHours) % 24f) * 2f) + 1f).toInt().toByte()
+        out[8] = 0x01
+        return out
+    }
+
+     
+    val TICKET_CLOCK_ZONE: java.util.TimeZone = java.util.TimeZone.getTimeZone("GMT+08:00")
+
+     
     fun capabilityQueryFrame(): ByteArray = bcFrame(CMD_CAPABILITY, byteArrayOf(0x01, 0x00))
 
      

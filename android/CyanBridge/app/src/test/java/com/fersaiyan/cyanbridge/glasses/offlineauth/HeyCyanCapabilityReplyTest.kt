@@ -37,4 +37,16 @@ class HeyCyanCapabilityReplyTest {
             assertTrue("${c.label}: bind required", req.bindRequired)
         }
     }
+
+     
+    @Test
+    fun clockRecordIsWrittenInTheRequestedZone() {
+        val instant = java.time.Instant.parse("2026-11-26T05:00:00Z").toEpochMilli()
+        val base = byteArrayOf(0, 0, 0, 0, 0, 0, 0x01, 0, 0)
+        val utc8 = HeyCyanAuthProtocol.clockRecordInZone(base, instant, HeyCyanAuthProtocol.TICKET_CLOCK_ZONE)
+        assertEquals("26 11 26 13 00 01 01 11 01", utc8.joinToString(" ") { "%02x".format(it) })
+        val saoPaulo = HeyCyanAuthProtocol.clockRecordInZone(base, instant, java.util.TimeZone.getTimeZone("America/Sao_Paulo"))
+        assertEquals("26 11 26 02 00 01 01 2b 01", saoPaulo.joinToString(" ") { "%02x".format(it) })
+    }
 }
+
