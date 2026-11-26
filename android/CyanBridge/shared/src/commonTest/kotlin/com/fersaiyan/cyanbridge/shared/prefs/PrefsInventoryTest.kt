@@ -80,6 +80,8 @@ class PrefsInventoryTest {
         device_profile/last_user_overridden BOOLEAN false
         device_profile/offline_native_auth_enabled BOOLEAN false
         device_profile/override_* STRING null
+        device_profile/server_ticket_auth_enabled BOOLEAN true
+        device_profile/server_ticket_* STRING null
         version_check/last_version_check_time LONG 0
         version_check/reminded_version STRING ""
         relay_server/base_url STRING null
