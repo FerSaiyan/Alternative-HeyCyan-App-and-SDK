@@ -114,12 +114,13 @@ class HeyCyanServerDeviceAuthOrderTest {
     }
 
     @Test
-    fun legacyPathUnchangedWhenNoServerStep() = runBlocking {
+    fun withoutServerStepTheUnitIsReportedAsNeedingActivation() = runBlocking {
         val events = mutableListOf<String>()
         val unit = FakeServerUnit(events, HeyCyanAuthProtocol.SERVER_BIND_UNREGISTERED)
         val m = HeyCyanOfflineAuthStateMachine(transport = unit, serverDeviceAuth = null)
          
-        runCatching { m.unlock() }
-        assertTrue("no server step in legacy mode", !events.contains("server"))
+        assertEquals(OfflineUnlockResult.ACTIVATION_UNAVAILABLE, m.unlock())
+        assertEquals(listOf("capability"), events)
+        assertEquals(false, m.deviceAuthOk)
     }
 }

@@ -23,6 +23,13 @@ object HeyCyanAuthProtocol {
     const val CMD_CAPABILITY = 0x47
 
      
+
+
+
+
+    const val CMD_CLOCK = 0x40
+
+     
     const val CMD_BIND = 0x71
 
      
@@ -166,6 +173,9 @@ object HeyCyanAuthProtocol {
     }
 
      
+
+     
+    fun clockFrame(timeRecord: ByteArray): ByteArray = bcFrame(CMD_CLOCK, timeRecord)
 
      
     fun capabilityQueryFrame(): ByteArray = bcFrame(CMD_CAPABILITY, byteArrayOf(0x01, 0x00))

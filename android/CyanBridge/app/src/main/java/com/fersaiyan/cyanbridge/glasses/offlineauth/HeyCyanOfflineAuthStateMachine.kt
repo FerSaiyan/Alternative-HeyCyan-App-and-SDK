@@ -31,6 +31,12 @@ enum class OfflineUnlockResult {
 
      
     IN_PROGRESS,
+
+     
+
+
+
+    ACTIVATION_UNAVAILABLE,
 }
 
  
@@ -60,6 +66,12 @@ class HeyCyanOfflineAuthStateMachine(
 
 
     private val serverDeviceAuth: (suspend () -> OfflineUnlockResult)? = null,
+     
+
+
+
+
+    private val legacyDeviceAuthAllowed: Boolean = false,
 ) {
      
     val steps: List<String> get() = _steps
@@ -108,6 +120,11 @@ class HeyCyanOfflineAuthStateMachine(
         log("capability=0x%02X authReq=%b bindReq=%b".format(capByte, requirement.deviceAuthRequired, requirement.bindRequired))
         if (!requirement.anyRequired) {
             return OfflineUnlockResult.NOT_REQUIRED
+        }
+        if (requirement.deviceAuthRequired && serverDeviceAuth == null && !legacyDeviceAuthAllowed) {
+            log("activation-unavailable")
+            deviceAuthOk = false
+            return OfflineUnlockResult.ACTIVATION_UNAVAILABLE
         }
 
         if (serverDeviceAuth != null) {

@@ -5,6 +5,7 @@ import com.fersaiyan.cyanbridge.glasses.offlineauth.GlassesAuthTransport
 import com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanAuthProtocol
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.security.KeyPair
@@ -35,11 +36,20 @@ class HeyCyanServerGateUnlockerTest {
         private val bonded: Boolean = true,
         private val challenge: ByteArray = byteArrayOf(9, 8, 7, 6),
         private val connected: Boolean = true,
+         
+        private val requiresClock: Boolean = false,
     ) : GlassesAuthTransport {
         var gateOpen = false; private set
+        val opcodes = mutableListOf<Int>()
+        private var clockSet = false
         override fun isConnected() = connected
         override suspend fun send(frame: ByteArray): AuthResponse {
             val p = HeyCyanAuthProtocol.parseBcFrame(frame) ?: error("bad frame/CRC")
+            opcodes += p.opcode
+            if (p.opcode == HeyCyanAuthProtocol.CMD_CLOCK) {
+                clockSet = true
+                return AuthResponse(HeyCyanAuthProtocol.CMD_CLOCK, byteArrayOf(0x00))
+            }
             assertEquals(HeyCyanServerAuthFrames.CMD_DEVICE_AUTH, p.opcode)
             val subop = p.payload[0].toInt() and 0xFF
             val mode = p.payload[1].toInt() and 0xFF
@@ -52,7 +62,7 @@ class HeyCyanServerGateUnlockerTest {
                     val sig = p.payload.copyOfRange(12, 12 + 256)
                     val msg = HeyCyanServerAuthFrames.signedMessage(ownMac, start, end)
                     val nowDevice = HeyCyanServerAuthFrames.toDeviceEpoch(clock)
-                    val ok = bonded && nowDevice in start..end && Signature.getInstance("SHA256withRSA").run {
+                    val ok = bonded && (clockSet || !requiresClock) && nowDevice in start..end && Signature.getInstance("SHA256withRSA").run {
                         initVerify(publicKey); update(msg); verify(sig)
                     }
                     if (ok) gateOpen = true
@@ -126,7 +136,7 @@ class HeyCyanServerGateUnlockerTest {
     }
 
     @Test
-    fun rejectedWhenNotBondedButValidTicketIsKeptForRetry() = runBlocking {
+    fun refusedFreshTicketIsDroppedFromTheCache() = runBlocking {
         val kp = keyPair()
         val glasses = SimServerGlasses(kp.public, macBytes, now, bonded = false)
         val api = FakeApi(kp)
@@ -134,8 +144,54 @@ class HeyCyanServerGateUnlockerTest {
         val r = HeyCyanServerGateUnlocker(glasses, api, cache, provisionedConfig).unlock(macStr)
         assertEquals(ServerUnlockResult.AUTH_REJECTED, r)
          
+        assertNull(cache.peek(macStr))
+        assertEquals(1, api.calls)
+    }
+
+    @Test
+    fun refusedCachedTicketIsReplacedByOneFreshFetch() = runBlocking {
+        val kp = keyPair()
+        val api = FakeApi(kp)
+        val cache = memCache()
          
-        assertTrue(cache.getValid(macStr, now) != null)
+        val stale = FakeApi(keyPair())
+        cache.put(stale.fetchTicket(macStr, ByteArray(0)))
+        val glasses = SimServerGlasses(kp.public, macBytes, now)
+        val unlocker = HeyCyanServerGateUnlocker(glasses, api, cache, provisionedConfig)
+        assertEquals(ServerUnlockResult.SUCCESS, unlocker.unlock(macStr))
+        assertTrue(glasses.gateOpen)
+        assertEquals("exactly one fresh fetch after the cached ticket was refused", 1, api.calls)
+        assertTrue(unlocker.steps.containsAll(listOf("cache-hit", "cached-ticket-rejected", "fetched-ticket", "gate-opened")))
+    }
+
+    @Test
+    fun clockIsSetBeforeAnyTicketCommand() = runBlocking {
+        val kp = keyPair()
+        val glasses = SimServerGlasses(kp.public, macBytes, now, requiresClock = true)
+        val record = byteArrayOf(0x26, 0x11, 0x26, 0x10, 0x00, 0x00, 0x01, 0x2B, 0x01)
+        val unlocker = HeyCyanServerGateUnlocker(
+            glasses, FakeApi(kp), memCache(), provisionedConfig, clockPayload = { record },
+        )
+        assertEquals(ServerUnlockResult.SUCCESS, unlocker.unlock(macStr))
+        assertEquals(HeyCyanAuthProtocol.CMD_CLOCK, glasses.opcodes.first())
+        assertEquals(1, glasses.opcodes.count { it == HeyCyanAuthProtocol.CMD_CLOCK })
+    }
+
+    @Test
+    fun clockFailureDoesNotBlockTheUnlock() = runBlocking {
+        val kp = keyPair()
+        val inner = SimServerGlasses(kp.public, macBytes, now)
+        val noClockReply = object : GlassesAuthTransport by inner {
+            override suspend fun send(frame: ByteArray): AuthResponse {
+                if (HeyCyanAuthProtocol.parseBcFrame(frame)?.opcode == HeyCyanAuthProtocol.CMD_CLOCK) error("timeout")
+                return inner.send(frame)
+            }
+        }
+        val unlocker = HeyCyanServerGateUnlocker(
+            noClockReply, FakeApi(kp), memCache(), provisionedConfig, clockPayload = { ByteArray(9) },
+        )
+        assertEquals(ServerUnlockResult.SUCCESS, unlocker.unlock(macStr))
+        assertTrue(unlocker.steps.any { it.startsWith("clock-set-failed") })
     }
 
     @Test

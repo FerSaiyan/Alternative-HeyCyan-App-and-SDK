@@ -81,7 +81,15 @@ object HeyCyanGatePrompt {
 
             OfflineUnlockResult.AUTH_FAILED ->
                 "Could not activate" to
-                    "The glasses did not accept the activation handshake. Reconnect and try again."
+                    "The glasses did not accept the activation. Check that your phone's date and time are " +
+                    "set automatically, then reconnect and try again."
+
+            OfflineUnlockResult.ACTIVATION_UNAVAILABLE ->
+                "Glasses need online activation" to
+                    "This glasses firmware blocks photos, video and Wi-Fi media sync until the glasses are " +
+                    "activated online through HeyCyan's service. CyanBridge can't do that activation yet, so " +
+                    "these features won't work from CyanBridge on this firmware for now. Bluetooth audio " +
+                    "still works."
 
             OfflineUnlockResult.NOT_CONNECTED,
             OfflineUnlockResult.TRANSPORT_ERROR,

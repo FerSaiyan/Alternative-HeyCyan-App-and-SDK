@@ -23,6 +23,7 @@ import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
 
 
 
+
 class HeyCyanOfflineAuthCoordinator(
      
     private val isEnabled: () -> Boolean = { AppPrefs.DeviceProfile.offlineNativeAuthEnabled.get() },
@@ -37,6 +38,8 @@ class HeyCyanOfflineAuthCoordinator(
 
     private val serverDeviceAuthFactory: (GlassesAuthTransport) -> (suspend () -> OfflineUnlockResult)? =
         ::defaultServerDeviceAuth,
+     
+    private val legacyDeviceAuthAllowed: Boolean = false,
 ) {
      
 
@@ -50,7 +53,12 @@ class HeyCyanOfflineAuthCoordinator(
             Log.i(TAG, "offline auth disabled and server path inactive; not attempting")
             return OfflineUnlockResult.DISABLED
         }
-        val machine = HeyCyanOfflineAuthStateMachine(transport, symmetricAuth, serverDeviceAuth = serverDeviceAuth)
+        val machine = HeyCyanOfflineAuthStateMachine(
+            transport,
+            symmetricAuth,
+            serverDeviceAuth = serverDeviceAuth,
+            legacyDeviceAuthAllowed = legacyDeviceAuthAllowed,
+        )
         val result = machine.unlock()
         HeyCyanGateState.recordRun(machine.lastCapabilityByte, machine.deviceAuthOk, machine.bindOk, result)
         Log.i(TAG, "offline unlock result=$result (server=${serverDeviceAuth != null}) steps=${machine.steps}")
@@ -71,6 +79,7 @@ class HeyCyanOfflineAuthCoordinator(
                 cache = HeyCyanTicketCache(PrefsTicketStore()),
                 config = config,
                 log = { Log.i(TAG, "server-gate: $it") },
+                clockPayload = { com.oudmon.ble.base.communication.bigData.bean.SyncTime(1).subData },
             )
             return { unlocker.unlock(mac).toOfflineResult() }
         }

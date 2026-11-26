@@ -2,6 +2,7 @@ package com.fersaiyan.cyanbridge.glasses.offlineauth.server
 
 import com.fersaiyan.cyanbridge.glasses.offlineauth.AuthResponse
 import com.fersaiyan.cyanbridge.glasses.offlineauth.GlassesAuthTransport
+import com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanAuthProtocol
 import com.fersaiyan.cyanbridge.glasses.offlineauth.OfflineUnlockResult
 
  
@@ -50,6 +51,7 @@ enum class ServerUnlockResult {
 
 
 
+
 class HeyCyanServerGateUnlocker(
     private val transport: GlassesAuthTransport,
     private val api: HeyCyanServerAuthApi,
@@ -58,6 +60,11 @@ class HeyCyanServerGateUnlocker(
      
     private val preferTicket: Boolean = true,
     private val log: (String) -> Unit = {},
+     
+
+
+
+    private val clockPayload: (() -> ByteArray)? = null,
 ) {
     val steps: List<String> get() = _steps
     private val _steps = mutableListOf<String>()
@@ -84,32 +91,51 @@ class HeyCyanServerGateUnlocker(
     }
 
     private suspend fun run(mac: String): ServerUnlockResult {
+        syncClock()
         val cached = cache.getValid(mac)
-        val ticket = if (cached != null) {
+        if (cached != null) {
             step("cache-hit")
-            cached
+            if (present(cached)) return ServerUnlockResult.SUCCESS
+             
+             
+            step("cached-ticket-rejected")
+            cache.clear(mac)
         } else {
             step("cache-miss")
-            val challenge = requestChallenge()
-            val fetched = if (preferTicket) api.fetchTicket(mac, challenge) else api.fetchOnlineAuth(mac, challenge)
-            cache.put(fetched)
-            step("fetched-ticket")
-            fetched
         }
 
+        val challenge = requestChallenge()
+        val fetched = if (preferTicket) api.fetchTicket(mac, challenge) else api.fetchOnlineAuth(mac, challenge)
+        cache.put(fetched)
+        step("fetched-ticket")
+        if (present(fetched)) return ServerUnlockResult.SUCCESS
+         
+        step("fresh-ticket-rejected")
+        cache.clear(mac)
+        return ServerUnlockResult.AUTH_REJECTED
+    }
+
+     
+    private suspend fun present(ticket: ServerSignedTicket): Boolean {
         val frame = HeyCyanServerAuthFrames.serverSignatureFrame(
             ticket.issuedEpoch, ticket.expiresEpoch, ticket.signature,
         )
         val resp: AuthResponse = transport.send(frame)
-        return if (HeyCyanServerAuthFrames.isAuthAccepted(resp.payload)) {
-            step("gate-opened")
-            ServerUnlockResult.SUCCESS
-        } else {
-             
-             
-             
-            step("auth-rejected")
-            ServerUnlockResult.AUTH_REJECTED
+        val accepted = HeyCyanServerAuthFrames.isAuthAccepted(resp.payload)
+        step(if (accepted) "gate-opened" else "auth-rejected")
+        return accepted
+    }
+
+     
+    private suspend fun syncClock() {
+        val record = clockPayload ?: return
+        try {
+            transport.send(HeyCyanAuthProtocol.clockFrame(record()))
+            step("clock-set")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            step("clock-set-failed:${t.message}")
         }
     }
 
