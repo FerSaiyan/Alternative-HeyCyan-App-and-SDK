@@ -62,6 +62,22 @@ object HeyCyanAuthProtocol {
     const val BIND_RESULT_REJECTED = 0
 
      
+     
+     
+     
+     
+     
+     
+
+    const val SERVER_BIND_LINKED = 1
+    const val SERVER_BIND_UNREGISTERED = 2
+    const val SERVER_BIND_OTHER_CONTROLLER = 0
+
+     
+    fun serverBindPressed(payload: ByteArray): Boolean =
+        payload.size >= 2 && (payload[0].toInt() and 0xFF) == BIND_MODE_BIND && (payload[1].toInt() and 0xFF) != 0
+
+     
     val DEFAULT_USER_ID: ByteArray = byteArrayOf(0x01)
 
      

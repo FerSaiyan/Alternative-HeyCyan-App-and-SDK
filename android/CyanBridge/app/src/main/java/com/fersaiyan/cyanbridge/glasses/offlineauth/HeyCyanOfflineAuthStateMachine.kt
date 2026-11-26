@@ -113,12 +113,8 @@ class HeyCyanOfflineAuthStateMachine(
         if (serverDeviceAuth != null) {
              
              
-            if (requirement.bindRequired) {
-                when (val r = runBind()) {
-                    OfflineUnlockResult.SUCCESS, OfflineUnlockResult.ALREADY_UNLOCKED -> Unit
-                    else -> return r
-                }
-            }
+             
+             
             if (requirement.deviceAuthRequired) {
                 log("server-device-auth")
                 when (val r = serverDeviceAuth.invoke()) {
@@ -129,6 +125,12 @@ class HeyCyanOfflineAuthStateMachine(
                     }
                 }
                 deviceAuthOk = true
+            }
+            if (requirement.bindRequired) {
+                when (val r = runServerUnitBind()) {
+                    OfflineUnlockResult.SUCCESS, OfflineUnlockResult.ALREADY_UNLOCKED -> Unit
+                    else -> return r
+                }
             }
         } else {
              
@@ -174,6 +176,43 @@ class HeyCyanOfflineAuthStateMachine(
             payload[0].toInt() and 0xFF == HeyCyanAuthProtocol.RCSP_TYPE_CHALLENGE ->
             payload.copyOfRange(1, payload.size)
         else -> null
+    }
+
+     
+
+
+
+
+    private suspend fun runServerUnitBind(): OfflineUnlockResult {
+        val statusResp = transport.send(HeyCyanAuthProtocol.bindStatusFrame())
+        when (val status = HeyCyanAuthProtocol.bindStatusOf(statusResp.payload)) {
+            HeyCyanAuthProtocol.SERVER_BIND_LINKED -> {
+                log("bind-status=linked")
+                bindOk = true
+                return OfflineUnlockResult.ALREADY_UNLOCKED
+            }
+            HeyCyanAuthProtocol.SERVER_BIND_OTHER_CONTROLLER -> {
+                log("bind-status=other-controller")
+                return OfflineUnlockResult.BOUND_TO_OTHER
+            }
+            HeyCyanAuthProtocol.SERVER_BIND_UNREGISTERED -> log("bind-status=unregistered")
+            else -> {
+                log("bind-status=unexpected:${status ?: "none"}")
+                return OfflineUnlockResult.TRANSPORT_ERROR
+            }
+        }
+        transport.onPromptFrontButton()
+        log("bind-prompt-front-button")
+        val pressResp = transport.send(HeyCyanAuthProtocol.bindRequestFrame())
+        return if (HeyCyanAuthProtocol.serverBindPressed(pressResp.payload)) {
+            log("bind=ok")
+            bindOk = true
+            OfflineUnlockResult.SUCCESS
+        } else {
+            log("bind=rejected")
+            bindOk = false
+            OfflineUnlockResult.BIND_REJECTED
+        }
     }
 
     private suspend fun runBind(): OfflineUnlockResult {

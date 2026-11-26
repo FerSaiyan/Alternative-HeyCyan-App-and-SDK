@@ -22,6 +22,7 @@ import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
 
 
 
+
 class HeyCyanOfflineAuthCoordinator(
      
     private val isEnabled: () -> Boolean = { AppPrefs.DeviceProfile.offlineNativeAuthEnabled.get() },
@@ -93,7 +94,10 @@ internal class SdkGlassesAuthTransport(
      
     private val commandTimeoutMs: Long = 6_000L,
      
-    private val bindArmTimeoutMs: Long = 8_000L,
+
+
+
+    private val bindArmTimeoutMs: Long = HeyCyanAuthProtocol.BIND_BUTTON_WINDOW_MS + 5_000L,
 ) : GlassesAuthTransport {
 
     override fun isConnected(): Boolean = channel.isConnected()

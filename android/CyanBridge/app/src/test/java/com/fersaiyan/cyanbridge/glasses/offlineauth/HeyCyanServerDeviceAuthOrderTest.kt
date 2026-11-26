@@ -2,6 +2,7 @@ package com.fersaiyan.cyanbridge.glasses.offlineauth
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -9,76 +10,116 @@ import org.junit.Test
 
 
 
+
 class HeyCyanServerDeviceAuthOrderTest {
 
      
-    private class FakeTransport(val events: MutableList<String>) : GlassesAuthTransport {
+
+
+
+
+    private class FakeServerUnit(
+        val events: MutableList<String>,
+        val registration: Int,
+        val pressed: Boolean = true,
+    ) : GlassesAuthTransport {
+        var ticketAccepted = false
         override fun isConnected() = true
         override suspend fun send(frame: ByteArray): AuthResponse {
             val p = HeyCyanAuthProtocol.parseBcFrame(frame) ?: error("bad frame")
             return when (p.opcode) {
                 HeyCyanAuthProtocol.CMD_CAPABILITY -> {
                     events += "capability"
-                    val pl = ByteArray(15)
-                    pl[HeyCyanAuthProtocol.CAPABILITY_BYTE_INDEX] =
-                        (HeyCyanAuthProtocol.CAP_DEVICE_AUTH_REQUIRED or HeyCyanAuthProtocol.CAP_BIND_REQUIRED).toByte()
+                    val pl = ByteArray(16)
+                    pl[0] = 0x01; pl[1] = 0x09; pl[2] = 0x01
+                    pl[HeyCyanAuthProtocol.CAPABILITY_BYTE_INDEX] = 0xD0.toByte()
                     AuthResponse(HeyCyanAuthProtocol.CMD_CAPABILITY, pl)
                 }
-                HeyCyanAuthProtocol.CMD_BIND -> when (p.payload[0].toInt() and 0xFF) {
-                    HeyCyanAuthProtocol.BIND_MODE_STATUS -> {
-                        events += "bind-status"
-                        AuthResponse(HeyCyanAuthProtocol.CMD_BIND, byteArrayOf(3, HeyCyanAuthProtocol.BIND_STATUS_UNBOUND.toByte()))
+                HeyCyanAuthProtocol.CMD_BIND -> {
+                    if (!ticketAccepted) {
+                        events += "bind-refused"
+                        return AuthResponse(HeyCyanAuthProtocol.CMD_BIND, byteArrayOf(0x03))
                     }
-                    HeyCyanAuthProtocol.BIND_MODE_BIND -> {
-                        events += "bind-arm"
-                        AuthResponse(HeyCyanAuthProtocol.CMD_BIND, byteArrayOf(2, HeyCyanAuthProtocol.BIND_RESULT_OK.toByte()))
+                    when (p.payload[0].toInt() and 0xFF) {
+                        HeyCyanAuthProtocol.BIND_MODE_STATUS -> {
+                            events += "bind-status"
+                            AuthResponse(HeyCyanAuthProtocol.CMD_BIND, byteArrayOf(3, registration.toByte()))
+                        }
+                        HeyCyanAuthProtocol.BIND_MODE_BIND -> {
+                            events += "bind-arm"
+                            val record = if (pressed) byteArrayOf(2, 1, 1) else ByteArray(3).also { it[0] = 2 }
+                            AuthResponse(HeyCyanAuthProtocol.CMD_BIND, record)
+                        }
+                        else -> error("unexpected bind mode")
                     }
-                    else -> error("unexpected bind mode")
                 }
                 else -> error("unexpected opcode 0x%02X".format(p.opcode))
             }
         }
     }
 
-    @Test
-    fun serverStepRunsAfterBindAndSucceeds() = runBlocking {
-        val events = mutableListOf<String>()
-        val transport = FakeTransport(events)
-        val machine = HeyCyanOfflineAuthStateMachine(
-            transport = transport,
-            serverDeviceAuth = { events += "server"; OfflineUnlockResult.SUCCESS },
+    private fun machine(unit: FakeServerUnit, serverResult: OfflineUnlockResult = OfflineUnlockResult.SUCCESS) =
+        HeyCyanOfflineAuthStateMachine(
+            transport = unit,
+            serverDeviceAuth = {
+                unit.events += "server"
+                if (serverResult == OfflineUnlockResult.SUCCESS) unit.ticketAccepted = true
+                serverResult
+            },
         )
-        val result = machine.unlock()
-        assertEquals(OfflineUnlockResult.SUCCESS, result)
-        assertEquals(true, machine.deviceAuthOk)
-         
-        assertTrue("bind must run before the server step", events.indexOf("bind-arm") < events.indexOf("server"))
-        assertTrue(events.contains("server"))
+
+    @Test
+    fun serverStepRunsBeforeBindAndUnregisteredUnitBindsWithFrontButton() = runBlocking {
+        val events = mutableListOf<String>()
+        val m = machine(FakeServerUnit(events, HeyCyanAuthProtocol.SERVER_BIND_UNREGISTERED))
+        assertEquals(OfflineUnlockResult.SUCCESS, m.unlock())
+        assertEquals(true, m.deviceAuthOk)
+        assertEquals(true, m.bindOk)
+        assertEquals(listOf("capability", "server", "bind-status", "bind-arm"), events)
+        assertFalse("bind must never be sent before the ticket", events.contains("bind-refused"))
     }
 
     @Test
-    fun serverStepFailurePropagatesAfterBind() = runBlocking {
+    fun alreadyLinkedControllerNeedsNoFrontButton() = runBlocking {
         val events = mutableListOf<String>()
-        val transport = FakeTransport(events)
-        val machine = HeyCyanOfflineAuthStateMachine(
-            transport = transport,
-            serverDeviceAuth = { events += "server"; OfflineUnlockResult.AUTH_FAILED },
-        )
-        val result = machine.unlock()
-        assertEquals(OfflineUnlockResult.AUTH_FAILED, result)
-        assertEquals(false, machine.deviceAuthOk)
-        assertTrue(events.indexOf("bind-arm") < events.indexOf("server"))
+        val m = machine(FakeServerUnit(events, HeyCyanAuthProtocol.SERVER_BIND_LINKED))
+        assertEquals(OfflineUnlockResult.SUCCESS, m.unlock())
+        assertFalse(events.contains("bind-arm"))
+        assertTrue(m.steps.contains("bind-status=linked"))
+    }
+
+    @Test
+    fun unitRegisteredToAnotherControllerIsReported() = runBlocking {
+        val events = mutableListOf<String>()
+        val m = machine(FakeServerUnit(events, HeyCyanAuthProtocol.SERVER_BIND_OTHER_CONTROLLER))
+        assertEquals(OfflineUnlockResult.BOUND_TO_OTHER, m.unlock())
+        assertFalse(events.contains("bind-arm"))
+    }
+
+    @Test
+    fun missedFrontButtonIsBindRejected() = runBlocking {
+        val events = mutableListOf<String>()
+        val m = machine(FakeServerUnit(events, HeyCyanAuthProtocol.SERVER_BIND_UNREGISTERED, pressed = false))
+        assertEquals(OfflineUnlockResult.BIND_REJECTED, m.unlock())
+        assertEquals(false, m.bindOk)
+    }
+
+    @Test
+    fun serverStepFailureStopsBeforeBind() = runBlocking {
+        val events = mutableListOf<String>()
+        val m = machine(FakeServerUnit(events, HeyCyanAuthProtocol.SERVER_BIND_UNREGISTERED), OfflineUnlockResult.AUTH_FAILED)
+        assertEquals(OfflineUnlockResult.AUTH_FAILED, m.unlock())
+        assertEquals(false, m.deviceAuthOk)
+        assertFalse("no bind command after a rejected ticket", events.any { it.startsWith("bind") })
     }
 
     @Test
     fun legacyPathUnchangedWhenNoServerStep() = runBlocking {
-         
         val events = mutableListOf<String>()
-        val transport = FakeTransport(events)
-        val machine = HeyCyanOfflineAuthStateMachine(transport = transport, serverDeviceAuth = null)
+        val unit = FakeServerUnit(events, HeyCyanAuthProtocol.SERVER_BIND_UNREGISTERED)
+        val m = HeyCyanOfflineAuthStateMachine(transport = unit, serverDeviceAuth = null)
          
-         
-        runCatching { machine.unlock() }
+        runCatching { m.unlock() }
         assertTrue("no server step in legacy mode", !events.contains("server"))
     }
 }
