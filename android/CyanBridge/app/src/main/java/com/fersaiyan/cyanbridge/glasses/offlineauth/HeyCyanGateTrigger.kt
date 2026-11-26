@@ -40,6 +40,23 @@ object HeyCyanGateTrigger {
 
 
 
+
+
+    fun syncBlockedBy(): OfflineUnlockResult? =
+        HeyCyanGateState.lastUnlockResult?.takeIf { it in SYNC_BLOCKING_RESULTS }
+
+     
+    fun explain(activity: Activity, result: OfflineUnlockResult) = dismissPromptAndReport(activity, result)
+
+    private val SYNC_BLOCKING_RESULTS = setOf(
+        OfflineUnlockResult.ACTIVATION_UNAVAILABLE,
+        OfflineUnlockResult.BOUND_TO_OTHER,
+    )
+
+     
+
+
+
     fun onHeyCyanConnected(activity: Activity, scope: CoroutineScope) {
         activityRef = WeakReference(activity)
         controller.onConnectionReset()

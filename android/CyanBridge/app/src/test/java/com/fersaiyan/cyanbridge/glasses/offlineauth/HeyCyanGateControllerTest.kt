@@ -20,7 +20,7 @@ class HeyCyanGateControllerTest {
 
     private fun controllerFor(glasses: SimulatedHeyCyanGlasses) = HeyCyanGateController(
         coordinatorFactory = {
-            HeyCyanOfflineAuthCoordinator(isEnabled = { true }, transportFactory = { prompt -> Prompting(glasses, prompt) })
+            HeyCyanOfflineAuthCoordinator(isEnabled = { true }, transportFactory = { prompt -> Prompting(glasses, prompt) }, legacyDeviceAuthAllowed = true)
         },
     )
 
@@ -143,5 +143,79 @@ class HeyCyanGateControllerTest {
         controller.onConnectionReset()  
         controller.onGatedNak(cmdId = 0x41, prompt = { prompts++ })
         assertEquals(3, prompts)
+    }
+
+     
+    private class Counting(private val glasses: SimulatedHeyCyanGlasses) : GlassesAuthTransport by glasses {
+        var capabilityQueries = 0
+        override suspend fun send(frame: ByteArray): AuthResponse {
+            if (HeyCyanAuthProtocol.parseBcFrame(frame)?.opcode == HeyCyanAuthProtocol.CMD_CAPABILITY) capabilityQueries++
+            return glasses.send(frame)
+        }
+    }
+
+    private fun appController(transport: GlassesAuthTransport, serverResult: OfflineUnlockResult? = null): HeyCyanGateController {
+        val serverStep: (suspend () -> OfflineUnlockResult)? = serverResult?.let { r -> suspend { r } }
+        return HeyCyanGateController(
+            coordinatorFactory = {
+                HeyCyanOfflineAuthCoordinator(
+                    isEnabled = { true },
+                    transportFactory = { transport },
+                    serverDeviceAuthFactory = { serverStep },
+                )
+            },
+        )
+    }
+
+    @Test
+    fun unitNeedingActivationIsReportedOnceNotOnEveryBackgroundRefusal() = runBlocking {
+        val transport = Counting(SimulatedHeyCyanGlasses())
+        val controller = appController(transport)
+        controller.onConnectionReset()
+        val shown = mutableListOf<OfflineUnlockResult>()
+
+        assertEquals(OfflineUnlockResult.ACTIVATION_UNAVAILABLE, controller.onHeyCyanConnected(onResult = { shown += it }))
+         
+        repeat(5) {
+            assertEquals(
+                OfflineUnlockResult.ACTIVATION_UNAVAILABLE,
+                controller.onGatedNak(cmdId = 0x41, onResult = { shown += it }),
+            )
+        }
+        assertEquals(listOf(OfflineUnlockResult.ACTIVATION_UNAVAILABLE), shown)
+        assertEquals(1, transport.capabilityQueries)
+
+         
+        controller.allowRetryAfterMissedPress()
+        repeat(3) { controller.onGatedNak(cmdId = 0x41, onResult = { shown += it }) }
+        assertEquals(2, shown.size)
+        assertEquals(1, transport.capabilityQueries)
+    }
+
+    @Test
+    fun refusedTicketStopsRetriesUntilAUserAction() = runBlocking {
+        val transport = Counting(SimulatedHeyCyanGlasses())
+        val controller = appController(transport, serverResult = OfflineUnlockResult.AUTH_FAILED)
+        controller.onConnectionReset()
+
+        assertEquals(OfflineUnlockResult.AUTH_FAILED, controller.onHeyCyanConnected())
+        repeat(4) { assertEquals(OfflineUnlockResult.AUTH_FAILED, controller.onGatedNak(cmdId = 0x41)) }
+        assertEquals("no re-run on background refusals", 1, transport.capabilityQueries)
+
+         
+        controller.allowRetryAfterMissedPress()
+        controller.onGatedNak(cmdId = 0x41)
+        assertEquals(2, transport.capabilityQueries)
+    }
+
+    @Test
+    fun newConnectionClearsTheSettledResult() = runBlocking {
+        val transport = Counting(SimulatedHeyCyanGlasses())
+        val controller = appController(transport)
+        controller.onConnectionReset()
+        controller.onHeyCyanConnected()
+        controller.onConnectionReset()
+        controller.onHeyCyanConnected()
+        assertEquals(2, transport.capabilityQueries)
     }
 }

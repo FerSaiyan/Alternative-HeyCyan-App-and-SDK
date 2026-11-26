@@ -2,8 +2,7 @@ package com.fersaiyan.cyanbridge.plugins.walkingaid.ocr
 
 /**
  * Text side of the Walking Aid reader (bus signs, car plates): CTC decoding, Brazilian plate format rules and the
- * "is this the one I'm waiting for?" matching. Ported from the OCR bench (/mnt/seagate/ML/ocr-bench, scripts/ocrlib.py
- * and platefmt.py, 2026-10-28), where target matching was what made reads reliable:
+ * "is this the one I'm waiting for?" matching. Ported from the OCR bench (2026-10-28), where target matching was what made reads reliable:
  * - plates: PP-OCRv6 small det+rec on the plate crop + format rules read 85.6 % of Mercosul plates exactly; an exact
  *   match after the format rules accepted another plate 0-0.5 % of the time, a 1-edit match 87-89 %, so plates need
  *   an exact match voted across frames;

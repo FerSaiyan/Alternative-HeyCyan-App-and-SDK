@@ -124,11 +124,11 @@ internal class GlassesMediaSyncCoordinator(
     private var downloadAnyPeerSeen = false
     /** A peer our selector accepted AS the glasses was discovered (distinct from any P2P peer, e.g. a nearby TV). */
     private var downloadGlassesPeerSeen = false
-     
-
-
-
-
+    /**
+     * The glasses confirmed Wi-Fi Direct up at least once in this sync (transfer reply dataType 1 / errorCode 1,
+     * sent only after their Wi-Fi chip reports P2P success). Kept across command resends,
+     * which reset the per-attempt callback fields.
+     */
     private var downloadGlassesConfirmedWifiDirect = false
     /** The Wi-Fi Direct link to the glasses came up at least once in this sync (group formed or BLE-reported IP). */
     private var downloadWifiLinkUp = false
@@ -285,6 +285,24 @@ internal class GlassesMediaSyncCoordinator(
                 "Bluetooth not connected. Please connect to glasses first.",
                 Toast.LENGTH_LONG
             ).show()
+            return
+        }
+
+        // Glasses that refused activation on this connection also refuse the Wi-Fi start: say why now
+        // instead of waiting for the sync timeout.
+        com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateTrigger.syncBlockedBy()?.let { blocked ->
+            Log.w("DataDownload", "Sync not started: glasses gate settled as $blocked on this connection")
+            com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.info(
+                com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.SYNC,
+                "sync blocked by glasses activation",
+                mapOf("result" to blocked.name),
+            )
+            if (isHighQualityImageTransfer()) {
+                val text = com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGatePrompt.textFor(blocked)
+                finishHighQualityImageFailure(text?.second ?: "The glasses refused the transfer.")
+                return
+            }
+            com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateTrigger.explain(activity, blocked)
             return
         }
 
@@ -1190,11 +1208,11 @@ internal class GlassesMediaSyncCoordinator(
     private fun glassesCondition(): GlassesCondition =
         GlassesConditionState.snapshot().freshAt(System.currentTimeMillis(), GLASSES_CONDITION_MAX_AGE_MS)
 
-     
-
-
-
-
+    /**
+     * Plain explanation when this sync never saw the glasses' Wi-Fi Direct peer (no peer at all, no group, no
+     * BLE-reported IP). The glasses' transfer-mode reply `dataType 1 / errorCode 1` means their Wi-Fi Direct is up
+     * which puts the problem on the phone side. Null otherwise.
+     */
     private fun glassesWifiStartHint(): String? {
         // "Reached the glasses" = OUR glasses peer was found / connected / gave an IP — NOT merely that some P2P peer
         // was seen (a nearby TV or streaming stick counts as a peer and used to suppress this hint: field 2026-11-24).
@@ -1209,10 +1227,10 @@ internal class GlassesMediaSyncCoordinator(
         )
     }
 
-     
-
-
-
+    /**
+     * Plain explanation when the Wi-Fi Direct link came up in this sync but a VPN covers the app: its tunnel also
+     * carries the requests for the glasses' private address.
+     */
     private fun vpnBlockHint(): String? = GlassesSyncVpnHint.message(
         p2pNetwork.vpnState(),
         glassesReached = downloadWifiLinkUp || downloadP2pConnected || !downloadBleIp.isNullOrBlank(),

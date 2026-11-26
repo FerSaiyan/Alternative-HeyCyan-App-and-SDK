@@ -31,9 +31,17 @@ enum class OfflineUnlockResult {
 
      
     IN_PROGRESS,
+
+     
+
+
+
+    ACTIVATION_UNAVAILABLE,
 }
 
  
+
+
 
 
 
@@ -51,6 +59,19 @@ class HeyCyanOfflineAuthStateMachine(
     private val bindPressWindowMs: Long = HeyCyanAuthProtocol.BIND_BUTTON_WINDOW_MS,
      
     private val bindPollIntervalMs: Long = 1_000L,
+     
+
+
+
+
+
+    private val serverDeviceAuth: (suspend () -> OfflineUnlockResult)? = null,
+     
+
+
+
+
+    private val legacyDeviceAuthAllowed: Boolean = false,
 ) {
      
     val steps: List<String> get() = _steps
@@ -100,20 +121,47 @@ class HeyCyanOfflineAuthStateMachine(
         if (!requirement.anyRequired) {
             return OfflineUnlockResult.NOT_REQUIRED
         }
-
-         
-        if (requirement.deviceAuthRequired) {
-            when (val r = runDeviceAuth()) {
-                OfflineUnlockResult.SUCCESS -> Unit  
-                else -> return r
-            }
+        if (requirement.deviceAuthRequired && serverDeviceAuth == null && !legacyDeviceAuthAllowed) {
+            log("activation-unavailable")
+            deviceAuthOk = false
+            return OfflineUnlockResult.ACTIVATION_UNAVAILABLE
         }
 
-         
-        if (requirement.bindRequired) {
-            when (val r = runBind()) {
-                OfflineUnlockResult.SUCCESS, OfflineUnlockResult.ALREADY_UNLOCKED -> Unit
-                else -> return r
+        if (serverDeviceAuth != null) {
+             
+             
+             
+             
+            if (requirement.deviceAuthRequired) {
+                log("server-device-auth")
+                when (val r = serverDeviceAuth.invoke()) {
+                    OfflineUnlockResult.SUCCESS -> Unit
+                    else -> {
+                        deviceAuthOk = false
+                        return r
+                    }
+                }
+                deviceAuthOk = true
+            }
+            if (requirement.bindRequired) {
+                when (val r = runServerUnitBind()) {
+                    OfflineUnlockResult.SUCCESS, OfflineUnlockResult.ALREADY_UNLOCKED -> Unit
+                    else -> return r
+                }
+            }
+        } else {
+             
+            if (requirement.deviceAuthRequired) {
+                when (val r = runDeviceAuth()) {
+                    OfflineUnlockResult.SUCCESS -> Unit  
+                    else -> return r
+                }
+            }
+            if (requirement.bindRequired) {
+                when (val r = runBind()) {
+                    OfflineUnlockResult.SUCCESS, OfflineUnlockResult.ALREADY_UNLOCKED -> Unit
+                    else -> return r
+                }
             }
         }
 
@@ -145,6 +193,43 @@ class HeyCyanOfflineAuthStateMachine(
             payload[0].toInt() and 0xFF == HeyCyanAuthProtocol.RCSP_TYPE_CHALLENGE ->
             payload.copyOfRange(1, payload.size)
         else -> null
+    }
+
+     
+
+
+
+
+    private suspend fun runServerUnitBind(): OfflineUnlockResult {
+        val statusResp = transport.send(HeyCyanAuthProtocol.bindStatusFrame())
+        when (val status = HeyCyanAuthProtocol.bindStatusOf(statusResp.payload)) {
+            HeyCyanAuthProtocol.SERVER_BIND_LINKED -> {
+                log("bind-status=linked")
+                bindOk = true
+                return OfflineUnlockResult.ALREADY_UNLOCKED
+            }
+            HeyCyanAuthProtocol.SERVER_BIND_OTHER_CONTROLLER -> {
+                log("bind-status=other-controller")
+                return OfflineUnlockResult.BOUND_TO_OTHER
+            }
+            HeyCyanAuthProtocol.SERVER_BIND_UNREGISTERED -> log("bind-status=unregistered")
+            else -> {
+                log("bind-status=unexpected:${status ?: "none"}")
+                return OfflineUnlockResult.TRANSPORT_ERROR
+            }
+        }
+        transport.onPromptFrontButton()
+        log("bind-prompt-front-button")
+        val pressResp = transport.send(HeyCyanAuthProtocol.bindRequestFrame())
+        return if (HeyCyanAuthProtocol.serverBindPressed(pressResp.payload)) {
+            log("bind=ok")
+            bindOk = true
+            OfflineUnlockResult.SUCCESS
+        } else {
+            log("bind=rejected")
+            bindOk = false
+            OfflineUnlockResult.BIND_REJECTED
+        }
     }
 
     private suspend fun runBind(): OfflineUnlockResult {

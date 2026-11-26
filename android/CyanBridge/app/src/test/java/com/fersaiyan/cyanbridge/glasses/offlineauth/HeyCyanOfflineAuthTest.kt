@@ -106,7 +106,7 @@ class HeyCyanOfflineAuthTest {
         assertFalse("camera must be refused before auth", glasses.requestCameraCapture())
 
         var prompted = false
-        val machine = HeyCyanOfflineAuthStateMachine(glasses)
+        val machine = HeyCyanOfflineAuthStateMachine(glasses, legacyDeviceAuthAllowed = true)
         val result = machine.unlock().also {   }
 
         assertEquals(OfflineUnlockResult.SUCCESS, result)
@@ -122,7 +122,7 @@ class HeyCyanOfflineAuthTest {
     fun bindRejectedWhenUserDoesNotPressFrontButton() = runBlocking {
         val glasses = SimulatedHeyCyanGlasses(userPressesFrontButton = false)
          
-        val result = HeyCyanOfflineAuthStateMachine(glasses, bindPressWindowMs = 30L, bindPollIntervalMs = 5L).unlock()
+        val result = HeyCyanOfflineAuthStateMachine(glasses, bindPressWindowMs = 30L, bindPollIntervalMs = 5L, legacyDeviceAuthAllowed = true).unlock()
         assertEquals(OfflineUnlockResult.BIND_REJECTED, result)
         assertFalse(glasses.requestCameraCapture())
     }
@@ -171,7 +171,7 @@ class HeyCyanOfflineAuthTest {
                 }
             }
         }
-        val result = HeyCyanOfflineAuthStateMachine(transport, bindPressWindowMs = 200L, bindPollIntervalMs = 5L).unlock()
+        val result = HeyCyanOfflineAuthStateMachine(transport, bindPressWindowMs = 200L, bindPollIntervalMs = 5L, legacyDeviceAuthAllowed = true).unlock()
         assertEquals(OfflineUnlockResult.SUCCESS, result)
     }
 
@@ -181,7 +181,7 @@ class HeyCyanOfflineAuthTest {
             bindStatus = HeyCyanAuthProtocol.BIND_STATUS_BOUND_OTHER,
             userPressesFrontButton = true,
         )
-        val result = HeyCyanOfflineAuthStateMachine(glasses).unlock()
+        val result = HeyCyanOfflineAuthStateMachine(glasses, legacyDeviceAuthAllowed = true).unlock()
         assertEquals(OfflineUnlockResult.BOUND_TO_OTHER, result)
         assertFalse(glasses.requestCameraCapture())
     }
@@ -189,7 +189,7 @@ class HeyCyanOfflineAuthTest {
     @Test
     fun alreadyBoundSelfSucceedsAfterAuth() = runBlocking {
         val glasses = SimulatedHeyCyanGlasses(bindStatus = HeyCyanAuthProtocol.BIND_STATUS_BOUND_SELF)
-        val result = HeyCyanOfflineAuthStateMachine(glasses).unlock()
+        val result = HeyCyanOfflineAuthStateMachine(glasses, legacyDeviceAuthAllowed = true).unlock()
          
         assertTrue(result == OfflineUnlockResult.ALREADY_UNLOCKED || result == OfflineUnlockResult.SUCCESS)
         assertTrue(glasses.requestCameraCapture())
@@ -198,7 +198,7 @@ class HeyCyanOfflineAuthTest {
     @Test
     fun preAuthUnitNeedsNothing() = runBlocking {
         val glasses = SimulatedHeyCyanGlasses(capabilityByte = 0x00)
-        val result = HeyCyanOfflineAuthStateMachine(glasses).unlock()
+        val result = HeyCyanOfflineAuthStateMachine(glasses, legacyDeviceAuthAllowed = true).unlock()
         assertEquals(OfflineUnlockResult.NOT_REQUIRED, result)
     }
 
@@ -209,6 +209,7 @@ class HeyCyanOfflineAuthTest {
         val machine = HeyCyanOfflineAuthStateMachine(
             glasses,
             symmetricAuth = HeyCyanSymmetricAuth(key = ByteArray(16) { 0x22 }),
+            legacyDeviceAuthAllowed = true,
         )
         assertEquals(OfflineUnlockResult.AUTH_FAILED, machine.unlock())
         assertFalse(glasses.requestCameraCapture())
@@ -217,6 +218,6 @@ class HeyCyanOfflineAuthTest {
     @Test
     fun notConnectedShortCircuits() = runBlocking {
         val glasses = SimulatedHeyCyanGlasses(connected = false)
-        assertEquals(OfflineUnlockResult.NOT_CONNECTED, HeyCyanOfflineAuthStateMachine(glasses).unlock())
+        assertEquals(OfflineUnlockResult.NOT_CONNECTED, HeyCyanOfflineAuthStateMachine(glasses, legacyDeviceAuthAllowed = true).unlock())
     }
 }

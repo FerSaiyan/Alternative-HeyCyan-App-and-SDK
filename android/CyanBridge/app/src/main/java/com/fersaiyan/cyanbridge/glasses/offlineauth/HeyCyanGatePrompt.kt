@@ -62,12 +62,23 @@ object HeyCyanGatePrompt {
 
      
     fun showResult(activity: Activity, result: OfflineUnlockResult): ExpressiveDialogs.Handle? {
-        val (title, message) = when (result) {
+        val (title, message) = textFor(result) ?: return null
+        return ExpressiveDialogs.alert(
+            activity = activity,
+            title = title,
+            message = message,
+            confirm = ExpressiveDialogs.Action("OK"),
+        )
+    }
+
+     
+    fun textFor(result: OfflineUnlockResult): Pair<String, String>? {
+        return when (result) {
             OfflineUnlockResult.SUCCESS,
             OfflineUnlockResult.ALREADY_UNLOCKED,
             -> "Glasses activated" to "Your glasses are ready to sync."
 
-            OfflineUnlockResult.NOT_REQUIRED -> return null  
+            OfflineUnlockResult.NOT_REQUIRED -> null  
 
             OfflineUnlockResult.BIND_REJECTED ->
                 "Button not pressed" to
@@ -81,7 +92,15 @@ object HeyCyanGatePrompt {
 
             OfflineUnlockResult.AUTH_FAILED ->
                 "Could not activate" to
-                    "The glasses did not accept the activation handshake. Reconnect and try again."
+                    "The glasses did not accept the activation. Check that your phone's date and time are " +
+                    "set automatically, then reconnect and try again."
+
+            OfflineUnlockResult.ACTIVATION_UNAVAILABLE ->
+                "Glasses need online activation" to
+                    "This glasses firmware blocks photos, video and Wi-Fi media sync until the glasses are " +
+                    "activated online through HeyCyan's service. CyanBridge can't do that activation yet, so " +
+                    "these features won't work from CyanBridge on this firmware for now. Bluetooth audio " +
+                    "still works."
 
             OfflineUnlockResult.NOT_CONNECTED,
             OfflineUnlockResult.TRANSPORT_ERROR,
@@ -90,13 +109,7 @@ object HeyCyanGatePrompt {
 
             OfflineUnlockResult.DISABLED,
             OfflineUnlockResult.IN_PROGRESS,
-            -> return null
+            -> null
         }
-        return ExpressiveDialogs.alert(
-            activity = activity,
-            title = title,
-            message = message,
-            confirm = ExpressiveDialogs.Action("OK"),
-        )
     }
 }

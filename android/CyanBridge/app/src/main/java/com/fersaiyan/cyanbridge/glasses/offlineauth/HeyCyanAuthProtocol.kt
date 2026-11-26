@@ -11,9 +11,6 @@ package com.fersaiyan.cyanbridge.glasses.offlineauth
 
 
 
-
-
-
 object HeyCyanAuthProtocol {
 
      
@@ -26,6 +23,13 @@ object HeyCyanAuthProtocol {
     const val CMD_CAPABILITY = 0x47
 
      
+
+
+
+
+    const val CMD_CLOCK = 0x40
+
+     
     const val CMD_BIND = 0x71
 
      
@@ -35,12 +39,14 @@ object HeyCyanAuthProtocol {
 
 
 
-
     const val CMD_PARAM_STORE_DEAD_END = 0x72
 
      
+     
+     
+     
 
-    const val CAPABILITY_BYTE_INDEX = 14
+    const val CAPABILITY_BYTE_INDEX = 8
     const val CAP_DEVICE_AUTH_REQUIRED = 0x40
     const val CAP_BIND_REQUIRED = 0x10
     const val CAP_PRESENT = 0x80
@@ -61,6 +67,22 @@ object HeyCyanAuthProtocol {
 
     const val BIND_RESULT_OK = 1
     const val BIND_RESULT_REJECTED = 0
+
+     
+     
+     
+     
+     
+     
+     
+
+    const val SERVER_BIND_LINKED = 1
+    const val SERVER_BIND_UNREGISTERED = 2
+    const val SERVER_BIND_OTHER_CONTROLLER = 0
+
+     
+    fun serverBindPressed(payload: ByteArray): Boolean =
+        payload.size >= 2 && (payload[0].toInt() and 0xFF) == BIND_MODE_BIND && (payload[1].toInt() and 0xFF) != 0
 
      
     val DEFAULT_USER_ID: ByteArray = byteArrayOf(0x01)
@@ -153,6 +175,37 @@ object HeyCyanAuthProtocol {
      
 
      
+    fun clockFrame(timeRecord: ByteArray): ByteArray = bcFrame(CMD_CLOCK, timeRecord)
+
+     
+    const val CLOCK_RECORD_LEN = 9
+
+     
+
+
+
+
+
+    fun clockRecordInZone(base: ByteArray, nowMillis: Long, zone: java.util.TimeZone): ByteArray {
+        val c = java.util.Calendar.getInstance(zone).apply { timeInMillis = nowMillis + 1_000L }
+        fun bcd(v: Int): Byte = (((v / 10) shl 4) or (v % 10)).toByte()
+        val out = base.copyOf(CLOCK_RECORD_LEN)
+        out[0] = bcd(c.get(java.util.Calendar.YEAR) % 2000)
+        out[1] = bcd(c.get(java.util.Calendar.MONTH) + 1)
+        out[2] = bcd(c.get(java.util.Calendar.DAY_OF_MONTH))
+        out[3] = bcd(c.get(java.util.Calendar.HOUR_OF_DAY))
+        out[4] = bcd(c.get(java.util.Calendar.MINUTE))
+        out[5] = bcd(c.get(java.util.Calendar.SECOND))
+        val offsetHours = zone.getOffset(nowMillis) / 3_600_000f
+        out[7] = ((((24f + offsetHours) % 24f) * 2f) + 1f).toInt().toByte()
+        out[8] = 0x01
+        return out
+    }
+
+     
+    val TICKET_CLOCK_ZONE: java.util.TimeZone = java.util.TimeZone.getTimeZone("GMT+08:00")
+
+     
     fun capabilityQueryFrame(): ByteArray = bcFrame(CMD_CAPABILITY, byteArrayOf(0x01, 0x00))
 
      
@@ -186,7 +239,6 @@ object HeyCyanAuthProtocol {
     fun authResetFrame(): ByteArray = RCSP_RESET_AUTH.copyOf()
 
      
-
 
 
 

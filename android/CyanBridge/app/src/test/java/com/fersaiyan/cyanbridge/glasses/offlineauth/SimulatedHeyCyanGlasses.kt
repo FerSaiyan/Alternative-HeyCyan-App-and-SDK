@@ -89,7 +89,9 @@ class SimulatedHeyCyanGlasses(
     }
 
     private fun capabilityReply(): AuthResponse {
-        val payload = ByteArray(HeyCyanAuthProtocol.CAPABILITY_BYTE_INDEX + 1)
+         
+        val payload = ByteArray(16)
+        payload[0] = 0x01; payload[1] = 0x09; payload[2] = 0x01; payload[4] = 0x80.toByte()
         payload[HeyCyanAuthProtocol.CAPABILITY_BYTE_INDEX] = capabilityByte.toByte()
         return AuthResponse(HeyCyanAuthProtocol.CMD_CAPABILITY, payload)
     }
