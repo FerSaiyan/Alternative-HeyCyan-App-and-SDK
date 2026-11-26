@@ -12,7 +12,7 @@ import org.junit.Test
 class HeyCyanAuthRawChannelReassemblyTest {
     private fun hex(s: String) = s.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 
-    private val capReply = hex("bc470f0080230100000000000000000000000000d0")
+    private val capReply = hex("bc47100046920109010081004000d000000000000000")
     private val nak = hex("bc410100ff4103")
 
     @Before

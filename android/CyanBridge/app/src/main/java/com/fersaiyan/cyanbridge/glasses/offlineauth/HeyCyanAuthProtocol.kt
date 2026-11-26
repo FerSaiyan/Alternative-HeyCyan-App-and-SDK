@@ -35,8 +35,11 @@ object HeyCyanAuthProtocol {
     const val CMD_PARAM_STORE_DEAD_END = 0x72
 
      
+     
+     
+     
 
-    const val CAPABILITY_BYTE_INDEX = 14
+    const val CAPABILITY_BYTE_INDEX = 8
     const val CAP_DEVICE_AUTH_REQUIRED = 0x40
     const val CAP_BIND_REQUIRED = 0x10
     const val CAP_PRESENT = 0x80
