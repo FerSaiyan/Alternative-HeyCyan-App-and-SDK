@@ -10,7 +10,7 @@ data class SyncVpnState(val coversApp: Boolean)
  * Plain explanation for a sync that reached the glasses over Wi-Fi Direct and then failed while a VPN covers the
  * app. A full-tunnel VPN also carries traffic for the glasses' private address: a proxy VPN accepts the request and
  * closes it ("unexpected end of stream") or answers 404/500 itself, and a VPN that does not allow bypassing defeats
- * every flow's routing (reproduced on the rig).
+ * every flow's routing (reproduced on a test rig).
  */
 object GlassesSyncVpnHint {
     /**

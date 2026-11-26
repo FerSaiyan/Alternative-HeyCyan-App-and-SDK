@@ -727,7 +727,7 @@ internal class GlassesMediaSyncCoordinator(
                 }
             }
         }
-        // If the gated transfer command gets the firmware's 0x03 NAK (pre-auth/pre-bind gate, add.240),
+        // If the gated transfer command gets the firmware's 0x03 NAK (pre-auth/pre-bind gate),
         // the gate trigger runs the offline unlock and then invokes this one-shot retry of the command.
         com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateTrigger.registerGatedRetry {
             LargeDataHandler.getInstance().glassesControl(byteArrayOf(0x02, 0x01, 0x04)) { _, _ -> }
@@ -828,7 +828,7 @@ internal class GlassesMediaSyncCoordinator(
     private suspend fun resetTransferP2pForRetry(sessionId: Long): Boolean {
         if (!isDownloadControlActive(sessionId)) return false
         if (downloadWifiP2pManager?.isJoinInFlight() == true) {
-            // [0x02,0x01,0x0F] makes the glasses drop the group we are joining (add.223).
+            // [0x02,0x01,0x0F] makes the glasses drop the group we are joining.
             Log.i("DataDownload", "Skipping pre-retry P2P reset: P2P join in flight")
             return false
         }
@@ -2994,7 +2994,7 @@ internal class GlassesMediaSyncCoordinator(
                 }
                 val p2p = WifiP2pManagerSingleton.getInstance(activity)
                 if (p2p.isJoinInFlight()) {
-                    // The reset would tear down the join that is about to deliver the group (add.223).
+                    // The reset would tear down the join that is about to deliver the group.
                     Log.i("DataDownload", "Skipping resetDeviceP2p on error=255 (source=$source): P2P join in flight")
                     return
                 }

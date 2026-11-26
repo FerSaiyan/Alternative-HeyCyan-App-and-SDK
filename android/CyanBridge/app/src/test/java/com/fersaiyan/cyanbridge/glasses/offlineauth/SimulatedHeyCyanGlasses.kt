@@ -14,7 +14,6 @@ import kotlin.random.Random
 
 
 
-
 class SimulatedHeyCyanGlasses(
     private val capabilityByte: Int = HeyCyanAuthProtocol.CAP_M02S_BOTH_REQUIRED,
     private var bindStatus: Int = HeyCyanAuthProtocol.BIND_STATUS_UNBOUND,
