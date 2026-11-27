@@ -110,6 +110,13 @@ object AppPrefs {
 
         /** Per-device cached server-signed ticket, keyed by normalized MAC (family "server_ticket_<mac>"). */
         val serverAuthTicket = optionalStringFamily("server_ticket_*")
+
+        /**
+         * Per-install token minted on first use for the HeyCyan server-ticket bootstrap (getGlassesKey).
+         * Empty until a provisioned build mints one; makes each install a distinct identity to the
+         * vendor's per-token rate/anti-abuse accounting instead of a shared constant.
+         */
+        val serverAuthDeviceToken = string("server_auth_device_token", "")
     }
 
     object VersionCheck : PrefsFile("version_check") {
