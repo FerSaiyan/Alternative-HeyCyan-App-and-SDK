@@ -14,7 +14,10 @@ by file name, which Android's linker resolves inside the APK (native libraries a
   `ggml_backend_score` (kernel HWCAP bits) and loads the best one. An ARMv8.0 phone scores 0 on every
   dotprod/i8mm variant, so it never loads one. (The old `llamacpp-kotlin` wrapper loaded a dotprod build on
   ARMv8.0 phones and crashed with SIGILL; see `worklog.md`.) x86_64 (emulators) has one baseline CPU module.
-- **Vulkan (arm64, opt-in).** `libggml-vulkan.so` is loaded only for a GPU load (`gpuLayers != 0`). Creating a
+- **Vulkan (arm64, off by default since 2026-11-26).** Built only with `-PllamaVulkan=true` plus a Vulkan SDK.
+  Device Run on 2026-11-25 gave garbage output on Adreno 750/830 and PowerVR, 0.5x CPU speed on Mali-G720 and
+  1.1x on Xclipse 940, with 2-6 s to the first token, so it stays out of builds until upstream matures (it also
+  added 33 MB of shaders). When built, `libggml-vulkan.so` is loaded only for a GPU load (`gpuLayers != 0`). Creating a
   Vulkan instance happens there and nowhere else, so CPU users never touch the GPU driver. A CPU load made after
   Vulkan was loaded passes an empty device list, so it stays on the CPU.
 

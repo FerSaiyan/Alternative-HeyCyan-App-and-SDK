@@ -93,9 +93,10 @@ subsequent builds reuse the source and native compilation state in CMake's stagi
 directory. Gradle installs the pinned NDK/CMake toolchain through the configured
 Android SDK when needed.
 
-For llama.cpp's experimental Vulkan GPU path, point the build at a Vulkan SDK
-(`vulkan.sdk=/path/to/vulkansdk/<version>/x86_64` in `local.properties`, `-PvulkanSdk=...`
-or `$VULKAN_SDK`). Without one the build is CPU-only and the app says so. See
+llama.cpp's experimental Vulkan GPU path is off by default (wrong output on Adreno and
+PowerVR phones, slower than the CPU on Mali, 2026-11-25). To build it, pass `-PllamaVulkan=true`
+and point the build at a Vulkan SDK (`vulkan.sdk=/path/to/vulkansdk/<version>/x86_64` in
+`local.properties`, `-PvulkanSdk=...` or `$VULKAN_SDK`). Without it the build is CPU-only and the app says so. See
 [docs/localmodels-vulkan-runtime-integration.md](docs/localmodels-vulkan-runtime-integration.md).
 
 For development with an existing local checkout, `-PllamaSourceDir=/path/to/llama.cpp`

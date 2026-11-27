@@ -52,6 +52,8 @@ class LiteRtVisionBackend(
     // and as the fallback, as with the NPU detector.
     @Volatile
     private var gpuDetector: GpuDetector? = null
+    // The detector file in use, so an NPU that fails mid-session can hand over to the GPU.
+    private var detectorModelFile: File? = null
 
     private var activeAcceleratorInfo: AcceleratorInfo = AcceleratorInfo(
         type = AcceleratorType.XNNPACK_CPU,
@@ -102,6 +104,7 @@ class LiteRtVisionBackend(
                 return
             }
 
+            detectorModelFile = modelFile
             val modelBuffer = loadModelFile(modelFile)
             val options = Interpreter.Options()
 
@@ -173,24 +176,10 @@ class LiteRtVisionBackend(
                 detectorInputScale = tensor.quantizationParams().scale.takeIf { it > 0f } ?: 1f
                 detectorInputZeroPoint = tensor.quantizationParams().zeroPoint
             }
-            // The GPU must reproduce the CPU's outputs on a patterned frame before frames depend on it: on phones the
-            // GPU path once ran "successfully" and returned nothing usable (no detections at all, 2026-11-25).
-            gpuDetector?.let { gpu ->
-                val interpreter = detectorInterpreter ?: return@let
-                runCatching {
-                    val probe = patternedInput(interpreter.getInputTensor(0))
-                    val cpu = runDetector(interpreter, probe)
-                    probe.rewind()
-                    val gpuOut = runGpuDetector(gpu, interpreter, probe)
-                    gpuAgreementFailure(cpu, gpuOut)?.let { throw IllegalStateException("GPU output disagrees with CPU: $it") }
-                }.onFailure { error ->
-                    Log.w(TAG, "LiteRT GPU detector failed its first inference, falling back to CPU: ${error.message}", error)
-                    gpu.close()
-                    gpuDetector = null
-                    accelType = AcceleratorType.XNNPACK_CPU
-                    details = "LiteRT XNNPACK CPU engine initialized (4 threads)"
-                    delegatedOps = 0
-                }
+            if (gpuDetector != null && !verifyGpuDetector()) {
+                accelType = AcceleratorType.XNNPACK_CPU
+                details = "LiteRT XNNPACK CPU engine initialized (4 threads)"
+                delegatedOps = 0
             }
             val tensorSummary = detectorInterpreter?.let { interpreter ->
                 val input = interpreter.getInputTensor(0)
@@ -341,6 +330,27 @@ class LiteRtVisionBackend(
         val details = "LiteRT GPU accelerator (CompiledModel) initialized successfully (${gpuFile.name})"
         Log.i(TAG, details)
         return Triple(AcceleratorType.GPU_DELEGATE, details, 0)
+    }
+
+    /**
+     * The GPU must reproduce the CPU's outputs on a patterned frame before frames depend on it: on phones the GPU path
+     * once ran "successfully" and returned nothing usable (no detections at all, 2026-11-25). Closes the GPU detector
+     * and returns false when it does not.
+     */
+    private fun verifyGpuDetector(): Boolean {
+        val gpu = gpuDetector ?: return false
+        val interpreter = detectorInterpreter ?: return false
+        return runCatching {
+            val probe = patternedInput(interpreter.getInputTensor(0))
+            val cpu = runDetector(interpreter, probe)
+            probe.rewind()
+            val gpuOut = runGpuDetector(gpu, interpreter, probe)
+            gpuAgreementFailure(cpu, gpuOut)?.let { throw IllegalStateException("GPU output disagrees with CPU: $it") }
+        }.onFailure { error ->
+            Log.w(TAG, "LiteRT GPU detector failed its first inference, falling back to CPU: ${error.message}", error)
+            gpu.close()
+            gpuDetector = null
+        }.isSuccess
     }
 
     /** Same model on the GPU; the CPU interpreter supplies tensor types, shapes and quantization. */
@@ -699,16 +709,24 @@ class LiteRtVisionBackend(
         return decodeDetectorOutputs(outputTensors, outputBuffers)
     }
 
+    /** An NPU that fails mid-session hands over to the GPU (checked against the CPU first), else to the CPU. */
     private fun disableNpuDetector(error: Throwable) {
-        Log.w(TAG, "NPU detector failed; continuing on CPU: ${error.message}", error)
+        Log.w(TAG, "NPU detector failed; trying the GPU: ${error.message}", error)
         npuDetector?.close()
         npuDetector = null
         npuRunner?.close()
         npuRunner = null
-        activeAcceleratorInfo = activeAcceleratorInfo.copy(
-            type = AcceleratorType.XNNPACK_CPU,
-            details = "NPU failed (${error.message}); LiteRT XNNPACK CPU",
-        )
+        val gpu = detectorModelFile
+            ?.let { file -> runCatching { tryGpuDetector(file) }.getOrNull() }
+            ?.takeIf { verifyGpuDetector() }
+        activeAcceleratorInfo = if (gpu != null) {
+            activeAcceleratorInfo.copy(type = gpu.first, details = "NPU failed (${error.message}); ${gpu.second}")
+        } else {
+            activeAcceleratorInfo.copy(
+                type = AcceleratorType.XNNPACK_CPU,
+                details = "NPU failed (${error.message}); LiteRT XNNPACK CPU",
+            )
+        }
     }
 
     private fun decodeDetectorOutputs(outputTensors: List<Tensor>, outputBuffers: List<ByteBuffer>): DetectorOutput {

@@ -8,9 +8,12 @@ val fastBuildRoot = providers.gradleProperty("cyanbridgeBuildRoot").orNull
 // Also build the shared-Gemma decision prototype bridge (cyan_shared_gemma).
 val sharedGemma = providers.gradleProperty("sharedGemmaPrototype").orNull == "true"
 val abis = testAbi?.let(::listOf) ?: listOf("arm64-v8a", "x86_64")
-// Vulkan SDK (the x86_64 folder with bin/glslc) for llama.cpp's GPU backend: -PvulkanSdk, $VULKAN_SDK, or
-// vulkan.sdk in local.properties. Without one the build is CPU-only and the app says GPU isn't available.
-val vulkanSdk: String? = (providers.gradleProperty("vulkanSdk").orNull
+// llama.cpp's Vulkan GPU backend is off unless -PllamaVulkan=true: on phones (Device Run 2026-11-25) it gave garbage
+// on Adreno 750/830 and PowerVR and was slower than the CPU on Mali, so it waits for upstream to mature. When on, it
+// needs a Vulkan SDK (the x86_64 folder with bin/glslc): -PvulkanSdk, $VULKAN_SDK, or vulkan.sdk in local.properties.
+// Without it the build is CPU-only and the app says GPU isn't available.
+val vulkanRequested = providers.gradleProperty("llamaVulkan").orNull == "true"
+val vulkanSdk: String? = if (!vulkanRequested) null else (providers.gradleProperty("vulkanSdk").orNull
     ?: providers.environmentVariable("VULKAN_SDK").orNull
     ?: rootProject.file("local.properties").takeIf { it.isFile }?.readLines()
         ?.firstOrNull { it.trim().startsWith("vulkan.sdk=") }?.substringAfter("="))?.trim()?.takeIf { it.isNotEmpty() && file("$it/bin/glslc").isFile }
