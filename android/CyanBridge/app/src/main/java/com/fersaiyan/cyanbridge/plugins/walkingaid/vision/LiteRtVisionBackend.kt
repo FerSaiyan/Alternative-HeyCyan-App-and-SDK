@@ -175,6 +175,19 @@ class LiteRtVisionBackend(
                 detectorInputScale = tensor.quantizationParams().scale.takeIf { it > 0f } ?: 1f
                 detectorInputZeroPoint = tensor.quantizationParams().zeroPoint
             }
+            gpuDetector?.let { gpu ->
+                val interpreter = detectorInterpreter ?: return@let
+                runCatching { cpuBeatsGpu(gpu, interpreter) }
+                    .onFailure { Log.w(TAG, "Detector speed check failed; keeping the GPU: ${it.message}") }
+                    .getOrNull()?.let { reason ->
+                        Log.i(TAG, reason)
+                        gpu.close()
+                        gpuDetector = null
+                        accelType = AcceleratorType.XNNPACK_CPU
+                        details = "LiteRT XNNPACK CPU engine initialized (4 threads); $reason"
+                        delegatedOps = 0
+                    }
+            }
             val tensorSummary = detectorInterpreter?.let { interpreter ->
                 val input = interpreter.getInputTensor(0)
                 val outputs = (0 until interpreter.outputTensorCount).joinToString { index ->
@@ -338,6 +351,48 @@ class LiteRtVisionBackend(
     private fun runGpuDetector(gpu: GpuFloatModel, pixels: IntArray): DetectorOutput =
         decodeCatalogNpuOutputs(gpu.run(catalogInput(pixels)))
 
+    /** The CPU model's input buffer (its layout, type and quantization) from the resized frame's pixels. */
+    private fun cpuInput(interpreter: Interpreter, pixels: IntArray): ByteBuffer {
+        val buffer = ByteBuffer.allocateDirect(interpreter.getInputTensor(0).numBytes()).order(ByteOrder.nativeOrder())
+        if (detectorInputNchw) {
+            for (channel in 0..2) for (pixel in pixels) putDetectorInputValue(buffer, pixelChannel(pixel, channel))
+        } else {
+            for (pixel in pixels) {
+                putDetectorInputValue(buffer, pixelChannel(pixel, 0))
+                putDetectorInputValue(buffer, pixelChannel(pixel, 1))
+                putDetectorInputValue(buffer, pixelChannel(pixel, 2))
+            }
+        }
+        buffer.rewind()
+        return buffer
+    }
+
+    /**
+     * Keeps the GPU only where it beats the CPU model, decoding included: on the Pixel 10 the GPU path took 93 ms per
+     * frame against 45 ms for the CPU int8 model, while Snapdragon / MediaTek / Exynos GPUs were faster (Device Run
+     * 2026-11-27). Times two runs of each after a warm-up on a patterned frame. Returns the reason when the CPU wins.
+     */
+    private fun cpuBeatsGpu(gpu: GpuFloatModel, interpreter: Interpreter): String? {
+        val pixels = IntArray(modelWidth * modelHeight) { i ->
+            val x = i % modelWidth
+            val y = i / modelWidth
+            val v = (x * 7 + y * 13 + ((x / 32 + y / 32) % 2) * 96) and 0xFF
+            (0xFF shl 24) or (v shl 16) or (((v + 61) and 0xFF) shl 8) or ((v + 122) and 0xFF)
+        }
+        fun best(block: () -> Unit): Long {
+            block()
+            return (0 until 2).minOf {
+                val t = SystemClock.elapsedRealtimeNanos()
+                block()
+                SystemClock.elapsedRealtimeNanos() - t
+            } / 1_000_000
+        }
+        val gpuMs = best { runGpuDetector(gpu, pixels) }
+        val cpuMs = best { runDetector(interpreter, cpuInput(interpreter, pixels)) }
+        Log.i(TAG, "Detector speed check: GPU $gpuMs ms, CPU $cpuMs ms per frame")
+        return if (gpuMs > cpuMs) "CPU faster than the GPU here ($cpuMs vs $gpuMs ms per frame)" else null
+    }
+
     private fun disableGpuDetector(error: Throwable) {
         Log.w(TAG, "GPU detector failed; continuing on CPU: ${error.message}", error)
         gpuDetector?.close()
@@ -413,44 +468,28 @@ class LiteRtVisionBackend(
         val t0 = SystemClock.elapsedRealtime()
         val acqTime = max(0L, System.currentTimeMillis() - frame.timestampMs)
 
-        // Preprocessing: Resize & normalize to float [0..1]
+        // Preprocessing: resize; each path builds its own input from the pixels (the CPU model's buffer only when a
+        // path needs it: building it costs a per-value loop over 1.2 M values).
         val resized = Bitmap.createScaledBitmap(frame.bitmap, modelWidth, modelHeight, true)
-        val inputBuffer = ByteBuffer.allocateDirect(interp.getInputTensor(0).numBytes()).apply {
-            order(ByteOrder.nativeOrder())
-        }
         val pixels = IntArray(modelWidth * modelHeight)
         resized.getPixels(pixels, 0, modelWidth, 0, 0, modelWidth, modelHeight)
-        if (detectorInputNchw) {
-            for (channel in 0..2) {
-                for (pixel in pixels) {
-                    putDetectorInputValue(inputBuffer, pixelChannel(pixel, channel))
-                }
-            }
-        } else {
-            for (pixel in pixels) {
-                putDetectorInputValue(inputBuffer, pixelChannel(pixel, 0))
-                putDetectorInputValue(inputBuffer, pixelChannel(pixel, 1))
-                putDetectorInputValue(inputBuffer, pixelChannel(pixel, 2))
-            }
-        }
         val t1 = SystemClock.elapsedRealtime()
         val prepTime = t1 - t0
 
-        inputBuffer.rewind()
         val output = try {
             npuRunner?.let { runner ->
                 runCatching { runCatalogNpuDetector(runner, pixels) }
                     .onFailure { disableNpuDetector(it) }
                     .getOrNull()
             } ?: npuDetector?.let { npu ->
-                runCatching { runNpuDetector(npu, interp, inputBuffer) }
+                runCatching { runNpuDetector(npu, interp, cpuInput(interp, pixels)) }
                     .onFailure { disableNpuDetector(it) }
                     .getOrNull()
             } ?: gpuDetector?.let { gpu ->
                 runCatching { runGpuDetector(gpu, pixels) }
                     .onFailure { disableGpuDetector(it) }
                     .getOrNull()
-            } ?: runDetector(interp, inputBuffer.apply { rewind() })
+            } ?: runDetector(interp, cpuInput(interp, pixels))
         } catch (error: Exception) {
             val message = "YOLO detector output is unsupported: ${error.message ?: error.javaClass.simpleName}"
             Log.e(TAG, message, error)
