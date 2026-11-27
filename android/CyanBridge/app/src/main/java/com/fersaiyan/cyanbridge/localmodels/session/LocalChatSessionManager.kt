@@ -670,7 +670,7 @@ object LocalChatSessionManager {
 
     private fun createEngine(runtime: LocalModelRuntime, context: Context): LocalInferenceEngine {
         return when (runtime) {
-            LocalModelRuntime.LLAMA_CPP -> if (BuildConfig.SHARED_GEMMA_PROTOTYPE) SharedGemmaInferenceEngine() else LlamaCppLocalInferenceEngine()
+            LocalModelRuntime.LLAMA_CPP -> if (BuildConfig.SHARED_GEMMA_PROTOTYPE) SharedGemmaInferenceEngine() else LlamaCppLocalInferenceEngine(context)
             LocalModelRuntime.LITERT -> LiteRtLocalInferenceEngine(context)
             LocalModelRuntime.REMOTE_OPENAI -> throw IllegalStateException(
                 "REMOTE_OPENAI does not use a local engine. Requests go through RemoteOpenAiClient."

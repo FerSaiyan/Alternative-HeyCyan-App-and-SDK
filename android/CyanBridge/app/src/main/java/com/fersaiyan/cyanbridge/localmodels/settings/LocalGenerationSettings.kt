@@ -1,6 +1,5 @@
 package com.fersaiyan.cyanbridge.localmodels.settings
 
-import com.fersaiyan.cyanbridge.localmodels.engine.LlamaCppLocalInferenceEngine
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogEntry
 
 /**
@@ -125,7 +124,8 @@ data class LocalGenerationSettings(
                 // NPU-compiled packages run only on the NPU.
                 computeBackend = when {
                     entry?.npuOnly == true -> LocalComputeBackend.NPU_EXPERIMENTAL
-                    defaultRuntime == LocalModelRuntime.LLAMA_CPP && !LlamaCppLocalInferenceEngine.GPU_AVAILABLE -> LocalComputeBackend.CPU
+                    // llama.cpp's Vulkan GPU path is experimental and opt-in; GGUF models start on the CPU.
+                    defaultRuntime == LocalModelRuntime.LLAMA_CPP -> LocalComputeBackend.CPU
                     else -> LocalComputeBackend.GPU
                 },
                 cpuThreads = defaultCpuThreads(),

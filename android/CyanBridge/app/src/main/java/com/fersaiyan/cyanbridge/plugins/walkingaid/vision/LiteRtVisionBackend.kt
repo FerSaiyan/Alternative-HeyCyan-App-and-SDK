@@ -7,12 +7,12 @@ import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.google.ai.edge.litert.CompiledModel
 import org.tensorflow.lite.Interpreter
 import org.tensorflow.lite.DataType
 import org.tensorflow.lite.Tensor
-import org.tensorflow.lite.gpu.CompatibilityList
-import org.tensorflow.lite.gpu.GpuDelegate
-import org.tensorflow.lite.nnapi.NnApiDelegate
+import com.fersaiyan.cyanbridge.localmodels.engine.GpuFloatModel
+import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtGpu
 import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtNpuModel
 import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtNpuModelFactory
 import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtNpuSupport
@@ -47,8 +47,12 @@ class LiteRtVisionBackend(
     private var npuRunner: NpuFloatRunner? = null
     private var depthInterpreter: Interpreter? = null
 
-    private var gpuDelegate: GpuDelegate? = null
-    private var nnApiDelegate: NnApiDelegate? = null
+    // Detector on the GPU (LiteRT 2.x CompiledModel). detectorInterpreter stays loaded on CPU for tensor metadata
+    // and as the fallback, as with the NPU detector.
+    @Volatile
+    private var gpuDetector: GpuFloatModel? = null
+    // The detector file in use, so an NPU that fails mid-session can hand over to the GPU.
+    private var detectorModelFile: File? = null
 
     private var activeAcceleratorInfo: AcceleratorInfo = AcceleratorInfo(
         type = AcceleratorType.XNNPACK_CPU,
@@ -99,6 +103,7 @@ class LiteRtVisionBackend(
                 return
             }
 
+            detectorModelFile = modelFile
             val modelBuffer = loadModelFile(modelFile)
             val options = Interpreter.Options()
 
@@ -126,31 +131,16 @@ class LiteRtVisionBackend(
                     details = "Qualcomm NPU via LiteRT CompiledModel ($aotName)"
                     Log.i(TAG, details)
                 } ?: run {
-                    try {
-                        val nnApi = NnApiDelegate(
-                            NnApiDelegate.Options().apply {
-                                setUseNnapiCpu(false)
-                                setAllowFp16(true)
-                            }
-                        )
-                        options.addDelegate(nnApi)
-                        detectorInterpreter = Interpreter(modelBuffer, options)
-                        nnApiDelegate = nnApi
-                        accelType = AcceleratorType.NPU_ON_DEVICE
-                        details = "Snapdragon NPU / NNAPI Delegate initialized successfully"
-                        Log.i(TAG, details)
-                    } catch (e: Exception) {
-                        Log.w(TAG, "NPU / NNAPI delegation failed, falling back to GPU: ${e.message}")
-                        options.delegates.clear()
-                        tryGpuDelegate(modelBuffer, options)?.let { (acc, det, ops) ->
-                            accelType = acc
-                            details = det
-                            delegatedOps = ops
-                        }
+                    // NNAPI is gone from LiteRT 2.x: without an NPU build for this phone, the GPU is next.
+                    Log.i(TAG, "No NPU detector for this phone, falling back to GPU")
+                    tryGpuDetector(modelFile)?.let { (acc, det, ops) ->
+                        accelType = acc
+                        details = det
+                        delegatedOps = ops
                     }
                 }
                 LocalComputeBackend.GPU -> {
-                    tryGpuDelegate(modelBuffer, options)?.let { (acc, det, ops) ->
+                    tryGpuDetector(modelFile)?.let { (acc, det, ops) ->
                         accelType = acc
                         details = det
                         delegatedOps = ops
@@ -165,7 +155,7 @@ class LiteRtVisionBackend(
                 options.setUseXNNPACK(true)
                 options.setNumThreads(4)
                 detectorInterpreter = Interpreter(modelBuffer, options)
-                if (npuDetector == null && npuRunner == null) {
+                if (npuDetector == null && npuRunner == null && gpuDetector == null) {
                     accelType = AcceleratorType.XNNPACK_CPU
                     details = "LiteRT XNNPACK CPU engine initialized (4 threads)"
                     Log.i(TAG, details)
@@ -226,7 +216,7 @@ class LiteRtVisionBackend(
             return null
         }
         return runCatching { LiteRtNpuModelFactory.open(context, aotFile.absolutePath) to aotName }
-            .onFailure { Log.w(TAG, "NPU detector failed to load; using NNAPI/GPU/CPU: ${it.message}", it) }
+            .onFailure { Log.w(TAG, "NPU detector failed to load; using GPU/CPU: ${it.message}", it) }
             .getOrNull()
     }
 
@@ -251,20 +241,23 @@ class LiteRtVisionBackend(
             return null
         }
         return runCatching { NpuFloatRunner.open(context, artifact, file.absolutePath) }
-            .onFailure { Log.w(TAG, "NPU detector failed to load; using NNAPI/GPU/CPU: ${it.message}", it) }
+            .onFailure { Log.w(TAG, "NPU detector failed to load; using GPU/CPU: ${it.message}", it) }
             .getOrNull()
     }
 
     /** RGB in [0, 1], NHWC, from the resized frame's pixels (the layout every catalog YOLO11n build takes). */
-    private fun runCatalogNpuDetector(runner: NpuFloatRunner, pixels: IntArray): DetectorOutput {
+    private fun catalogInput(pixels: IntArray): FloatArray {
         val input = FloatArray(pixels.size * 3)
         for ((i, pixel) in pixels.withIndex()) {
             input[i * 3] = ((pixel shr 16) and 0xFF) / 255f
             input[i * 3 + 1] = ((pixel shr 8) and 0xFF) / 255f
             input[i * 3 + 2] = (pixel and 0xFF) / 255f
         }
-        return decodeCatalogNpuOutputs(runner.run(input))
+        return input
     }
+
+    private fun runCatalogNpuDetector(runner: NpuFloatRunner, pixels: IntArray): DetectorOutput =
+        decodeCatalogNpuOutputs(runner.run(catalogInput(pixels)))
 
     /**
      * Catalog YOLO11n builds output corner boxes [1, N, 4] in input pixels plus either (max score [1, N], class
@@ -315,26 +308,44 @@ class LiteRtVisionBackend(
         return locateModel("${modelFile.nameWithoutExtension}_$tag.tflite")
     }
 
-    private fun tryGpuDelegate(
-        modelBuffer: ByteBuffer,
-        options: Interpreter.Options,
-    ): Triple<AcceleratorType, String, Int>? {
-        val compatList = CompatibilityList()
-        if (compatList.isDelegateSupportedOnThisDevice) {
-            try {
-                val gpu = GpuDelegate()
-                options.addDelegate(gpu)
-                detectorInterpreter = Interpreter(modelBuffer, options)
-                gpuDelegate = gpu
-                val details = "LiteRT GPU Delegate initialized successfully"
-                Log.i(TAG, details)
-                return Triple(AcceleratorType.GPU_DELEGATE, details, 0)
-            } catch (gpuEx: Exception) {
-                Log.w(TAG, "LiteRT GPU delegate failed, falling back to CPU: ${gpuEx.message}")
-                options.delegates.clear()
+    /**
+     * The detector on the GPU: its GPU companion (WalkingAidModelCatalog.gpuCompanions, the float YOLO11n graph with
+     * fp16 weights, the same outputs as the catalog NPU builds) through [LiteRtGpu]: OpenCL on Snapdragon, OpenGL
+     * elsewhere, program cache, and a check against the same file on the CPU before frames depend on it. The CPU
+     * model itself is never tried on the GPU: its UINT8 I/O came back as zeros or wrong values on every phone
+     * (Device Run 2026-11-25/27).
+     */
+    private fun tryGpuDetector(modelFile: File): Triple<AcceleratorType, String, Int>? {
+        val gpuFile = com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidModelInstaller.gpuCompanionFile(context, modelFile)
+            ?: run {
+                Log.i(TAG, "No GPU build installed for ${modelFile.name}; using the CPU")
+                return null
             }
+        val probe = FloatArray(modelWidth * modelHeight * 3) { i ->
+            val pixel = i / 3
+            val x = pixel % modelWidth
+            val y = pixel / modelWidth
+            ((x * 7 + y * 13 + (i % 3) * 61 + ((x / 32 + y / 32) % 2) * 96) and 0xFF) / 255f
         }
-        return null
+        val gpu = runCatching { LiteRtGpu.open(context, gpuFile, GPU_PRECISION, listOf(probe)) }
+            .onFailure { Log.w(TAG, "LiteRT GPU failed, falling back to CPU: ${it.message}", it) }
+            .getOrNull() ?: return null
+        gpuDetector = gpu
+        Log.i(TAG, gpu.description)
+        return Triple(AcceleratorType.GPU_DELEGATE, gpu.description, 0)
+    }
+
+    private fun runGpuDetector(gpu: GpuFloatModel, pixels: IntArray): DetectorOutput =
+        decodeCatalogNpuOutputs(gpu.run(catalogInput(pixels)))
+
+    private fun disableGpuDetector(error: Throwable) {
+        Log.w(TAG, "GPU detector failed; continuing on CPU: ${error.message}", error)
+        gpuDetector?.close()
+        gpuDetector = null
+        activeAcceleratorInfo = activeAcceleratorInfo.copy(
+            type = AcceleratorType.XNNPACK_CPU,
+            details = "GPU failed (${error.message}); LiteRT XNNPACK CPU",
+        )
     }
 
     private fun initDepthModel() {
@@ -434,6 +445,10 @@ class LiteRtVisionBackend(
             } ?: npuDetector?.let { npu ->
                 runCatching { runNpuDetector(npu, interp, inputBuffer) }
                     .onFailure { disableNpuDetector(it) }
+                    .getOrNull()
+            } ?: gpuDetector?.let { gpu ->
+                runCatching { runGpuDetector(gpu, pixels) }
+                    .onFailure { disableGpuDetector(it) }
                     .getOrNull()
             } ?: runDetector(interp, inputBuffer.apply { rewind() })
         } catch (error: Exception) {
@@ -624,16 +639,23 @@ class LiteRtVisionBackend(
         return decodeDetectorOutputs(outputTensors, outputBuffers)
     }
 
+    /** An NPU that fails mid-session hands over to the GPU (checked against the CPU first), else to the CPU. */
     private fun disableNpuDetector(error: Throwable) {
-        Log.w(TAG, "NPU detector failed; continuing on CPU: ${error.message}", error)
+        Log.w(TAG, "NPU detector failed; trying the GPU: ${error.message}", error)
         npuDetector?.close()
         npuDetector = null
         npuRunner?.close()
         npuRunner = null
-        activeAcceleratorInfo = activeAcceleratorInfo.copy(
-            type = AcceleratorType.XNNPACK_CPU,
-            details = "NPU failed (${error.message}); LiteRT XNNPACK CPU",
-        )
+        val gpu = detectorModelFile
+            ?.let { file -> runCatching { tryGpuDetector(file) }.getOrNull() }
+        activeAcceleratorInfo = if (gpu != null) {
+            activeAcceleratorInfo.copy(type = gpu.first, details = "NPU failed (${error.message}); ${gpu.second}")
+        } else {
+            activeAcceleratorInfo.copy(
+                type = AcceleratorType.XNNPACK_CPU,
+                details = "NPU failed (${error.message}); LiteRT XNNPACK CPU",
+            )
+        }
     }
 
     private fun decodeDetectorOutputs(outputTensors: List<Tensor>, outputBuffers: List<ByteBuffer>): DetectorOutput {
@@ -969,10 +991,10 @@ class LiteRtVisionBackend(
         npuDetector = null
         npuRunner?.close()
         npuRunner = null
+        gpuDetector?.close()
+        gpuDetector = null
         detectorInterpreter?.close()
         depthInterpreter?.close()
-        gpuDelegate?.close()
-        nnApiDelegate?.close()
         detectorInterpreter = null
         depthInterpreter = null
     }
@@ -981,6 +1003,9 @@ class LiteRtVisionBackend(
         private const val TAG = "LiteRtVisionBackend"
         private const val CONFIDENCE_THRESHOLD = 0.35f
         private const val IOU_THRESHOLD = 0.45f
+        // FP16 on the float graph: cosine 0.9994 vs the CPU on the S25 (FP32 10.4 ms, FP16 6.7 ms); the detection-level
+        // check is LiteRtGpu tests' wg_gpu_precisions run (WalkingAidGpuBackendTest).
+        private val GPU_PRECISION = CompiledModel.GpuOptions.Precision.FP16
         private const val YOLO_WORLD_CANDIDATE_COUNT = 8_400
 
         private val COCO_CLASSES = arrayOf(

@@ -1,0 +1,198 @@
+package com.fersaiyan.cyanbridge.localmodels.engine
+
+import android.content.Context
+import android.os.Build
+import android.util.Log
+import androidx.annotation.VisibleForTesting
+import com.google.ai.edge.litert.Accelerator
+import com.google.ai.edge.litert.CompiledModel
+import com.google.ai.edge.litert.Environment
+import com.google.ai.edge.litert.TensorBuffer
+import java.io.File
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.sqrt
+
+/**
+ * Float models (float32 inputs and outputs) on the phone's GPU through LiteRT 2.x CompiledModel, with the settings
+ * the 2026-11-27 Device Run sweep (GpuSweepTest; S25, S24U, Tab S10+, S24 Exynos, Pixel 10) found best:
+ * - backend: OpenCL on Snapdragon (Adreno: YOLO11n 6-11 ms vs 12-46 ms on OpenGL); OpenGL everywhere else (Mali,
+ *   Xclipse, PowerVR: 19-26 ms vs 27-78 ms on OpenCL). If the preferred backend cannot compile a model, the other one
+ *   is tried.
+ * - program cache in noBackupFilesDir, per app version: compiling drops from 0.6-5 s to 14-58 ms after the first time.
+ * - float files only: int8/int16 activations are wrong or slow on this GPU runtime on every phone tested.
+ * [open] also checks the GPU against the same file on the CPU before anything relies on it.
+ */
+internal object LiteRtGpu {
+    private const val TAG = "LiteRtGpu"
+    private const val CACHE_DIR = "litert-gpu-cache"
+
+    /** Tests override the backend/precision choice (null = the defaults above). */
+    @VisibleForTesting @Volatile var backendOverride: CompiledModel.GpuOptions.Backend? = null
+    @VisibleForTesting @Volatile var precisionOverride: CompiledModel.GpuOptions.Precision? = null
+
+    /** Snapdragon (Adreno) prefers OpenCL; every other GPU family tested ran faster on OpenGL. */
+    fun preferredBackend(): CompiledModel.GpuOptions.Backend {
+        backendOverride?.let { return it }
+        val manufacturer = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MANUFACTURER.orEmpty() else ""
+        val qualcomm = if (manufacturer.isNotEmpty()) {
+            manufacturer.equals("QTI", ignoreCase = true) || manufacturer.contains("qualcomm", ignoreCase = true)
+        } else {
+            Build.HARDWARE.contains("qcom", ignoreCase = true) || Build.BOARD.contains("qcom", ignoreCase = true)
+        }
+        return if (qualcomm) CompiledModel.GpuOptions.Backend.OPENCL else CompiledModel.GpuOptions.Backend.OPENGL
+    }
+
+    /**
+     * Opens [file] on the GPU and checks it against the same file on the CPU on [probe] (one float array per input).
+     * Null when there is no GPU accelerator, neither backend compiles the model, or the GPU disagrees with the CPU.
+     */
+    fun open(
+        context: Context,
+        file: File,
+        precision: CompiledModel.GpuOptions.Precision,
+        probe: List<FloatArray>,
+    ): GpuFloatModel? {
+        val preferred = preferredBackend()
+        val other = if (preferred == CompiledModel.GpuOptions.Backend.OPENCL) {
+            CompiledModel.GpuOptions.Backend.OPENGL
+        } else {
+            CompiledModel.GpuOptions.Backend.OPENCL
+        }
+        val chosenPrecision = precisionOverride ?: precision
+        for (backend in listOf(preferred, other)) {
+            val model = runCatching { GpuFloatModel.create(context, file, backend, chosenPrecision) }
+                .onFailure { Log.w(TAG, "${file.name} did not compile on the GPU ($backend): ${it.message}") }
+                .getOrNull() ?: continue
+            val disagreement = runCatching { cpuDisagreement(file, model, probe) }.getOrElse { "probe failed: ${it.message}" }
+            if (disagreement == null) {
+                Log.i(TAG, "${file.name} on the GPU: ${model.description}")
+                return model
+            }
+            Log.w(TAG, "${file.name} on the GPU ($backend) disagrees with the CPU: $disagreement")
+            model.close()
+        }
+        return null
+    }
+
+    /**
+     * Null when every GPU output tracks the CPU's on the probe (cosine >= 0.98, or within 0.02 everywhere for
+     * near-zero outputs such as class scores on a synthetic frame), else why not.
+     */
+    private fun cpuDisagreement(file: File, gpu: GpuFloatModel, probe: List<FloatArray>): String? {
+        val env = Environment.create()
+        try {
+            val cpu = CompiledModel.create(file.path, CompiledModel.Options(Accelerator.CPU), env)
+            try {
+                val want = runFloat(cpu, probe)
+                val got = gpu.run(*probe.toTypedArray())
+                if (want.size != got.size) return "${got.size} outputs, CPU has ${want.size}"
+                for (i in want.indices) {
+                    val w = want[i]
+                    val g = got[i]
+                    if (w.size != g.size) return "output $i has ${g.size} values, CPU ${w.size}"
+                    var dot = 0.0; var nw = 0.0; var ng = 0.0; var maxDiff = 0.0
+                    for (j in w.indices) {
+                        dot += w[j].toDouble() * g[j]; nw += w[j].toDouble() * w[j]; ng += g[j].toDouble() * g[j]
+                        maxDiff = max(maxDiff, abs(w[j] - g[j]).toDouble())
+                    }
+                    val cos = if (nw == 0.0 && ng == 0.0) 1.0 else dot / (sqrt(nw) * sqrt(ng) + 1e-12)
+                    if (cos < 0.98 && maxDiff > 0.02) return "output $i cosine %.4f, max diff %.4f".format(cos, maxDiff)
+                }
+                return null
+            } finally {
+                cpu.close()
+            }
+        } finally {
+            env.close()
+        }
+    }
+
+    internal fun runFloat(model: CompiledModel, inputs: List<FloatArray>): List<FloatArray> {
+        val ins = model.createInputBuffers()
+        val outs = model.createOutputBuffers()
+        try {
+            require(ins.size == inputs.size) { "model takes ${ins.size} inputs, got ${inputs.size}" }
+            ins.zip(inputs).forEach { (buffer, values) -> buffer.writeFloat(values) }
+            model.run(ins, outs)
+            return outs.map(TensorBuffer::readFloat)
+        } finally {
+            (ins + outs).forEach { it.close() }
+        }
+    }
+
+    /** Program cache for this app version; older versions' caches are deleted (they would never be read again). */
+    fun cacheDir(context: Context): File {
+        val version = runCatching {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+        }.getOrDefault(0L)
+        val root = File(context.noBackupFilesDir, CACHE_DIR)
+        val dir = File(root, "v$version")
+        if (!dir.isDirectory) {
+            root.listFiles()?.filter { it != dir }?.forEach { it.deleteRecursively() }
+            dir.mkdirs()
+        }
+        return dir
+    }
+}
+
+/** One float model compiled for the GPU. Not thread-safe; callers serialize access. */
+internal class GpuFloatModel private constructor(
+    private val env: Environment,
+    private val model: CompiledModel,
+    val description: String,
+) : AutoCloseable {
+    private val inputs = model.createInputBuffers()
+    private val outputs = model.createOutputBuffers()
+
+    /** Float inputs in signature order; float outputs in signature order. */
+    fun run(vararg values: FloatArray): List<FloatArray> {
+        require(values.size == inputs.size) { "model takes ${inputs.size} inputs, got ${values.size}" }
+        inputs.zip(values).forEach { (buffer, v) -> buffer.writeFloat(v) }
+        model.run(inputs, outputs)
+        return outputs.map(TensorBuffer::readFloat)
+    }
+
+    override fun close() {
+        (inputs + outputs).forEach { it.close() }
+        model.close()
+        env.close()
+    }
+
+    companion object {
+        /** Throws when LiteRT has no GPU accelerator here or the model does not compile on [backend]. */
+        fun create(
+            context: Context,
+            file: File,
+            backend: CompiledModel.GpuOptions.Backend,
+            precision: CompiledModel.GpuOptions.Precision,
+        ): GpuFloatModel {
+            val env = Environment.create()
+            try {
+                check(Accelerator.GPU in env.getAvailableAccelerators()) { "LiteRT reports no GPU accelerator" }
+                val options = CompiledModel.Options(Accelerator.GPU).apply {
+                    gpuOptions = CompiledModel.GpuOptions(
+                        precision = precision,
+                        backend = backend,
+                        serializationDir = LiteRtGpu.cacheDir(context).path,
+                        modelCacheKey = "${file.name}-${file.length()}-${backend.name}-${precision.name}",
+                        serializeProgramCache = true,
+                    )
+                }
+                val start = System.nanoTime()
+                val model = CompiledModel.create(file.path, options, env)
+                val ms = (System.nanoTime() - start) / 1_000_000
+                return try {
+                    GpuFloatModel(env, model, "LiteRT GPU ${backend.name} ${precision.name} (${file.name}, compiled in $ms ms)")
+                } catch (error: Throwable) {
+                    model.close()
+                    throw error
+                }
+            } catch (error: Throwable) {
+                env.close()
+                throw error
+            }
+        }
+    }
+}

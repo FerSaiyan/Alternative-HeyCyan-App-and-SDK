@@ -1,4 +1,5 @@
 #include <jni.h>
+#include "backends.h"
 #include "llama.h"
 #include "mtmd.h"
 #include "mtmd-helper.h"
@@ -20,6 +21,7 @@ struct Context {
     std::mutex inference_mutex;
     bool embedding = false;
     int batch = 512;
+    std::string gpu;  // device the weights were offloaded to; empty on CPU
     ~Context() {
         if (media) mtmd_free(media);
         if (llm) llama_free(llm);
@@ -29,7 +31,6 @@ struct Context {
 std::mutex registry_mutex;
 std::unordered_map<jlong, std::shared_ptr<Context>> registry;
 std::atomic<jlong> next_id{1};
-std::once_flag backend_init;
 
 void fail(JNIEnv * env, const std::exception & e) {
     if (!env->ExceptionCheck()) env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), e.what());
@@ -87,13 +88,18 @@ using Sampler = std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)>;
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_fersaiyan_cyanbridge_llama_UpstreamLlamaBridge_load(JNIEnv * env, jobject, jstring model, jstring projector, jint size, jint threads, jboolean embedding) {
+Java_com_fersaiyan_cyanbridge_llama_UpstreamLlamaBridge_load(JNIEnv * env, jobject, jstring model, jstring projector, jint size, jint threads, jboolean embedding, jint gpuLayers) {
     try {
-        std::call_once(backend_init, [] { llama_backend_init(); });
+        cyan::ensure_cpu_backend();
+        // Vulkan is opened only for a GPU load; a CPU load never touches the GPU, even after Vulkan was loaded.
+        ggml_backend_dev_t gpu = gpuLayers != 0 ? cyan::ensure_gpu_backend() : nullptr;
+        ggml_backend_dev_t gpu_list[2] = {gpu, nullptr};
         auto ctx = std::make_shared<Context>();
         ctx->embedding = embedding;
+        if (gpu) ctx->gpu = ggml_backend_dev_description(gpu);
         auto mp = llama_model_default_params();
-        mp.n_gpu_layers = 0;
+        mp.devices = gpu_list;  // {nullptr} = no offload devices
+        mp.n_gpu_layers = gpu ? gpuLayers : 0;  // negative = all layers
         ctx->model = llama_model_load_from_file(path(env, model).c_str(), mp);
         if (!ctx->model) throw std::runtime_error("Cannot load GGUF with upstream llama.cpp");
         auto cp = llama_context_default_params();
@@ -103,6 +109,7 @@ Java_com_fersaiyan_cyanbridge_llama_UpstreamLlamaBridge_load(JNIEnv * env, jobje
         cp.n_threads = threads;
         cp.n_threads_batch = threads;
         cp.embeddings = embedding;
+        cp.op_offload = gpu != nullptr;
         if (embedding) cp.pooling_type = LLAMA_POOLING_TYPE_MEAN;
         cp.abort_callback = [](void * p) { return static_cast<Context *>(p)->cancelled.load(); };
         cp.abort_callback_data = ctx.get();
@@ -111,7 +118,7 @@ Java_com_fersaiyan_cyanbridge_llama_UpstreamLlamaBridge_load(JNIEnv * env, jobje
         auto proj = path(env, projector);
         if (!proj.empty()) {
             auto params = mtmd_context_params_default();
-            params.use_gpu = false;
+            params.use_gpu = gpu != nullptr;
             params.n_threads = threads;
             params.warmup = false;
             ctx->media = mtmd_init_from_file(proj.c_str(), ctx->model, params);
@@ -270,5 +277,13 @@ Java_com_fersaiyan_cyanbridge_llama_UpstreamLlamaBridge_embed(JNIEnv * env, jobj
         auto result = env->NewFloatArray(dimension);
         env->SetFloatArrayRegion(result, 0, dimension, vector);
         return result;
+    } catch (const std::exception & e) { fail(env, e); return nullptr; }
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_fersaiyan_cyanbridge_llama_UpstreamLlamaBridge_activeGpu(JNIEnv * env, jobject, jlong id) {
+    try {
+        auto ctx = get(id);
+        return ctx->gpu.empty() ? nullptr : env->NewStringUTF(ctx->gpu.c_str());
     } catch (const std::exception & e) { fail(env, e); return nullptr; }
 }

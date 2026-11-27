@@ -1,7 +1,6 @@
 package com.fersaiyan.cyanbridge.localmodels.settings
 
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogRepository
-import com.fersaiyan.cyanbridge.localmodels.engine.LlamaCppLocalInferenceEngine
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -36,10 +35,9 @@ class LocalGenerationSettingsTest {
     }
 
     @Test
-    fun ggufModelsDefaultToTheCpuWhileTheLlamaBuildHasNoGpuBackend() {
+    fun ggufModelsDefaultToTheCpuBecauseLlamaGpuIsOptIn() {
         val gguf = LocalGenerationSettings.defaultsFor(LocalModelCatalogRepository.findById("qwen3.5-0.8b-q4"))
         assertEquals(LocalModelRuntime.LLAMA_CPP, gguf.modelRuntime)
-        val expected = if (LlamaCppLocalInferenceEngine.GPU_AVAILABLE) LocalComputeBackend.GPU else LocalComputeBackend.CPU
-        assertEquals(expected, gguf.computeBackend)
+        assertEquals(LocalComputeBackend.CPU, gguf.computeBackend)
     }
 }

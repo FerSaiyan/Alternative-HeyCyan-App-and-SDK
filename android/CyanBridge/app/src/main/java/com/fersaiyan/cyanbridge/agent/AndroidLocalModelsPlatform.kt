@@ -3,7 +3,7 @@ package com.fersaiyan.cyanbridge.agent
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
-import com.fersaiyan.cyanbridge.localmodels.engine.LlamaCppLocalInferenceEngine
+import com.fersaiyan.cyanbridge.localmodels.engine.LlamaGpuGuard
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogEntry
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogRepository
 import com.fersaiyan.cyanbridge.localmodels.device.DeviceCapabilityService
@@ -85,7 +85,7 @@ class AndroidLocalModelsPlatform(context: Context) : LocalModelsPlatform {
 
     override fun catalog(huggingFaceToken: String): List<LocalModelCatalogUiItem> {
         val installedByCatalogId = installedModels.associateBy { it.catalogId }
-        return LocalModelCatalogRepository.curatedModels.map { entry ->
+        return LocalModelCatalogRepository.availableModels.map { entry ->
             val installed = installedByCatalogId[entry.id]
             // Per-SoC NPU entries show this phone's file (size, source) or why there is none.
             val resolved = NpuCatalogVariants.forDevice(context, entry).entry
@@ -172,7 +172,7 @@ class AndroidLocalModelsPlatform(context: Context) : LocalModelsPlatform {
             runtimeIndex = draft.runtime.ordinal,
             runtimeNote = runtimeNote(draft.runtime),
             gpuLayersEnabled = draft.backend != LocalComputeBackend.CPU &&
-                (draft.runtime != LocalModelRuntime.LLAMA_CPP || LlamaCppLocalInferenceEngine.GPU_AVAILABLE),
+                (draft.runtime != LocalModelRuntime.LLAMA_CPP || LlamaGpuGuard.packaged),
             templateOptions = templateOptions,
             templateIndex = draft.templateIndex.coerceIn(0, templateOptions.lastIndex.coerceAtLeast(0)),
         )
@@ -185,6 +185,11 @@ class AndroidLocalModelsPlatform(context: Context) : LocalModelsPlatform {
 
         val existing = LocalModelSettingsRepository.getForModel(context, model.id)
         val templateId = if (draft.templateIndex <= 0) null else PromptTemplateRegistry.templates.getOrNull(draft.templateIndex - 1)?.id
+        // Saving GPU for a GGUF model is the opt-in to llama.cpp's experimental Vulkan path (and one more try
+        // after a GPU crash); a GPU value stored by older versions alone doesn't turn it on.
+        if (draft.runtime == LocalModelRuntime.LLAMA_CPP && draft.backend == LocalComputeBackend.GPU && LlamaGpuGuard.packaged) {
+            LlamaGpuGuard.optIn(context)
+        }
         val settings = existing.copy(
             temperature = draft.temperature.toDoubleOrNull()?.coerceIn(0.0, 2.0) ?: existing.temperature,
             topP = draft.topP.toDoubleOrNull()?.coerceIn(0.0, 1.0) ?: existing.topP,
@@ -422,11 +427,15 @@ class AndroidLocalModelsPlatform(context: Context) : LocalModelsPlatform {
         LocalComputeBackend.GPU -> when {
             runtime == LocalModelRuntime.LITERT ->
                 "Recommended default. LiteRT uses the device GPU and falls back to CPU if initialization fails."
-            LlamaCppLocalInferenceEngine.GPU_AVAILABLE -> "Recommended default. llama.cpp offloads compatible layers to the GPU."
-            else -> "GPU isn't available for GGUF models in this version: llama.cpp runs them on the CPU. Choose CPU."
+            !LlamaGpuGuard.packaged ->
+                "GPU isn't available for GGUF models in this version: llama.cpp runs them on the CPU. Choose CPU."
+            LlamaGpuGuard.blocked(context) ->
+                "The GPU crashed CyanBridge on this phone, so llama.cpp uses the CPU. Save with GPU again to retry once."
+            else -> "Experimental: once saved, llama.cpp runs on the GPU through Vulkan and uses the CPU if the GPU " +
+                "can't start. If the GPU crashes the app, this phone goes back to the CPU."
         }
-        LocalComputeBackend.CPU -> if (runtime == LocalModelRuntime.LLAMA_CPP && !LlamaCppLocalInferenceEngine.GPU_AVAILABLE) {
-            "Recommended for GGUF models: llama.cpp runs on the CPU in this version."
+        LocalComputeBackend.CPU -> if (runtime == LocalModelRuntime.LLAMA_CPP) {
+            "Recommended for GGUF models."
         } else {
             "Most compatible, but usually slower on modern phones."
         }

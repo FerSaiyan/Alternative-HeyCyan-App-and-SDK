@@ -63,6 +63,15 @@ object AgentPrefs {
         val skillsJson = string("skills_json", "[]")
     }
 
+    /** llama.cpp's opt-in Vulkan GPU path and its crash marker (reader: localmodels/engine/LlamaGpuGuard). */
+    object LlamaGpu : PrefsFile("llama_gpu_guard") {
+        /** App version code of a GPU step in progress; still set after the process died = the GPU crashed it. */
+        val inFlightVersion = long("in_flight_version", -1L)
+        /** App version code on which the GPU crashed the app; the GPU stays off for that version. */
+        val crashedVersion = long("crashed_version", -1L)
+        val optedIn = boolean("opted_in", false)
+    }
+
     object LocalModels : PrefsFile("local_models_prefs") {
         val modelPath = string("model_path", "")
         /** Also the fallback compute backend for models saved before per-model settings. */

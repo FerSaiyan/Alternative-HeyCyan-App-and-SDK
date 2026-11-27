@@ -1,4 +1,5 @@
 #include <jni.h>
+#include "backends.h"
 #include "llama.h"
 #include "chat.h"
 #include <algorithm>
@@ -25,7 +26,6 @@ struct Context {
 std::mutex registry_mutex;
 std::unordered_map<jlong, std::shared_ptr<Context>> registry;
 std::atomic<jlong> next_id{1};
-std::once_flag backend_init;
 void fail(JNIEnv * env, const std::exception & e) {
     if (!env->ExceptionCheck()) env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), e.what());
 }
@@ -76,9 +76,10 @@ extern "C" JNIEXPORT jlong JNICALL
 Java_com_fersaiyan_cyanbridge_llama_SharedGemmaBridge_load(JNIEnv * env, jobject, jstring path, jint size, jint threads) {
     try {
         if (size < 32 || threads < 1) throw std::runtime_error("Invalid context size/threads");
-        std::call_once(backend_init, [] { llama_backend_init(); });
+        cyan::ensure_cpu_backend();
         auto ctx = std::make_shared<Context>();
-        auto mp = llama_model_default_params(); mp.n_gpu_layers = 0;
+        ggml_backend_dev_t no_devices[1] = {nullptr};
+        auto mp = llama_model_default_params(); mp.devices = no_devices; mp.n_gpu_layers = 0;
         ctx->model = llama_model_load_from_file(text(env, path).c_str(), mp);
         if (!ctx->model || !llama_model_has_decoder(ctx->model)) throw std::runtime_error("Cannot load a generative GGUF");
         auto cp = llama_context_default_params();
