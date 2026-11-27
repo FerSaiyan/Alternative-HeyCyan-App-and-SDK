@@ -124,6 +124,15 @@ final class QCSDKGlassesBridge: NSObject, VendorGlassesBridge, QCSDKManagerDeleg
         })
     }
 
+    func requestClassicMac(completion: VendorTextCallback) {
+        QCSDKCmdCreator.getDeviceMacAddressSuccess({ mac in
+            let value = mac ?? ""
+            completion.onResult(success: !value.isEmpty, value: value)
+        }, fail: {
+            completion.onResult(success: false, value: "")
+        })
+    }
+
     func requestVolume(completion: VendorVolumeCallback) {
         QCSDKCmdCreator.getVolumeWithFinished { success, _, result in
             guard success, let info = result as? QCVolumeInfoModel else {

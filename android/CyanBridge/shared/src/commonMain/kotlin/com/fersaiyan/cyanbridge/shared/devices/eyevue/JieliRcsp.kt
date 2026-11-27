@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.devices.eyevue
 
+import com.fersaiyan.cyanbridge.shared.devices.UnitMac
 import kotlin.random.Random
 
  
@@ -32,6 +33,8 @@ data class RcspTargetInfo(
     val pid: Int? = null,
     val projectCode: String? = null,
     val customVersion: String? = null,
+     
+    val edrAddress: String? = null,
 ) {
      
     val version: String? get() = versionCode?.let(JieliRcsp::versionName)
@@ -110,6 +113,7 @@ object JieliRcsp {
             val v = data.copyOfRange(i + 2, i + 1 + ln)
             i += 1 + ln
             info = when (type) {
+                2 -> UnitMac.fromRcspEdrAttribute(v)?.let { info.copy(edrAddress = it) } ?: info
                 5 -> if (v.size >= 2) info.copy(versionCode = be16(v, 0)) else info
                 8 -> if (v.isNotEmpty()) info.copy(doubleBackup = v[0].u8() == 1, needBootLoader = v.size > 1 && v[1].u8() == 1) else info
                 9 -> if (v.isNotEmpty()) info.copy(mandatory = v[0].u8() == 1) else info

@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.ble
 
+import com.fersaiyan.cyanbridge.shared.devices.UnitMac
 import com.fersaiyan.cyanbridge.shared.platform.toNSData
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -31,6 +32,9 @@ interface VendorGlassesBridge {
     /** Puts the glasses in a Wi-Fi mode and returns the hotspot SSID and passphrase. */
     fun openWifi(mode: Int, completion: VendorWifiCallback)
     fun requestWifiIp(completion: VendorTextCallback)
+
+    /** The glasses' classic Bluetooth address as the vendor SDK reports it (not the peripheral identifier). */
+    fun requestClassicMac(completion: VendorTextCallback)
     fun requestVolume(completion: VendorVolumeCallback)
     fun requestWearingDetection(completion: VendorToggleCallback)
     fun setWearingDetection(enabled: Boolean, completion: VendorResultCallback)
@@ -233,6 +237,15 @@ suspend fun VendorGlassesBridge.awaitWifiIp(): String? = withTimeoutOrNull(VENDO
     suspendCancellableCoroutine { continuation ->
         requestWifiIp { success, value ->
             if (continuation.isActive) continuation.resume(value.takeIf { success && it.isNotBlank() })
+        }
+    }
+}
+
+/** The unit's classic Bluetooth address, `AA:BB:CC:DD:EE:FF`, or null when the glasses do not report a valid one. */
+suspend fun VendorGlassesBridge.awaitClassicMac(): String? = withTimeoutOrNull(VENDOR_COMMAND_TIMEOUT_MS) {
+    suspendCancellableCoroutine { continuation ->
+        requestClassicMac { success, value ->
+            if (continuation.isActive) continuation.resume(if (success) UnitMac.fromHeyCyanSdk(value) else null)
         }
     }
 }

@@ -134,6 +134,8 @@ class GlassesCustomizationViewModel(
     private val takes = mutableListOf<ByteArray>()
     private var stopSignal: CompletableDeferred<Unit>? = null
     private var draftJobId: String? = null
+    /** The unit the draft [draftJobId] was created for; a draft is never reused for other glasses. */
+    private var draftJobUnitMac: String? = null
     private var loadJob: Job? = null
     private var pollJob: Job? = null
 
@@ -416,6 +418,11 @@ class GlassesCustomizationViewModel(
             _state.update { it.copy(progress = problem) }
             return
         }
+        // The build is tied to this unit's classic Bluetooth address; without it nothing is sent.
+        if (found.unitMac == null) {
+            _state.update { it.copy(progress = UNIT_MAC_MISSING) }
+            return
+        }
         val request = CustomizationJobRequest(
             glasses = found,
             wakePhrase = phrase.takeIf { wantsWake },
@@ -433,6 +440,7 @@ class GlassesCustomizationViewModel(
                 val uploads = withContext(io) { buildUploads(request, cfg) }
                 val job = createOrReuseJob(request)
                 draftJobId = job.id
+                draftJobUnitMac = request.glasses.unitMac
                 uploadAll(job.id, uploads)
                 progress("Submitting…")
                 val queued = submitWithRetry(job.id, uploads)
@@ -487,7 +495,8 @@ class GlassesCustomizationViewModel(
         draftJobId?.let { id ->
             val existing = runCatching { CustomizationJson.parseJobEnvelope(call("GET", "/api/customization/jobs/$id")) }.getOrNull()
             if (existing != null && existing.status in setOf("draft", "uploading") &&
-                existing.expectedAssets.map { it.kind to it.slot }.toSet() == expected
+                existing.expectedAssets.map { it.kind to it.slot }.toSet() == expected &&
+                draftJobUnitMac == request.glasses.unitMac
             ) {
                 return existing
             }
@@ -675,6 +684,10 @@ class GlassesCustomizationViewModel(
                 draftJobId = null
                 progress("This build request can no longer take files. Send the customization again.")
             }
+            "unit_mac_required", "unit_mac_invalid" -> {
+                draftJobId = null
+                progress(UNIT_MAC_MISSING)
+            }
             "rate_limited" -> progress("You reached today's limit of build requests. Try again tomorrow.")
             "missing_token", "invalid_token" -> progress("Sign in to your CyanBridge account first.")
             else -> progress("${error.message} (${error.code})")
@@ -685,6 +698,9 @@ class GlassesCustomizationViewModel(
     }
 
     companion object {
+        const val UNIT_MAC_MISSING =
+            "Could not read your glasses' Bluetooth address, so the build cannot be made for them. " +
+                "Keep the glasses connected, tap Check glasses again, then send."
         const val TAKE_MAX_MS = 3_300L
         const val QUIET_DBFS = -45.0
         const val POLL_MS = 30_000L
