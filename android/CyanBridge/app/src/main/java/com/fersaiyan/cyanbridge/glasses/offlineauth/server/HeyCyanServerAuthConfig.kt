@@ -12,7 +12,6 @@ package com.fersaiyan.cyanbridge.glasses.offlineauth.server
 
 
 
-
 data class HeyCyanServerAuthConfig(
      
     val baseUrl: String,
@@ -22,16 +21,10 @@ data class HeyCyanServerAuthConfig(
     val accountToken: String,
      
     val altBaseUrl: String = "",
-     
-
-
-
-    val bootstrapKeyId: String = "",
-    val bootstrapSecret: String = "",
 ) {
      
     val isProvisioned: Boolean
-        get() = baseUrl.isNotBlank() && appId.isNotBlank() && bootstrapKeyId.isNotBlank() && bootstrapSecret.isNotBlank()
+        get() = baseUrl.isNotBlank() && appId.isNotBlank() && accountToken.isNotBlank()
 
      
     fun baseUrlFor(global: Boolean): String =

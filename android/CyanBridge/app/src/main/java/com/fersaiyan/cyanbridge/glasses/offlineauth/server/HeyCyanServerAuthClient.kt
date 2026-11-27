@@ -7,17 +7,19 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
-import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.spec.MGF1ParameterSpec
-import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.OAEPParameterSpec
 import javax.crypto.spec.PSource
+import javax.crypto.spec.SecretKeySpec
 
  
+
+
 
 
 
@@ -61,7 +63,9 @@ class HeyCyanServerAuthClient(
         val body = bodyJson.toByteArray(Charsets.UTF_8)
         val target = "/" + base.toHttpPath() + path
         val signer = HeyCyanRequestSigner(creds.keyId, creds.apiSecret)
-        val headers = signer.headers("POST", target, body, creds.accountToken)
+         
+         
+        val headers = signer.headers("POST", target, body, creds.requestToken)
 
         val reqBuilder = Request.Builder().url(base + path)
             .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
@@ -123,72 +127,108 @@ class HeyCyanServerAuthClient(
         val keyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
         val pubB64 = Base64.getEncoder().encodeToString(keyPair.public.encoded)  
         val reqJson = JSONObject()
-            .put("keyType", "aiKeys")
+            .put("keyType", "glassesKey")
             .put("publicKey", pubB64)
             .put("type", 1)
             .put("app", config.appId)
             .toString()
          
+         
         val body = reqJson.toByteArray(Charsets.UTF_8)
-        val target = "/" + base.toHttpPath() + "encryption/getKeys"
-        val headers = HeyCyanRequestSigner(config.bootstrapKeyId, config.bootstrapSecret)
-            .headers("POST", target, body, config.accountToken)
-        val reqBuilder = Request.Builder().url(base + "encryption/getKeys")
+        val req = Request.Builder().url(base + "encryption/getGlassesKey")
             .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
-        headers.forEach { (k, v) -> reqBuilder.addHeader(k, v) }
-        val req = reqBuilder.build()
+            .addHeader("token", config.accountToken)
+            .build()
         val text = http.newCall(req).execute().use { resp ->
             val t = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) {
-                throw HeyCyanServerAuthException(reasonForHttp(resp.code), "getKeys HTTP ${resp.code}: ${t.take(200)}")
+                throw HeyCyanServerAuthException(
+                    reasonForHttp(resp.code), "getGlassesKey HTTP ${resp.code}: ${t.take(200)}",
+                )
             }
             t
         }
-        return parseAppKey(text, keyPair)
+        return parseGlassesKey(text, keyPair)
     }
 
-    private fun parseAppKey(json: String, keyPair: KeyPair): HeyCyanAppCredentials {
+    private fun parseGlassesKey(json: String, keyPair: KeyPair): HeyCyanAppCredentials {
         val root = runCatching { JSONObject(json) }.getOrElse {
-            throw HeyCyanServerAuthException(HeyCyanServerAuthException.Reason.BAD_RESPONSE, "getKeys non-JSON")
+            throw HeyCyanServerAuthException(HeyCyanServerAuthException.Reason.BAD_RESPONSE, "getGlassesKey non-JSON")
         }
-        if (root.optInt("retCode", 0) != 0) {
-            throw HeyCyanServerAuthException(
-                HeyCyanServerAuthException.Reason.NOT_AUTHORIZED,
-                "getKeys retCode=${root.optInt("retCode")} (app id not provisioned?)",
-            )
+        val retCode = root.optInt("retCode", 0)
+        if (retCode != 0) {
+            val reason = if (retCode == 401 || retCode == 403) {
+                HeyCyanServerAuthException.Reason.TOKEN_REJECTED
+            } else {
+                HeyCyanServerAuthException.Reason.NOT_AUTHORIZED
+            }
+            val message = root.optString("message").ifBlank { root.optString("msg") }
+            throw HeyCyanServerAuthException(reason, "getGlassesKey retCode=$retCode: $message")
         }
-         
         val data = root.optJSONObject("data")
             ?: root.optJSONArray("data")?.optJSONObject(0)
-            ?: throw HeyCyanServerAuthException(HeyCyanServerAuthException.Reason.BAD_RESPONSE, "getKeys missing data")
-        val apiKey = rsaUnwrap(data.optString("encryptedApiKey"), keyPair)
-        val apiSecret = rsaUnwrap(data.optString("encryptedApiSecret"), keyPair)
-        if (apiSecret.isBlank()) {
-            throw HeyCyanServerAuthException(HeyCyanServerAuthException.Reason.BAD_RESPONSE, "getKeys missing apiSecret")
+            ?: throw HeyCyanServerAuthException(HeyCyanServerAuthException.Reason.BAD_RESPONSE, "getGlassesKey missing data")
+        val signatureVersion = data.optInt("signatureVersion", 0)
+        if (signatureVersion != 2) {
+            throw HeyCyanServerAuthException(
+                HeyCyanServerAuthException.Reason.BAD_RESPONSE,
+                "getGlassesKey signatureVersion=$signatureVersion (v2 required)",
+            )
         }
-         
-         
-         
-        val keyId = data.optString("keyId").ifBlank { java.util.UUID.randomUUID().toString() }
+        val keyId = data.optString("keyId")
+        if (!isUuid(keyId)) {
+            throw HeyCyanServerAuthException(
+                HeyCyanServerAuthException.Reason.BAD_RESPONSE, "getGlassesKey keyId is not a UUID",
+            )
+        }
+        val encryptedAesKey = data.optString("encryptedAESKey")
+        val iv = data.optString("iv")
+        val encryptedSigningKey = data.optString("encryptedApiKey")
+        if (encryptedAesKey.isBlank() || iv.isBlank() || encryptedSigningKey.isBlank()) {
+            throw HeyCyanServerAuthException(
+                HeyCyanServerAuthException.Reason.BAD_RESPONSE, "getGlassesKey missing wrapped key fields",
+            )
+        }
+        val aesKey = rsaUnwrapBytes(encryptedAesKey, keyPair)
+        val signingKey = aesGcmDecrypt(encryptedSigningKey, aesKey, iv)
+        if (signingKey.isBlank()) {
+            throw HeyCyanServerAuthException(
+                HeyCyanServerAuthException.Reason.BAD_RESPONSE, "getGlassesKey empty signing key",
+            )
+        }
+        val expiresAtSeconds = data.optLong("expiresAt", 0L)
+        val expiresAtMs = if (expiresAtSeconds in 1..(Long.MAX_VALUE / 1000)) expiresAtSeconds * 1000 else 0L
+        val guestJwt = data.optString("guestJwt")
         return HeyCyanAppCredentials(
             keyId = keyId,
-            apiSecret = apiSecret,
-            apiKey = apiKey,
+            apiSecret = signingKey,
             accountToken = config.accountToken,
-            expiresAtMs = data.optLong("expiresAt", 0L),
+             
+             
+            requestToken = guestJwt.ifBlank { config.accountToken },
+            expiresAtMs = expiresAtMs,
         )
     }
 
-    private fun rsaUnwrap(b64: String, keyPair: KeyPair): String {
-        if (b64.isBlank()) return ""
+    private fun rsaUnwrapBytes(b64: String, keyPair: KeyPair): ByteArray {
         val cipher = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding")
         val spec = OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec(oaepMgf1Digest), PSource.PSpecified.DEFAULT)
         cipher.init(Cipher.DECRYPT_MODE, keyPair.private, spec)
-        return String(cipher.doFinal(Base64.getDecoder().decode(b64)), Charsets.UTF_8)
+        return cipher.doFinal(Base64.getDecoder().decode(b64))
     }
 
+    private fun aesGcmDecrypt(b64Ciphertext: String, aesKey: ByteArray, b64Iv: String): String {
+        val iv = Base64.getDecoder().decode(b64Iv)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(aesKey, "AES"), GCMParameterSpec(128, iv))
+        return String(cipher.doFinal(Base64.getDecoder().decode(b64Ciphertext)), Charsets.UTF_8)
+    }
+
+    private fun isUuid(value: String): Boolean =
+        value.isNotBlank() && runCatching { java.util.UUID.fromString(value) }.isSuccess
+
     private fun reasonForHttp(code: Int) = when (code) {
-        401, 403 -> HeyCyanServerAuthException.Reason.NOT_AUTHORIZED
+        401, 403 -> HeyCyanServerAuthException.Reason.TOKEN_REJECTED
         else -> HeyCyanServerAuthException.Reason.SERVER_ERROR
     }
 

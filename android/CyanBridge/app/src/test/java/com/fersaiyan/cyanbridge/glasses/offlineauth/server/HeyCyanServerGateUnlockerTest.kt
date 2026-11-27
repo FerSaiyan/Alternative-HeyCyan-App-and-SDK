@@ -26,7 +26,6 @@ class HeyCyanServerGateUnlockerTest {
 
     private val provisionedConfig = HeyCyanServerAuthConfig(
         baseUrl = "https://example.invalid/ai/", appId = "cyanbridge-test", accountToken = "guest",
-        bootstrapKeyId = "test-key-id", bootstrapSecret = "test-bootstrap-secret",
     )
 
      

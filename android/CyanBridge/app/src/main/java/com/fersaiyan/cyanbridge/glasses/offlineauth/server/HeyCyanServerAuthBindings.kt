@@ -22,8 +22,6 @@ object HeyCyanServerAuthConfigProvider {
         altBaseUrl = BuildConfig.HEYCYAN_AUTH_ALT_BASE_URL,
         appId = BuildConfig.HEYCYAN_AUTH_APP_ID,
         accountToken = BuildConfig.HEYCYAN_AUTH_TOKEN,
-        bootstrapKeyId = BuildConfig.HEYCYAN_AUTH_BOOTSTRAP_KEY_ID,
-        bootstrapSecret = BuildConfig.HEYCYAN_AUTH_BOOTSTRAP_SECRET,
     )
 
      

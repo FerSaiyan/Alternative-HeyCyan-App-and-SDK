@@ -149,22 +149,17 @@ android {
 
         // HeyCyan server-ticket auth (glasses command-gate unlock via the vendor's own signing server).
         // All four are injected at build time (Gradle property / local.properties / CI secret) and are
-        // EMPTY by default, so a clean build ships the feature inert. The path activates only once
-        // HeyCyan allowlists CyanBridge's app id and we supply HEYCYAN_AUTH_APP_ID + credentials. Do not
-        // commit real values.
+        // EMPTY by default, so a clean build ships the feature inert. The signing key itself is fetched
+        // at runtime from encryption/getGlassesKey using HEYCYAN_AUTH_TOKEN; only the base URL, app id
+        // and token are needed here. Do not commit real values.
         def heyCyanAuthBaseUrl = project.findProperty("HEYCYAN_AUTH_BASE_URL") ?: ""
         def heyCyanAuthAltBaseUrl = project.findProperty("HEYCYAN_AUTH_ALT_BASE_URL") ?: ""
         def heyCyanAuthAppId = project.findProperty("HEYCYAN_AUTH_APP_ID") ?: ""
         def heyCyanAuthToken = project.findProperty("HEYCYAN_AUTH_TOKEN") ?: ""
-        // Key id + secret HeyCyan issues to sign getKeys; without them the server path stays inert.
-        def heyCyanAuthBootstrapKeyId = project.findProperty("HEYCYAN_AUTH_BOOTSTRAP_KEY_ID") ?: ""
-        def heyCyanAuthBootstrapSecret = project.findProperty("HEYCYAN_AUTH_BOOTSTRAP_SECRET") ?: ""
         buildConfigField "String", "HEYCYAN_AUTH_BASE_URL", "\"${heyCyanAuthBaseUrl}\""
         buildConfigField "String", "HEYCYAN_AUTH_ALT_BASE_URL", "\"${heyCyanAuthAltBaseUrl}\""
         buildConfigField "String", "HEYCYAN_AUTH_APP_ID", "\"${heyCyanAuthAppId}\""
         buildConfigField "String", "HEYCYAN_AUTH_TOKEN", "\"${heyCyanAuthToken}\""
-        buildConfigField "String", "HEYCYAN_AUTH_BOOTSTRAP_KEY_ID", "\"${heyCyanAuthBootstrapKeyId}\""
-        buildConfigField "String", "HEYCYAN_AUTH_BOOTSTRAP_SECRET", "\"${heyCyanAuthBootstrapSecret}\""
 
         def proCheapSku = project.findProperty("PRO_CHEAP_SKU") ?: "pro_cheap"
         def proStandardSku = project.findProperty("PRO_STANDARD_SKU") ?: "pro_standard"
