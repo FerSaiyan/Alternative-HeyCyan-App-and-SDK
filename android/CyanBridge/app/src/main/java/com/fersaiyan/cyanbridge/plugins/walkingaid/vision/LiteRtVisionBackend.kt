@@ -1003,8 +1003,8 @@ class LiteRtVisionBackend(
         private const val TAG = "LiteRtVisionBackend"
         private const val CONFIDENCE_THRESHOLD = 0.35f
         private const val IOU_THRESHOLD = 0.45f
-        // FP16 on the float graph: cosine 0.9994 vs the CPU on the S25 (FP32 10.4 ms, FP16 6.7 ms); the detection-level
-        // check is LiteRtGpu tests' wg_gpu_precisions run (WalkingAidGpuBackendTest).
+        // FP16: same detections as FP16_WITH_FP32_ACCUM and FP32 on 20 COCO images (S25, S24U; WalkingAidGpuBackendTest
+        // wg_gpu_precisions, 2026-11-27) and the fastest of the three.
         private val GPU_PRECISION = CompiledModel.GpuOptions.Precision.FP16
         private const val YOLO_WORLD_CANDIDATE_COUNT = 8_400
 
