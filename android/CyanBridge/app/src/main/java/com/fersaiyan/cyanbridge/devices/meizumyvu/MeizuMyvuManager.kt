@@ -230,7 +230,7 @@ class MeizuMyvuManager private constructor(context: Context) : ConnectionManager
         val label = when (connectionState) {
             ConnectionState.IDLE -> "Disconnected"
             ConnectionState.CONNECTING -> "Connecting to MYVU over BLE"
-            ConnectionState.BONDING -> "Preparing MYVU Bluetooth bond"
+            ConnectionState.BONDING -> "Pairing MYVU - accept Android's Bluetooth pairing request"
             ConnectionState.PAIRING -> "Exchanging MYVU encryption keys"
             ConnectionState.SESSION -> "Starting MYVU display session"
             ConnectionState.READY -> if (relayReady) "MYVU connected" else "BLE connected - starting MYVU app relay"
@@ -265,7 +265,12 @@ class MeizuMyvuManager private constructor(context: Context) : ConnectionManager
                 Log.w(TAG, "MYVU connection reached HeyCyan glasses; automatic retries stop until the user connects")
             }
             Log.w(TAG, "MYVU connection failed at ${failure.stage}: ${failure.reason}")
-            reportFailureOnce(failure)
+            val retry = connection.autoReconnectAttempt()
+            if (MeizuMyvuConnectionPolicy.shouldPromptFailure(retry, wrongGlassesDetected)) {
+                reportFailureOnce(failure)
+            } else {
+                Log.i(TAG, "MYVU retrying automatically ($retry); no prompt yet")
+            }
         } else {
             cancelRelayFailureTimeout()
         }

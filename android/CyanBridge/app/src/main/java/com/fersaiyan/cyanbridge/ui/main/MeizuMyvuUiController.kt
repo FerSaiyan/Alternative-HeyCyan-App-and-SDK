@@ -40,7 +40,11 @@ internal class MeizuMyvuUiController(
                 appendLine("Reason: ${failure.reason}")
                 if (!heyCyanGlasses) {
                     appendLine()
-                    append("Force-stop the official MYVU app, confirm the glasses are paired in Android Bluetooth settings, and toggle Bluetooth off and on if RFCOMM remains stuck. You can send the redacted diagnostics below to CyanBridge support.")
+                    append(
+                        "Keep CyanBridge open while it connects and accept Android's Bluetooth pairing request if one appears. " +
+                            "Close the official MYVU app, since it can hold the glasses. If it keeps failing, turn the glasses " +
+                            "off and on, then tap Connect. You can send the redacted diagnostics below to CyanBridge support.",
+                    )
                 }
             },
             extraInfo = linkedMapOf(

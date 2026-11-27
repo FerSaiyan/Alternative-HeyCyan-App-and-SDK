@@ -133,7 +133,11 @@ object DiagnosticsCollector {
         com.fersaiyan.cyanbridge.glasses.GlassesWifiChipInfo.firmwareVersion?.let { put("wifi_firmware_version", it) }
         // HeyCyan post-update command-gate state (add.242): cap byte, auth/bind outcome, last 03 NAK cmd.
         com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateState.diagnostics().forEach { (k, v) -> put(k, v) }
-        profile?.takeIf { it.selectedClass == com.fersaiyan.cyanbridge.shared.devices.DeviceClass.HEY_CYAN }?.let {
+        // HeyCyan and MYVU both need a Classic bond for audio; MYVU's relay also opens over Classic.
+        profile?.takeIf {
+            it.selectedClass == com.fersaiyan.cyanbridge.shared.devices.DeviceClass.HEY_CYAN ||
+                it.selectedClass == com.fersaiyan.cyanbridge.shared.devices.DeviceClass.MEIZU_MYVU
+        }?.let {
             com.fersaiyan.cyanbridge.glasses.HeyCyanClassicBond.isBonded(context, it.macAddress)
                 ?.let { bonded -> put("classic_bonded", bonded.toString()) }
         }
