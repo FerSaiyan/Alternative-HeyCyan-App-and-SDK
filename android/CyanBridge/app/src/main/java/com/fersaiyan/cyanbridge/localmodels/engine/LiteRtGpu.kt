@@ -137,30 +137,49 @@ internal object LiteRtGpu {
     }
 }
 
-/** One float model compiled for the GPU. Not thread-safe; callers serialize access. */
+/**
+ * One float model compiled for the GPU. Every LiteRT call (compile, run, close) runs on this model's own thread: an
+ * OpenGL context only works on the thread that created it, and Walking Aid's frames arrive on coroutine worker
+ * threads (on OpenGL phones the first frame hung, Device Run 2026-11-27). Callers still serialize [run].
+ */
 internal class GpuFloatModel private constructor(
+    private val thread: java.util.concurrent.ExecutorService,
     private val env: Environment,
     private val model: CompiledModel,
     val description: String,
 ) : AutoCloseable {
-    private val inputs = model.createInputBuffers()
-    private val outputs = model.createOutputBuffers()
+    private val inputs = onThread(thread) { model.createInputBuffers() }
+    private val outputs = onThread(thread) { model.createOutputBuffers() }
 
     /** Float inputs in signature order; float outputs in signature order. */
-    fun run(vararg values: FloatArray): List<FloatArray> {
+    fun run(vararg values: FloatArray): List<FloatArray> = onThread(thread) {
         require(values.size == inputs.size) { "model takes ${inputs.size} inputs, got ${values.size}" }
         inputs.zip(values).forEach { (buffer, v) -> buffer.writeFloat(v) }
         model.run(inputs, outputs)
-        return outputs.map(TensorBuffer::readFloat)
+        outputs.map(TensorBuffer::readFloat)
     }
 
     override fun close() {
-        (inputs + outputs).forEach { it.close() }
-        model.close()
-        env.close()
+        try {
+            onThread(thread) {
+                (inputs + outputs).forEach { it.close() }
+                model.close()
+                env.close()
+            }
+        } finally {
+            thread.shutdown()
+        }
     }
 
     companion object {
+        /** Runs [block] on [thread] and waits; rethrows the block's own exception. */
+        private fun <T> onThread(thread: java.util.concurrent.ExecutorService, block: () -> T): T =
+            try {
+                thread.submit(java.util.concurrent.Callable { block() }).get()
+            } catch (error: java.util.concurrent.ExecutionException) {
+                throw error.cause ?: error
+            }
+
         /** Throws when LiteRT has no GPU accelerator here or the model does not compile on [backend]. */
         fun create(
             context: Context,
@@ -168,29 +187,40 @@ internal class GpuFloatModel private constructor(
             backend: CompiledModel.GpuOptions.Backend,
             precision: CompiledModel.GpuOptions.Precision,
         ): GpuFloatModel {
-            val env = Environment.create()
+            val thread = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "litert-gpu-${file.nameWithoutExtension}") }
             try {
-                check(Accelerator.GPU in env.getAvailableAccelerators()) { "LiteRT reports no GPU accelerator" }
-                val options = CompiledModel.Options(Accelerator.GPU).apply {
-                    gpuOptions = CompiledModel.GpuOptions(
-                        precision = precision,
-                        backend = backend,
-                        serializationDir = LiteRtGpu.cacheDir(context).path,
-                        modelCacheKey = "${file.name}-${file.length()}-${backend.name}-${precision.name}",
-                        serializeProgramCache = true,
-                    )
-                }
-                val start = System.nanoTime()
-                val model = CompiledModel.create(file.path, options, env)
-                val ms = (System.nanoTime() - start) / 1_000_000
-                return try {
-                    GpuFloatModel(env, model, "LiteRT GPU ${backend.name} ${precision.name} (${file.name}, compiled in $ms ms)")
-                } catch (error: Throwable) {
-                    model.close()
-                    throw error
+                val cacheDir = LiteRtGpu.cacheDir(context).path
+                return onThread(thread) {
+                    val env = Environment.create()
+                    try {
+                        check(Accelerator.GPU in env.getAvailableAccelerators()) { "LiteRT reports no GPU accelerator" }
+                        val options = CompiledModel.Options(Accelerator.GPU).apply {
+                            gpuOptions = CompiledModel.GpuOptions(
+                                precision = precision,
+                                backend = backend,
+                                serializationDir = cacheDir,
+                                modelCacheKey = "${file.name}-${file.length()}-${backend.name}-${precision.name}",
+                                serializeProgramCache = true,
+                            )
+                        }
+                        val start = System.nanoTime()
+                        val model = CompiledModel.create(file.path, options, env)
+                        val ms = (System.nanoTime() - start) / 1_000_000
+                        Triple(env, model, "LiteRT GPU ${backend.name} ${precision.name} (${file.name}, compiled in $ms ms)")
+                    } catch (error: Throwable) {
+                        env.close()
+                        throw error
+                    }
+                }.let { (env, model, description) ->
+                    try {
+                        GpuFloatModel(thread, env, model, description)
+                    } catch (error: Throwable) {
+                        onThread(thread) { model.close(); env.close() }
+                        throw error
+                    }
                 }
             } catch (error: Throwable) {
-                env.close()
+                thread.shutdown()
                 throw error
             }
         }
