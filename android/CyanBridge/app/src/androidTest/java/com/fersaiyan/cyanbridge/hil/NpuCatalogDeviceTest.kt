@@ -64,7 +64,11 @@ class NpuCatalogDeviceTest {
         }
 
         // The reader end to end: CPU files + this phone's NPU builds, as Walking Aid installs and opens them.
-        runCatching {
+        // nc_reader_modes "npu,no_npu" also reads without the NPU builds (the GPU path, then the CPU).
+        val readerModes = (args.getString("nc_reader_modes") ?: "npu").split(',').map(String::trim)
+        for (mode in readerModes) runCatching {
+            OcrModelStore.skipNpu = mode == "no_npu"
+            log("reader_mode", "mode" to mode)
             val t0 = System.nanoTime()
             OcrModelStore.install(context)
             val engine = checkNotNull(OcrModelStore.open(context)) { "reader did not open" }
@@ -82,6 +86,7 @@ class NpuCatalogDeviceTest {
                     "ok" to OcrText.plateMatches(plateRead, "KLP5A21"), "s" to (System.nanoTime() - t2) / 1e9)
             }
         }.onFailure { log("reader_failed", "error" to it.toString()) }
+        OcrModelStore.skipNpu = false
     }
 
     /** bus.jpg: detections above 0.35 after class-aware NMS vs the CPU source's (bus 0.901, 4 people). */

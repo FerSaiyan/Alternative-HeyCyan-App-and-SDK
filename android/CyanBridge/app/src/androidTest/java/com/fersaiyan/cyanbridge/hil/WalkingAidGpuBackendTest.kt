@@ -11,6 +11,7 @@ import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.DetectedObject
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.DetectionResult
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.LiteRtVisionBackend
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.VisionFrame
+import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtGpu
 import com.google.ai.edge.litert.Accelerator
 import com.google.ai.edge.litert.CompiledModel
 import com.google.ai.edge.litert.Environment
@@ -53,6 +54,7 @@ class WalkingAidGpuBackendTest {
     private val context = instrumentation.targetContext
     private val args = InstrumentationRegistry.getArguments()
     private lateinit var out: File
+    private var currentPrecision = "default"
 
     @Test fun walkingAidGpuVsCpu() = runBlocking {
         val modelArg = args.getString("wg_model").orEmpty()
@@ -89,7 +91,7 @@ class WalkingAidGpuBackendTest {
         log("model", "source" to modelArg, "installed" to target.path, "created_by_test" to created,
             "bytes" to target.length(), "sha256" to sha256(target))
         // Optional GPU companion (wg_gpu_model): installed where WalkingAidModelInstaller puts it, same rules.
-        val gpuTarget = File(context.filesDir, "yolo11n_gpu_floatio.tflite")
+        val gpuTarget = File(context.filesDir, "yolo11n_gpu_fp16w.tflite")
         val gpuCreated = args.getString("wg_gpu_model")?.takeIf { it.isNotBlank() && !gpuTarget.exists() }?.let { arg ->
             stageFile(arg).copyTo(gpuTarget); true
         } ?: false
@@ -102,89 +104,100 @@ class WalkingAidGpuBackendTest {
                 runCatching { rawProbe(stageFile(path), fixtureDir) }.onFailure { log("raw", "model" to path, "error" to it.toString()) }
             }
 
-            val tCpu = System.nanoTime()
-            val cpu = LiteRtVisionBackend(context, LocalComputeBackend.CPU, loadDepth = false)
-            val cpuInitMs = (System.nanoTime() - tCpu) / 1e6
-            val tGpu = System.nanoTime()
-            val gpu = LiteRtVisionBackend(context, LocalComputeBackend.GPU, loadDepth = false)
-            val gpuInitMs = (System.nanoTime() - tGpu) / 1e6
-            val cpuInfo = cpu.acceleratorInfo()
-            val gpuInfo = gpu.acceleratorInfo()
-            log("init", "backend" to "cpu", "init_ms" to cpuInitMs, "accelerator" to cpuInfo.type.name,
-                "details" to cpuInfo.details, "error" to cpu.detectorInitError)
-            log("init", "backend" to "gpu", "init_ms" to gpuInitMs, "accelerator" to gpuInfo.type.name,
-                "details" to gpuInfo.details, "error" to gpu.detectorInitError)
-            var gpuActive = gpuInfo.type.name == "GPU_DELEGATE"
+            // wg_gpu_precisions (e.g. "FP16,FP16_WITH_FP32_ACCUM,FP32"): the whole comparison once per GPU precision
+            // (LiteRtGpu.precisionOverride); unset = the app's default. wg_gpu_backend forces OPENCL / OPENGL.
+            LiteRtGpu.backendOverride = args.getString("wg_gpu_backend")?.let { CompiledModel.GpuOptions.Backend.valueOf(it) }
+            val precisions = args.getString("wg_gpu_precisions")?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)
+                ?.map { CompiledModel.GpuOptions.Precision.valueOf(it) } ?: listOf(null)
+            for (precision in precisions) {
+                LiteRtGpu.precisionOverride = precision
+                currentPrecision = precision?.name ?: "default"
+                val tCpu = System.nanoTime()
+                val cpu = LiteRtVisionBackend(context, LocalComputeBackend.CPU, loadDepth = false)
+                val cpuInitMs = (System.nanoTime() - tCpu) / 1e6
+                val tGpu = System.nanoTime()
+                val gpu = LiteRtVisionBackend(context, LocalComputeBackend.GPU, loadDepth = false)
+                val gpuInitMs = (System.nanoTime() - tGpu) / 1e6
+                val cpuInfo = cpu.acceleratorInfo()
+                val gpuInfo = gpu.acceleratorInfo()
+                log("init", "backend" to "cpu", "init_ms" to cpuInitMs, "accelerator" to cpuInfo.type.name,
+                    "details" to cpuInfo.details, "error" to cpu.detectorInitError)
+                log("init", "backend" to "gpu", "init_ms" to gpuInitMs, "accelerator" to gpuInfo.type.name,
+                    "details" to gpuInfo.details, "error" to gpu.detectorInitError)
+                var gpuActive = gpuInfo.type.name == "GPU_DELEGATE"
 
-            val cpuMs = mutableListOf<Double>()
-            val gpuMs = mutableListOf<Double>()
-            val cpuInferMs = mutableListOf<Long>()
-            val gpuInferMs = mutableListOf<Long>()
-            var cpuOk = 0
-            var gpuOk = 0
-            var cpuBoxes = 0
-            var matched = 0
-            var hostBoxes = 0
-            var hostMatched = 0
-            var maxScoreDiff = 0.0
-            var anyScoreDiff = false
-            try {
-                for (row in rows) {
-                    val file = File(fixtureDir, row.getString("file"))
-                    val bitmap = loadBitmap(file)
-                    val frame = VisionFrame(bitmap = bitmap)
-                    val (c, cWall) = timed { cpu.detect(frame) }
-                    val (g, gWall) = timed { gpu.detect(frame) }
-                    bitmap.recycle()
-                    val gpuType = gpu.acceleratorInfo().type.name
-                    if (gpuType != "GPU_DELEGATE") gpuActive = false
-                    if (!c.isError) { cpuOk++; cpuMs += cWall; cpuInferMs += c.inferenceTimeMs }
-                    if (!g.isError) { gpuOk++; gpuMs += gWall; gpuInferMs += g.inferenceTimeMs }
-                    val m = if (!c.isError && !g.isError) matchCount(c.objects, g.objects) else 0
-                    if (!c.isError && !g.isError) {
-                        cpuBoxes += c.objects.size
-                        matched += m
-                        scoreDiff(c.objects, g.objects)?.let { d ->
-                            maxScoreDiff = max(maxScoreDiff, d)
-                            if (d > 0.0) anyScoreDiff = true
+                val cpuMs = mutableListOf<Double>()
+                val gpuMs = mutableListOf<Double>()
+                val cpuInferMs = mutableListOf<Long>()
+                val gpuInferMs = mutableListOf<Long>()
+                var cpuOk = 0
+                var gpuOk = 0
+                var cpuBoxes = 0
+                var matched = 0
+                var hostBoxes = 0
+                var hostMatched = 0
+                var maxScoreDiff = 0.0
+                var anyScoreDiff = false
+                try {
+                    for (row in rows) {
+                        val file = File(fixtureDir, row.getString("file"))
+                        val bitmap = loadBitmap(file)
+                        val frame = VisionFrame(bitmap = bitmap)
+                        val (c, cWall) = timed { cpu.detect(frame) }
+                        val (g, gWall) = timed { gpu.detect(frame) }
+                        bitmap.recycle()
+                        val gpuType = gpu.acceleratorInfo().type.name
+                        if (gpuType != "GPU_DELEGATE") gpuActive = false
+                        if (!c.isError) { cpuOk++; cpuMs += cWall; cpuInferMs += c.inferenceTimeMs }
+                        if (!g.isError) { gpuOk++; gpuMs += gWall; gpuInferMs += g.inferenceTimeMs }
+                        val m = if (!c.isError && !g.isError) matchCount(c.objects, g.objects) else 0
+                        if (!c.isError && !g.isError) {
+                            cpuBoxes += c.objects.size
+                            matched += m
+                            scoreDiff(c.objects, g.objects)?.let { d ->
+                                maxScoreDiff = max(maxScoreDiff, d)
+                                if (d > 0.0) anyScoreDiff = true
+                            }
                         }
+                        val host = row.optJSONArray("cpu")?.let(::hostObjects)
+                        val hostMatch = if (host != null && !c.isError) matchCount(host, c.objects) else null
+                        if (host != null && hostMatch != null) { hostBoxes += host.size; hostMatched += hostMatch }
+                        log("image", "file" to file.name,
+                            "cpu_ms" to cWall, "cpu_infer_ms" to c.inferenceTimeMs, "cpu_n" to c.objects.size, "cpu_error" to c.errorMessage,
+                            "gpu_ms" to gWall, "gpu_infer_ms" to g.inferenceTimeMs, "gpu_n" to g.objects.size, "gpu_error" to g.errorMessage,
+                            "gpu_accelerator" to gpuType,
+                            "agreement" to if (c.objects.isEmpty()) null else m.toDouble() / c.objects.size,
+                            "cpu_vs_host" to if (host.isNullOrEmpty() || hostMatch == null) null else hostMatch.toDouble() / host.size,
+                            "cpu_labels" to JSONArray(c.objects.map { it.label }), "gpu_labels" to JSONArray(g.objects.map { it.label }))
                     }
-                    val host = row.optJSONArray("cpu")?.let(::hostObjects)
-                    val hostMatch = if (host != null && !c.isError) matchCount(host, c.objects) else null
-                    if (host != null && hostMatch != null) { hostBoxes += host.size; hostMatched += hostMatch }
-                    log("image", "file" to file.name,
-                        "cpu_ms" to cWall, "cpu_infer_ms" to c.inferenceTimeMs, "cpu_n" to c.objects.size, "cpu_error" to c.errorMessage,
-                        "gpu_ms" to gWall, "gpu_infer_ms" to g.inferenceTimeMs, "gpu_n" to g.objects.size, "gpu_error" to g.errorMessage,
-                        "gpu_accelerator" to gpuType,
-                        "agreement" to if (c.objects.isEmpty()) null else m.toDouble() / c.objects.size,
-                        "cpu_vs_host" to if (host.isNullOrEmpty() || hostMatch == null) null else hostMatch.toDouble() / host.size,
-                        "cpu_labels" to JSONArray(c.objects.map { it.label }), "gpu_labels" to JSONArray(g.objects.map { it.label }))
+                } finally {
+                    val finalGpu = gpu.acceleratorInfo()
+                    log("gpu_final", "accelerator" to finalGpu.type.name, "details" to finalGpu.details)
+                    cpu.close()
+                    gpu.close()
                 }
-            } finally {
-                val finalGpu = gpu.acceleratorInfo()
-                log("gpu_final", "accelerator" to finalGpu.type.name, "details" to finalGpu.details)
-                cpu.close()
-                gpu.close()
+                val agreement = if (cpuBoxes > 0) matched.toDouble() / cpuBoxes else null
+                val cpuVsHost = if (hostBoxes > 0) hostMatched.toDouble() / hostBoxes else null
+                val summary = mapOf(
+                    "images" to rows.size, "cpu_ok" to cpuOk, "gpu_ok" to gpuOk,
+                    "cpu_init_ms" to cpuInitMs, "gpu_init_ms" to gpuInitMs,
+                    "cpu_median_ms" to median(cpuMs), "gpu_median_ms" to median(gpuMs),
+                    "cpu_median_infer_ms" to median(cpuInferMs.map(Long::toDouble)),
+                    "gpu_median_infer_ms" to median(gpuInferMs.map(Long::toDouble)),
+                    "cpu_boxes" to cpuBoxes, "matched" to matched, "agreement" to agreement,
+                    "max_matched_score_diff" to maxScoreDiff, "gpu_scores_differ" to anyScoreDiff,
+                    "cpu_vs_host" to cpuVsHost, "gpu_active" to gpuActive,
+                )
+                log("summary", *summary.toList().toTypedArray())
+                println("WG_SUMMARY precision=$currentPrecision gpu_active=$gpuActive cpu_median_ms=${fmt(median(cpuMs))} gpu_median_ms=${fmt(median(gpuMs))} " +
+                    "cpu_infer_ms=${fmt(median(cpuInferMs.map(Long::toDouble)))} gpu_infer_ms=${fmt(median(gpuInferMs.map(Long::toDouble)))} " +
+                    "agreement=${agreement?.let(::fmt)} ($matched/$cpuBoxes) cpu_vs_host=${cpuVsHost?.let(::fmt)} " +
+                    "gpu_init_ms=${fmt(gpuInitMs)} cpu_init_ms=${fmt(cpuInitMs)} images=${rows.size} out=${out.path}")
+                assertTrue("CPU backend produced no detection results (${cpu.detectorInitError})", cpuOk > 0)
+                assertTrue("GPU backend produced no detection results (${gpu.detectorInitError})", gpuOk > 0)
             }
-            val agreement = if (cpuBoxes > 0) matched.toDouble() / cpuBoxes else null
-            val cpuVsHost = if (hostBoxes > 0) hostMatched.toDouble() / hostBoxes else null
-            val summary = mapOf(
-                "images" to rows.size, "cpu_ok" to cpuOk, "gpu_ok" to gpuOk,
-                "cpu_init_ms" to cpuInitMs, "gpu_init_ms" to gpuInitMs,
-                "cpu_median_ms" to median(cpuMs), "gpu_median_ms" to median(gpuMs),
-                "cpu_median_infer_ms" to median(cpuInferMs.map(Long::toDouble)),
-                "gpu_median_infer_ms" to median(gpuInferMs.map(Long::toDouble)),
-                "cpu_boxes" to cpuBoxes, "matched" to matched, "agreement" to agreement,
-                "max_matched_score_diff" to maxScoreDiff, "gpu_scores_differ" to anyScoreDiff,
-                "cpu_vs_host" to cpuVsHost, "gpu_active" to gpuActive,
-            )
-            log("summary", *summary.toList().toTypedArray())
-            println("WG_SUMMARY gpu_active=$gpuActive cpu_median_ms=${fmt(median(cpuMs))} gpu_median_ms=${fmt(median(gpuMs))} " +
-                "cpu_infer_ms=${fmt(median(cpuInferMs.map(Long::toDouble)))} gpu_infer_ms=${fmt(median(gpuInferMs.map(Long::toDouble)))} " +
-                "agreement=${agreement?.let(::fmt)} ($matched/$cpuBoxes) cpu_vs_host=${cpuVsHost?.let(::fmt)} " +
-                "gpu_init_ms=${fmt(gpuInitMs)} cpu_init_ms=${fmt(cpuInitMs)} images=${rows.size} out=${out.path}")
-            assertTrue("CPU backend produced no detection results (${cpu.detectorInitError})", cpuOk > 0)
-            assertTrue("GPU backend produced no detection results (${gpu.detectorInitError})", gpuOk > 0)
+            LiteRtGpu.precisionOverride = null
+            LiteRtGpu.backendOverride = null
         } finally {
             if (created) target.delete()
             if (gpuCreated) gpuTarget.delete()
@@ -403,6 +416,7 @@ class WalkingAidGpuBackendTest {
     private fun log(event: String, vararg fields: Pair<String, Any?>) {
         val json = JSONObject()
         json.put("event", event)
+        json.put("gpu_precision", currentPrecision)
         for ((k, v) in fields) json.put(k, v ?: JSONObject.NULL)
         val line = json.toString()
         println("WG $line")

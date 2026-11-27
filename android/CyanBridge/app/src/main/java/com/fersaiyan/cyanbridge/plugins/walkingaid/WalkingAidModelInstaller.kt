@@ -98,7 +98,7 @@ object WalkingAidModelInstaller {
     }
 
     /**
-     * The float-I/O build of [entry] for the GPU ([WalkingAidModelCatalog.gpuCompanions]), which LiteRtVisionBackend
+     * The GPU build of [entry] ([WalkingAidModelCatalog.gpuCompanions]: float graph, fp16 weights), which LiteRtVisionBackend
      * uses on the GPU. Not fatal: without it Walking Aid stays on the NPU/CPU.
      */
     suspend fun installGpuCompanion(context: Context, entry: WalkingAidModelCatalogEntry): Boolean {

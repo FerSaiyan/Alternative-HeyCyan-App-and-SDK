@@ -51,20 +51,22 @@ object WalkingAidModelCatalog {
     )
 
     /**
-     * GPU companions (not listed in the UI): the same detector with float32 inputs/outputs. On phones, LiteRT 2.4's
-     * GPU accelerator returns all zeros for YOLO11n's UINT8 I/O (Device Run S25, 2026-11-25); with float I/O
-     * (QUANTIZE/DEQUANTIZE inside the graph, made with tflite_float_io.py, outputs identical on CPU) it matches.
+     * GPU companions (not listed in the UI): the float YOLO11n graph (cpu_gpu/ANY yolo11n_640_fp32_v4noargmax, the
+     * source of the per-SoC NPU builds) with fp16 weights, float32 I/O and the NPU builds' outputs. LiteRT 2.4's GPU
+     * returns zeros or wrong values for the CPU model's UINT8 I/O, and int8 activations are wrong or slow on every
+     * phone tested; this file ran at 6-26 ms on the GPU and matches its CPU run (GpuSweepTest, 2026-11-27).
+     * TODO(before release): pin sourceUrl to the cyanbridge-npu-models revision that adds gpu/ this file.
      */
     val gpuCompanions = mapOf(
         "yolo11n-tflite" to WalkingAidModelCatalogEntry(
-            id = "yolo11n-tflite-gpu-floatio",
-            displayName = "YOLO11n GPU (float I/O)",
-            description = "YOLO11n with float32 inputs and outputs for the LiteRT GPU accelerator.",
-            sourceUrl = "https://huggingface.co/Fertroll10/cyanbridge-npu-models/resolve/271e2d96c39a6aa91786428edf21d26af144c9ef/gpu/yolo11n_640_floatio.tflite",
+            id = "yolo11n-tflite-gpu-fp16w",
+            displayName = "YOLO11n GPU (float graph, fp16 weights)",
+            description = "YOLO11n float graph with fp16 weights for the LiteRT GPU accelerator.",
+            sourceUrl = "https://huggingface.co/Fertroll10/cyanbridge-npu-models/resolve/main/gpu/yolo11n_640_v4noargmax_fp16w.tflite",
             sourcePageUrl = "https://huggingface.co/Fertroll10/cyanbridge-npu-models",
-            expectedFilename = "yolo11n_gpu_floatio.tflite",
-            sizeBytes = 2_967_000L,
-            sha256 = "57a91afed498da26295d9e7829fd16c1f0409cedbf46c5199baf2241bab22bbc",
+            expectedFilename = "yolo11n_gpu_fp16w.tflite",
+            sizeBytes = 5_444_412L,
+            sha256 = "8b3058eeeec6d573e71a2599651e47ebca65d4fab4608ead050ee788f9d7b7ed",
             licenseNote = "Ultralytics YOLO11 is distributed under AGPL-3.0 terms.",
         ),
     )
