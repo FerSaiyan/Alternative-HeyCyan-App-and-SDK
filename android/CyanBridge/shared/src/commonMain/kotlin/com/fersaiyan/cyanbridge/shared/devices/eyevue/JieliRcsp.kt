@@ -11,8 +11,6 @@ import kotlin.random.Random
 
 
 
-
-
 data class RcspPacket(
     val opcode: Int,
     val payload: ByteArray = ByteArray(0),
