@@ -218,4 +218,19 @@ class HeyCyanGateControllerTest {
         controller.onHeyCyanConnected()
         assertEquals(2, transport.capabilityQueries)
     }
+
+     
+    @Test
+    fun unansweredCapabilityQueryAtConnectShowsNothing() = runBlocking {
+        val silent = object : GlassesAuthTransport {
+            override fun isConnected() = true
+            override suspend fun send(frame: ByteArray): AuthResponse = error("Timed out waiting for 6000 ms")
+        }
+        val controller = appController(silent)
+        controller.onConnectionReset()
+        val shown = mutableListOf<OfflineUnlockResult>()
+        assertEquals(OfflineUnlockResult.TRANSPORT_ERROR, controller.onHeyCyanConnected(onResult = { shown += it }))
+        assertTrue("no popup for an inconclusive connect-time check", shown.isEmpty())
+    }
 }
+

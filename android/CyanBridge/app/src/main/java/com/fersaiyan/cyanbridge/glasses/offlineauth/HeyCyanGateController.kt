@@ -87,8 +87,13 @@ class HeyCyanGateController(
          
         if (result != OfflineUnlockResult.TRANSPORT_ERROR && result != OfflineUnlockResult.NOT_CONNECTED) {
             connectionUnlockDone = true
+            onResult(result)
+        } else {
+             
+             
+             
+            Log.i(TAG, "connect-time gate check inconclusive ($result); no popup")
         }
-        onResult(result)
         return result
     }
 
