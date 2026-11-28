@@ -251,7 +251,7 @@ class SettingsDestination : NavScreen(), SettingsScreenActions {
             voiceModelDownloadSize = SpeakerModels.preferred(this).takeIf {
                 VoiceProfile.isEnrolled(this) && SpeakerModelStore.isDownloadable(it) &&
                     !SpeakerModelStore.isInstalled(this, it) && !SpeakerModelDownloads.isRunning
-            }?.let { android.text.format.Formatter.formatShortFileSize(this, it.sizeBytes) },
+            }?.let { android.text.format.Formatter.formatShortFileSize(this, it.totalBytes) },
             visionAssistanceEnabled = VisionAssistancePreferences.isEnabled(visionAssistancePreferences()),
             mediaSyncFlowAvailable = true,
             mediaSyncFlow = AppPrefs.Main.mediaSyncFlow[this],

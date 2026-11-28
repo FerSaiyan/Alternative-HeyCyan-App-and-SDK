@@ -117,6 +117,7 @@ class PrefsInventoryTest {
         question_routing/web_search_engine STRING null
         question_routing/answer_only_my_voice BOOLEAN true
         question_routing/speaker_npu_broken_build INT -1
+        question_routing/speaker_gpu_broken_build INT -1
         local_agent_prefs/provider_type STRING null
         local_agent_prefs/glasses_assistant_mode STRING "CUSTOM_AI_PROVIDER" ios=cyanbridge_ios_glasses/assistant_mode
         local_agent_prefs/require_confirmation BOOLEAN true

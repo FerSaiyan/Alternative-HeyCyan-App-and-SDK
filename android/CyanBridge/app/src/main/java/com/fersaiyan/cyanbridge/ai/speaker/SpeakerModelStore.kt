@@ -39,18 +39,27 @@ object SpeakerModelStore {
     fun installedFile(context: Context, spec: SpeakerModelSpec): File =
         File(File(context.filesDir, DIR), spec.fileName)
 
+    /** [spec]'s file, and its [SpeakerModelSpec.frontEnd]'s when it has one, are installed. */
     fun isInstalled(context: Context, spec: SpeakerModelSpec): Boolean =
+        fileInstalled(context, spec) && (spec.frontEnd?.let { isInstalled(context, it) } ?: true)
+
+    private fun fileInstalled(context: Context, spec: SpeakerModelSpec): Boolean =
         installedFile(context, spec).let { it.isFile && it.length() == spec.sizeBytes }
 
     fun stagedFile(context: Context, spec: SpeakerModelSpec): File? =
         context.getExternalFilesDir(DIR)?.let { File(it, spec.fileName) }
 
     /** True when [download] can fetch [spec]. */
-    fun isDownloadable(spec: SpeakerModelSpec): Boolean = spec.sourceUrl != null
+    fun isDownloadable(spec: SpeakerModelSpec): Boolean =
+        spec.sourceUrl != null && (spec.frontEnd?.let(::isDownloadable) ?: true)
 
-    /** Returns the installed file, installing a verified staged copy first when one exists. */
+    /**
+     * Returns the installed file, installing a verified staged copy first when one exists. A spec with a
+     * [SpeakerModelSpec.frontEnd] resolves only when that resolves too (its file is [installedFile] of the front end).
+     */
     fun resolve(context: Context, spec: SpeakerModelSpec): File? {
-        if (isInstalled(context, spec)) return installedFile(context, spec)
+        spec.frontEnd?.let { if (resolve(context, it) == null) return null }
+        if (fileInstalled(context, spec)) return installedFile(context, spec)
         return runCatching { installStaged(context, spec) }
             .onFailure { Log.w(TAG, "Staged ${spec.id} not installed: ${it.message}") }
             .getOrNull()
@@ -75,6 +84,8 @@ object SpeakerModelStore {
     /** Downloads [spec] into private storage; [onProgress] gets 0..1. Returns the installed file. */
     suspend fun download(context: Context, spec: SpeakerModelSpec, onProgress: (Float) -> Unit = {}): File {
         resolve(context, spec)?.let { return it }
+        spec.frontEnd?.let { download(context, it) }
+        if (fileInstalled(context, spec)) return installedFile(context, spec)
         val url = checkNotNull(spec.sourceUrl) { "${spec.id} is not hosted yet" }
         return downloadTo(installedFile(context, spec), spec, url, client, onProgress)
             .also { Log.i(TAG, "Downloaded ${spec.id} bytes=${it.length()}") }

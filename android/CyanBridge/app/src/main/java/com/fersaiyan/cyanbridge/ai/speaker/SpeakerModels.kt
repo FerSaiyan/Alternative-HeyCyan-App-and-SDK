@@ -37,7 +37,16 @@ data class SpeakerModelSpec(
     val sourceUrl: String? = null,
     /** An AOT build for this phone's NPU (LiteRT CompiledModel), not a CPU Interpreter graph. */
     val npu: Boolean = false,
-)
+    /**
+     * The model body for the GPU (LiteRT CompiledModel): it takes the filterbank `float32[1, 198, 80]` that
+     * [frontEnd] (a CPU Interpreter graph, PCM in) produces, instead of PCM.
+     */
+    val gpu: Boolean = false,
+    val frontEnd: SpeakerModelSpec? = null,
+) {
+    /** Download size including [frontEnd]. */
+    val totalBytes: Long get() = sizeBytes + (frontEnd?.sizeBytes ?: 0L)
+}
 
 object SpeakerModels {
     /**
@@ -99,6 +108,40 @@ object SpeakerModels {
     const val NPU_ID = "wespeaker-resnet34-lm-2s-npu"
     private val NPU_VARIANTS = setOf("wespeaker-npu-kaldifbanknpu", "wespeaker-npu-v3-logapprox")
 
+    /**
+     * WeSpeaker on the GPU for phones without an NPU build (or whose NPU build failed): the v3 graph split in two
+     * (exact: front end + body reproduce the full model with max diff 0.0), the filterbank front end on the CPU (the
+     * GPU's fp16 filterbank drifts) and the body, fp16 weights, on the GPU through LiteRtGpu: 3.4-15.6 ms per 2 s
+     * window vs about 200 ms on the CPU, cosine >= 0.999 vs the CPU (Device Run 2026-11-27). Its embeddings are the
+     * NPU builds' (same v3 graph), so it shares [NPU_ID], its template and thresholds.
+     */
+    val GPU_FRONT_END = SpeakerModelSpec(
+        id = "wespeaker-resnet34-lm-2s-frontend",
+        displayName = "WeSpeaker filterbank (CPU)",
+        fileName = "wespeaker_frontend_2s_slim.tflite",
+        sizeBytes = 1_083_668L,
+        sha256 = "59d295d6921583c1eeede4bcf63bb48205b9662b0d998ab163437d2aa08dc963",
+        dims = 198 * 80,
+        license = "Wespeaker/wespeaker-voxceleb-resnet34-LM@f0c48c29, CC BY 4.0",
+        blockBelow = 0f,
+        wearerAt = 0f,
+        sourceUrl = "https://huggingface.co/Fertroll10/cyanbridge-npu-models/resolve/eb5ccf30e57a96f607bda799b9f465ec7cf9c510/gpu/wespeaker_frontend_2s_slim.tflite",
+    )
+    val GPU = SpeakerModelSpec(
+        id = NPU_ID,
+        displayName = "WeSpeaker ResNet34-LM (GPU)",
+        fileName = "wespeaker_body_fbank198_fp16w.tflite",
+        sizeBytes = 13_375_496L,
+        sha256 = "c076ecc00c41dfb8ef0948e2fb2302ee5b84cbc9f6ff592384d37992d2a1f59e",
+        dims = 256,
+        license = "Wespeaker/wespeaker-voxceleb-resnet34-LM@f0c48c29, CC BY 4.0",
+        blockBelow = NPU_BLOCK_BELOW,
+        wearerAt = NPU_WEARER_AT,
+        sourceUrl = "https://huggingface.co/Fertroll10/cyanbridge-npu-models/resolve/eb5ccf30e57a96f607bda799b9f465ec7cf9c510/gpu/wespeaker_body_fbank198_fp16w.tflite",
+        gpu = true,
+        frontEnd = GPU_FRONT_END,
+    )
+
     /** blockBelow is limited by the narrowband (8 kHz) wearer rule: 0.91 % falsely blocked at 0.20, 1.05 % at 0.21. */
     private const val NPU_BLOCK_BELOW = 0.20f
     /** 0.081 % of other speakers accepted in clean audio. */
@@ -128,11 +171,23 @@ object SpeakerModels {
     }
 
     /**
-     * The model this phone uses (owner, 2026-11-23): its NPU build when there is one, else [DEFAULT]. A phone whose
-     * NPU build failed to load stays on [DEFAULT] (see [markNpuBroken]); switching re-embeds the stored phrases.
+     * The model this phone uses (owner, 2026-11-23; GPU added 2026-11-27): its NPU build when there is one, else the
+     * GPU model, else [DEFAULT]. A model that failed to load is skipped for this app build ([markNpuBroken],
+     * [markGpuBroken]); switching between NPU and GPU keeps the template (same id), to or from [DEFAULT] re-embeds
+     * the stored phrases.
      */
     fun preferred(context: Context): SpeakerModelSpec =
-        npuFor(context)?.takeUnless { npuBroken(context) } ?: DEFAULT
+        npuFor(context)?.takeUnless { npuBroken(context) }
+            ?: GPU.takeUnless { it.sourceUrl == null || gpuBroken(context) }
+            ?: DEFAULT
+
+    /** Remembers (per app build) that the GPU model failed to load here, so [preferred] skips it. */
+    fun markGpuBroken(context: Context) {
+        QuestionRouting.speakerGpuBrokenBuild[context] = com.fersaiyan.cyanbridge.BuildConfig.VERSION_CODE
+    }
+
+    private fun gpuBroken(context: Context): Boolean =
+        QuestionRouting.speakerGpuBrokenBuild[context] == com.fersaiyan.cyanbridge.BuildConfig.VERSION_CODE
 
     /** Remembers (per app build) that the NPU model failed to load here, so [preferred] falls back to the CPU model. */
     fun markNpuBroken(context: Context) {
