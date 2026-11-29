@@ -614,6 +614,8 @@ object ProSubscriptionRelayClient {
         val tag = runCatching { AppLanguagePreferences.selected(context).languageTag }.getOrDefault("")
             .ifBlank { java.util.Locale.getDefault().toLanguageTag() }
         if (tag.isNotBlank()) conn.setRequestProperty("Accept-Language", tag)
+        // Catalog v2: the cheap models router is listed as cyanbridge/cheap (older apps get openrouter/free).
+        conn.setRequestProperty("X-CyanBridge-Catalog", "2")
     }
 
     private fun addAuthHeader(context: Context, conn: HttpURLConnection) {
