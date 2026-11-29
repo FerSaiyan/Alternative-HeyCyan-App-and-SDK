@@ -93,7 +93,13 @@ class GeminiLiveClient(
         tokenProvider ?: DefaultGeminiLiveTokenProvider(appContext, http)
     }
     private var socket: WebSocket? = null
+    /** Bumped for every new socket and when a window is rotated: callbacks of older sockets are ignored. */
+    @Volatile private var socketGeneration = 0
     private var reconnectJob: Job? = null
+    private var renewJob: Job? = null
+    private var windowRotationJob: Job? = null
+    /** Google asked to go away (or the window ends) while Gemini was speaking: rotate after the turn. */
+    @Volatile private var rotationPending = false
     private var sessionResumptionJob: Job? = null
     private var meteredSessionLimitJob: Job? = null
     private var visionReportJob: Job? = null
@@ -139,7 +145,8 @@ class GeminiLiveClient(
                     if (!session.active.get()) return@onSuccess
                     session.tokenConfig = it
                     session.visionReportConfig = it
-                    Log.i(TAG, "Live token ok model=${it.model} reservation=${it.reservationId} url=${it.websocketUrl.take(80)} expires=${it.expiresAtMs} auth=${it.authorizationHeader?.take(20)} apiKey=${if (it.apiKey.isNullOrBlank()) "none" else "present"}")
+                    Log.i(TAG, "Live token ok mode=${it.mode} fallbackFrom=${it.fallbackFrom} renewable=${it.renewable} proxy=${it.viaProxy} model=${it.model} reservation=${it.reservationId} expires=${it.expiresAtMs} apiKey=${if (it.apiKey.isNullOrBlank()) "none" else "present"}")
+                    announceFallbackOnce(it)
                     connectOrReconnect()
                 }
                 .onFailure {
@@ -147,13 +154,8 @@ class GeminiLiveClient(
                     session.active.set(false)
                     Log.e(TAG, "Live token failed", it)
                     val rejection = it as? LiveTokenRequestException
-                    val announcement = when (rejection?.errorCode) {
-                        "live_concurrent_session" -> GeminiLiveAnnouncement.PRIVATE_SESSION_BUSY
-                        "live_rate_limited" -> GeminiLiveAnnouncement.PRIVATE_RATE_LIMITED
-                        else -> GeminiLiveAnnouncement.GENERIC_FAILURE
-                    }
-                    listener.onAnnouncement(announcement)
-                    setState(GeminiLiveState.ERROR, it.message ?: "Unable to start Gemini Live")
+                    listener.onAnnouncement(GeminiLiveTokenFailures.announcement(rejection?.errorCode))
+                    setState(GeminiLiveState.ERROR, tokenFailureDetail(it))
                 }
         }
     }
@@ -166,17 +168,24 @@ class GeminiLiveClient(
         clearDelayedAudio()
         reconnectJob?.cancel()
         reconnectJob = null
+        renewJob?.cancel()
+        renewJob = null
+        windowRotationJob?.cancel()
+        windowRotationJob = null
+        rotationPending = false
         sessionResumptionJob?.cancel()
         sessionResumptionJob = null
         meteredSessionLimitJob?.cancel()
         meteredSessionLimitJob = null
+        socketGeneration++
         socket?.close(1000, "user_stopped")
         socket = null
         stopCapture()
         audio.stopPlayback()
         audio.endSession()
         session.sessionResumptionHandle = null
-        session.tokenConfig?.reservationId?.takeUnless { it == "free-proxy" || it == "direct" }?.let { reservationId ->
+        // Every mode's reservation is ended (it also frees the shared free-queue slot).
+        session.tokenConfig?.reservationId?.takeUnless { it == LiveTokenModes.PROXY_RESERVATION || it == "direct" }?.let { reservationId ->
             scope.launch {
                 relay.releaseReservation(
                     reservationId = reservationId,
@@ -269,6 +278,11 @@ class GeminiLiveClient(
         val limit = visualInputLimit()
         if (session.visualInputCount >= limit) {
             setState(GeminiLiveState.LISTENING, "Live visual-input safety limit reached")
+            // The session goes on with audio; the user hears once why photos stopped.
+            if (!session.imageLimitAnnounced) {
+                session.imageLimitAnnounced = true
+                listener.onAnnouncement(GeminiLiveAnnouncement.IMAGE_LIMIT_REACHED)
+            }
         }
         val accepted = session.visionDiagnostics.send(
             ready = session.active.get() && session.setupComplete.get(),
@@ -339,6 +353,97 @@ class GeminiLiveClient(
         return kotlinx.coroutines.runBlocking { effectiveTokenProvider.requestToken(language, imagePrompt, tools) }
     }
 
+    /** Tells the user once per session that Economy was served with a Private token. */
+    private fun announceFallbackOnce(config: LiveTokenConfig) {
+        if (config.fallbackFrom != LiveTokenModes.ECONOMY || session.fallbackAnnounced) return
+        session.fallbackAnnounced = true
+        listener.onAnnouncement(GeminiLiveAnnouncement.ECONOMY_FALLBACK_PRIVATE)
+    }
+
+    private fun tokenFailureDetail(error: Throwable): String =
+        if ((error as? LiveTokenRequestException)?.errorCode == "live_free_queued" && error.serverMessage == null) {
+            localizedFreeQueueMessage()
+        } else {
+            error.message ?: "Unable to start Gemini Live"
+        }
+
+    /**
+     * Requests the next window's token for the running session (same mode, its reservation_id, and
+     * the last socket failure if any), then connects with it and the last resumption handle.
+     */
+    private fun renewToken() {
+        if (renewJob?.isActive == true) return
+        val previous = session.tokenConfig ?: return
+        val renewal = LiveTokenRenewal(previous.reservationId, previous.mode, session.pendingConnectError)
+        setState(GeminiLiveState.RECONNECTING, "Renewing the Live session")
+        renewJob = scope.launch {
+            val result = runCatching {
+                effectiveTokenProvider.requestToken(session.language, session.imagePrompt, sessionTools, renewal)
+            }
+            if (!session.active.get()) return@launch
+            result.onSuccess { next ->
+                Log.i(TAG, "Live window renewed mode=${next.mode} reservation=${next.reservationId} expires=${next.expiresAtMs}")
+                session.pendingConnectError = null
+                session.tokenConfig = next
+                session.visionReportConfig = next
+                session.tokenSpent = false
+                announceFallbackOnce(next)
+                connectOrReconnect()
+            }.onFailure { error ->
+                when (val outcome = GeminiLiveTokenFailures.renewal(error, session.reconnectAttempt)) {
+                    GeminiLiveTokenFailures.Renewal.Retry -> {
+                        Log.w(TAG, "Live renewal failed; retrying: ${error.message}")
+                        scheduleReconnect("Renewing the Live session")
+                    }
+                    is GeminiLiveTokenFailures.Renewal.End -> {
+                        Log.w(TAG, "Live renewal refused: ${error.message}")
+                        listener.onAnnouncement(outcome.announcement)
+                        stop()
+                        setState(GeminiLiveState.ERROR, tokenFailureDetail(error))
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Moves a renewable session to its next window: the current socket is retired (its callbacks are
+     * ignored from now on) and the client connects again with a new token and the resumption handle.
+     * Waits for the end of Gemini's turn when it is speaking.
+     */
+    private fun rotateWindow(reason: String) {
+        if (!session.active.get()) return
+        val config = session.tokenConfig ?: return
+        if (!config.renewable) return
+        if (session.modelSpeaking.get()) {
+            rotationPending = true
+            Log.i(TAG, "Live window rotation after the current turn ($reason)")
+            return
+        }
+        rotationPending = false
+        windowRotationJob?.cancel()
+        windowRotationJob = null
+        Log.i(TAG, "Rotating the Live window ($reason)")
+        pauseCapture()
+        val retired = socket
+        socketGeneration++
+        socket = null
+        session.setupComplete.set(false)
+        session.tokenSpent = true
+        retired?.close(1000, "window_renewal")
+        connectOrReconnect()
+    }
+
+    /** Rotates shortly before the token expires when Google's goAway did not come first. */
+    private fun scheduleWindowRotation(config: LiveTokenConfig) {
+        windowRotationJob?.cancel()
+        val delayMs = (config.expiresAtMs - GeminiLiveSessionPolicy.RENEW_LEAD_MS - System.currentTimeMillis()).coerceAtLeast(0L)
+        windowRotationJob = scope.launch {
+            delay(delayMs)
+            if (session.tokenConfig === config) rotateWindow("window ends")
+        }
+    }
+
     /** Answers a [Listener.onToolCall]; false when the socket is gone. */
     fun sendToolResponse(id: String, name: String, response: JSONObject): Boolean {
         val sent = socket?.send(GeminiLiveProtocol.buildToolResponse(id, name, response)) == true
@@ -349,14 +454,24 @@ class GeminiLiveClient(
     /** Images this session can still send before the relay's per-session limit. */
     fun remainingVisualInputs(): Int = visualInputLimit() - session.visualInputCount
 
-    private fun visualInputLimit(): Int =
-        if (session.tokenConfig?.let { it.freeTier || it.economy } == true) FREE_VISUAL_INPUTS_PER_SESSION else MAX_VISUAL_INPUTS_PER_SESSION
+    /** 20 images per session in every mode (the token's max_images_per_session), enforced here. */
+    private fun visualInputLimit(): Int = GeminiLiveSessionPolicy.imageLimit(session.tokenConfig)
 
     private fun connectOrReconnect() {
         if (!session.active.get()) return
         val config = session.tokenConfig ?: return
-        if (GeminiLiveSessionPolicy.requiresExplicitRestart(config.freeTier, config.economy) && session.meteredConnectionAttempted.get()) {
+        if (GeminiLiveSessionPolicy.requiresExplicitRestart(config) && session.meteredConnectionAttempted.get()) {
             Log.i(TAG, "Prevented repeat Free/Economy socket connection without new user request")
+            return
+        }
+        // Direct tokens are single-use and last one window: a reconnect (window end, goAway, a drop)
+        // needs the next window's token first.
+        if (config.renewable && (session.tokenSpent || System.currentTimeMillis() >= config.expiresAtMs - EXPIRY_GUARD_MS)) {
+            if (!hasInternet()) {
+                setState(GeminiLiveState.RECONNECTING, "Waiting for network")
+                return
+            }
+            renewToken()
             return
         }
         if (System.currentTimeMillis() >= config.expiresAtMs) {
@@ -386,36 +501,44 @@ class GeminiLiveClient(
             com.fersaiyan.cyanbridge.ui.localization.AppLanguagePreferences.selected(appContext).languageTag
                 .ifBlank { java.util.Locale.getDefault().toLanguageTag() }
         }
-        if (GeminiLiveSessionPolicy.requiresExplicitRestart(config.freeTier, config.economy) &&
+        if (GeminiLiveSessionPolicy.requiresExplicitRestart(config) &&
             !session.meteredConnectionAttempted.compareAndSet(false, true)
         ) {
             Log.i(TAG, "Blocked racing duplicate Free/Economy WebSocket attempt")
             return
         }
-        socket = http.newWebSocket(request, SocketListener(config))
+        if (config.renewable) session.tokenSpent = true
+        val generation = ++socketGeneration
+        socket = http.newWebSocket(request, SocketListener(config, generation))
     }
 
-    private inner class SocketListener(private val config: LiveTokenConfig) : WebSocketListener() {
+    private inner class SocketListener(private val config: LiveTokenConfig, private val generation: Int) : WebSocketListener() {
+        /** False once this socket was replaced or retired (window rotation, stop). */
+        private val current: Boolean get() = generation == socketGeneration
+
         override fun onOpen(webSocket: WebSocket, response: Response) {
-            if (!session.active.get()) {
+            if (!session.active.get() || !current) {
                 webSocket.close(1000, "stopped")
                 return
             }
             socket = webSocket
             session.reconnectAttempt = 0
             sendSetup(webSocket, config)
-            if (!GeminiLiveSessionPolicy.requiresExplicitRestart(config.freeTier, config.economy)) scheduleSessionResumption(webSocket)
+            when {
+                config.renewable -> scheduleWindowRotation(config)
+                !GeminiLiveSessionPolicy.requiresExplicitRestart(config) -> scheduleSessionResumption(webSocket)
+            }
             setState(GeminiLiveState.CONNECTING, "Connected; waiting for Gemini setup")
         }
 
         override fun onMessage(webSocket: WebSocket, text: String) {
-            handleServerMessage(text)
+            handleServerMessage(text, current)
         }
 
         override fun onMessage(webSocket: WebSocket, bytes: okio.ByteString) {
             // Google's direct endpoint can send UTF-8 JSON in binary frames.
             // The free proxy converts these to text, which hid this missing callback.
-            handleServerMessage(bytes.utf8())
+            handleServerMessage(bytes.utf8(), current)
         }
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
@@ -424,6 +547,10 @@ class GeminiLiveClient(
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            if (!current) {
+                Log.i(TAG, "Retired Live socket closed code=$code")
+                return
+            }
             val wasSetupComplete = session.setupComplete.get()
             val listeningDurationMs = session.listeningDurationMs(System.currentTimeMillis())
             Log.w(TAG, "Gemini Live socket closed code=$code reason=$reason active=${session.active.get()} setupComplete=$wasSetupComplete")
@@ -438,8 +565,12 @@ class GeminiLiveClient(
             }
             if (socket === webSocket) socket = null
             session.setupComplete.set(false)
+            if (config.renewable && session.active.get()) {
+                renewAfterClose(config, wasSetupComplete, code, reason)
+                return
+            }
             if (failedBeforeSetup(config, wasSetupComplete, "Gemini Live connection failed ($code). Please try again.")) return
-            if (session.active.get() && GeminiLiveSessionPolicy.requiresExplicitRestart(config.freeTier, config.economy)) {
+            if (session.active.get() && GeminiLiveSessionPolicy.requiresExplicitRestart(config)) {
                 Log.i(TAG, "Metered Live socket closed; a new connection requires a user action")
                 stop()
                 return
@@ -448,6 +579,10 @@ class GeminiLiveClient(
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            if (!current) {
+                Log.i(TAG, "Retired Live socket failed: ${t.message}")
+                return
+            }
             val wasSetupComplete = session.setupComplete.get()
             val listeningDurationMs = session.listeningDurationMs(System.currentTimeMillis())
             val currentSocket = socket === webSocket || socket == null
@@ -483,8 +618,12 @@ class GeminiLiveClient(
                 }
                 GeminiLiveSocketFailurePolicy.Outcome.Retryable -> Unit
             }
+            if (config.renewable && session.active.get()) {
+                renewAfterClose(config, wasSetupComplete, response?.code, t.message)
+                return
+            }
             if (failedBeforeSetup(config, wasSetupComplete, "Gemini Live connection failed. Please try again.")) return
-            if (session.active.get() && GeminiLiveSessionPolicy.requiresExplicitRestart(config.freeTier, config.economy)) {
+            if (session.active.get() && GeminiLiveSessionPolicy.requiresExplicitRestart(config)) {
                 Log.i(TAG, "Metered Live socket failed; not automatically starting another session")
                 stop()
                 setState(GeminiLiveState.ERROR, "Live disconnected. Start a new session manually to continue.")
@@ -494,9 +633,34 @@ class GeminiLiveClient(
         }
     }
 
+    /**
+     * A direct window's socket ended. An expiry renews at once; any other failure renews with
+     * `connect_error` (the server moves to another key), after a backoff. Sockets that keep failing
+     * before Gemini's setup end the session.
+     */
+    private fun renewAfterClose(config: LiveTokenConfig, wasSetupComplete: Boolean, code: Int?, reason: String?) {
+        pauseCapture()
+        session.tokenSpent = true
+        if (GeminiLiveSessionPolicy.closedForExpiry(code, reason, config.expiresAtMs, System.currentTimeMillis())) {
+            Log.i(TAG, "Live window ended (code=$code); renewing")
+            session.preSetupFailures = 0
+            connectOrReconnect()
+            return
+        }
+        session.pendingConnectError = GeminiLiveSessionPolicy.connectError(code, reason)
+        if (!wasSetupComplete && ++session.preSetupFailures > MAX_PRE_SETUP_FAILURES) {
+            Log.w(TAG, "Live sockets keep failing before setup; ending the session")
+            listener.onAnnouncement(GeminiLiveAnnouncement.GENERIC_FAILURE)
+            stop()
+            setState(GeminiLiveState.ERROR, "Gemini Live connection failed. Please try again.")
+            return
+        }
+        scheduleReconnect()
+    }
+
     /** A private reservation that never reached setupComplete is released and not retried. */
     private fun failedBeforeSetup(config: LiveTokenConfig, wasSetupComplete: Boolean, detail: String): Boolean {
-        if (wasSetupComplete || !session.active.get() || config.reservationId == "free-proxy" || config.reservationId == "direct") {
+        if (wasSetupComplete || !session.active.get() || config.viaProxy || config.reservationId == "direct") {
             return false
         }
         session.active.set(false)
@@ -516,7 +680,7 @@ class GeminiLiveClient(
     private fun reconnectAfterDrop(config: LiveTokenConfig, wasSetupComplete: Boolean, listeningDurationMs: Long, reason: String) {
         if (!session.active.get()) return
         val announcement = GeminiLiveReconnectAnnouncementPolicy.resolve(
-            proxySession = config.reservationId == "free-proxy",
+            proxySession = config.viaProxy,
             freeTier = config.freeTier,
             setupCompleted = wasSetupComplete,
             listeningDurationMs = listeningDurationMs,
@@ -551,11 +715,16 @@ class GeminiLiveClient(
         }
     }
 
-    private fun handleServerMessage(raw: String) {
+    /** [current]: from the live socket; a retired socket's last messages only report usage. */
+    private fun handleServerMessage(raw: String, current: Boolean = true) {
         // Server messages carry transcripts and answers: log their size and top-level keys only.
         Log.d(TAG, "Live server message chars=${raw.length}")
         val events = GeminiLiveProtocol.parseServerMessage(raw) ?: run {
             Log.w(TAG, "Ignoring malformed Gemini Live message chars=${raw.length}")
+            return
+        }
+        if (!current) {
+            events.filterIsInstance<GeminiLiveServerEvent.UsageMetadata>().forEach { handleUsageMetadata(it.usage) }
             return
         }
         for (event in events) {
@@ -570,7 +739,11 @@ class GeminiLiveClient(
                 }
                 GeminiLiveServerEvent.SetupComplete -> if (session.setupComplete.compareAndSet(false, true)) onSetupComplete()
                 is GeminiLiveServerEvent.SessionResumptionUpdate -> session.sessionResumptionHandle = event.newHandle
-                is GeminiLiveServerEvent.GoAway -> Log.i(TAG, "Gemini Live goAway received; timeLeft=${event.timeLeft}")
+                is GeminiLiveServerEvent.GoAway -> {
+                    Log.i(TAG, "Gemini Live goAway received; timeLeft=${event.timeLeft}")
+                    // Direct windows move to the next token now (after the current answer).
+                    rotateWindow("goAway")
+                }
                 // Google-recommended metering: usageMetadata is the billed tokens for this turn
                 // (includes re-billed sliding window). Forward it for server-side quota debit.
                 is GeminiLiveServerEvent.UsageMetadata -> handleUsageMetadata(event.usage)
@@ -597,6 +770,7 @@ class GeminiLiveClient(
                     listener.onModelTurnComplete()
                     setState(GeminiLiveState.LISTENING, "Gemini Live is listening")
                     reportTurnUsageIfNeeded()
+                    if (rotationPending) rotateWindow("after the turn")
                 }
             }
         }
@@ -605,7 +779,8 @@ class GeminiLiveClient(
 
     private fun onSetupComplete() {
         session.socketListeningStartedAtMs = System.currentTimeMillis()
-        session.tokenConfig?.takeIf { it.freeTier || it.economy }?.let { config ->
+        session.preSetupFailures = 0
+        session.tokenConfig?.takeIf { GeminiLiveSessionPolicy.requiresExplicitRestart(it) }?.let { config ->
             // The proxy/economy route can debit a daily allowance. Do not silently renew.
             if (meteredSessionLimitJob == null) {
                 meteredSessionLimitJob = scope.launch {
@@ -636,6 +811,7 @@ class GeminiLiveClient(
         // Interrupted still ends a turn — bill the partial turn via usageMetadata if present,
         // otherwise via audio ms delta.
         reportTurnUsageIfNeeded()
+        if (rotationPending) rotateWindow("after the interrupted turn")
     }
 
     private fun handleUsageMetadata(usage: JSONObject) {
@@ -644,6 +820,11 @@ class GeminiLiveClient(
     }
 
     private fun reportTurnUsageIfNeeded() {
+        // Google's usageMetadata already covered this turn: no audio-ms estimate on top of it.
+        if (session.usageReportedThisTurn) {
+            session.markTurnBilled()
+            return
+        }
         val usage = session.pendingTurnUsage() ?: return
         // If we just billed via usageMetadata for this turn, lastUsageTotalTokens will have been updated
         // and delta will be small; we still report delta as fallback but server will deduplicate via max logic.
@@ -653,7 +834,8 @@ class GeminiLiveClient(
 
     private fun reportLiveUsage(usageMetadata: JSONObject?, deltaInputMs: Long, deltaOutputMs: Long, deltaImages: Int) {
         val cfg = session.tokenConfig ?: return
-        if (cfg.reservationId == "free-proxy" || cfg.reservationId == "direct") return
+        // Every direct mode (free included) reports its turns; the old proxy meters itself.
+        if (cfg.viaProxy || cfg.reservationId == "direct") return
         relay.reportUsage(cfg, usageMetadata, deltaInputMs, deltaOutputMs, deltaImages) {
             session.active.set(false)
             setState(GeminiLiveState.ERROR, "Live quota exhausted. Please wait for quota reset or upgrade.")
@@ -810,9 +992,10 @@ class GeminiLiveClient(
     private companion object {
         const val TAG = "GeminiLiveClient"
         const val SESSION_RESUMPTION_RECONNECT_MS = 9 * 60 * 1000L
-        const val MAX_VISUAL_INPUTS_PER_SESSION = 540 // At most 1 FPS over the 9-minute resumption window.
-        /** The Free/Economy proxy closes the session after its tenth image. */
-        const val FREE_VISUAL_INPUTS_PER_SESSION = 10
+        /** Renew a direct token this long before it expires when reconnecting. */
+        const val EXPIRY_GUARD_MS = 5_000L
+        /** Sockets of renewed windows that may fail before setup (each renewal asks for another key). */
+        const val MAX_PRE_SETUP_FAILURES = 2
         /** Longest a turn waits for its fresh image ([deferAudioForVisualContext]). */
         const val VISUAL_HOLD_TIMEOUT_MS = 6_000L
         /** Time for a realtime photo frame to reach the model before its question (video is sampled at <= 1 frame/s). */
