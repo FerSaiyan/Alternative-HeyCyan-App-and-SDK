@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.ai.router
 
+import com.fersaiyan.cyanbridge.shared.ai.RelayEventStream
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
 import com.fersaiyan.cyanbridge.shared.platform.HttpRequest
@@ -16,6 +17,36 @@ import java.net.URL
  */
 object UrlConnectionHttpTransport : HttpTransport {
     override suspend fun execute(request: HttpRequest): HttpResponse {
+        val conn = send(request)
+        val code = responseCode(conn, request)
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val body = (stream ?: conn.inputStream).bufferedReader().use { it.readText() }
+        conn.disconnect()
+        return HttpResponse(statusCode = code, headers = emptyMap(), body = body)
+    }
+
+    /** A successful `text/event-stream` reply is read line by line as it arrives (relay streaming). */
+    override suspend fun executeStreaming(request: HttpRequest, onLine: suspend (String) -> Unit): HttpResponse {
+        val conn = send(request)
+        val code = responseCode(conn, request)
+        val contentType = conn.contentType.orEmpty()
+        val headers = if (contentType.isBlank()) emptyMap() else mapOf("Content-Type" to listOf(contentType))
+        try {
+            if (code in 200..299 && contentType.trim().startsWith(RelayEventStream.CONTENT_TYPE, ignoreCase = true)) {
+                conn.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                    while (true) onLine(reader.readLine() ?: break)
+                }
+                return HttpResponse(statusCode = code, headers = headers, body = "")
+            }
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = (stream ?: conn.inputStream).bufferedReader().use { it.readText() }
+            return HttpResponse(statusCode = code, headers = headers, body = body)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun send(request: HttpRequest): HttpURLConnection {
         val conn = URL(request.url).openConnection() as HttpURLConnection
         conn.requestMethod = request.method
         conn.connectTimeout = request.connectTimeoutMs
@@ -25,6 +56,10 @@ object UrlConnectionHttpTransport : HttpTransport {
             conn.doOutput = true
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body) }
         }
+        return conn
+    }
+
+    private fun responseCode(conn: HttpURLConnection, request: HttpRequest): Int {
         val code = try {
             conn.responseCode
         } catch (error: java.io.IOException) {
@@ -34,10 +69,7 @@ object UrlConnectionHttpTransport : HttpTransport {
         if (code !in 200..299) {
             DiagnosticEvents.warn(DiagnosticSubsystem.PRO, "HTTP $code", requestFields(request))
         }
-        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-        val body = (stream ?: conn.inputStream).bufferedReader().use { it.readText() }
-        conn.disconnect()
-        return HttpResponse(statusCode = code, headers = emptyMap(), body = body)
+        return code
     }
 
     /** Method, host and path only: queries and bodies can carry keys or user text. */

@@ -35,6 +35,12 @@ interface RelaySettings {
 
     /** Extra request headers (Accept-Language, Authorization). */
     val headers: Map<String, String>
+
+    /**
+     * Ask for streamed replies (`Accept: text/event-stream`) on /chat, /voice-query, /image-query and
+     * /audio-query; a server that does not stream still answers with JSON.
+     */
+    val streamReplies: Boolean get() = false
 }
 
 data class RelaySettingsSnapshot(
@@ -42,6 +48,7 @@ data class RelaySettingsSnapshot(
     override val backend: CliRelayBackend? = null,
     override val systemPrompt: String? = null,
     override val headers: Map<String, String> = emptyMap(),
+    override val streamReplies: Boolean = false,
 ) : RelaySettings
 
 /** A media file sent to the relay. [read] validates and loads it when the request is built. */
@@ -147,6 +154,11 @@ class RelayCapabilitiesCache(
  * Client for the CyanBridge relay: /health, /chat, /voice-query, /image-query and
  * /audio-query. Failures come back as [Result.failure]; HTTP errors carry the relay's
  * `error`/`message` (see [RelayErrorClassifier] for the user-facing text).
+ *
+ * With [RelaySettings.streamReplies] the four reply endpoints are asked to stream; `onDelta` then
+ * gets each chunk as it arrives (finished sentences can be spoken at once) and the call still
+ * returns the whole reply. A stream that fails after text arrived is not retried
+ * ([RelayStreamException.partialText] holds that text).
  */
 class RelayClient(
     private val settings: RelaySettings,
@@ -173,12 +185,14 @@ class RelayClient(
         prompt: String,
         messages: List<Map<String, String>>,
         modelOverride: String? = null,
+        onDelta: ((String) -> Unit)? = null,
     ): Result<String> = runCatching {
         requireCapability("chat") { it.chat }
 
         retry {
             val systemPrompt = settings.systemPrompt
-            val response = postJson(
+            val response = postReply(
+                onDelta,
                 endpoint("/chat"),
                 buildJsonObject {
                     settings.backend?.let { put("backend", it.wire) }
@@ -212,18 +226,21 @@ class RelayClient(
         prompt: String,
         backendOverride: CliRelayBackend? = null,
         modelOverride: String? = null,
-    ): Result<String> = voiceQueryDetailed(prompt, backendOverride, modelOverride).map { it.reply }
+        onDelta: ((String) -> Unit)? = null,
+    ): Result<String> = voiceQueryDetailed(prompt, backendOverride, modelOverride, onDelta).map { it.reply }
 
     suspend fun voiceQueryDetailed(
         prompt: String,
         backendOverride: CliRelayBackend? = null,
         modelOverride: String? = null,
+        onDelta: ((String) -> Unit)? = null,
     ): Result<VoiceQueryDetails> = runCatching {
         requireCapability("voice_query") { it.voiceQuery }
 
         retry {
             val started = clock()
-            val response = postJson(
+            val response = postReply(
+                onDelta,
                 endpoint("/voice-query"),
                 buildJsonObject {
                     (backendOverride ?: settings.backend)?.let { put("backend", it.wire) }
@@ -259,12 +276,14 @@ class RelayClient(
         turnNote: String? = null,
         /** Spoken questions: earlier turns of the conversation as text (the relay keeps none). */
         history: List<RelayTurn> = emptyList(),
+        onDelta: ((String) -> Unit)? = null,
     ): Result<String> = runCatching {
         requireCapability("image_query") { it.imageQuery }
 
         val imageBase64 = Base64.encode(image.read())
         val audioBase64 = audio?.let { Base64.encode(it.read()) }
-        val response = postJson(
+        val response = postReply(
+            onDelta,
             endpoint("/image-query"),
             buildJsonObject {
                 (backendOverride ?: settings.backend)?.let { put("backend", it.wire) }
@@ -300,9 +319,11 @@ class RelayClient(
         turnNote: String? = null,
         /** Spoken questions: earlier turns of the conversation as text (the relay keeps none). */
         history: List<RelayTurn> = emptyList(),
+        onDelta: ((String) -> Unit)? = null,
     ): Result<String> = runCatching {
         val bytes = audio.read()
-        val response = postJson(
+        val response = postReply(
+            onDelta,
             endpoint("/audio-query"),
             buildJsonObject {
                 put("filename", audio.filename)
@@ -411,6 +432,11 @@ class RelayClient(
                 return block()
             } catch (e: CancellationException) {
                 throw e
+            } catch (spoken: RelayStreamException) {
+                // Text already went out (and may have been spoken): asking again would repeat it.
+                if (spoken.partialText.isNotEmpty()) throw spoken
+                lastError = spoken
+                if (index < times - 1) sleep(delayMs * (index + 1))
             } catch (t: Throwable) {
                 lastError = t
                 if (index < times - 1) {
@@ -427,6 +453,46 @@ class RelayClient(
             "Relay URL must start with http:// or https://"
         }
         return "$base$path"
+    }
+
+    /**
+     * POSTs a reply request: streamed when [RelaySettings.streamReplies] (deltas to [onDelta]), else
+     * plain JSON. Either way the reply object (`reply`, `model`, `usage`, ...) comes back.
+     */
+    private suspend fun postReply(onDelta: ((String) -> Unit)?, url: String, payload: JsonObject): JsonObject {
+        if (!settings.streamReplies) return postJson(url, payload)
+        val stream = RelayEventStream(onDelta)
+        var streamed = false
+        val response = try {
+            transport.executeStreaming(
+                HttpRequest(
+                    method = "POST",
+                    url = url,
+                    headers = mapOf(
+                        "Content-Type" to "application/json; charset=utf-8",
+                        "Accept" to RelayEventStream.CONTENT_TYPE,
+                    ) + settings.headers,
+                    body = payload.toString(),
+                    connectTimeoutMs = CONNECT_TIMEOUT_MS,
+                    readTimeoutMs = READ_TIMEOUT_MS,
+                ),
+            ) { line ->
+                streamed = true
+                stream.line(line)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (failure: Throwable) {
+            // The connection dropped mid-stream: keep what arrived so the caller does not repeat it.
+            if (stream.text.isEmpty()) throw failure
+            throw RelayStreamException("stream_interrupted", failure.message.orEmpty(), stream.text, failure)
+        }
+        if (!response.isSuccessful) {
+            throw IllegalStateException(relayHttpErrorMessage(response.statusCode, response.body))
+        }
+        // An older server ignores the Accept header and answers with JSON.
+        if (!streamed && !RelayEventStream.isEventStream(response)) return parseJsonObject(response.body)
+        return stream.result()
     }
 
     private suspend fun postJson(url: String, payload: JsonObject): JsonObject {
