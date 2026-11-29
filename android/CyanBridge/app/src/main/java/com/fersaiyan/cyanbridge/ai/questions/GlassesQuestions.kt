@@ -18,7 +18,7 @@ import com.fersaiyan.cyanbridge.ai.image.ImageThumbnailQuality
 import com.fersaiyan.cyanbridge.ai.router.AssistantTestKind
 import com.fersaiyan.cyanbridge.ai.router.QuestionRoutingPrefs
 import com.fersaiyan.cyanbridge.shared.settings.QuestionRoutingMode
-import com.fersaiyan.cyanbridge.ai.router.RelayConnectionWarmer
+import com.fersaiyan.cyanbridge.ai.router.RelayPrepare
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionDefaults
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionPreferences
 import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
@@ -206,9 +206,9 @@ internal class GlassesQuestions private constructor(context: Context) : Question
     // Routing state
     // ---------------------------------------------------------------------------------------------
 
-    /** Pro answers come from the relay: open its connection while the question is recorded or shot. */
+    /** Pro answers come from the relay: prepare it (check, ticket, connection) while the question is recorded or shot. */
     override fun warmRelayForQuestion() {
-        if (currentRoute() == GlassesAssistantRoute.PRO) RelayConnectionWarmer.warm(appContext)
+        if (currentRoute() == GlassesAssistantRoute.PRO) RelayPrepare.start(appContext)
     }
 
     fun currentRoute(): GlassesAssistantRoute =

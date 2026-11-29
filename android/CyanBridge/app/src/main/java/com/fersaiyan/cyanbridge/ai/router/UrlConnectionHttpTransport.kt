@@ -19,7 +19,7 @@ import okhttp3.Response
  * Like the clients it replaced, it runs on the caller's dispatcher.
  *
  * One pooled OkHttp client keeps the TLS connection to the relay open between questions, and
- * [RelayConnectionWarmer] opens it while the user is still speaking, so a question does not pay
+ * [RelayPrepare] opens it while the user is still speaking, so a question does not pay
  * for the connection setup. (The previous HttpURLConnection transport disconnected after every
  * request.) The object keeps its old name so callers stay unchanged.
  */

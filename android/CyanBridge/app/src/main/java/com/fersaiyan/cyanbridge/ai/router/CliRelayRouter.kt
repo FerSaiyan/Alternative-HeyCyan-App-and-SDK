@@ -41,6 +41,10 @@ private class AndroidRelaySettings(private val context: Context) : RelaySettings
 
     /** Replies stream (spoken answers start with their first sentence); older servers answer with JSON. */
     override val streamReplies: Boolean get() = true
+
+    /** The ticket [RelayPrepare] fetched while the question was being recorded, if still valid. */
+    override fun takeReplyHeaders(): Map<String, String> =
+        RelayPrepare.takeTicket()?.let { mapOf(RelayPrepare.TICKET_HEADER to it) } ?: emptyMap()
 }
 
 /**
@@ -100,7 +104,7 @@ object CliRelayClient {
         prompt = prompt,
         backendOverride = backendOverride,
         modelOverride = modelOverride,
-        audio = audioPath?.let(::audioMedia),
+        audio = audioPath?.let { audioMedia(context, it) },
         spokenQuestion = spokenQuestion,
         systemContext = systemContext,
         turnNote = turnNote,
@@ -121,7 +125,7 @@ object CliRelayClient {
         history: List<RelayTurn> = emptyList(),
         onDelta: ((String) -> Unit)? = null,
     ): Result<String> =
-        relay(context).audioQuery(audioMedia(audioPath), prompt, modelOverride, spokenQuestion, systemContext, turnNote, history, onDelta)
+        relay(context).audioQuery(audioMedia(context, audioPath), prompt, modelOverride, spokenQuestion, systemContext, turnNote, history, onDelta)
 
     internal suspend fun chatWithMedia(
         context: Context,
@@ -137,7 +141,7 @@ object CliRelayClient {
         userPrompt = userPrompt,
         messages = messages,
         images = imagePaths.map(::imageMedia),
-        audio = audioPath?.takeIf { it.isNotBlank() }?.let(::audioMedia),
+        audio = audioPath?.takeIf { it.isNotBlank() }?.let { audioMedia(context, it) },
         textModel = textModel,
         mediaModel = mediaModel,
     )
@@ -151,13 +155,23 @@ object CliRelayClient {
         }
     }
 
-    private fun audioMedia(audioPath: String): RelayMedia {
+    /**
+     * A recorded question as uploaded. On mobile data (a metered network) a WAV recording goes as
+     * AAC in M4A, about 7x smaller: the upload saving outweighs the ~0.1 s encode there. On Wi-Fi,
+     * if encoding fails, or for other files, the file goes as it is.
+     */
+    private fun audioMedia(context: Context, audioPath: String): RelayMedia {
         val file = File(audioPath)
-        return RelayMedia(file.name) {
-            require(file.exists()) { "Audio file not found: $audioPath" }
-            require(file.length() > 44L) { "Audio file is empty or corrupted" }
-            file.readBytes()
+        require(file.exists()) { "Audio file not found: $audioPath" }
+        require(file.length() > 44L) { "Audio file is empty or corrupted" }
+        val metered = runCatching {
+            (context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).isActiveNetworkMetered
+        }.getOrDefault(false)
+        val compressed = if (metered && file.extension.equals("wav", ignoreCase = true)) QuestionAudioEncoder.toM4a(file) else null
+        if (compressed != null) {
+            return RelayMedia("${file.nameWithoutExtension}.m4a") { compressed }
         }
+        return RelayMedia(file.name) { file.readBytes() }
     }
 }
 

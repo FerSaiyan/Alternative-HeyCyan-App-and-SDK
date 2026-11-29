@@ -41,6 +41,12 @@ interface RelaySettings {
      * /audio-query; a server that does not stream still answers with JSON.
      */
     val streamReplies: Boolean get() = false
+
+    /**
+     * One-use headers for the next reply request (the relay's X-Relay-Ticket from /api/relay/prepare);
+     * taking them clears them, so a retry goes through the server's normal check.
+     */
+    fun takeReplyHeaders(): Map<String, String> = emptyMap()
 }
 
 data class RelaySettingsSnapshot(
@@ -471,7 +477,7 @@ class RelayClient(
                     headers = mapOf(
                         "Content-Type" to "application/json; charset=utf-8",
                         "Accept" to RelayEventStream.CONTENT_TYPE,
-                    ) + settings.headers,
+                    ) + settings.headers + settings.takeReplyHeaders(),
                     body = payload.toString(),
                     connectTimeoutMs = CONNECT_TIMEOUT_MS,
                     readTimeoutMs = READ_TIMEOUT_MS,

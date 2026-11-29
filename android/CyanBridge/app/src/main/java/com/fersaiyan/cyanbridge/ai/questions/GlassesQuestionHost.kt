@@ -50,7 +50,7 @@ internal interface QuestionEnvironment {
 
     fun runOnUiThread(block: () -> Unit)
 
-    /** A question is starting: open the Pro relay connection now (see RelayConnectionWarmer). */
+    /** A question is starting: prepare the Pro relay now (see RelayPrepare). */
     fun warmRelayForQuestion() = Unit
 }
 
