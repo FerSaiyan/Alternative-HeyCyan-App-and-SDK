@@ -250,9 +250,6 @@
     <string name="pro_account">Аккаунт</string>
     <string name="pro_refresh_account">Обновить аккаунт</string>
     <string name="pro_model_routing">Маршрутизация моделей ИИ</string>
-    <string name="pro_requests">Запросы</string>
-    <string name="pro_questions">Вопросы</string>
-    <string name="pro_tasks">Задачи</string>
     <string name="pro_refresh_models">Обновить модели</string>
     <string name="pro_refresh_quota">Обновить квоту</string>
     <string name="pro_preferences">Параметры</string>
@@ -275,8 +272,11 @@
     <string name="pro_gemini_live_description">Прямое подключение к Google Gemini Live. Требуется активный платный план Pro и доступ к сети. Живой звук и выбранные неподвижные изображения отправляются в Google.</string>
     <string name="pro_open_gemini_live">Открыть предварительный просмотр Gemini Live</string>
     <string name="pro_plan_localized_terms">Локализованная цена и условия продления отображаются при оплате.</string>
+    <string name="pro_live_mode_choice">Режим Live</string>
+    <string name="pro_non_live_model">Модель вне Live</string>
+    <string name="pro_model_picker_note">Модели с пометкой (slower) не слышат аудио напрямую, поэтому ваша речь сначала превращается в текст.</string>
+    <string name="pro_two_choice_scope">Режим Live используется только в непрерывных разговорах Gemini Live. Чаты, вопросы по фото и голосом с очков, транскрипция, задачи и сводки используют модель вне Live.</string>
     <string name="pro_select_model">Выбрать модель</string>
-    <string name="pro_model_title">Модель %1$s</string>
     <string name="pro_close">Закрыть</string>
     <string name="pro_cancel_question">Отменить подписку?</string>
     <string name="pro_cancel_trial_question">Вы действительно хотите завершить бесплатный пробный период сейчас?</string>

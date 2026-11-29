@@ -250,9 +250,6 @@
     <string name="pro_account">Cuenta</string>
     <string name="pro_refresh_account">Actualizar cuenta</string>
     <string name="pro_model_routing">Enrutamiento de modelos de IA</string>
-    <string name="pro_requests">Solicitudes</string>
-    <string name="pro_questions">Preguntas</string>
-    <string name="pro_tasks">Tareas</string>
     <string name="pro_refresh_models">Actualizar modelos</string>
     <string name="pro_refresh_quota">Actualizar cuota</string>
     <string name="pro_preferences">Preferencias</string>
@@ -275,8 +272,11 @@
     <string name="pro_gemini_live_description">Conexion directa con Google Gemini Live. Requiere un plan Pro de pago activo y acceso a la red. El audio en vivo y las imagenes fijas deliberadas se envian a Google.</string>
     <string name="pro_open_gemini_live">Abrir vista previa de Gemini Live</string>
     <string name="pro_plan_localized_terms">El precio localizado y las condiciones de renovacion se muestran en el checkout.</string>
+    <string name="pro_live_mode_choice">Modo Live</string>
+    <string name="pro_non_live_model">Modelo fuera de Live</string>
+    <string name="pro_model_picker_note">Los modelos marcados con (slower) no pueden oír audio directamente, así que tu voz se convierte primero en texto.</string>
+    <string name="pro_two_choice_scope">El modo Live se usa solo en conversaciones continuas de Gemini Live. Los chats, las preguntas con foto y voz de las gafas, la transcripción, las tareas y los resúmenes usan el modelo fuera de Live.</string>
     <string name="pro_select_model">Seleccionar modelo</string>
-    <string name="pro_model_title">Modelo %1$s</string>
     <string name="pro_close">Cerrar</string>
     <string name="pro_cancel_question">Cancelar suscripcion?</string>
     <string name="pro_cancel_trial_question">Seguro que quieres terminar ahora la prueba gratuita?</string>

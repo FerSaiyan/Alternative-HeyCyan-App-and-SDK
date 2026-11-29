@@ -250,9 +250,6 @@
     <string name="pro_account">Conta</string>
     <string name="pro_refresh_account">Atualizar conta</string>
     <string name="pro_model_routing">Roteamento de modelos de IA</string>
-    <string name="pro_requests">Solicitações</string>
-    <string name="pro_questions">Perguntas</string>
-    <string name="pro_tasks">Tarefas</string>
     <string name="pro_refresh_models">Atualizar modelos</string>
     <string name="pro_refresh_quota">Atualizar cota</string>
     <string name="pro_preferences">Preferências</string>
@@ -275,8 +272,11 @@
     <string name="pro_gemini_live_description">Conexão direta com o Google Gemini Live. Requer um plano Pro pago ativo e acesso a rede. Áudio ao vivo e imagens fixas deliberadas são enviados ao Google.</string>
     <string name="pro_open_gemini_live">Abrir prévia do Gemini Live</string>
     <string name="pro_plan_localized_terms">Preço localizado e termos de renovação aparecem no checkout.</string>
+    <string name="pro_live_mode_choice">Modo Live</string>
+    <string name="pro_non_live_model">Modelo fora do Live</string>
+    <string name="pro_model_picker_note">Modelos marcados com (slower) não ouvem áudio diretamente, então sua fala é transformada em texto antes.</string>
+    <string name="pro_two_choice_scope">O modo Live é usado só em conversas contínuas do Gemini Live. Chats, perguntas por foto e voz dos óculos, transcrição, tarefas e resumos usam o modelo fora do Live.</string>
     <string name="pro_select_model">Selecionar modelo</string>
-    <string name="pro_model_title">Modelo %1$s</string>
     <string name="pro_close">Fechar</string>
     <string name="pro_cancel_question">Cancelar assinatura?</string>
     <string name="pro_cancel_trial_question">Tem certeza de que deseja encerrar seu teste grátis agora?</string>
@@ -482,11 +482,6 @@
     <string name="dashboard_transport_permission_body">%1$s precisa de Wi-Fi Direct e de Dispositivos próximos / Localização para criar um hotspot local e alcançar os óculos. No Android 13+ é Dispositivos próximos; em versões anteriores, Localização. Suas fotos ficam no link local e não são enviadas por causa desta permissão. Conceda para continuar ou cancele.</string>
     <string name="dashboard_transport_permission_feature_default">Este recurso</string>
     <string name="dashboard_transport_permission_confirm">Conceder permissão</string>
-    <string name="pro_live_economy">Gemini Live Econômico · 7×</string>
-    <string name="pro_live_private">Gemini Live Privado · 36×</string>
-    <string name="pro_live_economy_description">Conversas de custo menor. O uso custa 7 tokens de cota por token do Gemini. O Google pode usar as conversas para melhorar seus modelos.</string>
-    <string name="pro_live_private_description">As conversas não são usadas para treinar os modelos do Google, pelos termos da API paga. Vale o preço padrão do Pro Live.</string>
-    <string name="pro_live_mode_scope">Escolha a entrada Live Economy ou Private como modelo de Perguntas acima. Vale para novas sessões Live iniciadas por voz, imagens ou esta tela.</string>
     <string name="native_walking_aid_title">Walking Aid</string>
     <string name="native_walking_aid_description">Tira uma foto pelos óculos a cada poucos segundos e avisa por voz sobre obstáculos. No iOS usa a IA do relay CyanBridge.</string>
     <string name="native_meeting_spark_notes_title">Meeting Spark Notes</string>

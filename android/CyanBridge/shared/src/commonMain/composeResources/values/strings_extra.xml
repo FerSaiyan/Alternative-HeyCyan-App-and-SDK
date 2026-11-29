@@ -276,9 +276,6 @@
     <string name="pro_account">Account</string>
     <string name="pro_refresh_account">Refresh account</string>
     <string name="pro_model_routing">AI model routing</string>
-    <string name="pro_requests">Chats</string>
-    <string name="pro_questions">Photo &amp; voice questions</string>
-    <string name="pro_tasks">Background tasks</string>
     <string name="pro_system_prompt">Assistant instructions</string>
     <string name="pro_reset_system_prompt">Reset assistant instructions</string>
     <string name="pro_refresh_models">Refresh models</string>
@@ -303,8 +300,11 @@
     <string name="pro_gemini_live_description">Direct Google Gemini Live connection. Requires an active paid Pro plan and network access. Live audio and deliberate still images are sent to Google.</string>
     <string name="pro_open_gemini_live">Open Gemini Live preview</string>
     <string name="pro_plan_localized_terms">Localized price and renewal terms are shown in checkout.</string>
+    <string name="pro_live_mode_choice">Live mode</string>
+    <string name="pro_non_live_model">Non-live model</string>
+    <string name="pro_model_picker_note">Models marked (slower) can't hear audio directly, so your speech is turned into text first.</string>
+    <string name="pro_two_choice_scope">Live mode is used only for continuous Gemini Live conversations. Chats, glasses photo and voice questions, transcription, tasks and summaries use the Non-live model.</string>
     <string name="pro_select_model">Select model</string>
-    <string name="pro_model_title">%1$s model</string>
     <string name="pro_close">Close</string>
     <string name="pro_cancel_question">Cancel subscription?</string>
     <string name="pro_cancel_trial_question">Are you sure you want to end your free trial now?</string>
@@ -493,11 +493,6 @@
     <string name="plugin_category_operations">Operations</string>
     <string name="plugin_category_language">Language</string>
     <string name="plugin_category_other">Other</string>
-    <string name="pro_live_economy">Gemini Live Economy · 7×</string>
-    <string name="pro_live_private">Gemini Live Private · 36×</string>
-    <string name="pro_live_economy_description">Lower-cost conversations. Usage costs 7 quota tokens per Gemini token. Google may use conversations to improve its models.</string>
-    <string name="pro_live_private_description">Conversations are not used to train Google’s models under its paid API terms. Standard Pro Live usage pricing applies.</string>
-    <string name="pro_live_mode_scope">Pick the Economy or Private Live entry as the photo &amp; voice questions model above. Applies to new Live sessions from voice, images, or this screen.</string>
     <string name="native_walking_aid_title">Walking Aid</string>
     <string name="native_walking_aid_description">Takes a glasses photo every few seconds and speaks obstacle warnings. Uses the CyanBridge relay AI on iOS.</string>
     <string name="native_meeting_spark_notes_title">Meeting Spark Notes</string>
