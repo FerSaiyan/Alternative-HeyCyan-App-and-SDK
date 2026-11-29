@@ -6,75 +6,86 @@ import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
 import com.fersaiyan.cyanbridge.shared.platform.HttpRequest
 import com.fersaiyan.cyanbridge.shared.platform.HttpResponse
 import com.fersaiyan.cyanbridge.shared.platform.HttpTransport
-import java.io.OutputStreamWriter
-import java.net.HttpURLConnection
-import java.net.URL
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import okhttp3.ConnectionPool
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 
 /**
- * Blocking HttpURLConnection transport for the shared AI clients, with the
- * per-request timeouts they ask for. Like the clients it replaced, it runs on the
- * caller's dispatcher.
+ * Blocking HTTP transport for the shared AI clients, with the per-request timeouts they ask for.
+ * Like the clients it replaced, it runs on the caller's dispatcher.
+ *
+ * One pooled OkHttp client keeps the TLS connection to the relay open between questions, and
+ * [RelayConnectionWarmer] opens it while the user is still speaking, so a question does not pay
+ * for the connection setup. (The previous HttpURLConnection transport disconnected after every
+ * request.) The object keeps its old name so callers stay unchanged.
  */
 object UrlConnectionHttpTransport : HttpTransport {
+    /** Shared pool; per-request timeouts come from [withTimeouts], which reuses this pool. */
+    internal val client: OkHttpClient = OkHttpClient.Builder()
+        .connectionPool(ConnectionPool(5, 5, TimeUnit.MINUTES))
+        .build()
+
     override suspend fun execute(request: HttpRequest): HttpResponse {
-        val conn = send(request)
-        val code = responseCode(conn, request)
-        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-        val body = (stream ?: conn.inputStream).bufferedReader().use { it.readText() }
-        conn.disconnect()
-        return HttpResponse(statusCode = code, headers = emptyMap(), body = body)
+        call(request).use { response ->
+            return HttpResponse(statusCode = response.code, headers = emptyMap(), body = response.body?.string().orEmpty())
+        }
     }
 
     /** A successful `text/event-stream` reply is read line by line as it arrives (relay streaming). */
     override suspend fun executeStreaming(request: HttpRequest, onLine: suspend (String) -> Unit): HttpResponse {
-        val conn = send(request)
-        val code = responseCode(conn, request)
-        val contentType = conn.contentType.orEmpty()
-        val headers = if (contentType.isBlank()) emptyMap() else mapOf("Content-Type" to listOf(contentType))
-        try {
-            if (code in 200..299 && contentType.trim().startsWith(RelayEventStream.CONTENT_TYPE, ignoreCase = true)) {
-                conn.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+        call(request).use { response ->
+            val code = response.code
+            val contentType = response.header("Content-Type").orEmpty()
+            val headers = if (contentType.isBlank()) emptyMap() else mapOf("Content-Type" to listOf(contentType))
+            val body = response.body
+            if (response.isSuccessful && body != null &&
+                contentType.trim().startsWith(RelayEventStream.CONTENT_TYPE, ignoreCase = true)
+            ) {
+                body.charStream().buffered().use { reader ->
                     while (true) onLine(reader.readLine() ?: break)
                 }
                 return HttpResponse(statusCode = code, headers = headers, body = "")
             }
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val body = (stream ?: conn.inputStream).bufferedReader().use { it.readText() }
-            return HttpResponse(statusCode = code, headers = headers, body = body)
-        } finally {
-            conn.disconnect()
+            return HttpResponse(statusCode = code, headers = headers, body = body?.string().orEmpty())
         }
     }
 
-    private fun send(request: HttpRequest): HttpURLConnection {
-        val conn = URL(request.url).openConnection() as HttpURLConnection
-        conn.requestMethod = request.method
-        conn.connectTimeout = request.connectTimeoutMs
-        conn.readTimeout = request.readTimeoutMs
-        request.headers.forEach { (name, value) -> conn.setRequestProperty(name, value) }
-        request.body?.let { body ->
-            conn.doOutput = true
-            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body) }
-        }
-        return conn
-    }
+    private fun withTimeouts(request: HttpRequest): OkHttpClient = client.newBuilder()
+        .connectTimeout(request.connectTimeoutMs.toLong(), TimeUnit.MILLISECONDS)
+        .readTimeout(request.readTimeoutMs.toLong(), TimeUnit.MILLISECONDS)
+        // Uploads (photos, recordings) get the read timeout too; OkHttp's 10 s default is short on mobile data.
+        .writeTimeout(request.readTimeoutMs.toLong(), TimeUnit.MILLISECONDS)
+        .build()
 
-    private fun responseCode(conn: HttpURLConnection, request: HttpRequest): Int {
-        val code = try {
-            conn.responseCode
-        } catch (error: java.io.IOException) {
+    private fun call(request: HttpRequest): Response {
+        val builder = Request.Builder().url(request.url)
+        request.headers.forEach { (name, value) -> builder.header(name, value) }
+        // No media type here: the caller's Content-Type header is sent as given.
+        val body = request.body?.toByteArray(Charsets.UTF_8)?.toRequestBody(null)
+            ?: if (request.method.uppercase() in BODY_METHODS) ByteArray(0).toRequestBody(null) else null
+        builder.method(request.method, body)
+        val response = try {
+            withTimeouts(request).newCall(builder.build()).execute()
+        } catch (error: IOException) {
             DiagnosticEvents.warn(DiagnosticSubsystem.PRO, "HTTP request failed", requestFields(request), error)
             throw error
         }
-        if (code !in 200..299) {
-            DiagnosticEvents.warn(DiagnosticSubsystem.PRO, "HTTP $code", requestFields(request))
+        if (!response.isSuccessful) {
+            DiagnosticEvents.warn(DiagnosticSubsystem.PRO, "HTTP ${response.code}", requestFields(request))
         }
-        return code
+        return response
     }
+
+    /** Methods OkHttp refuses without a body; the old transport sent an empty one. */
+    private val BODY_METHODS = setOf("POST", "PUT", "PATCH")
 
     /** Method, host and path only: queries and bodies can carry keys or user text. */
     private fun requestFields(request: HttpRequest): Map<String, String> {
-        val url = runCatching { URL(request.url) }.getOrNull()
+        val url = runCatching { java.net.URL(request.url) }.getOrNull()
         return mapOf("request" to "${request.method} ${url?.host.orEmpty()}${url?.path.orEmpty()}")
     }
 }

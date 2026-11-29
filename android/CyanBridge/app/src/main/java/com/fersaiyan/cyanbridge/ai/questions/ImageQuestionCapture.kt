@@ -89,6 +89,7 @@ internal class ImageQuestionCapture(
         offerSpokenQuestion: Boolean = true,
         photo: QuestionPhotoSource? = env.host?.questionPhoto(),
     ) {
+        env.warmRelayForQuestion()
         Log.i(
             "ImageQuestionTransfer",
             "[$sourceTag] Image request triggerCapture=$triggerCapture source=${source.wireName} " +

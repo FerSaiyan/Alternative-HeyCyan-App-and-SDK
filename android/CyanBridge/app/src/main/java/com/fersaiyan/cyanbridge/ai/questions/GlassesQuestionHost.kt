@@ -49,6 +49,9 @@ internal interface QuestionEnvironment {
     val scope: CoroutineScope
 
     fun runOnUiThread(block: () -> Unit)
+
+    /** A question is starting: open the Pro relay connection now (see RelayConnectionWarmer). */
+    fun warmRelayForQuestion() = Unit
 }
 
 /** A glasses family's own photo transport for image questions (HeyCyan's SDK path is [ImageQuestionCapture]). */

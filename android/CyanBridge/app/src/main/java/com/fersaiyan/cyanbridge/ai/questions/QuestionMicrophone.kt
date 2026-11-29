@@ -69,6 +69,8 @@ internal class QuestionMicrophone(
     private val onQuestionRecorded: () -> Unit,
     /** A model hears the recording, so no on-device transcript is needed. */
     private val audioGoesToModel: () -> Boolean,
+    /** Recording is starting (the Pro relay connection opens meanwhile). */
+    private val onCaptureStarted: () -> Unit = {},
     /** The selected glasses' SDK microphone when it can stream now (see [VendorPcmMicrophone.forSelectedGlasses]). */
     private val sdkMicrophone: () -> VendorPcmMicrophone? = { VendorPcmMicrophone.forSelectedGlasses(context) },
 ) : SpokenQuestionMicrophone {
@@ -98,6 +100,7 @@ internal class QuestionMicrophone(
         /** Spoken instead of the usual "ask" cue (e.g. Walking Aid's "What do you need help with?"). */
         cue: String? = null,
     ): CapturedQuestion = mutex.withLock {
+        onCaptureStarted()
         prewarmSpeakerCheck()
         if (GlassesQuestionTestHooks.questionAudioActive) {
             Log.i("ImageQuestionAudio", "Using test question audio instead of the microphone")
