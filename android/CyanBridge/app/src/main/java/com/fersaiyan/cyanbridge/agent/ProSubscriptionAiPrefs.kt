@@ -12,6 +12,7 @@ import com.fersaiyan.cyanbridge.shared.prefs.set
 object ProSubscriptionAiPrefs {
     private const val AUDIO_MODELS_MAX_AGE_MS = 24 * 60 * 60 * 1000L
     private const val DEFAULT_MODEL = "auto"
+    private const val CHEAP_ROUTER_MODEL = "openrouter/free"
     private const val LEGACY_FREE_GEMMA_MODEL = "google/gemma-4-26b-a4b-it:free"
     private const val GEMMA_MODEL = "google/gemma-4-26b-a4b-it"
     private const val MAX_SYSTEM_PROMPT_CHARS = 4000
@@ -90,6 +91,8 @@ object ProSubscriptionAiPrefs {
      */
     fun questionsModelHearsAudio(context: Context): Boolean {
         val ids = Ai.audioCapableModels[context] ?: return false
-        return normalizeModel(getQuestionsModel(context)).lowercase() in ids
+        val model = normalizeModel(getQuestionsModel(context)).lowercase()
+        // "auto" (the default) is the cheap models router, which the server lists as openrouter/free.
+        return (if (model == DEFAULT_MODEL) CHEAP_ROUTER_MODEL else model) in ids
     }
 }

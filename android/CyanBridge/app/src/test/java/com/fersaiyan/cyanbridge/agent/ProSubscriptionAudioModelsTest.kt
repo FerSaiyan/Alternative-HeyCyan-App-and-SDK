@@ -40,4 +40,15 @@ class ProSubscriptionAudioModelsTest {
         assertFalse(ProSubscriptionAiPrefs.audioCapableModelsStale(context, nowMs = 2_000L))
         assertTrue(ProSubscriptionAiPrefs.audioCapableModelsStale(context, nowMs = 1_000L + 25 * 60 * 60 * 1000L))
     }
+
+    @Test
+    fun defaultAutoIsTheAudioCapableRouter() {
+        // The server lists the cheap models router as openrouter/free; "auto" is the unset default.
+        ProSubscriptionAiPrefs.saveAudioCapableModels(context, listOf("openrouter/free"), nowMs = 1_000L)
+        assertTrue(ProSubscriptionAiPrefs.questionsModelHearsAudio(context))
+        ProSubscriptionAiPrefs.setRequestsModel(context, "auto")
+        assertTrue(ProSubscriptionAiPrefs.questionsModelHearsAudio(context))
+        ProSubscriptionAiPrefs.saveAudioCapableModels(context, listOf("xiaomi/mimo-v2.6-flash"), nowMs = 2_000L)
+        assertFalse(ProSubscriptionAiPrefs.questionsModelHearsAudio(context))
+    }
 }
