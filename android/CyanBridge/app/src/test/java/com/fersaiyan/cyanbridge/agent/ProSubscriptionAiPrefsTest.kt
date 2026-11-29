@@ -16,31 +16,14 @@ class ProSubscriptionAiPrefsTest {
     }
 
     @Test
-    fun activeProCanChooseAnotherVisionModel() {
-        assertTrue(
-            ProSubscriptionAiPrefs.shouldUseGeminiLiveForQuestions(
-                isProActive = true,
-                questionsModel = "google/gemini-3.1-flash-live-preview",
-            ),
-        )
-        // The server catalog's Live id (picked from the Questions list) also routes to Live.
-        assertTrue(
-            ProSubscriptionAiPrefs.shouldUseGeminiLiveForQuestions(
-                isProActive = true,
-                questionsModel = "google/gemini-3.8-live",
-            ),
-        )
-        assertFalse(
-            ProSubscriptionAiPrefs.shouldUseGeminiLiveForQuestions(
-                isProActive = true,
-                questionsModel = "deepseek/deepseek-v4-flash-vision-exp",
-            ),
-        )
-        assertFalse(
-            ProSubscriptionAiPrefs.shouldUseGeminiLiveForQuestions(
-                isProActive = true,
-                questionsModel = "google/gemini-3.1-flash-lite",
-            ),
-        )
+    fun activeProQuestionsUseTheNonLiveModel() {
+        // The default Non-live model (the cheap router) no longer opens Live.
+        listOf("auto", "", "openrouter/free", "~google/gemini-flash-latest", "google/gemini-3.1-flash-lite").forEach {
+            assertFalse(it, ProSubscriptionAiPrefs.shouldUseGeminiLiveForQuestions(isProActive = true, questionsModel = it))
+        }
+        // Only a Live id stored as the model (never offered by the picker) still opens Live.
+        listOf("google/gemini-3.1-flash-live-preview", "google/gemini-3.8-live").forEach {
+            assertTrue(it, ProSubscriptionAiPrefs.shouldUseGeminiLiveForQuestions(isProActive = true, questionsModel = it))
+        }
     }
 }

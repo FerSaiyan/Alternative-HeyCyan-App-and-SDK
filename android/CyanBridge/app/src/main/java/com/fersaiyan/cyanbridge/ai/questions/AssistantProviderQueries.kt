@@ -29,6 +29,7 @@ import com.fersaiyan.cyanbridge.localmodels.remote.RemoteOpenAiPrefs
 import com.fersaiyan.cyanbridge.localmodels.session.DecideOnceUnsupportedException
 import com.fersaiyan.cyanbridge.localmodels.storage.LocalModelStorageRepository
 import com.fersaiyan.cyanbridge.memoryvault.MemoryPolicyService
+import com.fersaiyan.cyanbridge.shared.ai.RelayStreamException
 import com.fersaiyan.cyanbridge.shared.ai.RelayTurn
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantMemorySelection
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantSystemPrompt
@@ -128,31 +129,33 @@ internal class AssistantProviderQueries(
                         ImageQuestionDefaults.currentContextInstruction().takeIf { timeInUserTurn },
                         photoNote?.takeIf { photo != null },
                     ).joinToString("\n").ifBlank { null }
-                    return (if (photo != null) {
+                    // The reply streams: onToken gets each chunk (finished sentences are spoken at once).
+                    return relayText(if (photo != null) {
                         CliRelayClient.imageQuery(
                             context = ctx, imagePath = photo, modelOverride = chosenQuestionsModel,
                             audioPath = audioPath, spokenQuestion = true, systemContext = systemPrompt,
-                            turnNote = turnNote, history = relayHistory,
+                            turnNote = turnNote, history = relayHistory, onDelta = onToken,
                         )
                     } else {
                         CliRelayClient.audioQuery(
                             context = ctx, audioPath = audioPath, modelOverride = chosenQuestionsModel,
                             spokenQuestion = true, systemContext = systemPrompt,
-                            turnNote = turnNote, history = relayHistory,
+                            turnNote = turnNote, history = relayHistory, onDelta = onToken,
                         )
-                    }).getOrElse { RelayErrorLocalizer.localizedMessage(ctx, it) }.trim().also { reply ->
+                    }).trim().also { reply ->
                         if (!decisionRoutes && reportReply) GlassesQuestionTestHooks.emit("reply", "provider=$providerType images=${imagePaths.size} audio=true text=$reply")
                     }
                 }
-                CliRelayClient.chat(
-                    context = ctx,
-                    chatId = "glasses_${System.currentTimeMillis()}",
-                    prompt = userPrompt,
-                    messages = messages,
-                    modelOverride = chosenQuestionsModel,
-                ).getOrElse {
-                    RelayErrorLocalizer.localizedMessage(ctx, it)
-                }
+                relayText(
+                    CliRelayClient.chat(
+                        context = ctx,
+                        chatId = "glasses_${System.currentTimeMillis()}",
+                        prompt = userPrompt,
+                        messages = messages,
+                        modelOverride = chosenQuestionsModel,
+                        onDelta = onToken,
+                    ),
+                )
             }
 
             AgentProviderType.LOCAL_AGENT ->
@@ -192,6 +195,20 @@ internal class AssistantProviderQueries(
                     "provider=$providerType images=${imagePaths.size} audio=${!audioPath.isNullOrBlank()} text=$reply",
                 )
             }
+        }
+    }
+
+    /**
+     * A relay reply, or its localized error. A stream that failed after text arrived keeps that text
+     * (it may already have been spoken); the error is only logged then.
+     */
+    private fun relayText(result: Result<String>): String = result.getOrElse { error ->
+        val partial = (error as? RelayStreamException)?.partialText.orEmpty()
+        if (partial.isNotBlank()) {
+            Log.w("AIHijack", "Relay stream failed after ${partial.length} chars: ${error.message}")
+            partial
+        } else {
+            RelayErrorLocalizer.localizedMessage(ctx, error)
         }
     }
 

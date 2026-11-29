@@ -69,7 +69,7 @@ internal class AndroidSpokenQuestionPorts(
         onToken: (String) -> Unit,
     ): String =
         if (relay) {
-            decideOnRelay(audioPath, images, session)
+            decideOnRelay(audioPath, images, session, onToken)
         } else {
             sessionCall {
                 providers.query(
@@ -91,9 +91,15 @@ internal class AndroidSpokenQuestionPorts(
     /**
      * A Pro decision turn: the route instructions in system_context (no clock, so the text stays stable), the time and
      * the photo note in turn_note, and for a follow-up the earlier turns as history plus the conversation's photo again
-     * (with a note that it is the earlier photo, so [camera] still takes a new one).
+     * (with a note that it is the earlier photo, so [camera] still takes a new one). The reply streams to [onToken]
+     * without its [heard] line, so the answer starts speaking with its first sentence.
      */
-    private suspend fun decideOnRelay(audioPath: String, images: List<String>, session: SpokenSessionTurn?): String {
+    private suspend fun decideOnRelay(
+        audioPath: String,
+        images: List<String>,
+        session: SpokenSessionTurn?,
+        onToken: (String) -> Unit,
+    ): String {
         val followUp = session?.continueConversation == true
         if (!followUp) RelayConversation.start(images.firstOrNull())
         val resent = RelayConversation.photo?.takeIf { followUp && images.isEmpty() && File(it).isFile }
@@ -116,6 +122,7 @@ internal class AndroidSpokenQuestionPorts(
                     else -> null
                 },
                 relayHistory = history,
+                onToken = RelayConversation.SpokenStream(onToken)::append,
             )
         }
         val (answer, heard) = RelayConversation.split(reply)
@@ -263,11 +270,11 @@ internal class AndroidSpokenQuestionPorts(
     }
 
     /**
-     * A local model's answer (spoken and photo questions) speaks phrase by phrase while it is written
-     * (StreamingSpeechSessionManager); the Pro relay returns its reply in one piece.
+     * A local model's or the Pro relay's answer (spoken and photo questions) speaks phrase by phrase while it is
+     * written (StreamingSpeechSessionManager); a relay that does not stream sends the reply in one piece.
      */
     override fun answerStream(): SpokenAnswerStream? {
-        if (provider != AgentProviderType.LOCAL_AGENT) return null
+        if (provider != AgentProviderType.LOCAL_AGENT && provider != AgentProviderType.PRO_SUBSCRIPTION) return null
         val streaming = speaker.streaming
         val spoken = CompletableDeferred<Unit>()
         speaker.answerPlayback(true)

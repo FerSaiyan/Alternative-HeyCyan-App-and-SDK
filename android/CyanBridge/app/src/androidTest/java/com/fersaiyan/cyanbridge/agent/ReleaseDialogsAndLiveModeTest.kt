@@ -77,20 +77,18 @@ class ReleaseDialogsAndLiveModeTest {
     }
 
     @Test
-    fun proSettingsOffersEachGeminiLiveModeAsAQuestionsModel() {
-        var pickedQuestionsModel = ""
+    fun proSettingsOffersTheLiveModeAndTheNonLiveModel() {
+        var pickedLiveMode = ""
+        var pickedModel = ""
         composeRule.setContent {
             CyanBridgeTheme {
                 ProSubscriptionSettingsScreen(
                     state = ProSubscriptionSettingsUiState(
-                        modelOptions = listOf("Cheap models router (1x)", "MiMo V2.6 Flash (1x)"),
-                        questionsModelOptions = listOf(
-                            "Cheap models router (1x)",
-                            "Gemini 3.8 Live · Economy (7x)",
-                            "Gemini 3.8 Live · Private (36x)",
-                            "MiMo V2.6 Flash (1x)",
-                        ),
-                        questionsModel = "Gemini 3.8 Live · Economy (7x)",
+                        modelOptions = listOf("Cheap models router (1x)", "DeepSeek V4 Flash (1x) (slower)"),
+                        requestsModel = "Cheap models router (1x)",
+                        liveModeOptions = listOf("Gemini Live Economy · 7×", "Gemini Live Private · 9×"),
+                        liveMode = "Gemini Live Economy · 7×",
+                        modelPickerNote = "Models marked (slower) can't hear audio directly.",
                     ),
                     onRefreshPlan = {},
                     onChangePlan = {},
@@ -106,26 +104,23 @@ class ReleaseDialogsAndLiveModeTest {
                     onEarlyAccessDevicesChange = {},
                     onBackupFrequencyChange = {},
                     onSupportChannelChange = {},
-                    onRequestsModelChange = {},
-                    onQuestionsModelChange = { pickedQuestionsModel = it },
-                    onTasksModelChange = {},
+                    onRequestsModelChange = { pickedModel = it },
+                    onLiveModeChange = { pickedLiveMode = it },
                     onSystemPromptChange = {},
                     onResetSystemPrompt = {},
                     onBack = {},
-                    liveEconomy = true,
-                    liveModeLabel = "Gemini Live Economy · 7×",
                 )
             }
         }
 
-        // The Live card names the current mode; the chips are gone.
-        composeRule.onNodeWithTag("pro_settings_list").performScrollToIndex(5)
-        composeRule.onNodeWithText("Gemini Live Economy · 7×").assertExists()
-        composeRule.onNodeWithText("Gemini Live Private · 36×").assertDoesNotExist()
-
         composeRule.onNodeWithTag("pro_settings_list").performScrollToIndex(2)
-        composeRule.onNodeWithText("Photo & voice questions model: Gemini 3.8 Live · Economy (7x)").performClick()
-        composeRule.onNodeWithText("Gemini 3.8 Live · Private (36x)").assertExists().performClick()
-        composeRule.runOnIdle { assertEquals("Gemini 3.8 Live · Private (36x)", pickedQuestionsModel) }
+        composeRule.onNodeWithText("Models marked (slower) can't hear audio directly.").assertExists()
+        composeRule.onNodeWithText("Live mode: Gemini Live Economy · 7×").performClick()
+        composeRule.onNodeWithText("Gemini Live Private · 9×").assertExists().performClick()
+        composeRule.runOnIdle { assertEquals("Gemini Live Private · 9×", pickedLiveMode) }
+
+        composeRule.onNodeWithText("Non-live model: Cheap models router (1x)").performClick()
+        composeRule.onNodeWithText("DeepSeek V4 Flash (1x) (slower)").assertExists().performClick()
+        composeRule.runOnIdle { assertEquals("DeepSeek V4 Flash (1x) (slower)", pickedModel) }
     }
 }

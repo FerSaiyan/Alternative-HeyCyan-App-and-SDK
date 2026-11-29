@@ -46,12 +46,14 @@ data class ProSubscriptionSettingsUiState(
     val earlyAccessDevices: Boolean = true,
     val backupFrequencyIndex: Int = 1,
     val supportChannelIndex: Int = 0,
-    /** Requests and Tasks pickers. */
+    /** The Non-live model picker (chat, glasses questions, transcription, tasks, summaries). */
     val modelOptions: List<String> = emptyList(),
-    /** Questions picker: [modelOptions] plus one Gemini Live entry per Live mode. */
-    val questionsModelOptions: List<String> = emptyList(),
+    /** The selected Non-live model's label. */
     val requestsModel: String = "",
-    val questionsModel: String = "",
-    val tasksModel: String = "",
+    /** The Live mode picker (Economy, Private); used only by continuous Gemini Live sessions. */
+    val liveModeOptions: List<String> = emptyList(),
+    val liveMode: String = "",
+    /** The server's note for below the pickers; blank shows the built-in sentence. */
+    val modelPickerNote: String = "",
     val systemPrompt: String = "",
 )

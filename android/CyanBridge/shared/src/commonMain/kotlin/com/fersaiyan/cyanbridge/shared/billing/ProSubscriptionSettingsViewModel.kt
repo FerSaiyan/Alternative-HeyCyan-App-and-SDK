@@ -15,15 +15,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The Pro plan's on-device settings: feature toggles, Pro AI models and the Live mode. The Live mode
- * is chosen with the Questions model (one Live entry per mode) and stored in [liveEconomy].
+ * The Pro plan's on-device settings: feature toggles and the two AI choices. [requestsModel] is the
+ * Non-live model (chat, glasses questions, transcription, tasks, summaries); [liveEconomy] is the
+ * Live mode (Economy or Private), used only by continuous Gemini Live sessions.
  */
 interface ProSettingsStore {
     fun loadToggles(): ProSettingsToggles
     fun saveToggles(toggles: ProSettingsToggles)
     var requestsModel: String
-    var questionsModel: String
-    var tasksModel: String
     var systemPrompt: String
     fun resetSystemPrompt()
     var liveEconomy: Boolean
@@ -64,8 +63,8 @@ class ProSubscriptionSettingsViewModel(
 
     private var draft = ProSubscriptionSettingsDraft()
     private var models = ProSubscriptionModelLabels()
-    private var questionModels = ProSubscriptionModelLabels(emptyMap())
     private var systemPrompt = ""
+    private var modelPickerNote = ""
     private var started = false
 
     /** Server answers are applied only while the screen is visible, as before. */
@@ -73,7 +72,10 @@ class ProSubscriptionSettingsViewModel(
 
     /** Copies the working draft to the screen. */
     private fun publish() {
-        _state.value = _state.value.copy(ui = draft.toUiState(models, questionModels, systemPrompt))
+        val current = _state.value
+        _state.value = current.copy(
+            ui = draft.toUiState(models, systemPrompt, current.liveModes, current.liveEconomy, modelPickerNote),
+        )
     }
 
     /** Loads the screen once; false (with a message) when there is no active plan. */
@@ -92,13 +94,8 @@ class ProSubscriptionSettingsViewModel(
     private fun load() {
         draft = ProSubscriptionSettingsDraft()
         models = ProSubscriptionModelLabels()
+        modelPickerNote = ""
         val liveModes = settings.defaultLiveModes()
-        questionModels = ProSubscriptionModelLabels(
-            ProLiveModelChoice.expand(
-                ProSubscriptionModelLabels.DEFAULT_MODELS + (ProSubscriptionModelLabels.DEFAULT_LIVE_MODEL to ProSubscriptionModelLabels.DEFAULT_LIVE_LABEL),
-                liveModes,
-            ),
-        )
         _state.value = ProSubscriptionSettingsScreenState(
             liveEconomy = settings.liveEconomy,
             liveModes = liveModes,
@@ -112,15 +109,10 @@ class ProSubscriptionSettingsViewModel(
         draft.supportChannelIndex = toggles.supportChannelIndex.coerceIn(0, SUPPORT_COUNT - 1)
 
         val savedRequestsModel = settings.requestsModel
-        val savedQuestionsModel = settings.questionsModel
-        val savedTasksModel = settings.tasksModel
         systemPrompt = settings.systemPrompt
 
-        models.includeSaved(listOf(savedRequestsModel, savedTasksModel).filterNot(ProLiveModelChoice::isLiveModel))
-        questionModels.includeSaved(listOf(savedQuestionsModel).filterNot(ProLiveModelChoice::isLiveModel))
+        models.includeSaved(listOf(savedRequestsModel).filterNot(ProLiveModelChoice::isLiveModel))
         draft.requestsModelIndex = models.positionOf(savedRequestsModel)
-        draft.questionsModelIndex = questionModels.positionOf(questionsEntry(savedQuestionsModel))
-        draft.tasksModelIndex = models.positionOf(savedTasksModel)
 
         draft.accountEmail = "Email: ${platform.accountEmail().ifBlank { "-" }}"
         draft.accountToken = "API token: ${ProSubscriptionSettingsFormat.maskToken(platform.apiToken())}"
@@ -211,14 +203,13 @@ class ProSubscriptionSettingsViewModel(
         refreshQuota()
     }
 
-    fun selectQuestionsModel(label: String) {
-        selectModel(questionModels, label) { draft.questionsModelIndex = it }
-        saveSettings()
-    }
-
-    fun selectTasksModel(label: String) {
-        selectModel(models, label) { draft.tasksModelIndex = it }
-        saveSettings()
+    /** Picks the Live mode whose label is [label] (no-op when it is not listed). */
+    fun selectLiveMode(label: String) {
+        val mode = _state.value.liveModes.firstOrNull { it.displayLabel == label } ?: return
+        val economy = mode.id == ProLiveModelChoice.ECONOMY
+        settings.liveEconomy = economy
+        _state.value = _state.value.copy(liveEconomy = economy)
+        publish()
     }
 
     fun setSystemPrompt(prompt: String) {
@@ -282,27 +273,7 @@ class ProSubscriptionSettingsViewModel(
             ),
         )
         settings.requestsModel = models.modelAt(draft.requestsModelIndex)
-        val question = questionModels.modelAt(draft.questionsModelIndex)
-        val live = ProLiveModelChoice.parse(question)
-        if (live == null) {
-            settings.questionsModel = question
-        } else {
-            settings.questionsModel = live.first
-            settings.liveEconomy = live.second
-            _state.value = _state.value.copy(liveEconomy = live.second)
-        }
-        settings.tasksModel = models.modelAt(draft.tasksModelIndex)
         settings.systemPrompt = systemPrompt
-    }
-
-    /**
-     * The Questions entry for a saved questions model. A saved Live id (any version, as older builds
-     * stored it) maps to the Live entry of the saved Live mode; nothing stored is rewritten.
-     */
-    private fun questionsEntry(saved: String): String {
-        if (!ProLiveModelChoice.isLiveModel(saved)) return saved
-        val economy = settings.liveEconomy
-        return questionModels.ids.firstOrNull { ProLiveModelChoice.parse(it)?.second == economy } ?: saved
     }
 
     private fun refreshPlanDetails() {
@@ -358,36 +329,18 @@ class ProSubscriptionSettingsViewModel(
                         effects.toast("No models returned by server")
                         return@onSuccess
                     }
-                    _state.value = _state.value.copy(liveModes = catalog.liveModes)
+                    if (catalog.liveModes.isNotEmpty()) _state.value = _state.value.copy(liveModes = catalog.liveModes)
+                    modelPickerNote = catalog.modelPickerNote?.trim().orEmpty()
                     val currentRequests = models.modelAt(draft.requestsModelIndex)
-                    val currentQuestions = ProLiveModelChoice.parse(questionModels.modelAt(draft.questionsModelIndex))
-                        ?.let { (liveId, _) -> liveId }
-                        ?: questionModels.modelAt(draft.questionsModelIndex)
-                    val currentTasks = models.modelAt(draft.tasksModelIndex)
-
-                    val labelled = linkedMapOf<String, String>()
-                    catalog.models.forEach { option ->
-                        val id = option.id.trim()
-                        if (id.isBlank()) return@forEach
-                        val baseLabel = option.label.trim().ifBlank { id }
-                        val label = if (option.supportsVision && !baseLabel.contains("vision", ignoreCase = true)) "$baseLabel · Vision" else baseLabel
-                        if (!labelled.containsKey(id)) labelled[id] = label
-                    }
-                    // Pro offers only models that hear the recording itself (no speech-to-text
-                    // first); an older server without audio flags keeps its whole list. A saved
-                    // model outside the list stays shown as the current choice, never rewritten.
-                    val offered = catalog.models.filter { it.supportsAudio }.map { it.id.trim() }.toSet()
-                        .ifEmpty { labelled.keys }
-                    val merged = LinkedHashMap(labelled.filterKeys { it in offered })
-                    models.replaceAll(merged.filterKeys { !ProLiveModelChoice.isLiveModel(it) })
-                    models.includeSaved(listOf(currentRequests, currentTasks), labelled)
-                    questionModels.replaceAll(ProLiveModelChoice.expand(merged, catalog.liveModes))
-                    questionModels.includeSaved(listOf(currentQuestions).filterNot(ProLiveModelChoice::isLiveModel), labelled)
+                    val nonLive = nonLiveModelLabels(catalog)
+                    // A saved model outside the list stays shown as the current choice, never rewritten.
+                    models.replaceAll(nonLive)
+                    // Labelled from the whole catalog, including models an older server's filter left out.
+                    val allLabels = nonLiveModelLabels(catalog.copy(modelPickerNote = catalog.modelPickerNote ?: ""))
+                    models.includeSaved(listOf(currentRequests).filterNot(ProLiveModelChoice::isLiveModel), allLabels)
                     draft.requestsModelIndex = models.positionOf(currentRequests)
-                    draft.questionsModelIndex = questionModels.positionOf(questionsEntry(currentQuestions))
-                    draft.tasksModelIndex = models.positionOf(currentTasks)
 
-                    effects.toast("Loaded ${offered.size} models")
+                    effects.toast("Loaded ${nonLive.size} models")
                     refreshQuota()
                 }.onFailure {
                     effects.toast(platform.relayUnavailableHint(it) ?: "Could not load models: ${it.message ?: "unknown error"}", long = true)
@@ -396,9 +349,37 @@ class ProSubscriptionSettingsViewModel(
         }
     }
 
-    private companion object {
+    companion object {
+        /**
+         * The Non-live picker's id → label list. A server with the picker note lists every model
+         * (those that cannot hear audio end with " (slower)"); an older one offers only models that
+         * hear the recording itself, or its whole list when it sends no audio flags. Live ids are
+         * never offered: the Live mode is its own choice.
+         */
+        fun nonLiveModelLabels(catalog: ProModelCatalog): Map<String, String> {
+            val labelled = linkedMapOf<String, String>()
+            catalog.models.forEach { option ->
+                val id = option.id.trim()
+                if (id.isBlank() || ProLiveModelChoice.isLiveModel(id) || labelled.containsKey(id)) return@forEach
+                labelled[id] = visionLabel(option.label.trim().ifBlank { id }, option.supportsVision)
+            }
+            if (catalog.modelPickerNote != null) return labelled
+            val hearing = catalog.models.filter { it.supportsAudio }.map { it.id.trim() }.toSet()
+            return if (hearing.isEmpty()) labelled else LinkedHashMap(labelled.filterKeys { it in hearing })
+        }
+
+        /** "Name (1x) · Vision", keeping a server " (slower)" suffix last. */
+        private fun visionLabel(label: String, supportsVision: Boolean): String {
+            if (!supportsVision || label.contains("vision", ignoreCase = true)) return label
+            val slower = label.endsWith(SLOWER_SUFFIX, ignoreCase = true)
+            val base = if (slower) label.dropLast(SLOWER_SUFFIX.length).trimEnd() else label
+            return "$base · Vision" + if (slower) " $SLOWER_SUFFIX" else ""
+        }
+
+        private const val SLOWER_SUFFIX = "(slower)"
+
         /** Option counts of the backup-frequency and support-channel pickers on the shared screen. */
-        const val FREQUENCY_COUNT = 3
-        const val SUPPORT_COUNT = 3
+        private const val FREQUENCY_COUNT = 3
+        private const val SUPPORT_COUNT = 3
     }
 }

@@ -25,4 +25,11 @@ class RelayConversationTest {
         assertEquals(RelayTurn(true, "(a spoken question)"), RelayConversation.history()[2])
         assertEquals("q.jpg", RelayConversation.photo)
     }
+
+    @Test fun `a streamed reply is passed on without its heard line`() {
+        val spoken = StringBuilder()
+        val stream = RelayConversation.SpokenStream { spoken.append(it) }
+        listOf("[ans", "wer] They are ", "yellow.", "\n[", "hea", "rd] What color", " are these socks?").forEach(stream::append)
+        assertEquals("[answer] They are yellow.", spoken.toString())
+    }
 }

@@ -18,7 +18,12 @@ object GeminiLiveDebugEndpoint {
             ?.takeIf { it.startsWith("ws://") || it.startsWith("wss://") } ?: return null
         Log.w("GeminiLiveDebug", "Gemini Live uses the debug endpoint $url")
         return object : GeminiLiveTokenProvider {
-            override suspend fun requestToken(language: String, imagePrompt: String, tools: List<String>): LiveTokenConfig =
+            override suspend fun requestToken(
+                language: String,
+                imagePrompt: String,
+                tools: List<String>,
+                renewal: LiveTokenRenewal?,
+            ): LiveTokenConfig =
                 LiveTokenConfig(
                     token = "",
                     model = "models/debug-fake-live",

@@ -232,7 +232,8 @@ class GeminiLiveProtocolTest {
         model = "models/test-live",
         websocketUrl = url,
         expiresAtMs = Long.MAX_VALUE,
-        reservationId = "direct",
+        // Metered (Free/Economy) configs here are the old proxy's.
+        reservationId = if (freeTier || economy) "free-proxy" else "direct",
         authorizationHeader = authorizationHeader,
         apiKey = apiKey,
         setupJson = setupJson,

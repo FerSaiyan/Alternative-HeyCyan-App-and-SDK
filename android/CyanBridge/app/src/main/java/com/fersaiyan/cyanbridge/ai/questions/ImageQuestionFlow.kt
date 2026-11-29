@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.util.Log
 import android.widget.Toast
+import com.fersaiyan.cyanbridge.shared.ai.RelayStreamException
 import androidx.core.content.ContextCompat
 import com.fersaiyan.cyanbridge.agent.ProSubscriptionAiPrefs
 import com.fersaiyan.cyanbridge.ai.image.ExternalAssistantAutomationInspector
@@ -583,7 +584,9 @@ internal class ImageQuestionFlow(
             onReplySpoken?.invoke()
             Unit
         }
-        val localSpeechSessionId = if (providerType == AgentProviderType.LOCAL_AGENT) {
+        // Local and Pro answers speak phrase by phrase while they are written (the relay streams its reply).
+        val streamsSpeech = providerType == AgentProviderType.LOCAL_AGENT || providerType == AgentProviderType.PRO_SUBSCRIPTION
+        val localSpeechSessionId = if (streamsSpeech) {
             speaker.answerPlayback(true)
             streaming.startNewSession(
                 languageTag = ImageQuestionPreferences.get(env.context).appLanguageTag,
@@ -598,6 +601,7 @@ internal class ImageQuestionFlow(
 
         val queryJob = CoroutineScope(Dispatchers.IO).launch {
             try {
+                var relayStreamed = false
                 val finalReply = when (providerType) {
                     AgentProviderType.PRO_SUBSCRIPTION -> {
                         val context = env.context
@@ -616,8 +620,12 @@ internal class ImageQuestionFlow(
                                 ImageQuestionDefaults.spokenQuestionInstruction(languageTag()) + " " +
                                     ImageQuestionDefaults.currentContextInstruction()
                             },
+                            onDelta = { fragment ->
+                                relayStreamed = true
+                                localSpeechSessionId?.let { streaming.onModelTokenDelta(fragment, it) }
+                            },
                         )
-                        relayReply(visionResult, detectVisionFailure = true)
+                        relayReply(visionResult, detectVisionFailure = true, streamed = relayStreamed)
                     }
 
                     AgentProviderType.LOCAL_AGENT -> {
@@ -661,6 +669,10 @@ internal class ImageQuestionFlow(
                         streaming.onModelTokenDelta(replyToSpeak, sessionId)
                     }
                 }
+                // A relay that did not stream (an older server, or a failure) is spoken in one piece.
+                if (providerType == AgentProviderType.PRO_SUBSCRIPTION && !relayStreamed) {
+                    localSpeechSessionId?.let { sessionId -> streaming.onModelTokenDelta(replyToSpeak, sessionId) }
+                }
                 Log.i(
                     "AIHijack",
                     "Image query completed provider=$providerType replyLength=${replyToSpeak.length}",
@@ -671,7 +683,7 @@ internal class ImageQuestionFlow(
                     "provider=$providerType images=1 audio=${audioPath != null} text=$replyToSpeak",
                 )
                 env.runOnUiThread {
-                    if (providerType == AgentProviderType.LOCAL_AGENT) {
+                    if (streamsSpeech) {
                         speaker.answerShown(replyToSpeak)
                         localSpeechSessionId?.let(streaming::onModelGenerationCompleted)
                     } else {
@@ -689,8 +701,17 @@ internal class ImageQuestionFlow(
     }
 
     /** A relay photo answer: failures and unusable replies become a short sentence and a toast. */
-    private fun relayReply(result: Result<String>, detectVisionFailure: Boolean): String {
+    private fun relayReply(result: Result<String>, detectVisionFailure: Boolean, streamed: Boolean = false): String {
         val context = env.context
+        val partial = (result.exceptionOrNull() as? RelayStreamException)?.partialText.orEmpty()
+        if (streamed && partial.isNotBlank()) {
+            // Part of the answer was already spoken: keep it and show the error.
+            val error = result.exceptionOrNull()!!
+            Log.e("AIHijack", "Image query stream failed after ${partial.length} chars: ${error.message}")
+            val message = RelayErrorLocalizer.localizedMessage(context, error)
+            env.runOnUiThread { Toast.makeText(context, message, Toast.LENGTH_LONG).show() }
+            return partial
+        }
         val reply: VisionReply = if (result.isFailure) {
             val throwable = result.exceptionOrNull() ?: Exception("unknown error")
             Log.e("AIHijack", "Image query failed: ${throwable.message}")

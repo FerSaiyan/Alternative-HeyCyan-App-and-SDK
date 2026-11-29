@@ -38,9 +38,16 @@ private class AndroidRelaySettings(private val context: Context) : RelaySettings
             val serverToken = ProSubscriptionServerPrefs.getApiToken(context)
             if (serverToken.isNotBlank()) put("Authorization", "Bearer $serverToken")
         }
+
+    /** Replies stream (spoken answers start with their first sentence); older servers answer with JSON. */
+    override val streamReplies: Boolean get() = true
 }
 
-/** The relay client ([RelayClient]) with the app's settings, files and HTTP transport. */
+/**
+ * The relay client ([RelayClient]) with the app's settings, files and HTTP transport. Replies are
+ * asked as streams; `onDelta` gets each chunk as it arrives and every call still returns the
+ * whole reply.
+ */
 object CliRelayClient {
     private fun relay(context: Context) = RelayClient(
         settings = AndroidRelaySettings(context),
@@ -56,14 +63,16 @@ object CliRelayClient {
         prompt: String,
         messages: List<Map<String, String>>,
         modelOverride: String? = null,
-    ): Result<String> = relay(context).chat(chatId, prompt, messages, modelOverride)
+        onDelta: ((String) -> Unit)? = null,
+    ): Result<String> = relay(context).chat(chatId, prompt, messages, modelOverride, onDelta)
 
     suspend fun voiceQuery(
         context: Context,
         prompt: String,
         backendOverride: CliRelayBackend? = null,
         modelOverride: String? = null,
-    ): Result<String> = relay(context).voiceQuery(prompt, backendOverride, modelOverride)
+        onDelta: ((String) -> Unit)? = null,
+    ): Result<String> = relay(context).voiceQuery(prompt, backendOverride, modelOverride, onDelta)
 
     suspend fun voiceQueryDetailed(
         context: Context,
@@ -85,6 +94,7 @@ object CliRelayClient {
         systemContext: String? = null,
         turnNote: String? = null,
         history: List<RelayTurn> = emptyList(),
+        onDelta: ((String) -> Unit)? = null,
     ): Result<String> = relay(context).imageQuery(
         image = imageMedia(imagePath),
         prompt = prompt,
@@ -95,6 +105,7 @@ object CliRelayClient {
         systemContext = systemContext,
         turnNote = turnNote,
         history = history,
+        onDelta = onDelta,
     )
 
     suspend fun audioQuery(
@@ -108,8 +119,9 @@ object CliRelayClient {
         systemContext: String? = null,
         turnNote: String? = null,
         history: List<RelayTurn> = emptyList(),
+        onDelta: ((String) -> Unit)? = null,
     ): Result<String> =
-        relay(context).audioQuery(audioMedia(audioPath), prompt, modelOverride, spokenQuestion, systemContext, turnNote, history)
+        relay(context).audioQuery(audioMedia(audioPath), prompt, modelOverride, spokenQuestion, systemContext, turnNote, history, onDelta)
 
     internal suspend fun chatWithMedia(
         context: Context,

@@ -213,7 +213,8 @@ internal object GeminiLiveProtocol {
         requestImageTurns: Boolean = false,
         languageTag: () -> String,
     ): Request {
-        val liveUrl = if (config.freeTier || config.economy) {
+        // Only the old Free/Economy proxy takes CyanBridge query parameters; direct Google URLs stay as issued.
+        val liveUrl = if (config.viaProxy) {
             config.websocketUrl.replaceFirst("wss://", "https://").toHttpUrl().newBuilder()
                 .addQueryParameter("vision_session_id", visionReportId)
                 .apply { if (requestImageTurns) addQueryParameter(PROXY_CAPABILITIES_QUERY, "image") }

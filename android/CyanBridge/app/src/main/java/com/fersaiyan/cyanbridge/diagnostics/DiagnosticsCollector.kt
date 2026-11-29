@@ -172,8 +172,7 @@ object DiagnosticsCollector {
             }
         }
         put("local_model_loaded", LocalChatSessionManager.diagnosticsSummary())
-        put("pro_questions_model", ProPrefs.Ai.questionsModel[context] ?: "default")
-        put("pro_requests_model", ProPrefs.Ai.requestsModel[context])
+        put("pro_non_live_model", ProPrefs.Ai.requestsModel[context])
         put("live_route", if (AssistantPrefs.GeminiLive.proEconomy[context]) "economy" else "private")
     }
 

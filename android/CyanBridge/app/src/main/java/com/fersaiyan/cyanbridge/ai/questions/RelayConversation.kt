@@ -69,6 +69,41 @@ internal object RelayConversation {
         photoOwned = false
     }
 
+    /**
+     * Passes a streamed decision reply on to [emit] without its [heard] line: everything from a line
+     * starting with `[heard` is held back, and so is a last line that could still become one.
+     */
+    class SpokenStream(private val emit: (String) -> Unit) {
+        private val all = StringBuilder()
+        private var sent = 0
+        private var stopped = false
+
+        fun append(delta: String) {
+            if (stopped) return
+            all.append(delta)
+            val text = all.toString()
+            val heard = HEARD_START.find(text)
+            val limit = if (heard != null) {
+                stopped = true
+                heard.range.first
+            } else {
+                val lineStart = text.lastIndexOf('\n') + 1
+                val tail = text.substring(lineStart).trimStart().lowercase().replace(Regex("\\s+"), "")
+                // The newline before it is held too: a [heard] line leaves nothing behind.
+                if (tail.isNotEmpty() && HEARD_TAG.startsWith(tail)) (lineStart - 1).coerceAtLeast(0) else text.length
+            }
+            if (limit > sent) {
+                emit(text.substring(sent, limit))
+                sent = limit
+            }
+        }
+
+        private companion object {
+            const val HEARD_TAG = "[heard"
+            val HEARD_START = Regex("""(^|\n)[ \t]*\[\s*heard""", RegexOption.IGNORE_CASE)
+        }
+    }
+
     /** The reply without its [heard] line, and the heard question. */
     fun split(reply: String): Pair<String, String?> {
         val match = HEARD_LINE.find(reply) ?: return reply to null

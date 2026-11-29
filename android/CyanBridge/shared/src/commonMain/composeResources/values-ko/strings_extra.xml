@@ -250,9 +250,6 @@
     <string name="pro_account">계정</string>
     <string name="pro_refresh_account">계정 새로고침</string>
     <string name="pro_model_routing">AI 모델 라우팅</string>
-    <string name="pro_requests">요청</string>
-    <string name="pro_questions">질문</string>
-    <string name="pro_tasks">작업</string>
     <string name="pro_refresh_models">모델 새로고침</string>
     <string name="pro_refresh_quota">할당량 새로고침</string>
     <string name="pro_preferences">환경설정</string>
@@ -275,8 +272,11 @@
     <string name="pro_gemini_live_description">Google Gemini Live에 직접 연결합니다. 활성 유료 Pro 요금제와 네트워크 접근이 필요합니다. 실시간 오디오와 선택한 정지 이미지가 Google로 전송됩니다.</string>
     <string name="pro_open_gemini_live">Gemini Live 미리보기 열기</string>
     <string name="pro_plan_localized_terms">현지화된 가격과 갱신 조건은 결제 시 표시됩니다.</string>
+    <string name="pro_live_mode_choice">Live 모드</string>
+    <string name="pro_non_live_model">Live 외 모델</string>
+    <string name="pro_model_picker_note">(slower) 표시가 있는 모델은 오디오를 직접 들을 수 없어 음성을 먼저 텍스트로 변환합니다.</string>
+    <string name="pro_two_choice_scope">Live 모드는 연속 Gemini Live 대화에만 사용됩니다. 채팅, 안경 사진·음성 질문, 전사, 작업, 요약은 Live 외 모델을 사용합니다.</string>
     <string name="pro_select_model">모델 선택</string>
-    <string name="pro_model_title">%1$s 모델</string>
     <string name="pro_close">닫기</string>
     <string name="pro_cancel_question">구독을 취소할까요?</string>
     <string name="pro_cancel_trial_question">지금 무료 체험을 종료하시겠습니까?</string>

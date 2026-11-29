@@ -93,7 +93,15 @@ data class ProModelOption(
 
 data class ProLiveMode(val id: String, val displayLabel: String, val description: String, val quotaMultiplier: Int = 0)
 
-data class ProModelCatalog(val models: List<ProModelOption>, val liveModes: List<ProLiveMode>)
+/**
+ * [modelPickerNote]: the server's localized sentence for below the model pickers (null from older
+ * servers, which also list only models that hear audio).
+ */
+data class ProModelCatalog(
+    val models: List<ProModelOption>,
+    val liveModes: List<ProLiveMode>,
+    val modelPickerNote: String? = null,
+)
 
 data class ProBetaSignup(val message: String, val interestedCount: Int?)
 

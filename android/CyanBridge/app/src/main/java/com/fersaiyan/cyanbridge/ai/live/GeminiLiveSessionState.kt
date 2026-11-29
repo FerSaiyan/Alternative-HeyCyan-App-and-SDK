@@ -31,6 +31,19 @@ internal class GeminiLiveSessionState {
 
     var sessionResumptionHandle: String? = null
     var reconnectAttempt = 0
+
+    /** The current direct token already opened a socket (tokens are single-use): the next connect renews it. */
+    @Volatile var tokenSpent = false
+    /** Why the last window's socket failed (not an expiry), sent with the next renewal. */
+    @Volatile var pendingConnectError: String? = null
+    /** Consecutive sockets that failed before Gemini's setupComplete. */
+    var preSetupFailures = 0
+    /** The Economy-to-Private fallback was already announced this session. */
+    var fallbackAnnounced = false
+    /** The image cap was already announced this session. */
+    var imageLimitAnnounced = false
+    /** Google's usageMetadata was reported since the last billed turn (no audio-ms estimate needed). */
+    var usageReportedThisTurn = false
     var socketListeningStartedAtMs = 0L
 
     var inputAudioMs = 0L
@@ -51,6 +64,12 @@ internal class GeminiLiveSessionState {
     /** Clears per-session metering and flags for a new user-started session. */
     fun resetForStart() {
         reconnectAttempt = 0
+        tokenSpent = false
+        pendingConnectError = null
+        preSetupFailures = 0
+        fallbackAnnounced = false
+        imageLimitAnnounced = false
+        usageReportedThisTurn = false
         meteredConnectionAttempted.set(false)
         inputAudioMs = 0L
         outputAudioMs = 0L
@@ -90,6 +109,7 @@ internal class GeminiLiveSessionState {
         val totalForDedup = usage.optInt("totalTokenCount", usage.optInt("promptTokenCount", 0) + usage.optInt("responseTokenCount", 0))
         if (totalForDedup == lastUsageTotalTokens && totalForDedup != 0) return false
         lastUsageTotalTokens = totalForDedup
+        usageReportedThisTurn = true
         return true
     }
 
@@ -103,6 +123,7 @@ internal class GeminiLiveSessionState {
     }
 
     fun markTurnBilled() {
+        usageReportedThisTurn = false
         lastBilledInputMs = inputAudioMs
         lastBilledOutputMs = outputAudioMs
         lastBilledImages = visualInputCount

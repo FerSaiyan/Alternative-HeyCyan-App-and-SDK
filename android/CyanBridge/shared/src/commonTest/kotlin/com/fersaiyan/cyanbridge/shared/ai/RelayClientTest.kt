@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /** Pins the relay requests and replies the Android app has always sent and accepted. */
@@ -248,4 +249,47 @@ class RelayClientTest {
     }
 
     private fun quoted(text: String) = kotlinx.serialization.json.JsonPrimitive(text).toString()
+
+    @Test
+    fun streamedRepliesSpeakDeltasAndStillReturnTheWholeReply() = runTest {
+        val streaming = settings.copy(streamReplies = true)
+        val sse = HttpResponse(
+            200,
+            mapOf("content-type" to listOf("text/event-stream; charset=utf-8")),
+            ": ping\n\nevent: delta\ndata: {\"text\":\"Hello. \"}\n\nevent: delta\r\ndata: {\"text\":\"Bye.\"}\r\n\r\n" +
+                "event: done\ndata: {\"reply\":\"Hello. Bye.\",\"model\":\"google/gemini-3.5-flash-lite\"}\n\n",
+        )
+        // (reply, expected deltas): a streaming server, an older one answering JSON, and a done without reply.
+        val cases = listOf(
+            sse to listOf("Hello. ", "Bye."),
+            ok("""{"reply":"Plain JSON"}""") to emptyList(),
+            HttpResponse(200, emptyMap(), "event: delta\ndata: {\"text\":\"Only deltas\"}\n\nevent: done\ndata: {}\n") to listOf("Only deltas"),
+        )
+        for ((reply, expected) in cases) {
+            val transport = FakeTransport { reply }
+            val deltas = mutableListOf<String>()
+            val result = RelayClient(streaming, transport, sleep = {}).voiceQuery("Hi", onDelta = { deltas += it }).getOrThrow()
+            assertEquals(expected, deltas)
+            assertEquals(expected.joinToString("").ifEmpty { "Plain JSON" }, result)
+            assertEquals("text/event-stream", transport.requests.single().headers["Accept"])
+        }
+    }
+
+    @Test
+    fun streamErrorsAfterSpokenTextAreNotRetried() = runTest {
+        val streaming = settings.copy(streamReplies = true)
+        val transport = FakeTransport {
+            HttpResponse(
+                200,
+                mapOf("Content-Type" to listOf("text/event-stream")),
+                "event: delta\ndata: {\"text\":\"Part one.\"}\n\nevent: error\ndata: {\"error\":\"upstream_failed\",\"message\":\"Model failed\"}\n\n",
+            )
+        }
+        val failure = assertIs<RelayStreamException>(
+            RelayClient(streaming, transport, sleep = {}).chat(chatId = null, prompt = "Hi", messages = emptyList()).exceptionOrNull(),
+        )
+        assertEquals("Part one.", failure.partialText)
+        assertEquals("upstream_failed: Model failed", failure.message)
+        assertEquals(1, transport.requests.size)
+    }
 }

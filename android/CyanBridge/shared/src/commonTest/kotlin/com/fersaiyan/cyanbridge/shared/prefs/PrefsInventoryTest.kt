@@ -176,8 +176,6 @@ class PrefsInventoryTest {
         pro_subscription_prefs/provider STRING "mock"
         pro_subscription_prefs/last_verified_at LONG 0
         pro_subscription_ai_prefs/requests_model STRING "auto"
-        pro_subscription_ai_prefs/questions_model STRING null
-        pro_subscription_ai_prefs/tasks_model STRING "auto"
         pro_subscription_ai_prefs/system_prompt STRING null
         pro_subscription_ai_prefs/audio_capable_models STRING_SET null
         pro_subscription_ai_prefs/audio_capable_models_at_ms LONG 0
@@ -332,7 +330,7 @@ class PrefsInventoryTest {
         errand_brain_prefs/reminder_interval_minutes INT 30
         errand_brain_prefs/default_priority STRING "medium"
         errand_brain_prefs/default_category STRING "personal"
-        errand_brain_prefs/cloud_model_id STRING "deepseek/deepseek-v4-flash"
+        errand_brain_prefs/cloud_model_id STRING "auto"
         errand_brain_prefs/max_history INT 200
         errand_brain_prefs/custom_prompt STRING ""
         hands_free_translator_prefs/enabled BOOLEAN false
@@ -343,7 +341,7 @@ class PrefsInventoryTest {
         hands_free_translator_prefs/speak_translation BOOLEAN true
         hands_free_translator_prefs/show_confidence BOOLEAN false
         hands_free_translator_prefs/max_history INT 100
-        hands_free_translator_prefs/cloud_model_id STRING "deepseek/deepseek-v4-flash"
+        hands_free_translator_prefs/cloud_model_id STRING "auto"
         hands_free_translator_prefs/custom_prompt STRING ""
         live_caption_relay_prefs/enabled BOOLEAN false
         live_caption_relay_prefs/source_language STRING "en"
@@ -353,7 +351,7 @@ class PrefsInventoryTest {
         live_caption_relay_prefs/caption_position STRING "bottom"
         live_caption_relay_prefs/show_confidence BOOLEAN false
         live_caption_relay_prefs/max_history INT 100
-        live_caption_relay_prefs/cloud_model_id STRING "deepseek/deepseek-v4-flash"
+        live_caption_relay_prefs/cloud_model_id STRING "auto"
         live_caption_relay_prefs/custom_prompt STRING ""
         meeting_spark_notes_prefs/enabled BOOLEAN false
         meeting_spark_notes_prefs/auto_record BOOLEAN true
@@ -361,7 +359,7 @@ class PrefsInventoryTest {
         meeting_spark_notes_prefs/include_participants BOOLEAN true
         meeting_spark_notes_prefs/include_action_items BOOLEAN true
         meeting_spark_notes_prefs/include_timestamps BOOLEAN true
-        meeting_spark_notes_prefs/cloud_model_id STRING "deepseek/deepseek-v4-flash"
+        meeting_spark_notes_prefs/cloud_model_id STRING "auto"
         meeting_spark_notes_prefs/max_history INT 50
         meeting_spark_notes_prefs/custom_prompt STRING ""
         meeting_spark_notes_prefs/last_summarized_session_id LONG 0

@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.prefs
 
-private const val DEFAULT_PLUGIN_CLOUD_MODEL = "deepseek/deepseek-v4-flash"
+/** The cheap models router: the same default as the Pro Non-live model. */
+private const val DEFAULT_PLUGIN_CLOUD_MODEL = "auto"
 private const val WALKING_AID_CLOUD_MODEL = "cyanbridge/walking-aid-vision"
 
 /** Community plugin switches and each native plugin's settings and history. */

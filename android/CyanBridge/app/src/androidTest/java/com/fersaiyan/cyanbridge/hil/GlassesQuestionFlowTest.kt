@@ -103,9 +103,9 @@ class GlassesQuestionFlowTest {
         LocalAgentPrefs.setGlassesAssistantMode(context, GlassesAssistantMode.CUSTOM_AI_PROVIDER)
         if (pro) {
             LocalAgentPrefs.setProviderType(context, AgentProviderType.PRO_SUBSCRIPTION)
-            // Refreshes the relay's audio-capable list; -e gq_pro_model <id> picks a non-Live questions model.
+            // Refreshes the relay's audio-capable list; -e gq_pro_model <id> picks the Non-live model.
             ProSubscriptionRelayClient.fetchModelCatalog(context).getOrThrow()
-            args.getString("gq_pro_model")?.let { ProSubscriptionAiPrefs.setQuestionsModel(context, it) }
+            args.getString("gq_pro_model")?.let { ProSubscriptionAiPrefs.setRequestsModel(context, it) }
             assumeTrue("the Pro questions model must hear audio", ProSubscriptionAiPrefs.questionsModelHearsAudio(context))
         } else {
             LocalAgentPrefs.setProviderType(context, AgentProviderType.LOCAL_AGENT)

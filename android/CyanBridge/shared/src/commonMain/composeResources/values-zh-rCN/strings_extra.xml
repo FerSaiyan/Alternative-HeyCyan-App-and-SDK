@@ -250,9 +250,6 @@
     <string name="pro_account">账户</string>
     <string name="pro_refresh_account">刷新账户</string>
     <string name="pro_model_routing">AI 模型路由</string>
-    <string name="pro_requests">请求</string>
-    <string name="pro_questions">问题</string>
-    <string name="pro_tasks">任务</string>
     <string name="pro_refresh_models">刷新模型</string>
     <string name="pro_refresh_quota">刷新配额</string>
     <string name="pro_preferences">偏好设置</string>
@@ -275,8 +272,11 @@
     <string name="pro_gemini_live_description">直接连接 Google Gemini Live。需要有效的付费 Pro 方案和网络访问。实时音频和主动选择的静态图像会发送给 Google。</string>
     <string name="pro_open_gemini_live">打开 Gemini Live 预览</string>
     <string name="pro_plan_localized_terms">本地化价格和续订条款会在结账时显示。</string>
+    <string name="pro_live_mode_choice">Live 模式</string>
+    <string name="pro_non_live_model">非 Live 模型</string>
+    <string name="pro_model_picker_note">标有 (slower) 的模型无法直接听取音频，因此会先把你的语音转换为文字。</string>
+    <string name="pro_two_choice_scope">Live 模式仅用于连续的 Gemini Live 对话。聊天、眼镜拍照和语音提问、转写、任务和摘要都使用非 Live 模型。</string>
     <string name="pro_select_model">选择模型</string>
-    <string name="pro_model_title">%1$s 模型</string>
     <string name="pro_close">关闭</string>
     <string name="pro_cancel_question">取消订阅？</string>
     <string name="pro_cancel_trial_question">确定要现在结束免费试用吗？</string>
