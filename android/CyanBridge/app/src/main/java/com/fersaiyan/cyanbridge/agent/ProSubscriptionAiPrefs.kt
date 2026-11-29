@@ -12,7 +12,8 @@ import com.fersaiyan.cyanbridge.shared.prefs.set
 object ProSubscriptionAiPrefs {
     private const val AUDIO_MODELS_MAX_AGE_MS = 24 * 60 * 60 * 1000L
     private const val DEFAULT_MODEL = "auto"
-    private const val CHEAP_ROUTER_MODEL = "openrouter/free"
+    /** The cheap models router: its id since 2.5.2, and the id older servers list it under. */
+    private val CHEAP_ROUTER_MODELS = setOf("cyanbridge/cheap", "openrouter/free")
     private const val LEGACY_FREE_GEMMA_MODEL = "google/gemma-4-26b-a4b-it:free"
     private const val GEMMA_MODEL = "google/gemma-4-26b-a4b-it"
     private const val MAX_SYSTEM_PROMPT_CHARS = 4000
@@ -92,7 +93,9 @@ object ProSubscriptionAiPrefs {
     fun questionsModelHearsAudio(context: Context): Boolean {
         val ids = Ai.audioCapableModels[context] ?: return false
         val model = normalizeModel(getQuestionsModel(context)).lowercase()
-        // "auto" (the default) is the cheap models router, which the server lists as openrouter/free.
-        return (if (model == DEFAULT_MODEL) CHEAP_ROUTER_MODEL else model) in ids
+        // "auto" (the default) and both router ids are the cheap models router; it hears audio when
+        // the server lists it under either id.
+        if (model == DEFAULT_MODEL || model in CHEAP_ROUTER_MODELS) return CHEAP_ROUTER_MODELS.any { it in ids }
+        return model in ids
     }
 }

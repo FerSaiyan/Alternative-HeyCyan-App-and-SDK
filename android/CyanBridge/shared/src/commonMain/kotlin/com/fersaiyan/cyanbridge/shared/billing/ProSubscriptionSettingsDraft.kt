@@ -136,7 +136,8 @@ internal class ProSubscriptionModelLabels(initial: Map<String, String> = DEFAULT
     /** Adds saved model ids the list does not show, keeping them selectable (labelled from [knownLabels]). */
     fun includeSaved(saved: List<String>, knownLabels: Map<String, String> = emptyMap()) {
         saved.forEach { id ->
-            // "auto" is the cheap router, the first entry.
+            // "auto" and both router ids are the cheap router, which the list already shows.
+            if (isCheapRouter(id) && routerId() != null) return@forEach
             if (id.isNotBlank() && !id.equals("auto", ignoreCase = true) && idToLabel.keys.none { it.equals(id, ignoreCase = true) }) {
                 idToLabel[id] = knownLabels.entries.firstOrNull { it.key.equals(id, ignoreCase = true) }?.value ?: id
             }
@@ -156,7 +157,9 @@ internal class ProSubscriptionModelLabels(initial: Map<String, String> = DEFAULT
 
     /** Position for a saved model id (or label), falling back to the first entry. */
     fun positionOf(value: String): Int {
-        val canonical = idToLabel.keys.firstOrNull { it.equals(value, ignoreCase = true) } ?: value
+        val canonical = idToLabel.keys.firstOrNull { it.equals(value, ignoreCase = true) }
+            ?: routerId()?.takeIf { isCheapRouter(value) }
+            ?: value
         val label = idToLabel[canonical] ?: value
         val idx = labels.indexOfFirst { it.equals(label, ignoreCase = true) }
         return if (idx >= 0) idx else 0
@@ -168,6 +171,11 @@ internal class ProSubscriptionModelLabels(initial: Map<String, String> = DEFAULT
         val byLabel = idToLabel.entries.firstOrNull { it.value.equals(selectedLabel, ignoreCase = true) }
         return byLabel?.key ?: selectedLabel
     }
+
+    /** The cheap router's id in this list: "cyanbridge/cheap" (2.5.2 servers) or "openrouter/free" (older). */
+    private fun routerId(): String? = idToLabel.keys.firstOrNull { isCheapRouter(it) && !it.equals("auto", ignoreCase = true) }
+
+    private fun isCheapRouter(id: String): Boolean = id.trim().lowercase() in CHEAP_ROUTER_IDS
 
     private fun rebuild() {
         labels.clear()
@@ -185,12 +193,15 @@ internal class ProSubscriptionModelLabels(initial: Map<String, String> = DEFAULT
     }
 
     companion object {
+        /** "auto" (the default) and the router's ids: current, and older servers' and saved choices'. */
+        private val CHEAP_ROUTER_IDS = setOf("auto", "cyanbridge/cheap", "openrouter/free")
+
         /**
          * Shown until the server catalog loads; the cheap router (the default, "auto") stays first.
          * Gemini Flash is the server's "latest" alias, so no Gemini version is pinned here.
          */
         val DEFAULT_MODELS: Map<String, String> = linkedMapOf(
-            "openrouter/free" to "Cheap models router (1x)",
+            "cyanbridge/cheap" to "Cheap models router (1x)",
             "xiaomi/mimo-v2.6-flash" to "MiMo V2.6 Flash (1x)",
             GEMINI_FLASH_LATEST to "Gemini Flash (latest)",
         )

@@ -48,6 +48,11 @@ class ProSubscriptionAudioModelsTest {
         assertTrue(ProSubscriptionAiPrefs.questionsModelHearsAudio(context))
         ProSubscriptionAiPrefs.setRequestsModel(context, "auto")
         assertTrue(ProSubscriptionAiPrefs.questionsModelHearsAudio(context))
+        // The 2.5.2 server id, and a saved choice with the old id.
+        ProSubscriptionAiPrefs.saveAudioCapableModels(context, listOf("cyanbridge/cheap"), nowMs = 1_500L)
+        assertTrue(ProSubscriptionAiPrefs.questionsModelHearsAudio(context))
+        ProSubscriptionAiPrefs.setRequestsModel(context, "openrouter/free")
+        assertTrue(ProSubscriptionAiPrefs.questionsModelHearsAudio(context))
         ProSubscriptionAiPrefs.saveAudioCapableModels(context, listOf("xiaomi/mimo-v2.6-flash"), nowMs = 2_000L)
         assertFalse(ProSubscriptionAiPrefs.questionsModelHearsAudio(context))
     }

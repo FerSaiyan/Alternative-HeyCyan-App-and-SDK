@@ -17,6 +17,8 @@ import com.fersaiyan.cyanbridge.ai.image.ImageQuestionSourcePolicy
 import com.fersaiyan.cyanbridge.ai.image.ImageThumbnailQuality
 import com.fersaiyan.cyanbridge.ai.router.AssistantTestKind
 import com.fersaiyan.cyanbridge.ai.router.QuestionRoutingPrefs
+import com.fersaiyan.cyanbridge.shared.settings.QuestionRoutingMode
+import com.fersaiyan.cyanbridge.ai.router.RelayConnectionWarmer
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionDefaults
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionPreferences
 import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
@@ -96,6 +98,7 @@ internal class GlassesQuestions private constructor(context: Context) : Question
         deviceAudio = { selectedProfile().audio },
         onQuestionRecorded = ::armLocalModelLoadCue,
         audioGoesToModel = { voice.questionAudioGoesToModel() },
+        onCaptureStarted = ::warmRelayForQuestion,
     )
     private val providers: AssistantProviderQueries = AssistantProviderQueries({ context }, ::languageTag)
     private val live: GeminiLiveQuestions = GeminiLiveQuestions(this, speaker, ::currentRoute, ::languageTag)
@@ -203,6 +206,11 @@ internal class GlassesQuestions private constructor(context: Context) : Question
     // Routing state
     // ---------------------------------------------------------------------------------------------
 
+    /** Pro answers come from the relay: open its connection while the question is recorded or shot. */
+    override fun warmRelayForQuestion() {
+        if (currentRoute() == GlassesAssistantRoute.PRO) RelayConnectionWarmer.warm(appContext)
+    }
+
     fun currentRoute(): GlassesAssistantRoute =
         GlassesAssistantRoutingPolicy.resolve(
             mode = assistantMode,
@@ -236,7 +244,20 @@ internal class GlassesQuestions private constructor(context: Context) : Question
     /** The dashboard's Test voice button (also the MemoMind and Mentra buttons while the screen exists). */
     fun startVoiceQuestionFromUi() {
         if (host?.showAssistantSetupIfNeeded(AssistantTestKind.VOICE) == true) return
-        voice.triggerAssistantVoiceQuery()
+        askVoiceQuestion()
+    }
+
+    /**
+     * A spoken question from a button: the decision model (SMART) when the answering model hears the
+     * recording, like the wake word, else the Classic transcript route.
+     */
+    private fun askVoiceQuestion() {
+        if (QuestionRoutingPrefs.mode(appContext) != QuestionRoutingMode.CLASSIC && voice.questionAudioGoesToModel()) {
+            Log.i("AIHijack", "Spoken decision question from a button (provider=${voice.spokenQuestionProvider()})")
+            voice.triggerSpokenDecisionQuestion()
+        } else {
+            voice.triggerAssistantVoiceQuery()
+        }
     }
 
     /** The dashboard's Test image button. */
@@ -257,7 +278,7 @@ internal class GlassesQuestions private constructor(context: Context) : Question
     fun askByVoiceInBackground(source: String) {
         processScope.launch {
             Log.i("AIHijack", "Background voice question source=$source screen=${host != null}")
-            if (!blockedInBackground(AssistantTestKind.VOICE)) voice.triggerAssistantVoiceQuery()
+            if (!blockedInBackground(AssistantTestKind.VOICE)) runOnUiThread { askVoiceQuestion() }
         }
     }
 
