@@ -21,6 +21,9 @@ import com.fersaiyan.cyanbridge.shared.assistant.AssistantQuestionRouting
 import com.fersaiyan.cyanbridge.shared.settings.AgentProviderType
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.lifecycle.lifecycleScope
 
 /** The Gemini Live detour of glasses questions: Pro users whose questions model is Live. */
 internal class GeminiLiveQuestions(
@@ -103,12 +106,21 @@ internal class GeminiLiveQuestions(
                 // IllegalArgumentException used to be reported as "Could not start Gemini Live".
                 if (screen != null) {
                     runCatching {
-                        Snackbar
+                        val stopBar = Snackbar
                             .make(screen.activity.findViewById(android.R.id.content), "Gemini Live: microphone may be active", Snackbar.LENGTH_INDEFINITE)
                             .setAction("Stop Live") {
                                 GeminiLiveForegroundService.stop(launchContext)
                             }
-                            .show()
+                        stopBar.show()
+                        // Live also ends by itself (goodbye via end_session, idle timeout, time cap,
+                        // errors); the stop action must not outlive the session.
+                        screen.activity.lifecycleScope.launch {
+                            val started = withTimeoutOrNull(LIVE_START_WAIT_MS) {
+                                GeminiLiveForegroundService.running.first { it }
+                            }
+                            if (started != null) GeminiLiveForegroundService.running.first { !it }
+                            stopBar.dismiss()
+                        }
                     }.onFailure { Log.w("GeminiLive", "Live stop snackbar unavailable", it) }
                 }
             } catch (error: Exception) {
@@ -148,5 +160,10 @@ internal class GeminiLiveQuestions(
                 onDone = { env.runOnUiThread(launch) },
             )
         }
+    }
+
+    private companion object {
+        /** A Live start that never reports running (failed, or still at the permission gate) drops the stop action. */
+        const val LIVE_START_WAIT_MS = 60_000L
     }
 }

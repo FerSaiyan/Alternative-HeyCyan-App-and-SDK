@@ -592,9 +592,17 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
         private const val EXTRA_USE_RELAY = "use_relay"
 
         /** True from an accepted session start until that session stops (one service per process). */
+        private val runningState = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+        /** [sessionRunning] as a flow, so in-app controls can close when Live stops by itself. */
+        val running: kotlinx.coroutines.flow.StateFlow<Boolean> get() = runningState
+
         @Volatile
         var sessionRunning: Boolean = false
-            private set
+            private set(value) {
+                field = value
+                runningState.value = value
+            }
 
         fun start(
             context: Context,
