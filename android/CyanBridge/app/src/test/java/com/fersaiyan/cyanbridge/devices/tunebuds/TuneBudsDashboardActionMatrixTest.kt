@@ -27,6 +27,7 @@ class TuneBudsDashboardActionMatrixTest {
         GlassesDashboardAction.SelectAssistantMode(GlassesAssistantMode.PHONE_ASSISTANT),
         GlassesDashboardAction.SelectImageThumbnailQuality(4),
         GlassesDashboardAction.SetGeminiLiveImageDelay(5),
+        GlassesDashboardAction.ConfigureGeminiLiveApiKey,
         GlassesDashboardAction.TestVoiceQuestion,
         GlassesDashboardAction.TestImageQuestion,
         GlassesDashboardAction.OpenExternalImageAutomationDiagnostics,
@@ -92,7 +93,7 @@ class TuneBudsDashboardActionMatrixTest {
     @Test
     fun everyDashboardActionTypeIsCovered() {
         val covered = (allowed + rejected).map { it::class }.toSet()
-        assertEquals(68, covered.size)
+        assertEquals(69, covered.size)
     }
 
     @Test

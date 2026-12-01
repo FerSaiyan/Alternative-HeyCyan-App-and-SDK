@@ -224,8 +224,16 @@ class GeminiLiveClient(
     /** Backward-compatible name for explicit still images. */
     fun sendImage(jpegBytes: ByteArray) = sendVideoFrame(jpegBytes)
 
+    /** Live Translate takes audio only: text and image inputs are dropped, not sent. */
+    val isTranslationSession: Boolean
+        get() = session.tokenConfig?.translationTargetLanguage != null
+
     fun sendTextTurn(text: String) {
         if (!session.active.get() || !session.setupComplete.get() || text.isBlank()) return
+        if (isTranslationSession) {
+            Log.i(TAG, "Live Translate: text turn dropped (audio-only model)")
+            return
+        }
         socket?.send(GeminiLiveProtocol.buildClientTextTurn(text))
     }
 
@@ -266,6 +274,10 @@ class GeminiLiveClient(
 
     /** Applies the per-session visual-input limit and diagnostics to one image send. */
     private fun queueImage(jpegBytes: ByteArray, enqueue: () -> Boolean): Boolean {
+        if (isTranslationSession) {
+            Log.i(TAG, "Live Translate: image dropped (audio-only model)")
+            return false
+        }
         val limit = visualInputLimit()
         if (session.visualInputCount >= limit) {
             setState(GeminiLiveState.LISTENING, "Live visual-input safety limit reached")
@@ -349,8 +361,15 @@ class GeminiLiveClient(
     /** Images this session can still send before the relay's per-session limit. */
     fun remainingVisualInputs(): Int = visualInputLimit() - session.visualInputCount
 
-    private fun visualInputLimit(): Int =
-        if (session.tokenConfig?.let { it.freeTier || it.economy } == true) FREE_VISUAL_INPUTS_PER_SESSION else MAX_VISUAL_INPUTS_PER_SESSION
+    private fun visualInputLimit(): Int {
+        val config = session.tokenConfig
+        return when {
+            config != null && config.reservationId == GeminiLiveDirectRoute.RESERVATION_ID && !config.apiKey.isNullOrBlank() ->
+                OWN_KEY_VISUAL_INPUTS_PER_SESSION
+            config?.let { it.freeTier || it.economy } == true -> FREE_VISUAL_INPUTS_PER_SESSION
+            else -> MAX_VISUAL_INPUTS_PER_SESSION
+        }
+    }
 
     private fun connectOrReconnect() {
         if (!session.active.get()) return
@@ -496,6 +515,17 @@ class GeminiLiveClient(
 
     /** A private reservation that never reached setupComplete is released and not retried. */
     private fun failedBeforeSetup(config: LiveTokenConfig, wasSetupComplete: Boolean, detail: String): Boolean {
+        // Own key: a socket that never reached setupComplete is almost always a rejected key or
+        // model, so stop instead of reconnecting forever. Mid-session drops still reconnect below.
+        if (!wasSetupComplete && session.active.get() && config.reservationId == GeminiLiveDirectRoute.RESERVATION_ID &&
+            !config.apiKey.isNullOrBlank()
+        ) {
+            session.active.set(false)
+            session.tokenConfig = null
+            listener.onAnnouncement(GeminiLiveAnnouncement.GENERIC_FAILURE)
+            setState(GeminiLiveState.ERROR, "Gemini Live (own API key) could not connect. Check the key and the model, then try again.")
+            return true
+        }
         if (wasSetupComplete || !session.active.get() || config.reservationId == "free-proxy" || config.reservationId == "direct") {
             return false
         }
@@ -810,6 +840,8 @@ class GeminiLiveClient(
     private companion object {
         const val TAG = "GeminiLiveClient"
         const val SESSION_RESUMPTION_RECONNECT_MS = 9 * 60 * 1000L
+        /** Own key: the user pays Google directly; this only guards against a runaway loop (1 FPS for 1 hour). */
+        const val OWN_KEY_VISUAL_INPUTS_PER_SESSION = 3_600
         const val MAX_VISUAL_INPUTS_PER_SESSION = 540 // At most 1 FPS over the 9-minute resumption window.
         /** The Free/Economy proxy closes the session after its tenth image. */
         const val FREE_VISUAL_INPUTS_PER_SESSION = 10

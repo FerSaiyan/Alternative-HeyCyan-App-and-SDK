@@ -380,10 +380,14 @@
     <string name="dashboard_custom_provider">Local / Pro / Tasker</string>
     <string name="dashboard_test_voice">Test voice</string>
     <string name="dashboard_live_image_delay">Gemini Live image refresh</string>
-    <string name="dashboard_live_image_delay_description">Only first: the opening image. Every speech turn: a new photo when you start speaking. Live video: the glasses stream video and Gemini gets the newest frame when you start speaking (no photo delay).</string>
+    <string name="dashboard_live_image_delay_description">Only first: the opening image. Every speech turn: a new photo when you start speaking. Live video: the glasses stream video and Gemini gets the newest frame when you start speaking (no photo delay). Continuous: the glasses stream video and Gemini gets a fresh frame every few seconds, even while you are silent (unchanged views are skipped; free accounts allow 10 images per session).</string>
     <string name="dashboard_live_image_only_first">Only first</string>
     <string name="dashboard_live_image_every_turn">Every speech turn</string>
     <string name="dashboard_live_image_video">Live video</string>
+    <string name="dashboard_live_image_continuous">Continuous</string>
+    <string name="dashboard_live_image_continuous_interval">Send a frame every</string>
+    <string name="dashboard_live_own_key_active">Own Gemini API key: on</string>
+    <string name="dashboard_live_own_key_inactive">Use my own Gemini API key</string>
     <string name="dashboard_gemini_chatgpt_setup">Gemini / ChatGPT automation setup</string>
     <string name="dashboard_meizu_title">Meizu MYVU / Star Air</string>
     <string name="dashboard_protocol">Protocol: %1$s</string>

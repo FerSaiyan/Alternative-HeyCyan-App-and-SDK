@@ -142,6 +142,12 @@ internal class DashboardController(
         activity.startActivity(AppRoute.EXTERNAL_ASSISTANT_SETUP.intent(activity))
     }
 
+    override fun configureGeminiLiveApiKey() {
+        GeminiLiveOwnKeyDialog.show(activity) { active ->
+            updateDashboard { state -> state.copy(geminiLiveOwnKeyActive = active) }
+        }
+    }
+
     override fun onAdvancedToggled() {
         binding.btnToggleAdvanced.performClick()
     }
