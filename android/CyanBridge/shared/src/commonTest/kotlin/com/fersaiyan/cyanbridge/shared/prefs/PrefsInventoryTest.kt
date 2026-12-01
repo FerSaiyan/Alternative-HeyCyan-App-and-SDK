@@ -106,6 +106,7 @@ class PrefsInventoryTest {
         gemini_live/live_image_delay INT 0
         gemini_live/use_own_api_key BOOLEAN false
         gemini_live/own_key_model STRING ""
+        gemini_live/own_key_translate_target STRING "en"
         gemini_live_secrets (secure)/api_key STRING ""
         remote_openai_prefs/base_url STRING "" ios=cyanbridge_remote_openai/base_url
         remote_openai_prefs/api_key STRING ""

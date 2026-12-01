@@ -93,4 +93,11 @@
     <string name="gemini_live_own_key_invalid">A chave não pode ter espaços</string>
     <string name="gemini_live_own_key_saved">O Gemini Live vai usar sua chave</string>
     <string name="gemini_live_own_key_removed">Chave removida; o Gemini Live volta a usar o CyanBridge</string>
+    <string name="gemini_live_own_key_change">Alterar chave</string>
+    <string name="gemini_live_own_key_model">Modelo: %1$s</string>
+    <string name="gemini_live_own_key_model_title">Modelo do Gemini Live</string>
+    <string name="gemini_live_own_key_model_saved">Modelo salvo; vale a partir da próxima sessão Live</string>
+    <string name="gemini_live_own_key_translate_target">Traduzir para: %1$s</string>
+    <string name="gemini_live_own_key_translate_target_title">Traduzir para</string>
+    <string name="gemini_live_own_key_translate_notice">O Live Translate é um intérprete: ouve a fala e responde com a tradução. Só aceita áudio, então a câmera dos óculos fica desligada e ele não responde a perguntas.</string>
 </resources>

@@ -83,6 +83,12 @@ class GeminiLiveVisionController(
     fun start() {
         if (active) return
         active = true
+        // Live Translate is audio-only: keep the glasses camera off instead of streaming frames
+        // the model would never receive.
+        if (GeminiLiveOwnKeyPrefs.isTranslationActive(appContext)) {
+            onStatus("Glasses vision: off while Gemini Live Translate runs (audio only)")
+            return
+        }
         val streamMode = liveVideoMode()
         if (streamMode != null) {
             startGlassesStream(streamMode)

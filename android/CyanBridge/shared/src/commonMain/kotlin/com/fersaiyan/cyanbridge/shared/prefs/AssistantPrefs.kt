@@ -53,6 +53,8 @@ object AssistantPrefs {
         val useOwnApiKey = boolean("use_own_api_key", false)
         /** Live model for the own-key route; blank means the built-in default. */
         val ownKeyModel = string("own_key_model", "")
+        /** BCP-47 target for the Live Translate model on the own-key route. */
+        val ownKeyTranslateTarget = string("own_key_translate_target", "en")
     }
 
     /** The user's own Gemini API key for the direct Live route (Android Keystore-backed file). */

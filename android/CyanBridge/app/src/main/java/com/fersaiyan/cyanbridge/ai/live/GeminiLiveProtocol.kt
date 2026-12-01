@@ -76,6 +76,12 @@ internal object GeminiLiveProtocol {
         val serverSetup = config.setupJson?.let { raw ->
             runCatching { JSONObject(raw) }.getOrNull()
         }
+        // Live Translate (own key only): an interpreter, not an assistant. Per the Live Translate
+        // guide it takes audio only, supports no tools, and is configured by translationConfig;
+        // the agent-only fields below are left out.
+        config.translationTargetLanguage?.takeIf { serverSetup == null }?.let { target ->
+            return Setup(json = JSONObject().put("setup", buildTranslationSetup(config.model, target)).toString(), serverProvided = false)
+        }
         val setup: JSONObject = if (serverSetup != null) {
             // Inject sessionResumption handle if present, keep everything else from server
             val resumption = JSONObject().apply {
@@ -137,6 +143,24 @@ internal object GeminiLiveProtocol {
             json = JSONObject().put("setup", setup).toString(),
             serverProvided = serverSetup != null,
         )
+    }
+
+    /** The `setup` body for the Live Translate model (see buildSetup). */
+    fun buildTranslationSetup(model: String, targetLanguageCode: String): JSONObject {
+        val translationConfig = JSONObject()
+            .put("targetLanguageCode", targetLanguageCode)
+            // Speech already in the target language stays silent instead of being repeated.
+            .put("echoTargetLanguage", false)
+        return JSONObject()
+            .put("model", model)
+            .put("inputAudioTranscription", JSONObject())
+            .put("outputAudioTranscription", JSONObject())
+            .put(
+                "generationConfig",
+                JSONObject()
+                    .put("responseModalities", JSONArray().put("AUDIO"))
+                    .put("translationConfig", translationConfig),
+            )
     }
 
     /** A completed user text turn (`clientContent`), capped at 2,000 characters. */

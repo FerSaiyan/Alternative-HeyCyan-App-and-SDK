@@ -109,4 +109,11 @@
     <string name="gemini_live_own_key_invalid">The key cannot contain spaces</string>
     <string name="gemini_live_own_key_saved">Gemini Live will use your own key</string>
     <string name="gemini_live_own_key_removed">Key removed; Gemini Live uses CyanBridge again</string>
+    <string name="gemini_live_own_key_change">Change key</string>
+    <string name="gemini_live_own_key_model">Model: %1$s</string>
+    <string name="gemini_live_own_key_model_title">Gemini Live model</string>
+    <string name="gemini_live_own_key_model_saved">Model saved; it applies to the next Live session</string>
+    <string name="gemini_live_own_key_translate_target">Translate into: %1$s</string>
+    <string name="gemini_live_own_key_translate_target_title">Translate into</string>
+    <string name="gemini_live_own_key_translate_notice">Live Translate is an interpreter: it hears speech and replies with the translation. It takes audio only, so the glasses camera stays off and it does not answer questions.</string>
 </resources>

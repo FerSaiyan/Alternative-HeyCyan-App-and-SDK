@@ -224,8 +224,16 @@ class GeminiLiveClient(
     /** Backward-compatible name for explicit still images. */
     fun sendImage(jpegBytes: ByteArray) = sendVideoFrame(jpegBytes)
 
+    /** Live Translate takes audio only: text and image inputs are dropped, not sent. */
+    val isTranslationSession: Boolean
+        get() = session.tokenConfig?.translationTargetLanguage != null
+
     fun sendTextTurn(text: String) {
         if (!session.active.get() || !session.setupComplete.get() || text.isBlank()) return
+        if (isTranslationSession) {
+            Log.i(TAG, "Live Translate: text turn dropped (audio-only model)")
+            return
+        }
         socket?.send(GeminiLiveProtocol.buildClientTextTurn(text))
     }
 
@@ -266,6 +274,10 @@ class GeminiLiveClient(
 
     /** Applies the per-session visual-input limit and diagnostics to one image send. */
     private fun queueImage(jpegBytes: ByteArray, enqueue: () -> Boolean): Boolean {
+        if (isTranslationSession) {
+            Log.i(TAG, "Live Translate: image dropped (audio-only model)")
+            return false
+        }
         val limit = visualInputLimit()
         if (session.visualInputCount >= limit) {
             setState(GeminiLiveState.LISTENING, "Live visual-input safety limit reached")

@@ -67,4 +67,49 @@ class GeminiLiveDirectRouteTest {
         assertEquals("models/gemini-x", GeminiLiveOwnKeyPrefs.normalizeModel("gemini-x"))
         assertEquals("models/gemini-x", GeminiLiveOwnKeyPrefs.normalizeModel("models/gemini-x"))
     }
+
+    @Test
+    fun `agent models carry no translation target`() {
+        val config = GeminiLiveDirectRoute.config(apiKey = "k", model = GeminiLiveOwnKeyPrefs.DEFAULT_MODEL, translationTarget = "pt-PT")
+        assertNull(config.translationTargetLanguage)
+    }
+
+    @Test
+    fun `translate model sends a translation-only setup`() {
+        val config = GeminiLiveDirectRoute.config(
+            apiKey = "k",
+            model = "gemini-3.5-live-translate-preview",
+            translationTarget = "pt-PT",
+        )
+        assertEquals("pt-PT", config.translationTargetLanguage)
+
+        val setup = GeminiLiveProtocol.buildSetup(
+            config = config,
+            sessionResumptionHandle = "handle",
+            language = "en",
+            imagePrompt = "describe",
+            systemPrompt = "assistant",
+            tools = listOf("any_tool"),
+            storedSystemPrompt = { "" },
+        )
+        val json = JSONObject(setup.json).getJSONObject("setup")
+        assertEquals(GeminiLiveOwnKeyPrefs.TRANSLATE_MODEL, json.getString("model"))
+        val translation = json.getJSONObject("generationConfig").getJSONObject("translationConfig")
+        assertEquals("pt-PT", translation.getString("targetLanguageCode"))
+        assertFalse(translation.getBoolean("echoTargetLanguage"))
+        // Agent-only fields are not sent to the interpreter.
+        listOf("tools", "systemInstruction", "realtimeInputConfig", "contextWindowCompression", "sessionResumption")
+            .forEach { assertFalse(it, json.has(it)) }
+        assertTrue(json.has("inputAudioTranscription"))
+        assertTrue(json.has("outputAudioTranscription"))
+    }
+
+    @Test
+    fun `model catalog marks only the interpreter as translation`() {
+        assertEquals(listOf(GeminiLiveOwnKeyPrefs.TRANSLATE_MODEL), GeminiLiveOwnKeyPrefs.MODELS.filter { it.translation }.map { it.id })
+        assertTrue(GeminiLiveOwnKeyPrefs.isTranslationModel("gemini-3.5-live-translate-preview"))
+        assertFalse(GeminiLiveOwnKeyPrefs.isTranslationModel("gemini-3.8-live"))
+        assertTrue(GeminiLiveOwnKeyPrefs.TRANSLATE_LANGUAGES.any { it.first == "pt-PT" })
+        assertTrue(GeminiLiveOwnKeyPrefs.TRANSLATE_LANGUAGES.any { it.first == "pt-BR" })
+    }
 }

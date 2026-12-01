@@ -27,6 +27,8 @@ data class LiveTokenConfig(
     val setupJson: String? = null,
     val economy: Boolean = false,
     val freeTier: Boolean = false,
+    /** Set only for the Live Translate model: BCP-47 target; the session then takes audio only. */
+    val translationTargetLanguage: String? = null,
 )
 
 /** An explicit relay rejection is not a Google Live connection failure. */
@@ -55,11 +57,18 @@ internal object GeminiLiveDirectRoute {
     /** No relay reservation expires; renewals use session resumption. Long enough for any session. */
     private const val SESSION_LIFETIME_MS = 12L * 60L * 60L * 1_000L
 
-    fun config(apiKey: String, model: String, nowMs: Long = System.currentTimeMillis()): LiveTokenConfig {
+    fun config(
+        apiKey: String,
+        model: String,
+        translationTarget: String = GeminiLiveOwnKeyPrefs.DEFAULT_TRANSLATE_TARGET,
+        nowMs: Long = System.currentTimeMillis(),
+    ): LiveTokenConfig {
         require(apiKey.isNotBlank()) { "A Gemini API key is required for the direct Live route" }
+        val normalizedModel = GeminiLiveOwnKeyPrefs.normalizeModel(model)
         return LiveTokenConfig(
             token = "",
-            model = GeminiLiveOwnKeyPrefs.normalizeModel(model),
+            model = normalizedModel,
+            translationTargetLanguage = translationTarget.takeIf { GeminiLiveOwnKeyPrefs.isTranslationModel(normalizedModel) },
             websocketUrl = WEBSOCKET_URL,
             expiresAtMs = nowMs + SESSION_LIFETIME_MS,
             reservationId = RESERVATION_ID,
@@ -84,6 +93,7 @@ class DefaultGeminiLiveTokenProvider(
             return GeminiLiveDirectRoute.config(
                 apiKey = GeminiLiveOwnKeyPrefs.apiKey(appContext),
                 model = GeminiLiveOwnKeyPrefs.model(appContext),
+                translationTarget = GeminiLiveOwnKeyPrefs.translateTarget(appContext),
             )
         }
         val account = ProSubscriptionRelayClient.fetchAccountInfo(appContext).getOrThrow()
