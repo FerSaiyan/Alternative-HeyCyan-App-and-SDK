@@ -1015,27 +1015,86 @@ private fun GlassesAssistantControls(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            val delayValue = state.geminiLiveImageDelaySeconds
+            val continuousInterval = (delayValue - LIVE_CONTINUOUS_BASE)
+                .takeIf { it in LIVE_CONTINUOUS_INTERVALS }
             ConnectedChoiceRow {
                 listOf(
                     0 to stringResource(Res.string.dashboard_live_image_only_first),
                     2 to stringResource(Res.string.dashboard_live_image_every_turn),
                     3 to stringResource(Res.string.dashboard_live_image_video),
+                    LIVE_CONTINUOUS_BASE + LIVE_CONTINUOUS_DEFAULT_INTERVAL to
+                        stringResource(Res.string.dashboard_live_image_continuous),
                 ).forEachIndexed { index, (seconds, label) ->
+                    val isContinuousButton = seconds > LIVE_CONTINUOUS_BASE
                     ConnectedChoiceButton(
-                        selected = state.geminiLiveImageDelaySeconds == seconds ||
-                            (seconds == 2 && state.geminiLiveImageDelaySeconds in listOf(5, 10, 15)),
+                        selected = if (isContinuousButton) {
+                            continuousInterval != null
+                        } else {
+                            delayValue == seconds || (seconds == 2 && delayValue in listOf(5, 10, 15))
+                        },
                         onClick = {
-                            onAction(GlassesDashboardAction.SetGeminiLiveImageDelay(seconds))
+                            // Re-selecting Continuous keeps the interval already chosen.
+                            val value = if (isContinuousButton && continuousInterval != null) delayValue else seconds
+                            onAction(GlassesDashboardAction.SetGeminiLiveImageDelay(value))
                         },
                         index = index,
-                        count = 3,
+                        count = 4,
                         modifier = Modifier
                             .weight(1f)
-                            .testTag("gemini_live_image_delay_$seconds"),
+                            .testTag(
+                                if (isContinuousButton) "gemini_live_image_delay_continuous"
+                                else "gemini_live_image_delay_$seconds",
+                            ),
                     ) {
                         Text(label, textAlign = TextAlign.Center)
                     }
                 }
+            }
+            if (continuousInterval != null) {
+                Text(
+                    text = stringResource(Res.string.dashboard_live_image_continuous_interval),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ConnectedChoiceRow {
+                    LIVE_CONTINUOUS_INTERVALS.forEachIndexed { index, interval ->
+                        ConnectedChoiceButton(
+                            selected = continuousInterval == interval,
+                            onClick = {
+                                onAction(
+                                    GlassesDashboardAction.SetGeminiLiveImageDelay(LIVE_CONTINUOUS_BASE + interval),
+                                )
+                            },
+                            index = index,
+                            count = LIVE_CONTINUOUS_INTERVALS.count(),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("gemini_live_continuous_interval_$interval"),
+                        ) {
+                            Text("${interval}s", textAlign = TextAlign.Center)
+                        }
+                    }
+                }
+            }
+            OutlinedButton(
+                onClick = { onAction(GlassesDashboardAction.ConfigureGeminiLiveApiKey) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("gemini_live_own_api_key"),
+                shapes = ButtonDefaults.shapes(),
+            ) {
+                Text(
+                    stringResource(
+                        if (state.geminiLiveOwnKeyActive) {
+                            Res.string.dashboard_live_own_key_active
+                        } else {
+                            Res.string.dashboard_live_own_key_inactive
+                        },
+                    ),
+                    textAlign = TextAlign.Center,
+                )
             }
         }
         if (state.showExternalAutomationSetup) {
@@ -2066,3 +2125,8 @@ private fun OtaProgressSection(ota: OtaSectionUiState) {
         }
     }
 }
+
+// Mirrors GeminiLiveVisionPreferences on Android: values 21..25 mean "continuous, every 1..5 s".
+private const val LIVE_CONTINUOUS_BASE = 20
+private const val LIVE_CONTINUOUS_DEFAULT_INTERVAL = 2
+private val LIVE_CONTINUOUS_INTERVALS = 1..5

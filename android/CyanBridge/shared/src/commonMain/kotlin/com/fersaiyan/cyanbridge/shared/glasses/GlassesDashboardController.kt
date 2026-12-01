@@ -65,6 +65,10 @@ interface GlassesDashboardHost {
     fun openExternalImageAutomationDiagnostics() =
         onActionUnavailable(GlassesDashboardAction.OpenExternalImageAutomationDiagnostics)
 
+    /** Opens the own Gemini API key editor; platforms without the direct Live route report unavailable. */
+    fun configureGeminiLiveApiKey() =
+        onActionUnavailable(GlassesDashboardAction.ConfigureGeminiLiveApiKey)
+
     /** Mirrors the Advanced card toggle into platform views. */
     fun onAdvancedToggled() {}
 
@@ -164,6 +168,7 @@ class GlassesDashboardController(
             GlassesDashboardAction.TestVoiceQuestion -> host.askVoiceQuestion()
             GlassesDashboardAction.TestImageQuestion -> host.askImageQuestion()
             GlassesDashboardAction.OpenExternalImageAutomationDiagnostics -> host.openExternalImageAutomationDiagnostics()
+            GlassesDashboardAction.ConfigureGeminiLiveApiKey -> host.configureGeminiLiveApiKey()
             GlassesDashboardAction.ToggleAdvanced -> {
                 if (!host.dashboard.showAdvancedControls) return
                 host.onAdvancedToggled()

@@ -32,6 +32,8 @@ data class GlassesDashboardUiState(
     val imageThumbnailQualityLabel: String = "Clearer",
     val showGeminiLiveImageDelay: Boolean = false,
     val geminiLiveImageDelaySeconds: Int = 0,
+    /** The user's own Gemini API key is stored and Live connects straight to Google. */
+    val geminiLiveOwnKeyActive: Boolean = false,
     val wearingDetectionEnabled: Boolean? = null,
     val videoRecordingDurationSeconds: Int? = null,
     val videoRecordingDurationOptionsSeconds: List<Int> = emptyList(),
@@ -425,6 +427,8 @@ sealed interface GlassesDashboardAction {
     data object TestVoiceQuestion : GlassesDashboardAction
     data object TestImageQuestion : GlassesDashboardAction
     data object OpenExternalImageAutomationDiagnostics : GlassesDashboardAction
+    /** Opens the own Gemini API key editor (direct Live route). */
+    data object ConfigureGeminiLiveApiKey : GlassesDashboardAction
     data object CapturePhoto : GlassesDashboardAction
     data object ToggleVideo : GlassesDashboardAction
     data object StartAudioRecording : GlassesDashboardAction

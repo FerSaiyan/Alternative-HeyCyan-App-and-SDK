@@ -150,6 +150,7 @@ object GlassesManagerGating {
         is GlassesDashboardAction.RunNativePluginShortcut,
         is GlassesDashboardAction.SelectAssistantMode,
         is GlassesDashboardAction.SetGeminiLiveImageDelay,
+        GlassesDashboardAction.ConfigureGeminiLiveApiKey,
         GlassesDashboardAction.TestVoiceQuestion,
         GlassesDashboardAction.TestImageQuestion,
         GlassesDashboardAction.OpenExternalImageAutomationDiagnostics,

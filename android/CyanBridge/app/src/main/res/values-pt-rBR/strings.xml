@@ -83,4 +83,14 @@
     <string name="voice_profile_delete_title">Excluir perfil de voz?</string>
     <string name="voice_profile_delete_body">Isso remove deste celular suas frases gravadas e os modelos da sua voz.</string>
     <string name="voice_profile_delete_confirm">Excluir</string>
+    <string name="gemini_live_own_key_title">Chave própria do Gemini</string>
+    <string name="gemini_live_own_key_message">O Gemini Live se conecta direto ao Google com a sua chave do Google AI Studio (aistudio.google.com/apikey). O uso é cobrado na sua conta Google e os limites gratuitos do CyanBridge (minutos e 10 imagens por sessão) deixam de valer. A chave fica criptografada neste celular e não entra em backups.</string>
+    <string name="gemini_live_own_key_current">Chave salva: %1$s</string>
+    <string name="gemini_live_own_key_label">Chave da API</string>
+    <string name="gemini_live_own_key_save">Salvar</string>
+    <string name="gemini_live_own_key_remove">Remover chave</string>
+    <string name="gemini_live_own_key_empty">Cole sua chave da API</string>
+    <string name="gemini_live_own_key_invalid">A chave não pode ter espaços</string>
+    <string name="gemini_live_own_key_saved">O Gemini Live vai usar sua chave</string>
+    <string name="gemini_live_own_key_removed">Chave removida; o Gemini Live volta a usar o CyanBridge</string>
 </resources>

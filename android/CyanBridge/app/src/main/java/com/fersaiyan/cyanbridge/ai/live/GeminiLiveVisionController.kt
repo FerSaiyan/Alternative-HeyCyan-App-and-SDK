@@ -21,6 +21,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -59,6 +61,8 @@ class GeminiLiveVisionController(
     private val latestStreamFrame = AtomicReference<VisionFrame?>(null)
     private var streamJob: Job? = null
     @Volatile private var streamFailed = false
+    /** Continuous mode: sends the newest changed stream frame every interval, speaking or not. */
+    private var continuousJob: Job? = null
 
     /** Shared with the physical photo button so two captures never run on the glasses at once. */
     val captureLock = Mutex()
@@ -82,6 +86,7 @@ class GeminiLiveVisionController(
         val streamMode = liveVideoMode()
         if (streamMode != null) {
             startGlassesStream(streamMode)
+            GeminiLiveVisionPreferences.continuousIntervalMs(appContext)?.let(::startContinuousFrames)
             return
         }
         if (automaticRefreshIntervalMs == null) {
@@ -111,6 +116,8 @@ class GeminiLiveVisionController(
         client.cancelDeferredVisualContext()
         frameJob?.cancel()
         frameJob = null
+        continuousJob?.cancel()
+        continuousJob = null
         streamJob?.cancel()
         streamJob = null
         streamFailed = false
@@ -194,7 +201,14 @@ class GeminiLiveVisionController(
     /** Keeps the glasses' video open for the session; only the newest frame is kept. */
     private fun startGlassesStream(mode: WalkingAidVideoMode) {
         streamFailed = false
-        onStatus("Glasses vision: starting live video; the newest frame goes to Gemini when you speak")
+        val continuousMs = GeminiLiveVisionPreferences.continuousIntervalMs(appContext)
+        onStatus(
+            if (continuousMs != null) {
+                "Glasses vision: starting continuous video; a fresh frame every ${continuousMs / 1_000}s"
+            } else {
+                "Glasses vision: starting live video; the newest frame goes to Gemini when you speak"
+            },
+        )
         streamJob = scope.launch {
             try {
                 WalkingAidLiveVideoCapture(appContext, featureName = "Gemini Live").collect(mode) { frame ->
@@ -215,13 +229,31 @@ class GeminiLiveVisionController(
         }
     }
 
-    private fun sendLatestStreamFrame() {
+    /**
+     * Continuous mode ticker. Runs on [scope] (main), like every other scheduling path, and reuses
+     * [sendLatestStreamFrame] so the budget, encoding guard and scene-change filter still apply.
+     * Ticks are quiet: a stalled stream or an unchanged view does not flood the status line.
+     */
+    private fun startContinuousFrames(intervalMs: Long) {
+        continuousJob?.cancel()
+        continuousJob = scope.launch {
+            while (isActive && active) {
+                delay(intervalMs)
+                if (!active) break
+                // When the stream failed the session falls back to photos on speech; periodic
+                // stills would fire the audible shutter every few seconds, so the ticker idles.
+                if (streamJob != null && !streamFailed) sendLatestStreamFrame(quiet = true)
+            }
+        }
+    }
+
+    private fun sendLatestStreamFrame(quiet: Boolean = false) {
         val frame = latestStreamFrame.getAndSet(null)
         val now = System.currentTimeMillis()
         if (frame == null || now - frame.timestampMs > STREAM_FRAME_MAX_AGE_MS) {
             frame?.bitmap?.recycle()
             // The video holds the glasses (no stills while it runs); it is still starting or stalled.
-            onStatus("Glasses vision: live video not delivering frames yet")
+            if (!quiet) onStatus("Glasses vision: live video not delivering frames yet")
             return
         }
         if (!automaticImageAllowed() || encodingInProgress.get()) {
@@ -231,7 +263,7 @@ class GeminiLiveVisionController(
         val signature = frame.bitmap.signature()
         if (!sceneChanged(signature)) {
             frame.bitmap.recycle()
-            onStatus("Glasses vision: same view as the last image; not resent")
+            if (!quiet) onStatus("Glasses vision: same view as the last image; not resent")
             return
         }
         encodingInProgress.set(true)
@@ -241,7 +273,7 @@ class GeminiLiveVisionController(
                 if (active && jpeg.isNotEmpty() && client.sendVideoFrame(jpeg)) {
                     lastSentSignature = signature
                     lastVideoFrameSentMs = System.currentTimeMillis()
-                    onStatus("Glasses vision: newest live frame sent")
+                    if (!quiet) onStatus("Glasses vision: newest live frame sent")
                 }
             } finally {
                 frame.bitmap.recycle()

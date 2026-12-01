@@ -49,6 +49,15 @@ object AssistantPrefs {
         /** Economy is the default Live route for Pro users. */
         val proEconomy = boolean("pro_economy", true)
         val imageDelaySeconds = int("live_image_delay", 0)
+        /** Connect straight to Google's Live API with the user's own key instead of the relay. */
+        val useOwnApiKey = boolean("use_own_api_key", false)
+        /** Live model for the own-key route; blank means the built-in default. */
+        val ownKeyModel = string("own_key_model", "")
+    }
+
+    /** The user's own Gemini API key for the direct Live route (Android Keystore-backed file). */
+    object GeminiLiveSecrets : PrefsFile("gemini_live_secrets", secure = true) {
+        val apiKey = string("api_key", "")
     }
 
     /**
@@ -81,7 +90,7 @@ object AssistantPrefs {
     }
 
     val files: List<PrefsFile> = listOf(
-        Provider, WakeWord, ImageQuestions, LegacyVisionProfile, Language, GeminiLive,
+        Provider, WakeWord, ImageQuestions, LegacyVisionProfile, Language, GeminiLive, GeminiLiveSecrets,
         RemoteOpenAi, RemoteOpenAiSecrets, QuestionRouting,
     )
 }

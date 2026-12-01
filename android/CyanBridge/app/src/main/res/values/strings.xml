@@ -99,4 +99,14 @@
     <string name="voice_profile_delete_title">Delete voice profile?</string>
     <string name="voice_profile_delete_body">This removes your recorded phrases and voice templates from this phone.</string>
     <string name="voice_profile_delete_confirm">Delete</string>
+    <string name="gemini_live_own_key_title">Own Gemini API key</string>
+    <string name="gemini_live_own_key_message">Gemini Live connects straight to Google with your key from Google AI Studio (aistudio.google.com/apikey). Usage is billed to your Google account, and the CyanBridge free limits (minutes and 10 images per session) do not apply. The key is stored encrypted on this phone and is not backed up.</string>
+    <string name="gemini_live_own_key_current">Saved key: %1$s</string>
+    <string name="gemini_live_own_key_label">API key</string>
+    <string name="gemini_live_own_key_save">Save</string>
+    <string name="gemini_live_own_key_remove">Remove key</string>
+    <string name="gemini_live_own_key_empty">Paste your API key</string>
+    <string name="gemini_live_own_key_invalid">The key cannot contain spaces</string>
+    <string name="gemini_live_own_key_saved">Gemini Live will use your own key</string>
+    <string name="gemini_live_own_key_removed">Key removed; Gemini Live uses CyanBridge again</string>
 </resources>

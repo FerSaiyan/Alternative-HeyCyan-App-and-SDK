@@ -44,6 +44,31 @@ class LiveTokenRequestException(
     },
 )
 
+/**
+ * The user's own Google API key, sent as `x-goog-api-key` by [GeminiLiveProtocol.buildConnectRequest]
+ * (a header, so it never appears in logged URLs). The client builds the full setup itself.
+ */
+internal object GeminiLiveDirectRoute {
+    const val WEBSOCKET_URL =
+        "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
+    const val RESERVATION_ID = "direct"
+    /** No relay reservation expires; renewals use session resumption. Long enough for any session. */
+    private const val SESSION_LIFETIME_MS = 12L * 60L * 60L * 1_000L
+
+    fun config(apiKey: String, model: String, nowMs: Long = System.currentTimeMillis()): LiveTokenConfig {
+        require(apiKey.isNotBlank()) { "A Gemini API key is required for the direct Live route" }
+        return LiveTokenConfig(
+            token = "",
+            model = GeminiLiveOwnKeyPrefs.normalizeModel(model),
+            websocketUrl = WEBSOCKET_URL,
+            expiresAtMs = nowMs + SESSION_LIFETIME_MS,
+            reservationId = RESERVATION_ID,
+            authorizationHeader = null,
+            apiKey = apiKey.trim(),
+        )
+    }
+}
+
 interface GeminiLiveTokenProvider {
     /** [tools]: [GeminiLiveTools] names the app handles this session; the relay declares them. */
     suspend fun requestToken(language: String, imagePrompt: String, tools: List<String> = emptyList()): LiveTokenConfig
@@ -54,6 +79,13 @@ class DefaultGeminiLiveTokenProvider(
     private val http: OkHttpClient = OkHttpClient(),
 ) : GeminiLiveTokenProvider {
     override suspend fun requestToken(language: String, imagePrompt: String, tools: List<String>): LiveTokenConfig {
+        // Own key: straight to Google, no CyanBridge account or relay quota involved.
+        if (GeminiLiveOwnKeyPrefs.isActive(appContext)) {
+            return GeminiLiveDirectRoute.config(
+                apiKey = GeminiLiveOwnKeyPrefs.apiKey(appContext),
+                model = GeminiLiveOwnKeyPrefs.model(appContext),
+            )
+        }
         val account = ProSubscriptionRelayClient.fetchAccountInfo(appContext).getOrThrow()
         val authToken = account.apiToken.trim()
         check(authToken.isNotBlank()) { "Sign in to CyanBridge before starting Gemini Live" }

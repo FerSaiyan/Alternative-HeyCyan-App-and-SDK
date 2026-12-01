@@ -7,6 +7,7 @@ object DashboardSessionPolicy {
         action is GlassesDashboardAction.SubmitFirmwarePatchRequest ||
             action is GlassesDashboardAction.SelectImageThumbnailQuality ||
             action is GlassesDashboardAction.SetGeminiLiveImageDelay ||
+            action == GlassesDashboardAction.ConfigureGeminiLiveApiKey ||
             action is GlassesDashboardAction.SetAiWakeWordRoute ||
             action == GlassesDashboardAction.DismissFirmwarePatchRequest ||
             action == GlassesDashboardAction.MetaSendDiagnostics

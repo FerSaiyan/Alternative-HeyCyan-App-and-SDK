@@ -6,6 +6,7 @@ import com.fersaiyan.cyanbridge.R
 import com.fersaiyan.cyanbridge.agent.LocalAgentPrefs as AutomationPrefs
 import com.fersaiyan.cyanbridge.ai.image.DefaultAssistantResolver
 import com.fersaiyan.cyanbridge.ai.image.ImageAutomationTarget
+import com.fersaiyan.cyanbridge.ai.live.GeminiLiveOwnKeyPrefs
 import com.fersaiyan.cyanbridge.ai.live.GeminiLiveVisionPreferences
 import com.fersaiyan.cyanbridge.ai.questions.GlassesQuestions
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionPreferences
@@ -45,6 +46,7 @@ internal class AssistantModeUiController(
             state.copy(
                 showGeminiLiveImageDelay = true,
                 geminiLiveImageDelaySeconds = seconds,
+                geminiLiveOwnKeyActive = GeminiLiveOwnKeyPrefs.isActive(activity),
             )
         }
     }
