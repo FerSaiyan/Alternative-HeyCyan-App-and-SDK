@@ -5,6 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.fersaiyan.cyanbridge.agent.LocalAgentPrefs as AutomationPrefs
 import com.fersaiyan.cyanbridge.agent.LocalAgentPrefs as RuntimePrefs
 import com.fersaiyan.cyanbridge.diagnostics.DiagnosticsCollector
+import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelUnavailableException
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -64,5 +66,18 @@ class DebugLogSupportTest {
         assertEquals("DAT" to 900, capped.topTags.first())
         assertTrue(app.all { it in capped.text })
         assertEquals("DAT", DiagnosticsCollector.tagGroup(dat.first()))
+    }
+
+    @Test
+    fun `setup tips and cancellations are not runtime issues but GPU failures are`() {
+        val tip = "Qwen3.5 0.8B (Q4_0) can't take recordings. Download Gemma 4 E2B (GPU) in Configure Local Models."
+        assertFalse(DebugLogSupport.isLocalRuntimeIssue(tip, LocalModelUnavailableException(tip)))
+        assertFalse(DebugLogSupport.isLocalRuntimeIssue(tip, RuntimeException("wrapped", LocalModelUnavailableException(tip))))
+        assertFalse(DebugLogSupport.isLocalRuntimeIssue("Job was cancelled", kotlinx.coroutines.CancellationException("Job was cancelled")))
+        // A model name with "(GPU)" alone no longer counts as a GPU failure.
+        assertFalse(DebugLogSupport.isLocalRuntimeIssue("Try Gemma 4 E2B (GPU) instead"))
+        assertTrue(DebugLogSupport.isLocalRuntimeIssue("Failed to create GPU delegate"))
+        assertTrue(DebugLogSupport.isLocalRuntimeIssue(null, IllegalStateException("ggml_vulkan: device lost")))
+        assertTrue(DebugLogSupport.isLocalRuntimeIssue("Failed to initialize local llama context"))
     }
 }

@@ -1,5 +1,9 @@
 package com.fersaiyan.cyanbridge.shared.ui.recordings
 
+import androidx.compose.foundation.layout.width
+import com.fersaiyan.cyanbridge.shared.ui.ascii.PolaroidScene
+import com.fersaiyan.cyanbridge.shared.ui.ascii.AsciiGround
+import com.fersaiyan.cyanbridge.shared.ui.ascii.AsciiAnimation
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -238,20 +242,7 @@ fun SyncedMediaGalleryScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(16.dp),
                             ) {
-                                Surface(
-                                    modifier = Modifier.size(64.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    shape = CircleShape,
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.ImageIcon,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(28.dp),
-                                        )
-                                    }
-                                }
+                                AsciiAnimation(PolaroidScene, Modifier.width(150.dp), ground = AsciiGround.SurfaceContainerLow)
                                 Text(
                                     text = stringResource(Res.string.media_empty),
                                     textAlign = TextAlign.Center,

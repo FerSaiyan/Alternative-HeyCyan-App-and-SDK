@@ -60,6 +60,50 @@ object DeviceProfileStore {
     fun isTuneBudsSelected(context: Context): Boolean =
         selectedClass(context) == DeviceClass.TUNEBUDS
 
+    /** AQC mode of [mac]: HeyCyan protocol, media over the glasses' hotspot. */
+    fun isAqcMode(context: Context, mac: String?): Boolean =
+        mac != null && Profile.aqcMode[macKey(mac)][context]
+
+    fun setAqcMode(context: Context, mac: String, enabled: Boolean) {
+        if (enabled) Profile.aqcMode[macKey(mac)][context] = true else Profile.aqcMode[macKey(mac)].remove(context)
+    }
+
+    /** The selected HeyCyan-protocol glasses last synced over their hotspot (see AppPrefs.DeviceProfile.hotspotPreferred). */
+    fun isHotspotPreferredSelected(context: Context): Boolean {
+        val profile = loadLastSelected(context) ?: return false
+        return profile.selectedClass == DeviceClass.HEY_CYAN && Profile.hotspotPreferred[macKey(profile.macAddress)][context]
+    }
+
+    /** Remembers whether the selected HeyCyan-protocol glasses last synced over their hotspot. */
+    fun setHotspotPreferredSelected(context: Context, preferred: Boolean) {
+        val profile = loadLastSelected(context) ?: return
+        if (profile.selectedClass != DeviceClass.HEY_CYAN) return
+        val pref = Profile.hotspotPreferred[macKey(profile.macAddress)]
+        if (preferred) pref[context] = true else pref.remove(context)
+    }
+
+    /** The selected glasses are HeyCyan-protocol glasses in AQC mode. */
+    fun isAqcModeSelected(context: Context): Boolean {
+        val profile = loadLastSelected(context) ?: return false
+        return profile.selectedClass == DeviceClass.HEY_CYAN && isAqcMode(context, profile.macAddress)
+    }
+
+    /**
+     * The connected HeyCyan-protocol glasses reported [firmwareVersion]: AQC firmware turns the AQC
+     * mode on for them (hotspot media sync), whichever protocol the user picked when pairing.
+     */
+    fun onHeyCyanFirmwareVersion(context: Context, firmwareVersion: String?) {
+        if (!com.fersaiyan.cyanbridge.shared.glasses.AqcHotspotProtocol.isAqcFirmware(firmwareVersion)) return
+        val profile = loadLastSelected(context) ?: return
+        if (profile.selectedClass != DeviceClass.HEY_CYAN || isAqcMode(context, profile.macAddress)) return
+        setAqcMode(context, profile.macAddress, true)
+        com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.info(
+            com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.BLE,
+            "AQC firmware detected; AQC mode on",
+            mapOf("firmware" to firmwareVersion.orEmpty().trim()),
+        )
+    }
+
     fun getUserOverrideForMac(context: Context, mac: String): DeviceClass? {
         val raw = overrideFor(mac)[context] ?: return null
         return safeClass(raw)
@@ -74,7 +118,9 @@ object DeviceProfileStore {
     }
 
     // SharedPreferences keys must be simple strings; normalize ':' to '_'.
-    private fun overrideFor(mac: String) = Profile.classOverride[mac.uppercase().replace(':', '_')]
+    private fun overrideFor(mac: String) = Profile.classOverride[macKey(mac)]
+
+    private fun macKey(mac: String) = mac.uppercase().replace(':', '_')
 
     private fun safeClass(name: String): DeviceClass {
         return try {

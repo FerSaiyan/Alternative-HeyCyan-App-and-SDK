@@ -5,6 +5,7 @@ import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogRepository
 import com.fersaiyan.cyanbridge.localmodels.engine.DecideOnceRequest
 import com.fersaiyan.cyanbridge.localmodels.engine.SessionTurn
 import com.fersaiyan.cyanbridge.localmodels.engine.SessionUnavailableException
+import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelUnavailableException
 import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtModelProbe
 import com.fersaiyan.cyanbridge.localmodels.session.LocalChatSessionManager
 import com.fersaiyan.cyanbridge.localmodels.session.LocalModelLoadDetails
@@ -180,7 +181,7 @@ class LocalModelsProvider {
                         ?: preferred?.takeIf(::mediaReady) ?: candidates.firstOrNull(::mediaReady)
                 } else preferred?.takeIf(::mediaReady) ?: candidates.firstOrNull(::mediaReady)
             } else preferred)
-                ?: throw IllegalStateException(
+                ?: throw LocalModelUnavailableException(
                     if (hasMediaAttachments && preferred != null) {
                         "${preferred.displayName} can't take ${if (imagePaths.isNotEmpty()) "photos" else "recordings"}. " +
                             "Download Gemma 4 E2B (GPU) in Configure Local Models for photo and voice questions."

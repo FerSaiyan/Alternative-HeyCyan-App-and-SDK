@@ -60,6 +60,33 @@ class RoomNotesRepository(
         return savedId
     }
 
+    override suspend fun saveMeetingNote(
+        id: Long?,
+        title: String,
+        markdown: String,
+        transcript: String?,
+        durationSec: Long?,
+        deviceClass: String?,
+        tagsCsv: String?,
+    ): Long {
+        val now = System.currentTimeMillis()
+        val existing = id?.let { noteDao.getNoteById(it) }
+        val note = (existing ?: Note(title = "", summary = "", createdAt = now, updatedAt = now)).copy(
+            title = title.trim().ifBlank { "Meeting notes" },
+            summary = markdown.trimEnd(),
+            transcript = transcript,
+            updatedAt = now,
+            durationSec = durationSec,
+            deviceClass = deviceClass,
+            tags = tagsCsv?.trim()?.takeIf { it.isNotBlank() },
+        )
+        val savedId = if (existing == null) noteDao.insertNote(note) else { noteDao.updateNote(note); note.id }
+        context?.let { appContext ->
+            runCatching { NoteKnowledgeIndex.index(appContext, note.copy(id = savedId)) }
+        }
+        return savedId
+    }
+
     override suspend fun createFromTranscript(
         transcript: String,
         hintTitle: String?,

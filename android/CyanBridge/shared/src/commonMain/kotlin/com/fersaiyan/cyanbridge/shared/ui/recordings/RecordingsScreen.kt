@@ -1,5 +1,8 @@
 package com.fersaiyan.cyanbridge.shared.ui.recordings
 
+import com.fersaiyan.cyanbridge.shared.ui.ascii.CassetteScene
+import com.fersaiyan.cyanbridge.shared.ui.ascii.AsciiGround
+import com.fersaiyan.cyanbridge.shared.ui.ascii.AsciiAnimation
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -546,20 +549,7 @@ private fun EmptyRecordingsState() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
-                modifier = Modifier.size(64.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Outlined.ImageIcon,
-                        contentDescription = null,
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-            }
+            AsciiAnimation(CassetteScene, Modifier.width(220.dp), ground = AsciiGround.SurfaceContainerLow)
             Text(
                 stringResource(Res.string.recordings_no_recordings),
                 style = MaterialTheme.typography.titleLarge,

@@ -29,6 +29,9 @@ enum class GlassesLinkClient(
     HEYCYAN_OTA("HeyCyan firmware update", DeviceClass.HEY_CYAN, keepsTeardownAfterBleLoss = true),
     HEYCYAN_LIVE_PREVIEW("HeyCyan live preview", DeviceClass.HEY_CYAN),
     HEYCYAN_WIFI_ADB("HeyCyan Wi-Fi ADB debug", DeviceClass.HEY_CYAN),
+
+    /** The phone joins the glasses' own hotspot (AQC media import; no Wi-Fi Direct group). */
+    HEYCYAN_HOTSPOT_SYNC("HeyCyan / AQC hotspot media sync", DeviceClass.HEY_CYAN),
     EYEVUE_WIFI("Eyevue Wi-Fi transport", DeviceClass.EYEVUE),
     TUNEBUDS_WIFI_DIRECT("TuneBuds Wi-Fi Direct transport", DeviceClass.TUNEBUDS),
 

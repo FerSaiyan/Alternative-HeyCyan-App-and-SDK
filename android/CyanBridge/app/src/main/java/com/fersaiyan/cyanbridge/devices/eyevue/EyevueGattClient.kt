@@ -16,11 +16,19 @@ import androidx.core.content.ContextCompat
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueFrame
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueFrameDecoder
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevuePhotoAssembler
+import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevuePhotoResult
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueProtocol
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.JieliRcsp
+import com.fersaiyan.cyanbridge.shared.platform.platformElapsedRealtimeMillis
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -31,6 +39,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.util.UUID
 import kotlin.coroutines.resume
@@ -38,15 +47,48 @@ import kotlin.coroutines.resumeWithException
 
 enum class EyevueGattState {
     DISCONNECTED,
+
+    /** A background connection is pending: Android connects once the glasses advertise. */
+    WAITING,
+
+    /** A direct attempt is running, or the link is up and being set up (services, notifications, MTU). */
     CONNECTING,
     CONNECTED,
-    ERROR,
 }
 
 /** Native GATT transport for the Eyevue AA12/AA13/AA14 service. */
 class EyevueGattClient(
     private val context: Context,
 ) {
+    /**
+     * Livestream: the video arrives over Wi-Fi Direct and the voice over SCO on the same 2.4 GHz
+     * radio, and a high-priority BLE link left over from an earlier AI photo crowds both out
+     * (garbled speech, missed interruptions in field tests). Back to BALANCED while it streams;
+     * the next AI photo asks for HIGH again.
+     */
+    @SuppressLint("MissingPermission")
+    fun relaxPriorityForLivestream() {
+        if (stockLink()) return
+        val result = runCatching { gatt?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED) }
+        Log.i(TAG, "Eyevue livestream: connection priority BALANCED requested=${result.getOrNull()}")
+    }
+
+    /**
+     * Debug builds only, for A/B (`adb shell setprop debug.cyanbridge.eyevue_link <mode>`): `stock`
+     * skips priority and 2M PHY; `photo` asks for high priority only while a photo transfers; the
+     * default keeps high priority from the first photo on (field A/B 2026-11-30: a close call, the
+     * "always" variant felt better in every-speech-turn Live) and relaxes it while a livestream runs.
+     */
+    private fun linkMode(): String {
+        if (!com.fersaiyan.cyanbridge.BuildConfig.DEBUG) return ""
+        return runCatching {
+            Runtime.getRuntime().exec(arrayOf("getprop", "debug.cyanbridge.eyevue_link"))
+                .inputStream.bufferedReader().use { it.readText() }.trim()
+        }.getOrDefault("")
+    }
+
+    private fun stockLink(): Boolean = linkMode() == "stock"
+
     companion object {
         private const val TAG = "EyevueGatt"
         private val SERVICE_UUID: UUID = UUID.fromString(EyevueProtocol.SERVICE_UUID)
@@ -58,12 +100,22 @@ class EyevueGattClient(
         private val RCSP_WRITE_UUID: UUID = UUID.fromString(JieliRcsp.WRITE_UUID)
         private val RCSP_NOTIFY_UUID: UUID = UUID.fromString(JieliRcsp.NOTIFY_UUID)
         private const val OPERATION_TIMEOUT_MS = 10_000L
+
+        /** Largest ATT MTU Android requests; an AI-photo notify is 508 bytes, so it needs at least 511. */
+        private const val REQUESTED_MTU = 517
+        const val PHOTO_MIN_MTU = 511
+        private const val MTU_TIMEOUT_MS = 3_000L
         private val ENABLE_NOTIFICATION_VALUE = byteArrayOf(0x01, 0x00)
     }
 
     private val operationMutex = Mutex()
     private val decoder = EyevueFrameDecoder()
     private val photoAssembler = EyevuePhotoAssembler()
+    private val photoScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Wakes the photo watchdog when a transfer is armed or starts. */
+    private val photoKick = Channel<Unit>(Channel.CONFLATED)
+    private val _photoTransferActive = MutableStateFlow(false)
     private val _state = MutableStateFlow(EyevueGattState.DISCONNECTED)
     private val _frames = MutableSharedFlow<EyevueFrame>(extraBufferCapacity = 64)
     private val _photos = MutableSharedFlow<ByteArray>(extraBufferCapacity = 1)
@@ -88,7 +140,93 @@ class EyevueGattClient(
         private set
     @Volatile internal var photoPacketListener: ((ByteArray) -> Unit)? = null
 
-    internal fun resetPhotoStream() = photoAssembler.reset()
+    /** A transfer ended without any image data (no start before the deadline, or nothing arrived). */
+    @Volatile internal var photoFailureListener: ((String) -> Unit)? = null
+
+    /** Image frames started arriving (a 0x97, or the first 0x98 when the start frame was lost). */
+    @Volatile internal var photoStartListener: (() -> Unit)? = null
+
+    /** An AI photo was requested or is arriving; false once it completed, failed or timed out. */
+    val photoTransferActive: StateFlow<Boolean> = _photoTransferActive.asStateFlow()
+
+    /**
+     * The last finished AI-photo transfer. [EyevuePhotoResult.hasGap] marks an image with missing
+     * chunks, which is still handed on as before (logged as `photo gap`).
+     */
+    @Volatile var lastPhotoResult: EyevuePhotoResult? = null
+        private set
+
+    internal fun resetPhotoStream() {
+        photoAssembler.reset()
+        _photoTransferActive.value = false
+    }
+
+    /**
+     * Before the AI-photo command: the MTU must fit a 508-byte photo notify, the link should run at
+     * the shortest connection interval while chunks stream, and the transfer deadlines start.
+     */
+    @SuppressLint("MissingPermission")
+    internal suspend fun preparePhotoTransfer() {
+        if (!isConnected()) throw IOException("Eyevue GATT is not connected")
+        if (mtu < PHOTO_MIN_MTU) {
+            Log.w(TAG, "Eyevue MTU $mtu is below $PHOTO_MIN_MTU before the photo; requesting $REQUESTED_MTU again")
+            operationMutex.withLock { gatt?.let { exchangeMtu(it) } }
+            if (mtu < PHOTO_MIN_MTU) Log.w(TAG, "Eyevue MTU still $mtu: photo frames will not fit")
+        }
+        if (stockLink()) {
+            Log.i(TAG, "Debug override: stock link, no connection-priority request")
+        } else {
+            val priority = runCatching { gatt?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) }
+            // Not restored to BALANCED afterwards: that asks for 30-50 ms, slower than the glasses' own
+            // connect-time request, whereas HIGH is close to it.
+            Log.i(TAG, "Eyevue photo: connection priority HIGH requested=${priority.getOrNull()} ${priority.exceptionOrNull()?.message ?: ""}")
+        }
+        photoAssembler.arm()
+        _photoTransferActive.value = true
+        photoKick.trySend(Unit)
+    }
+
+    private fun onPhotoFinished(result: EyevuePhotoResult) {
+        lastPhotoResult = result
+        _photoTransferActive.value = false
+        if (linkMode() == "photo") {
+            // High priority only for the transfer: a 7.5-15 ms interval crowds out SCO and Wi-Fi.
+            @SuppressLint("MissingPermission")
+            val restored = runCatching { gatt?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED) }
+            Log.i(TAG, "Eyevue photo done: connection priority BALANCED requested=${restored.getOrNull()}")
+        }
+        when {
+            result.complete -> Log.i(TAG, "Eyevue photo complete: ${result.summary()}")
+            result.hasGap -> Log.w(TAG, "Eyevue photo gap: ${result.summary()}")
+            else -> Log.w(TAG, "Eyevue photo ended without a complete image: ${result.summary()}")
+        }
+        val image = result.jpeg
+        if (image != null) {
+            photoListener?.invoke(image)
+            _photos.tryEmit(image)
+        } else {
+            photoFailureListener?.invoke("Eyevue photo transfer ended (${result.reason}) without image data")
+        }
+    }
+
+    init {
+        // Applies the photo start, inactivity and size-scaled deadlines; idle while no transfer runs.
+        photoScope.launch {
+            while (true) {
+                val deadline = photoAssembler.nextDeadline()
+                if (deadline == null) {
+                    photoKick.receive()
+                    continue
+                }
+                val wait = deadline - platformElapsedRealtimeMillis()
+                if (wait > 0) {
+                    withTimeoutOrNull(wait) { photoKick.receive() }
+                } else {
+                    photoAssembler.expire()?.let(::onPhotoFinished)
+                }
+            }
+        }
+    }
 
     @Volatile
     private var gatt: BluetoothGatt? = null
@@ -114,6 +252,7 @@ class EyevueGattClient(
     private var serviceContinuation: CancellableContinuation<Unit>? = null
     private var descriptorContinuation: CancellableContinuation<Unit>? = null
     private var pendingWrite: CompletableDeferred<Boolean>? = null
+    @Volatile private var pendingMtu: CompletableDeferred<Int>? = null
 
     @SuppressLint("MissingPermission")
     private val callback = object : BluetoothGattCallback() {
@@ -134,28 +273,7 @@ class EyevueGattClient(
 
             if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 Log.i(TAG, "GATT disconnected: status=$status")
-                connectContinuation?.let { continuation ->
-                    connectContinuation = null
-                    if (continuation.isActive) {
-                        continuation.resumeWithException(
-                            IOException("Eyevue GATT disconnected during connect (status=$status)"),
-                        )
-                    }
-                }
-                pendingWrite?.complete(false)
-                pendingWrite = null
-                serviceContinuation?.let { continuation ->
-                    serviceContinuation = null
-                    if (continuation.isActive) {
-                        continuation.resumeWithException(IOException("Eyevue GATT disconnected"))
-                    }
-                }
-                descriptorContinuation?.let { continuation ->
-                    descriptorContinuation = null
-                    if (continuation.isActive) {
-                        continuation.resumeWithException(IOException("Eyevue GATT disconnected"))
-                    }
-                }
+                failPending("Eyevue GATT disconnected (status=$status)")
                 closeGatt()
                 _state.value = EyevueGattState.DISCONNECTED
             }
@@ -208,7 +326,13 @@ class EyevueGattClient(
         override fun onMtuChanged(callbackGatt: BluetoothGatt, newMtu: Int, status: Int) {
             if (callbackGatt !== gatt) return
             if (status == BluetoothGatt.GATT_SUCCESS) mtu = newMtu
-            Log.i(TAG, "Eyevue MTU ${newMtu} status=$status")
+            Log.i(TAG, "Eyevue onMtuChanged mtu=$newMtu status=$status")
+            pendingMtu?.complete(newMtu)
+        }
+
+        override fun onPhyUpdate(callbackGatt: BluetoothGatt, txPhy: Int, rxPhy: Int, status: Int) {
+            if (callbackGatt !== gatt) return
+            Log.i(TAG, "Eyevue onPhyUpdate tx=${phyName(txPhy)} rx=${phyName(rxPhy)} status=$status")
         }
 
         override fun onCharacteristicWrite(
@@ -262,10 +386,18 @@ class EyevueGattClient(
                 RCSP_NOTIFY_UUID -> rcspListener?.invoke(value)
                 PHOTO_NOTIFY_UUID -> {
                     photoPacketListener?.invoke(value)
-                    photoAssembler.append(value)?.let { image ->
-                        photoListener?.invoke(image)
-                        _photos.tryEmit(image)
+                    val starting = !photoAssembler.receiving &&
+                        EyevuePhotoAssembler.parseFrame(value)?.commandId.let {
+                            it == EyevueProtocol.CMD_RECEIVE_PHOTO_DATA_START || it == EyevueProtocol.CMD_RECEIVE_PHOTO_DATA
+                        }
+                    // Before the frame is added: a glasses-initiated photo's capture resets the stream as it starts.
+                    if (starting) photoStartListener?.invoke()
+                    val result = photoAssembler.append(value)
+                    if (starting && photoAssembler.receiving) {
+                        _photoTransferActive.value = true
+                        photoKick.trySend(Unit)
                     }
+                    result?.let(::onPhotoFinished)
                 }
                 else -> Log.w(TAG, "Eyevue notify on unexpected characteristic ${characteristic.uuid}")
             }
@@ -275,9 +407,19 @@ class EyevueGattClient(
     /**
      * Connects to the glasses. With [requireVendorService] false (firmware update) the JieLi AE00
      * service alone is enough: the update loader exposes only that service.
+     *
+     * With [background] true the link is opened with Android's background connection
+     * (`autoConnect`): no timeout, the call suspends in [EyevueGattState.WAITING] until the glasses
+     * advertise again or the caller is cancelled. The setup after the link is up (services,
+     * notifications, MTU, PHY) is the same for both and keeps its timeouts, so a reconnect gives a
+     * fully working session. Cancelling the caller closes the attempt and rethrows.
      */
     @SuppressLint("MissingPermission")
-    suspend fun connect(address: String, requireVendorService: Boolean = true): Result<Unit> {
+    suspend fun connect(
+        address: String,
+        requireVendorService: Boolean = true,
+        background: Boolean = false,
+    ): Result<Unit> {
         if (!hasConnectPermission()) {
             return Result.failure(SecurityException("BLUETOOTH_CONNECT permission is required"))
         }
@@ -286,11 +428,11 @@ class EyevueGattClient(
             return Result.failure(IllegalArgumentException("Eyevue Bluetooth address is empty"))
         }
 
-        return try {
-            operationMutex.withLock {
-                if (_state.value == EyevueGattState.CONNECTED) return@withLock
+        return operationMutex.withLock {
+            if (_state.value == EyevueGattState.CONNECTED) return@withLock Result.success(Unit)
+            try {
                 disconnect()
-                _state.value = EyevueGattState.CONNECTING
+                _state.value = if (background) EyevueGattState.WAITING else EyevueGattState.CONNECTING
 
                 val bluetoothManager = context.getSystemService(Context.BLUETOOTH_SERVICE)
                     as? android.bluetooth.BluetoothManager
@@ -299,7 +441,7 @@ class EyevueGattClient(
                     ?: throw IOException("BluetoothAdapter is unavailable")
                 val device = adapter.getRemoteDevice(normalizedAddress)
 
-                withTimeout(OPERATION_TIMEOUT_MS) {
+                val openLink: suspend () -> Unit = {
                     suspendCancellableCoroutine<Unit> { continuation ->
                         connectContinuation = continuation
                         continuation.invokeOnCancellation {
@@ -307,10 +449,10 @@ class EyevueGattClient(
                             closeGatt()
                         }
                         val opened = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                            device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
+                            device.connectGatt(context, background, callback, BluetoothDevice.TRANSPORT_LE)
                         } else {
                             @Suppress("DEPRECATION")
-                            device.connectGatt(context, false, callback)
+                            device.connectGatt(context, background, callback)
                         }
                         gatt = opened
                         if (opened == null) {
@@ -319,6 +461,8 @@ class EyevueGattClient(
                         }
                     }
                 }
+                if (background) openLink() else withTimeout(OPERATION_TIMEOUT_MS) { openLink() }
+                _state.value = EyevueGattState.CONNECTING
 
                 val connectedGatt = gatt ?: throw IOException("Eyevue GATT object is missing")
                 withTimeout(OPERATION_TIMEOUT_MS) {
@@ -348,19 +492,57 @@ class EyevueGattClient(
                     enableNotifications(connectedGatt, photoNotify, "AA15")
                     commandWrite.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
                 }
-                connectedGatt.requestMtu(512)
+                // Finished before CONNECTED, so before any photo command (a photo frame needs MTU >= 511).
+                exchangeMtu(connectedGatt)
+                if (gatt !== connectedGatt) throw IOException("Eyevue GATT disconnected during setup")
+                val phy = if (stockLink()) Result.failure(IllegalStateException("skipped (debug stock link)")) else runCatching {
+                    connectedGatt.setPreferredPhy(
+                        BluetoothDevice.PHY_LE_2M_MASK,
+                        BluetoothDevice.PHY_LE_2M_MASK,
+                        BluetoothDevice.PHY_OPTION_NO_PREFERRED,
+                    )
+                }
+                Log.i(TAG, "Eyevue LE 2M PHY requested ${phy.exceptionOrNull()?.message ?: "ok"}")
                 _state.value = EyevueGattState.CONNECTED
+                Result.success(Unit)
+            } catch (timeout: TimeoutCancellationException) {
+                closeGatt()
+                _state.value = EyevueGattState.DISCONNECTED
+                Result.failure(IOException("Eyevue GATT operation timed out", timeout))
+            } catch (cancelled: CancellationException) {
+                closeGatt()
+                _state.value = EyevueGattState.DISCONNECTED
+                throw cancelled
+            } catch (error: Throwable) {
+                closeGatt()
+                _state.value = EyevueGattState.DISCONNECTED
+                Result.failure(error)
             }
-            Result.success(Unit)
-        } catch (timeout: TimeoutCancellationException) {
-            closeGatt()
-            _state.value = EyevueGattState.ERROR
-            Result.failure(IOException("Eyevue GATT operation timed out", timeout))
-        } catch (error: Throwable) {
-            closeGatt()
-            _state.value = EyevueGattState.ERROR
-            Result.failure(error)
         }
+    }
+
+    /** Requests [REQUESTED_MTU] and waits for onMtuChanged; logs and goes on when it does not come. */
+    @SuppressLint("MissingPermission")
+    private suspend fun exchangeMtu(currentGatt: BluetoothGatt) {
+        val answer = CompletableDeferred<Int>()
+        pendingMtu = answer
+        try {
+            if (!currentGatt.requestMtu(REQUESTED_MTU)) {
+                Log.w(TAG, "Eyevue requestMtu($REQUESTED_MTU) returned false; MTU stays $mtu")
+                return
+            }
+            val agreed = withTimeoutOrNull(MTU_TIMEOUT_MS) { answer.await() }
+            Log.i(TAG, "Eyevue MTU exchange ${if (agreed == null) "timed out" else "done"}: mtu=$mtu")
+        } finally {
+            pendingMtu = null
+        }
+    }
+
+    private fun phyName(phy: Int): String = when (phy) {
+        BluetoothDevice.PHY_LE_1M -> "1M"
+        BluetoothDevice.PHY_LE_2M -> "2M"
+        BluetoothDevice.PHY_LE_CODED -> "coded"
+        else -> phy.toString()
     }
 
     @SuppressLint("MissingPermission")
@@ -384,6 +566,8 @@ class EyevueGattClient(
     /** Turns on AE02 notifications once per connection. */
     @SuppressLint("MissingPermission")
     suspend fun enableRcsp(): Result<Unit> = runCatching {
+        // Never queues behind a pending background connection.
+        if (!isConnected()) throw IOException("Eyevue GATT is not connected")
         operationMutex.withLock {
             if (rcspNotificationsEnabled) return@withLock
             val currentGatt = gatt ?: throw IOException("Eyevue GATT is closed")
@@ -446,10 +630,13 @@ class EyevueGattClient(
         }
     }
 
+    /**
+     * Closes the link. Operations waiting on it (connect, service discovery, notification setup, a
+     * write, the MTU exchange) fail at once instead of waiting out their timeouts.
+     */
     @SuppressLint("MissingPermission")
     fun disconnect() {
-        pendingWrite?.complete(false)
-        pendingWrite = null
+        failPending("Eyevue GATT closed")
         closeGatt()
         decoder.reset()
         photoAssembler.reset()
@@ -458,9 +645,29 @@ class EyevueGattClient(
 
     fun isConnected(): Boolean = _state.value == EyevueGattState.CONNECTED
 
+    private fun failPending(reason: String) {
+        connectContinuation?.let { continuation ->
+            connectContinuation = null
+            if (continuation.isActive) continuation.resumeWithException(IOException(reason))
+        }
+        serviceContinuation?.let { continuation ->
+            serviceContinuation = null
+            if (continuation.isActive) continuation.resumeWithException(IOException(reason))
+        }
+        descriptorContinuation?.let { continuation ->
+            descriptorContinuation = null
+            if (continuation.isActive) continuation.resumeWithException(IOException(reason))
+        }
+        pendingWrite?.complete(false)
+        pendingWrite = null
+        pendingMtu?.complete(mtu)
+    }
+
     @SuppressLint("MissingPermission")
     private fun closeGatt() {
         photoAssembler.reset()
+        _photoTransferActive.value = false
+        pendingMtu?.complete(mtu)
         val currentGatt = gatt
         gatt = null
         writeCharacteristic = null
@@ -520,7 +727,7 @@ class EyevueGattClient(
         }
     }
 
-    private fun hasConnectPermission(): Boolean =
+    internal fun hasConnectPermission(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             ContextCompat.checkSelfPermission(
                 context,

@@ -103,12 +103,15 @@ class BatteryOptimizationGuideDestination : NavScreen() {
 
     companion object {
         fun launchIfNeeded(activity: AppCompatActivity) {
-            val shouldShow = BatteryOptimizationGuideViewModel.shouldShow(AppPrefs.Main.store(activity)) {
-                isBatteryOptimizationIgnored(activity)
-            }
-            if (!shouldShow) return
+            if (!isPending(activity)) return
             activity.startActivity(AppRoute.BATTERY_GUIDE.intent(activity))
         }
+
+        /** The guide would open now (it waits for an answer, or its reminder is due). */
+        fun isPending(context: Context): Boolean =
+            BatteryOptimizationGuideViewModel.shouldShow(AppPrefs.Main.store(context)) {
+                isBatteryOptimizationIgnored(context)
+            }
 
         private fun isBatteryOptimizationIgnored(context: Context): Boolean {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true

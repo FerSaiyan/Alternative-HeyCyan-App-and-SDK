@@ -19,6 +19,9 @@ class PcmRecorder private constructor(
     /** The platform minimum buffer, for callers that size their reads from it. */
     val minBufferBytes: Int,
 ) : Closeable {
+    /** The recorder's audio session, for attaching audio effects (echo canceller, noise suppressor). */
+    val audioSessionId: Int get() = record.audioSessionId
+
 
     enum class Failure { NO_BUFFER, NOT_INITIALIZED, PREFERRED_DEVICE_REJECTED, NOT_STARTED }
 

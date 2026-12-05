@@ -61,6 +61,7 @@ internal class HeyCyanCaptureOwner(
                 require(quality in 0..5)
                 listen { ready.complete(it) }
                 check(GlassesSessionCoordinator.isBackgroundCommandActive(permit))
+                if (receive == null) com.fersaiyan.cyanbridge.devices.heycyan.HeyCyanLinkTuning.beforePhoto()
                 configure(quality)
                 if (shutter) {
                     delay(250)
@@ -83,6 +84,9 @@ internal class HeyCyanCaptureOwner(
     private suspend fun receiveThumbnail(settleMs: Long, permit: BackgroundGlassesCommandPermit): ByteArray =
         receive?.invoke(settleMs) ?: HeyCyanThumbnailReceiver(
             valid = { GlassesSessionCoordinator.isBackgroundCommandActive(permit) },
+            // Packets are matched by index, so a short quiet window is enough before handing the photo on.
+            quietMs = 200,
+            resume = com.fersaiyan.cyanbridge.devices.heycyan.HeyCyanLinkTuning.resumeFetch(),
         ).receive(settleMs)
 
     private suspend fun <T> withPermit(block: suspend (BackgroundGlassesCommandPermit) -> T): T {

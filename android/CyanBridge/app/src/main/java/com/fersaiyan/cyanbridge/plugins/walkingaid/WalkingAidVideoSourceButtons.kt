@@ -31,6 +31,7 @@ internal fun WalkingAidVideoSourceButtons(
                     WalkingAidVideoMode.EYEVUE_VIDEO -> R.string.walking_aid_eyevue_video
                     WalkingAidVideoMode.META_VIDEO -> R.string.walking_aid_meta_video
                     WalkingAidVideoMode.MENTRA_VIDEO -> R.string.walking_aid_mentra_video
+                    WalkingAidVideoMode.TUNEBUDS_VIDEO -> R.string.walking_aid_tunebuds_video
                 })) },
             )
         }

@@ -222,7 +222,7 @@ class GlassesDashboardScreenTest {
                 GlassesDashboardScreen(
                     state = GlassesDashboardUiState(
                         connectionLabel = "Meta Ray-Ban ready",
-                        deviceClassLabel = "Meta Rayban",
+                        deviceClassLabel = "Meta Ray-Ban",
                         showMetaRaybanControls = true,
                         metaRayban = MetaRaybanUiState(canCapturePhoto = true),
                     ),

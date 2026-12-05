@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.Mutex
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionPreferences
+import com.fersaiyan.cyanbridge.ai.image.ImageThumbnailQuality
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
 import com.fersaiyan.cyanbridge.devices.metarayban.MetaRaybanManager
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
@@ -19,6 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -138,7 +140,29 @@ class GeminiLiveVisionController(
         scope.launch {
             if (!active) return@launch
             val changedToSpeaking = speaking && !userSpeaking
+            val changedToSilent = !speaking && userSpeaking
             userSpeaking = speaking
+            if (photoAtSpeechEnd()) {
+                // HeyCyan over its own mic: the glasses drop mic audio while a photo transfers, so the
+                // still is taken once the user stops talking. The turn is held from the end of speech;
+                // speech that resumes within the debounce cancels the photo and keeps streaming.
+                if (changedToSpeaking) {
+                    endPhotoJob?.cancel()
+                    endPhotoJob = null
+                    if (!captureInProgress.get()) client.releaseAudioAfterVisualContext()
+                } else if (changedToSilent && streamJob == null &&
+                    capabilities.mode == GeminiLiveVisionCapabilities.Mode.OPPORTUNISTIC_STILL
+                ) {
+                    client.deferAudioForVisualContext()
+                    endPhotoJob?.cancel()
+                    endPhotoJob = scope.launch {
+                        delay(END_PHOTO_DEBOUNCE_MS)
+                        Log.i(TAG, "Speech ended ${END_PHOTO_DEBOUNCE_MS} ms ago; taking the turn's photo (glasses mic)")
+                        maybeCaptureAutomaticStill()
+                    }
+                }
+                return@launch
+            }
             if (!changedToSpeaking) return@launch
 
             if (streamJob != null && !streamFailed) {
@@ -167,6 +191,22 @@ class GeminiLiveVisionController(
         }
     }
 
+    private var endPhotoJob: Job? = null
+
+    /**
+     * Photo at the end of each speech turn instead of its start: HeyCyan Live on its own (BLE) mic,
+     * whose audio stops during a photo transfer. Debug builds: `debug.cyanbridge.live_photo_at` =
+     * `start` keeps the usual order.
+     */
+    private fun photoAtSpeechEnd(): Boolean {
+        if (deviceClass != DeviceClass.HEY_CYAN || !client.glassesBleInputActive) return false
+        if (!com.fersaiyan.cyanbridge.BuildConfig.DEBUG) return true
+        return runCatching {
+            Runtime.getRuntime().exec(arrayOf("getprop", "debug.cyanbridge.live_photo_at"))
+                .inputStream.bufferedReader().use { it.readText() }.trim()
+        }.getOrDefault("") != "start"
+    }
+
     fun onVisualContextSent() {
         scope.launch {
             val now = System.currentTimeMillis()
@@ -187,6 +227,7 @@ class GeminiLiveVisionController(
             DeviceClass.HEY_CYAN -> WalkingAidVideoMode.HEYCYAN_VIDEO
             DeviceClass.EYEVUE -> WalkingAidVideoMode.EYEVUE_VIDEO
             DeviceClass.MENTRA_LIVE -> WalkingAidVideoMode.MENTRA_VIDEO
+            DeviceClass.TUNEBUDS -> WalkingAidVideoMode.TUNEBUDS_VIDEO
             else -> null // Meta keeps its DAT stream path (LIVE_FRAMES); others fall back to stills.
         }
     }
@@ -197,6 +238,10 @@ class GeminiLiveVisionController(
         onStatus("Glasses vision: starting live video; the newest frame goes to Gemini when you speak")
         streamJob = scope.launch {
             try {
+                if (mode == WalkingAidVideoMode.TUNEBUDS_VIDEO) {
+                    val micFirst = client.awaitGlassesMicBeforeVideo(TUNEBUDS_MIC_BEFORE_VIDEO_MS)
+                    Log.i(TAG, "TuneBuds video starts after the glasses mic check (glasses mic streaming=$micFirst)")
+                }
                 WalkingAidLiveVideoCapture(appContext, featureName = "Gemini Live").collect(mode) { frame ->
                     if (!active) {
                         frame.bitmap.recycle()
@@ -219,6 +264,7 @@ class GeminiLiveVisionController(
         val frame = latestStreamFrame.getAndSet(null)
         val now = System.currentTimeMillis()
         if (frame == null || now - frame.timestampMs > STREAM_FRAME_MAX_AGE_MS) {
+            Log.i(TAG, "Speech turn: no fresh stream frame (newest age=${frame?.let { now - it.timestampMs }} ms)")
             frame?.bitmap?.recycle()
             // The video holds the glasses (no stills while it runs); it is still starting or stalled.
             onStatus("Glasses vision: live video not delivering frames yet")
@@ -241,6 +287,7 @@ class GeminiLiveVisionController(
                 if (active && jpeg.isNotEmpty() && client.sendVideoFrame(jpeg)) {
                     lastSentSignature = signature
                     lastVideoFrameSentMs = System.currentTimeMillis()
+                    Log.i(TAG, "Speech turn: stream frame sent (${jpeg.size} bytes, age ${now - frame.timestampMs} ms)")
                     onStatus("Glasses vision: newest live frame sent")
                 }
             } finally {
@@ -333,17 +380,22 @@ class GeminiLiveVisionController(
             var captureError: Throwable? = null
             try {
                 onStatus("Glasses vision: capturing a fresh still while you speak")
+                // EyeVue over its BLE mic: the reply's tail on A2DP would slow the BLE photo.
+                if (client.glassesBleInputActive) client.awaitReplyAudioDrained(REPLY_DRAIN_WAIT_MS)
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
-                        GeminiLiveGlassesImageCapture(appContext).capture(
-                            ImageQuestionPreferences.thumbnailQuality(appContext),
-                        )
+                        // Live stills arrive while the user speaks: no larger than Clearer, so they land
+                        // before the turn ends (Detailed doubles the BLE download).
+                        val chosen = ImageQuestionPreferences.thumbnailQuality(appContext)
+                        val live = if (chosen.sdkValue > ImageThumbnailQuality.CLEARER.sdkValue) ImageThumbnailQuality.CLEARER else chosen
+                        GeminiLiveGlassesImageCapture(appContext).capture(live)
                     }
                 }
                 result.onSuccess { jpeg ->
                     captured = true
                     if (active) {
-                        if (client.sendVideoFrame(jpeg)) onStatus("Glasses vision: fresh still queued")
+                        val sent = if (client.labelledStills()) client.sendLabelledStill(jpeg) else client.sendVideoFrame(jpeg)
+                        if (sent) onStatus("Glasses vision: fresh still queued")
                         else onStatus("Glasses vision: image was not queued; Live connection is not ready")
                     }
                 }.onFailure { error ->
@@ -465,12 +517,16 @@ class GeminiLiveVisionController(
     }
 
     private companion object {
+        const val TUNEBUDS_MIC_BEFORE_VIDEO_MS = 12_000L
+        const val END_PHOTO_DEBOUNCE_MS = 400L
         const val TAG = "GeminiLiveVision"
         const val MAX_FRAME_EDGE_PX = 768
         const val JPEG_QUALITY = 72
         /** A live frame older than this is stale (stream stalled); a still is taken instead. */
         const val STREAM_FRAME_MAX_AGE_MS = 3_000L
         const val RESERVED_FOR_MANUAL = 2
+        /** Longest a per-turn photo waits for the reply audio to finish. */
+        const val REPLY_DRAIN_WAIT_MS = 1_500L
         const val MANUAL_IMAGE_DEDUPE_MS = 4_000L
         const val SIGNATURE_EDGE = 8
         /** Mean grey-level change (0-255) over the 8x8 signature that counts as a new view. */

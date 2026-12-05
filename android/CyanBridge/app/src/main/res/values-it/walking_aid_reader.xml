@@ -13,4 +13,14 @@
     <string name="walking_aid_bus_read">Insegna dell\'autobus: %1$s, %2$s.</string>
     <string name="walking_aid_reader_downloading">Download del lettore di insegne e targhe.</string>
     <string name="walking_aid_goal_question_setting">Chiedere cosa mi serve all\'avvio (aiuto per corsa e autobus)</string>
+    <string name="walking_aid_ride_match_described">La tua corsa è arrivata: %1$s, targa %2$s, %3$s.</string>
+    <string name="walking_aid_ride_found_described">La tua corsa: %1$s, targa %2$s.</string>
+    <string name="walking_aid_ride_access_spoken">Non riesco a leggere le notifiche della tua app di corse. Consenti l\'accesso alle notifiche nelle impostazioni di Walking Aid, oppure dimmi la targa.</string>
+    <string name="walking_aid_ride_access_title">Leggere le notifiche delle app di corse?</string>
+    <string name="walking_aid_ride_access_message">Per trovare la tua auto Uber o 99, Walking Aid legge targa, modello e colore dalla notifica dell\'app. Avviene solo sul tuo telefono; niente viene salvato o inviato.</string>
+    <string name="walking_aid_ride_access_allow">Consenti</string>
+    <string name="walking_aid_ride_access_later">Non ora</string>
+    <string name="walking_aid_ride_access_row">Notifiche delle app di corse (Uber, 99)</string>
+    <string name="walking_aid_ride_access_on">Consentito: targa, modello e colore arrivano dalla notifica.</string>
+    <string name="walking_aid_ride_access_off">Non consentito: dimmi la targa quando te la chiedo.</string>
 </resources>

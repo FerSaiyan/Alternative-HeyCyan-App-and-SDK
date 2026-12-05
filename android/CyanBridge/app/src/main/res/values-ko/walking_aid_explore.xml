@@ -95,5 +95,46 @@
     <plurals name="walking_aid_object_teddy_bear"><item quantity="other">곰 인형</item></plurals>
     <plurals name="walking_aid_object_hair_drier"><item quantity="other">헤어드라이어</item></plurals>
     <plurals name="walking_aid_object_toothbrush"><item quantity="other">칫솔</item></plurals>
+    <plurals name="walking_aid_object_traffic_sign"><item quantity="other">교통 표지판</item></plurals>
+    <plurals name="walking_aid_object_stairs"><item quantity="other">계단</item></plurals>
+    <plurals name="walking_aid_object_door"><item quantity="other">문</item></plurals>
+    <plurals name="walking_aid_object_pole"><item quantity="other">기둥</item></plurals>
+    <plurals name="walking_aid_object_bollard"><item quantity="other">볼라드</item></plurals>
+    <plurals name="walking_aid_object_tree"><item quantity="other">나무</item></plurals>
+    <plurals name="walking_aid_object_trash_can"><item quantity="other">쓰레기통</item></plurals>
+    <plurals name="walking_aid_object_traffic_cone"><item quantity="other">교통 콘</item></plurals>
+    <plurals name="walking_aid_object_road_barrier"><item quantity="other">바리케이드</item></plurals>
+    <plurals name="walking_aid_object_guard_rail"><item quantity="other">가드레일</item></plurals>
+    <plurals name="walking_aid_object_manhole"><item quantity="other">맨홀</item></plurals>
+    <plurals name="walking_aid_object_crosswalk"><item quantity="other">횡단보도</item></plurals>
+    <plurals name="walking_aid_object_tactile_paving"><item quantity="other">점자 블록</item></plurals>
+    <plurals name="walking_aid_object_electrical_box"><item quantity="other">배전함</item></plurals>
+    <plurals name="walking_aid_object_bicycle_rack"><item quantity="other">자전거 거치대</item></plurals>
+    <plurals name="walking_aid_object_street_light"><item quantity="other">가로등</item></plurals>
+    <plurals name="walking_aid_object_bus_stop"><item quantity="other">버스 정류장</item></plurals>
+    <plurals name="walking_aid_object_table"><item quantity="other">탁자</item></plurals>
+    <plurals name="walking_aid_object_elevator"><item quantity="other">엘리베이터</item></plurals>
+    <plurals name="walking_aid_object_escalator"><item quantity="other">에스컬레이터</item></plurals>
+    <plurals name="walking_aid_object_handrail"><item quantity="other">난간</item></plurals>
+    <string name="walking_aid_detector_upgrade_title">더 나은 보행 감지기</string>
+    <string name="walking_aid_detector_upgrade_message">새 감지기(%1$d MB)는 계단, 기둥, 볼라드, 횡단보도, 문 등 길 위의 30가지가 넘는 물체를 알아보며 더 정확해요. 지금 다운로드할까요?</string>
     <plurals name="walking_aid_object_unknown"><item quantity="other">물체</item></plurals>
+    <string name="walking_aid_warning_approaching">주의: %1$s 접근 중, %2$s!</string>
+    <string name="walking_aid_warning_ground">조심: 앞에 계단이나 연석이 있어요.</string>
+    <string name="walking_aid_safety_notice">안전 안내: 길을 잘 확인하세요.</string>
+    <string name="walking_aid_position_around">주변에</string>
+
+    <!-- Directions as clock hours (12 = ahead, 1-3 right, 9-11 left). -->
+    <plurals name="walking_aid_position_clock">
+        <item quantity="other">%d시 방향에</item>
+    </plurals>
+    <string name="walking_aid_fast_narration">빠른 안내</string>
+    <string name="walking_aid_fast_narration_description">더 짧은 대기 시간, 한 문장에 두 가지.</string>
+    <string name="walking_aid_directions">방향</string>
+    <string name="walking_aid_directions_sides">왼쪽 / 오른쪽</string>
+    <string name="walking_aid_directions_clock">시계 방향</string>
+    <string name="walking_aid_phone_vibration">긴급 경고 시 휴대폰 진동</string>
+    <string name="walking_aid_depth_upgrade_title">더 빠른 깊이 모델</string>
+    <string name="walking_aid_depth_upgrade_message">새 깊이 모델(%1$d MB)을 쓰면 실시간 영상에서도 연석·계단 경고가 작동하고 이 휴대폰에서 훨씬 빨라요. 지금 다운로드할까요?</string>
+    <string name="walking_aid_depth_upgrade_download">다운로드</string>
 </resources>

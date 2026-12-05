@@ -95,5 +95,49 @@
     <plurals name="walking_aid_object_teddy_bear"><item quantity="one">плюшевый медведь</item><item quantity="few">плюшевых медведя</item><item quantity="many">плюшевых медведей</item><item quantity="other">плюшевого медведя</item></plurals>
     <plurals name="walking_aid_object_hair_drier"><item quantity="one">фен</item><item quantity="few">фена</item><item quantity="many">фенов</item><item quantity="other">фена</item></plurals>
     <plurals name="walking_aid_object_toothbrush"><item quantity="one">зубная щётка</item><item quantity="few">зубные щётки</item><item quantity="many">зубных щёток</item><item quantity="other">зубной щётки</item></plurals>
+    <plurals name="walking_aid_object_traffic_sign"><item quantity="one">дорожный знак</item><item quantity="few">дорожных знака</item><item quantity="many">дорожных знаков</item><item quantity="other">дорожных знака</item></plurals>
+    <plurals name="walking_aid_object_stairs"><item quantity="one">лестница</item><item quantity="few">лестницы</item><item quantity="many">лестниц</item><item quantity="other">лестницы</item></plurals>
+    <plurals name="walking_aid_object_door"><item quantity="one">дверь</item><item quantity="few">двери</item><item quantity="many">дверей</item><item quantity="other">двери</item></plurals>
+    <plurals name="walking_aid_object_pole"><item quantity="one">столб</item><item quantity="few">столба</item><item quantity="many">столбов</item><item quantity="other">столба</item></plurals>
+    <plurals name="walking_aid_object_bollard"><item quantity="one">столбик</item><item quantity="few">столбика</item><item quantity="many">столбиков</item><item quantity="other">столбика</item></plurals>
+    <plurals name="walking_aid_object_tree"><item quantity="one">дерево</item><item quantity="few">дерева</item><item quantity="many">деревьев</item><item quantity="other">дерева</item></plurals>
+    <plurals name="walking_aid_object_trash_can"><item quantity="one">урна</item><item quantity="few">урны</item><item quantity="many">урн</item><item quantity="other">урны</item></plurals>
+    <plurals name="walking_aid_object_traffic_cone"><item quantity="one">конус</item><item quantity="few">конуса</item><item quantity="many">конусов</item><item quantity="other">конуса</item></plurals>
+    <plurals name="walking_aid_object_road_barrier"><item quantity="one">ограждение</item><item quantity="few">ограждения</item><item quantity="many">ограждений</item><item quantity="other">ограждения</item></plurals>
+    <plurals name="walking_aid_object_guard_rail"><item quantity="one">отбойник</item><item quantity="few">отбойника</item><item quantity="many">отбойников</item><item quantity="other">отбойника</item></plurals>
+    <plurals name="walking_aid_object_manhole"><item quantity="one">люк</item><item quantity="few">люка</item><item quantity="many">люков</item><item quantity="other">люка</item></plurals>
+    <plurals name="walking_aid_object_crosswalk"><item quantity="one">пешеходный переход</item><item quantity="few">пешеходных перехода</item><item quantity="many">пешеходных переходов</item><item quantity="other">пешеходных перехода</item></plurals>
+    <plurals name="walking_aid_object_tactile_paving"><item quantity="one">тактильная плитка</item><item quantity="few">участка тактильной плитки</item><item quantity="many">участков тактильной плитки</item><item quantity="other">участка тактильной плитки</item></plurals>
+    <plurals name="walking_aid_object_electrical_box"><item quantity="one">электрощиток</item><item quantity="few">электрощитка</item><item quantity="many">электрощитков</item><item quantity="other">электрощитка</item></plurals>
+    <plurals name="walking_aid_object_bicycle_rack"><item quantity="one">велопарковка</item><item quantity="few">велопарковки</item><item quantity="many">велопарковок</item><item quantity="other">велопарковки</item></plurals>
+    <plurals name="walking_aid_object_street_light"><item quantity="one">фонарь</item><item quantity="few">фонаря</item><item quantity="many">фонарей</item><item quantity="other">фонаря</item></plurals>
+    <plurals name="walking_aid_object_bus_stop"><item quantity="one">автобусная остановка</item><item quantity="few">автобусные остановки</item><item quantity="many">автобусных остановок</item><item quantity="other">автобусные остановки</item></plurals>
+    <plurals name="walking_aid_object_table"><item quantity="one">стол</item><item quantity="few">стола</item><item quantity="many">столов</item><item quantity="other">стола</item></plurals>
+    <plurals name="walking_aid_object_elevator"><item quantity="one">лифт</item><item quantity="few">лифта</item><item quantity="many">лифтов</item><item quantity="other">лифта</item></plurals>
+    <plurals name="walking_aid_object_escalator"><item quantity="one">эскалатор</item><item quantity="few">эскалатора</item><item quantity="many">эскалаторов</item><item quantity="other">эскалатора</item></plurals>
+    <plurals name="walking_aid_object_handrail"><item quantity="one">поручень</item><item quantity="few">поручня</item><item quantity="many">поручней</item><item quantity="other">поручня</item></plurals>
+    <string name="walking_aid_detector_upgrade_title">Улучшенный детектор для прогулок</string>
+    <string name="walking_aid_detector_upgrade_message">Новый детектор (%1$d МБ) распознаёт лестницы, столбы, столбики, пешеходные переходы, двери и ещё 30 вещей на пути, и он точнее. Скачать сейчас?</string>
     <plurals name="walking_aid_object_unknown"><item quantity="one">объект</item><item quantity="few">объекта</item><item quantity="many">объектов</item><item quantity="other">объекта</item></plurals>
+    <string name="walking_aid_warning_approaching">Внимание: %1$s приближается, %2$s!</string>
+    <string name="walking_aid_warning_ground">Осторожно: впереди ступенька или бордюр.</string>
+    <string name="walking_aid_safety_notice">Предупреждение: внимательно проверяйте путь.</string>
+    <string name="walking_aid_position_around">вокруг вас</string>
+
+    <!-- Directions as clock hours (12 = ahead, 1-3 right, 9-11 left). -->
+    <plurals name="walking_aid_position_clock">
+        <item quantity="one">на %d час</item>
+        <item quantity="few">на %d часа</item>
+        <item quantity="many">на %d часов</item>
+        <item quantity="other">на %d часа</item>
+    </plurals>
+    <string name="walking_aid_fast_narration">Быстрые сообщения</string>
+    <string name="walking_aid_fast_narration_description">Короче паузы, два объекта в одной фразе.</string>
+    <string name="walking_aid_directions">Направления</string>
+    <string name="walking_aid_directions_sides">Слева / справа</string>
+    <string name="walking_aid_directions_clock">Часы</string>
+    <string name="walking_aid_phone_vibration">Вибрация телефона при срочных предупреждениях</string>
+    <string name="walking_aid_depth_upgrade_title">Более быстрая модель глубины</string>
+    <string name="walking_aid_depth_upgrade_message">Новая модель глубины (%1$d МБ) включает предупреждения о бордюрах и ступеньках в живом видео и работает на этом телефоне намного быстрее. Скачать сейчас?</string>
+    <string name="walking_aid_depth_upgrade_download">Скачать</string>
 </resources>

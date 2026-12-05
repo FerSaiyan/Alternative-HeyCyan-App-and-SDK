@@ -113,7 +113,8 @@ internal class EyevueGlasses(private val context: GlassesDeviceContext) : Androi
         }
 
         override fun refreshAfterSelection() {
-            manager.requestBattery()
+            // Called on every status render; the startup reads after each connection fetch it anyway.
+            manager.takeIf { it.isConnected() }?.requestBattery()
         }
     }
 

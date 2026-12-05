@@ -63,6 +63,8 @@ class MyApplication : Application(){
         application = this
         instance = this
         CONTEXT = applicationContext
+        // Which curated LiteRT-LM packages this build can run (Qwen3.5 needs 0.20.0+).
+        com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogRepository.liteRtLmVersion = com.fersaiyan.cyanbridge.BuildConfig.LITERT_LM_VERSION
         if (isLocalModelBenchmarkWorkerProcess()) return
         // Support reports: keep a crash's stack and recent events (chains to the existing handler).
         com.fersaiyan.cyanbridge.diagnostics.CrashRecorder.install(this)
@@ -71,6 +73,8 @@ class MyApplication : Application(){
             mapOf("family" to DeviceProfileStore.selectedClass(this).name),
         )
         AppLanguagePreferences.applyStoredLocale(this)
+        // 2.6.0: a saved Pro choice without a plan becomes Local, before anything routes a request.
+        com.fersaiyan.cyanbridge.agent.LocalFirstMigration.runOnce(this)
         ProductAnalyticsLifecycle.register(this)
         initBle()
 

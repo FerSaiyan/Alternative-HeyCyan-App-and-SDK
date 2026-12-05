@@ -53,6 +53,8 @@ open class LibVlcLivePreviewManager internal constructor(
     private val frameWidth: Int = 640,
     private val frameHeight: Int = 480,
     private val frameRotationDegrees: Float = -90f,
+    /** Glasses streams: no audio decode and no clock pacing ([lowLatencyLiveOptions]). */
+    private val lowLatency: Boolean = false,
 ) {
 
     private val _uiState = MutableStateFlow(LivePreviewState())
@@ -224,6 +226,7 @@ open class LibVlcLivePreviewManager internal constructor(
             media.addOption(":live-caching=$liveCachingMs")
             media.addOption(":drop-late-frames=true")
             media.addOption(":skip-frames=true")
+            if (lowLatency) lowLatencyLiveOptions.forEach(media::addOption)
             vlcPlayer.media = media
             media.release()
             vlcPlayer.setVolume(if (audioMuted) 0 else 100)
@@ -337,3 +340,10 @@ open class LibVlcLivePreviewManager internal constructor(
         onSessionFinished()
     }
 }
+
+/**
+ * LibVLC input options for glasses live video: show each frame when it is decoded instead of
+ * pacing it against the stream clock (clock-jitter/clock-synchro), and never decode audio (the
+ * relay only sets up the video track; voice comes from the Bluetooth microphone).
+ */
+internal val lowLatencyLiveOptions = listOf(":clock-jitter=0", ":clock-synchro=0", ":no-audio")

@@ -7,11 +7,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.lang.ref.WeakReference
 
- 
-
-
-
-
+/**
+ * App-wide glue that drives [HeyCyanGateController] from the real connection/notify events and shows
+ * the Material 3 prompts. Pure orchestration lives in the controller (unit tested); this object only
+ * wires Android: the activity for dialogs, the raw-notify NAK listener, and the coroutine scope.
+ */
 object HeyCyanGateTrigger {
 
     private const val TAG = "HeyCyanGate"
@@ -21,26 +21,50 @@ object HeyCyanGateTrigger {
     @Volatile private var promptHandle: ExpressiveDialogs.Handle? = null
     @Volatile private var resultHandle: ExpressiveDialogs.Handle? = null
 
-     
+    /** The current gated-command retry (set by the media sync coordinator while a sync is running). */
     @Volatile private var syncRetry: (suspend () -> Unit)? = null
 
     var enabled: Boolean
         get() = controller.enabled
         set(value) { controller.enabled = value }
 
-     
+    /** Media sync registers the re-send of its gated command so a `03` NAK can retry it once. */
     fun registerGatedRetry(retry: suspend () -> Unit) {
         syncRetry = retry
-         
+        // Starting a sync is a user action: after a missed press it may prompt again.
         controller.allowRetryAfterMissedPress()
     }
     fun clearGatedRetry() { syncRetry = null }
 
-     
+    /**
+     * Why a media sync cannot start on this connection, or null when it may try: the glasses already
+     * refused activation in a way another attempt on this connection cannot change (they need online
+     * activation this build can't do, or another app is their registered controller). The glasses would
+     * refuse the Wi-Fi start, so the sync should stop at once with [explain] instead of timing out.
+     */
+    fun syncBlockedBy(): OfflineUnlockResult? =
+        HeyCyanGateState.lastUnlockResult?.takeIf { it in SYNC_BLOCKING_RESULTS }
 
+    /** Shows the explanation for [result] (same popup as after an unlock attempt). */
+    fun explain(activity: Activity, result: OfflineUnlockResult) = dismissPromptAndReport(activity, result)
 
+    private val SYNC_BLOCKING_RESULTS = setOf(
+        OfflineUnlockResult.ACTIVATION_UNAVAILABLE,
+        OfflineUnlockResult.BOUND_TO_OTHER,
+    )
 
-    fun onHeyCyanConnected(activity: Activity, scope: CoroutineScope) {
+    /** True while the front-button prompt or a result popup from this flow is on screen. */
+    fun isShowingPopup(): Boolean = promptHandle?.isOpen == true || resultHandle?.isOpen == true
+
+    /**
+     * Called once per HeyCyan (re)connect (from the connection coordinator). Registers the NAK listener
+     * and runs the unlock if the unit requires it. [onSettled] receives the connect-time result.
+     */
+    fun onHeyCyanConnected(
+        activity: Activity,
+        scope: CoroutineScope,
+        onSettled: (OfflineUnlockResult) -> Unit = {},
+    ) {
         activityRef = WeakReference(activity)
         controller.onConnectionReset()
         HeyCyanAuthRawChannel.setNakListener { cmd -> onGatedNak(cmd, scope) }
@@ -52,14 +76,15 @@ object HeyCyanGateTrigger {
                 onResult = { dismissPromptAndReport(activity, it) },
             )
             Log.i(TAG, "connect-time gate unlock result=$result")
+            onSettled(result)
         }
     }
 
-     
-
-
-
-
+    /**
+     * The connect event arrives before the SDK has enabled notifications (on a test rig the first raw write went
+     * out 3 ms before onServiceDiscovered and its reply was lost, ending in TRANSPORT_ERROR). Wait for the first
+     * vendor notify of this connection (the SDK's own connect-time reads produce one), at most [NOTIFY_WAIT_MS].
+     */
     private suspend fun awaitNotifications(connectedAt: Long) {
         val deadline = connectedAt + NOTIFY_WAIT_MS
         while (HeyCyanAuthRawChannel.lastNotifyUptimeMs <= connectedAt &&
@@ -95,7 +120,7 @@ object HeyCyanGateTrigger {
     private fun showPrompt(activity: Activity) {
         activity.runOnUiThread {
             dismissPrompt()
-            dismissResult()  
+            dismissResult() // an earlier result popup must not cover the new prompt
             promptHandle = HeyCyanGatePrompt.showFrontButtonPrompt(
                 activity = activity,
                 windowMs = HeyCyanAuthProtocol.BIND_BUTTON_WINDOW_MS,

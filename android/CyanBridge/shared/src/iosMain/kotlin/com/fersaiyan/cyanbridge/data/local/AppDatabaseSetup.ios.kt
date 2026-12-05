@@ -45,6 +45,11 @@ internal actual fun freshInstallCallback(): RoomDatabase.Callback =
                 AppDatabase.FRESH_INSTALL_MIGRATIONS.forEach { it.migrate(connection) }
             }
         }
+
+        override fun onOpen(connection: SQLiteConnection) {
+            super.onOpen(connection)
+            runCatching { MemoryFts.ensure(connection) }
+        }
     }
 
 internal actual suspend fun <R> AppDatabase.inTransaction(block: suspend () -> R): R =

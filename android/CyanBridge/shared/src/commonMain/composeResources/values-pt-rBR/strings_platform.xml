@@ -1,5 +1,5 @@
 <resources>
     <!-- Platforms without Tasker (iOS). -->
     <string name="dashboard_custom_provider_no_tasker">Local / Pro</string>
-    <string name="settings_provider_description_no_tasker">Escolha o provedor usado pelo modo Local / Pro na tela Óculos.</string>
+    <string name="settings_provider_description_no_tasker">Escolha quem responde às perguntas dos seus óculos: o modelo de IA deste celular (diga &quot;Iniciar Live&quot; para usar o Gemini Live grátis) ou Pro.</string>
 </resources>

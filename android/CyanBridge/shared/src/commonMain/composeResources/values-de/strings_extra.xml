@@ -31,7 +31,7 @@
     <string name="settings_unlock_premium">Premium-Funktionen freischalten und neue Brillenunterstützung finanzieren.</string>
     <string name="settings_manage_subscription">Abonnement verwalten</string>
     <string name="settings_view_plans">Tarife anzeigen</string>
-    <string name="settings_provider_description">Wählen Sie den Anbieter für den lokalen, Pro- oder Tasker-Modus auf der Brillenseite.</string>
+    <string name="settings_provider_description">Wähle, wer deine Brillenfragen beantwortet: Tasker, das KI-Modell auf diesem Telefon (sag &quot;Live starten&quot; für kostenloses Gemini Live) oder Pro.</string>
     <string name="settings_configure_local_models">Lokale Modelle konfigurieren</string>
     <string name="settings_delete_passive_ocr">Passive OCR-Aufnahmen löschen</string>
     <string name="settings_vault_status">Tresor ist %1$s.</string>
@@ -167,6 +167,8 @@
     <string name="sync_flow_custom_description">CyanBridge-Auflösung: zuerst die von der Brille gemeldete IP, dann die üblichen Wi-Fi-Direct-Adressen</string>
     <string name="sync_flow_adaptive_title">Adaptiver Ablauf</string>
     <string name="sync_flow_adaptive_description">Wiederherstellung über Kontrollpunkte, die den zuverlässigen Weg für dieses Telefon und diese Brille lernt; antwortet die gemeldete IP nicht, durchsucht sie das Wi-Fi-Direct-Netz und merkt sich die Adresse</string>
+    <string name="sync_flow_hotspot_title">Hotspot-Ablauf</string>
+    <string name="sync_flow_hotspot_description">Das Telefon verbindet sich mit dem eigenen WLAN-Hotspot der Brille statt mit Wi-Fi Direct; Standard für AQC-Brillen</string>
     <string name="sync_flow_experimental">Experimentell</string>
     <string name="settings_media_sync">Mediensynchronisierung</string>
     <string name="settings_media_sync_description">WLAN-Synchronisierungsablauf der Brille: %1$s</string>
@@ -223,18 +225,20 @@
     <string name="publish_submit">Plugin einreichen</string>
 
     <string name="pro_subscription_title">Pro-Abonnement</string>
-    <string name="pro_intro">CyanBridge kann mit lokalen Modellen vollständig kostenlos genutzt werden. Pro ist optional für Cloud-KI und Cloud-Synchronisierung.</string>
+    <string name="pro_intro">CyanBridge kann mit lokalen Modellen vollständig kostenlos genutzt werden. Pro ist optional: Cloud-KI, eigene Brillentöne und Aktivierungswörter.</string>
     <string name="pro_choose_plan">Tarif auswählen</string>
     <string name="pro_free_trial">Kostenlose Testversion - 30 Tage</string>
     <string name="pro_google_play_price">Google Play: %1$s</string>
     <string name="pro_google_play_checkout_price">Google-Play-Preis wird beim Bezahlen angezeigt</string>
     <string name="pro_choose_checkout_compare">Checkout auswählen, um Optionen zu vergleichen</string>
-    <string name="pro_benefit_support">Laufende Geräteunterstützung finanzieren</string>
-    <string name="pro_benefit_support_description">Abonnements helfen, Fehlerbehebungen und Kompatibilität für weitere Brillen zu finanzieren.</string>
-    <string name="pro_benefit_plugins">Plugin-Entwickler unterstützen</string>
-    <string name="pro_benefit_plugins_description">Unterstützen Sie Community-Abläufe und Automatisierungs-Plugins.</string>
-    <string name="pro_benefit_cloud">Verschlüsselte Cloud-Optionen</string>
-    <string name="pro_benefit_cloud_description">Optionale geräteübergreifende Cloud-Synchronisierung bleibt von lokalen Abläufen getrennt.</string>
+    <string name="pro_benefit_support">Geräteunterstützung finanzieren</string>
+    <string name="pro_benefit_support_description">Hilft, Fehlerbehebungen und Unterstützung für weitere Brillen zu bezahlen.</string>
+    <string name="pro_benefit_cloud_ai">Cloud-KI für Ihre Fragen</string>
+    <string name="pro_benefit_cloud_ai_description">Fragen Sie Ihre Brille alles und erhalten Sie Antworten von Cloud-Modellen. Lokale Modelle bleiben kostenlos.</string>
+    <string name="pro_benefit_customization">Eigene Brillentöne und Aktivierungswort</string>
+    <string name="pro_benefit_customization_description">Ersetzen Sie die Töne Ihrer Brille und wählen Sie Ihr eigenes Aktivierungswort in Ihrer Sprache. Standard und Max.</string>
+    <string name="pro_benefit_accessibility">Optionen für Barrierefreiheit</string>
+    <string name="pro_benefit_accessibility_description">Für blinde und sehbehinderte Menschen: Aufnahmeleuchte oder Kameraton nach Prüfung durch eine Person ausschalten. Standard und Max.</string>
     <string name="pro_benefit_priority">Priorisierter Support</string>
     <string name="pro_benefit_priority_description">Priorisierten Zugang zu Supportkanälen und frühen Funktionen erhalten.</string>
     <string name="pro_checkout_choices">Checkout-Optionen</string>
@@ -269,9 +273,6 @@
     <string name="pro_account">Konto</string>
     <string name="pro_refresh_account">Konto aktualisieren</string>
     <string name="pro_model_routing">KI-Modellrouting</string>
-    <string name="pro_requests">Anfragen</string>
-    <string name="pro_questions">Fragen</string>
-    <string name="pro_tasks">Aufgaben</string>
     <string name="pro_refresh_models">Modelle aktualisieren</string>
     <string name="pro_refresh_quota">Kontingent aktualisieren</string>
     <string name="pro_preferences">Einstellungen</string>
@@ -294,8 +295,11 @@
     <string name="pro_gemini_live_description">Direkte Verbindung zu Google Gemini Live. Erfordert einen aktiven kostenpflichtigen Pro-Tarif und Netzwerkzugriff. Live-Audio und absichtlich aufgenommene Einzelbilder werden an Google gesendet.</string>
     <string name="pro_open_gemini_live">Gemini-Live-Vorschau öffnen</string>
     <string name="pro_plan_localized_terms">Lokalisierte Preise und Verlängerungsbedingungen werden im Checkout angezeigt.</string>
+    <string name="pro_live_mode_choice">Live-Modus</string>
+    <string name="pro_non_live_model">Modell außerhalb von Live</string>
+    <string name="pro_model_picker_note">Mit (slower) markierte Modelle können Audio nicht direkt hören, deshalb wird deine Sprache zuerst in Text umgewandelt.</string>
+    <string name="pro_two_choice_scope">Der Live-Modus gilt nur für fortlaufende Gemini-Live-Gespräche. Chats, Foto- und Sprachfragen der Brille, Transkription, Aufgaben und Zusammenfassungen nutzen das Modell außerhalb von Live.</string>
     <string name="pro_select_model">Modell auswählen</string>
-    <string name="pro_model_title">%1$s-Modell</string>
     <string name="pro_close">Schließen</string>
     <string name="pro_cancel_question">Abonnement kündigen?</string>
     <string name="pro_cancel_trial_question">Möchten Sie Ihre kostenlose Testversion jetzt wirklich beenden?</string>
@@ -363,6 +367,15 @@
     <string name="dashboard_phone_assistant">Telefonassistent</string>
     <string name="dashboard_custom_provider">Lokal / Pro / Tasker</string>
     <string name="dashboard_test_voice">Sprache testen</string>
+    <string name="dashboard_start_gemini_live">Gemini Live jetzt starten</string>
+    <string name="live_tip_title">Gemini Live, wann du willst</string>
+    <string name="live_tip_body">Das KI-Modell auf diesem Telefon beantwortet deine Brillenfragen. Um mit Gemini Live zu sprechen, sag einfach &quot;Live starten&quot; oder &quot;Live-Modus beginnen&quot; zu deiner Brille, und der Assistent startet es für dich. Du kannst auch auf der Brillenseite auf Gemini Live jetzt starten tippen.</string>
+    <string name="live_tip_ok">Verstanden</string>
+    <string name="no_local_model_title">Kein lokales Modell heruntergeladen</string>
+    <string name="no_local_model_body">Lokale Modelle ist ausgewählt, aber noch kein Modell ist heruntergeladen. Lade eins herunter (etwa %1$s GB), um Fragen auf deinem Telefon zu beantworten, oder starte Gemini Live im Dashboard.</string>
+    <string name="no_local_model_download">Empfohlenes Modell herunterladen</string>
+    <string name="no_local_model_start_live">Gemini Live starten</string>
+    <string name="no_local_model_later">Später</string>
     <string name="dashboard_gemini_chatgpt_setup">Gemini-/ChatGPT-Automatisierung einrichten</string>
     <string name="dashboard_meizu_title">Meizu MYVU / Star Air</string>
     <string name="dashboard_protocol">Protokoll: %1$s</string>
@@ -425,6 +438,7 @@
     <string name="provider_tasker">Tasker</string>
     <string name="provider_local">Lokal</string>
     <string name="provider_pro">Pro</string>
+    <string name="provider_local_free_live">Lokale Modelle (kostenloses Gemini Live)</string>
     <string name="time_unknown">Unbekannte Zeit</string>
     <string name="time_just_now">Gerade eben</string>
     <string name="time_minutes_ago">vor %1$d Min.</string>
@@ -478,4 +492,6 @@
     <string name="voice_enroll_phrase_1">Hey CyanBridge, was sehe ich gerade vor mir?</string>
     <string name="voice_enroll_phrase_2">Lies das Schild vor mir und sag mir, was darauf steht.</string>
     <string name="voice_enroll_phrase_3">Erinnere mich daran, auf dem Heimweg frisches Brot und Kaffee zu kaufen.</string>
+    <string name="pro_memory_for_cloud">Mein Gedächtnis mit Cloud-Modellen nutzen</string>
+    <string name="pro_memory_for_cloud_note">Aus: Deine persönlichen Fakten, die heutigen Notizen und Suchergebnisse aus dem Gedächtnis bleiben auf diesem Telefon. An: Sie werden mit deinen Fragen und Chats an Cloud-Modelle (Pro und Taskers Gemini) gesendet, damit die Antworten sie nutzen können. Das lokale Modell nutzt sie immer.</string>
 </resources>

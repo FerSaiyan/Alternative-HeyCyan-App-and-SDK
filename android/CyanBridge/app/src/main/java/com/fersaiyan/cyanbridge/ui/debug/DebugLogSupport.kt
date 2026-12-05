@@ -52,6 +52,8 @@ import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticTrigger
 import com.fersaiyan.cyanbridge.ui.hasAccessibilityServicePermission
 import com.fersaiyan.cyanbridge.ui.hasNotificationPermission
+import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelUnavailableException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -403,6 +405,10 @@ object DebugLogSupport {
     }
 
     fun isLocalRuntimeIssue(message: String?, throwable: Throwable? = null): Boolean {
+        // Setup steps and user/system cancellations are not runtime failures, whatever words they contain:
+        // "can't take recordings. Download Gemma 4 E2B (GPU)" used to match "gpu" (log_mwv3s7x5, 2.5.1).
+        if (LocalModelUnavailableException.findIn(throwable) != null) return false
+        if (throwable is CancellationException) return false
         val haystack = buildString {
             if (!message.isNullOrBlank()) append(message)
             if (throwable != null) {
@@ -421,7 +427,12 @@ object DebugLogSupport {
             "litert",
             "vulkan",
             "opencl",
-            "gpu",
+            // Specific GPU failure phrases only; a bare "gpu" also matches model names like "Gemma 4 E2B (GPU)".
+            "gpu delegate",
+            "gpu backend",
+            "gpu accelerator",
+            "gpu init",
+            "gpu memory",
             "llama",
             "gguf",
             "n_gpu_layers",

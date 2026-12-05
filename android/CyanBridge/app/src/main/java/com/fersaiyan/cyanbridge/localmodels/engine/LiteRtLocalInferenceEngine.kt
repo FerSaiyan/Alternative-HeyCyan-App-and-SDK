@@ -66,8 +66,7 @@ class LiteRtLocalInferenceEngine(private val context: Context = MyApplication.CO
     /**
      * System-prompt cache (LiteRT-LM 0.19 [cloneOrNull]): one conversation primed with a request's system turn
      * (prefillPrefaceOnInit), cloned for every request with the same system turn and sampler, so only the user
-     * turn is prefilled (host CPU, Gemma 4 E2B, 653-token spoken-decision turn: first token 4.4-4.8 s -> 0.7-0.9 s;
-     * /mnt/seagate/ML/litertlm-clone-research-20261123/REPORT.md). CPU/GPU only (the NPU executor cannot clone),
+     * turn is prefilled (host CPU, Gemma 4 E2B, 653-token spoken-decision turn: first token 4.4-4.8 s -> 0.7-0.9 s). CPU/GPU only (the NPU executor cannot clone),
      * never persisted, rebuilt after every load. Guarded by [mutex].
      */
     private class PrimedRoot(val key: String, val conversation: Conversation)
@@ -80,7 +79,7 @@ class LiteRtLocalInferenceEngine(private val context: Context = MyApplication.CO
      * (no clone). Guarded by [mutex].
      */
     /**
-     * GPU/NPU system-prompt reuse ("spare", /mnt/seagate/ML/gpu-prefill-research-20261123/REPORT.md): once a spoken
+     * GPU/NPU system-prompt reuse ("spare"): once a spoken
      * question's conversation is gone, its system turn is prefilled into a new conversation in the background (while
      * the answer is spoken), and the next spoken question with the same system turn uses it. No clone, so no KV-cache
      * copies (on the GPU each clone cost two 37.7 MB copies, ~1.3 s each). Device Run, 44 paired questions: first
@@ -98,6 +97,8 @@ class LiteRtLocalInferenceEngine(private val context: Context = MyApplication.CO
     private var preparedPart: PreparedPart? = null
     private var primedRoot: PrimedRoot? = null
     @Volatile private var rootCacheUsable = true
+    /** Qwen3.5/LFM2: clones share the recurrent state, so no clone cache and no spare (LiteRtRecurrentState). */
+    @Volatile private var recurrentStateModel = false
 
     /** Set by [cancelGeneration] (logged when the stopped turn fails). */
     @Volatile private var cancelRequested = false
@@ -166,7 +167,8 @@ class LiteRtLocalInferenceEngine(private val context: Context = MyApplication.CO
             closePreparedPartLocked()
             closeSpareLocked()
             closeEngineLocked()
-            rootCacheUsable = true
+            recurrentStateModel = LiteRtRecurrentState.isRecurrent(modelPath)
+            rootCacheUsable = !recurrentStateModel
             engine = loadOutcome.first
             this@LiteRtLocalInferenceEngine.modelPath = modelPath
             activeLoadConfig = effectiveConfig
@@ -286,6 +288,7 @@ class LiteRtLocalInferenceEngine(private val context: Context = MyApplication.CO
                     "model is compiled for ${target.vendor.label} ${target.socModel}, this phone is ${npu.vendor?.label.orEmpty()} ${npu.socModel}"
                 }
             }
+            applyNpuExecutorDefaults()
             val npuBackend = Backend.NPU(nativeLibraryDir = LiteRtNpuSupport.dispatchDir(context, npu))
             createInitializedEngine(
                 modelPath = modelPath,
@@ -1025,7 +1028,7 @@ class LiteRtLocalInferenceEngine(private val context: Context = MyApplication.CO
      * cache): a system turn worth prefilling ahead of time.
      */
     private suspend fun spareEligible(config: GenerationConfig): Boolean =
-        promptCacheEnabled && config.audioPath != null && (config.imagePaths.isEmpty() || config.photoNote != null) &&
+        promptCacheEnabled && !recurrentStateModel && config.audioPath != null && (config.imagePaths.isEmpty() || config.photoNote != null) &&
             config.decideOnce == null &&
             config.systemInstruction.orEmpty().trim().length >= MIN_CACHED_SYSTEM_CHARS &&
             mutex.withLock { activeLoadResult?.activeBackend } != LocalComputeBackend.CPU
@@ -1056,7 +1059,7 @@ class LiteRtLocalInferenceEngine(private val context: Context = MyApplication.CO
      */
     suspend fun primeSystemTurn(config: GenerationConfig) {
         val base = config.copy(prompt = "", audioPath = null, imagePaths = emptyList(), session = null, turnContext = null, photoNote = null)
-        if (!promptCacheEnabled || base.systemInstruction.orEmpty().trim().length < MIN_CACHED_SYSTEM_CHARS) return
+        if (!promptCacheEnabled || recurrentStateModel || base.systemInstruction.orEmpty().trim().length < MIN_CACHED_SYSTEM_CHARS) return
         val backend = mutex.withLock { activeLoadResult?.activeBackend.takeIf { engine != null } } ?: return
         if (backend == LocalComputeBackend.CPU) {
             operationMutex.withLock {

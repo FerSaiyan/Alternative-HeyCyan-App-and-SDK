@@ -1,5 +1,12 @@
 package com.fersaiyan.cyanbridge.shared.ui.glasses
 
+import com.fersaiyan.cyanbridge.shared.ui.ascii.DangerScene
+import com.fersaiyan.cyanbridge.shared.ui.ascii.TransferScene
+import com.fersaiyan.cyanbridge.shared.ui.ascii.SyncTrayScene
+import com.fersaiyan.cyanbridge.shared.ui.ascii.OfflineScene
+import com.fersaiyan.cyanbridge.shared.ui.ascii.GlassesScene
+import com.fersaiyan.cyanbridge.shared.ui.ascii.AsciiGround
+import com.fersaiyan.cyanbridge.shared.ui.ascii.AsciiAnimation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.Search
@@ -22,6 +29,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.style.TextAlign
 import com.fersaiyan.cyanbridge.shared.generated.resources.dashboard_connecting
+import com.fersaiyan.cyanbridge.shared.generated.resources.dashboard_start_gemini_live
 import com.fersaiyan.cyanbridge.shared.generated.resources.mentra_ota_open_button
 import com.fersaiyan.cyanbridge.shared.generated.resources.dashboard_conn_bluetooth_unavailable
 import com.fersaiyan.cyanbridge.shared.generated.resources.dashboard_conn_disconnecting
@@ -615,6 +623,20 @@ private fun StatusCard(state: GlassesDashboardUiState) {
             modifier = Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            // Syncing: photos hop from the glasses to the phone, then drop into the tray at 100%.
+            // Connected: the smartglasses turn slowly. Otherwise the link is broken and the bars keep trying.
+            val scene = when {
+                state.transfer.isVisible -> if ((state.transfer.progress ?: 0f) >= 1f) SyncTrayScene else TransferScene
+                state.connectionLabel.startsWith("Connected") -> GlassesScene
+                else -> OfflineScene
+            }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                AsciiAnimation(
+                    scene,
+                    Modifier.widthIn(max = if (scene == OfflineScene) 240.dp else 280.dp).fillMaxWidth(),
+                    ground = AsciiGround.SecondaryContainer,
+                )
+            }
             Text(
                 text = stringResource(Res.string.dashboard_glasses_status),
                 style = MaterialTheme.typography.labelLarge,
@@ -1001,6 +1023,19 @@ private fun GlassesAssistantControls(
             onSecondary = { onAction(GlassesDashboardAction.TestImageQuestion) },
             secondaryEnabled = state.imageQueryEnabled,
         )
+        if (state.showStartGeminiLive && state.assistantMode == GlassesAssistantMode.CUSTOM_AI_PROVIDER) {
+            // Questions answer on the phone; Live starts when asked for (the decision model's [live] route) or here.
+            OutlinedButton(
+                onClick = { onAction(GlassesDashboardAction.StartGeminiLive) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("start_gemini_live"),
+                shapes = ButtonDefaults.shapes(),
+            ) {
+                Text(stringResource(Res.string.dashboard_start_gemini_live))
+            }
+        }
         if (state.showAiWakeWordRouting) {
             AiWakeWordRouteControls(state, onAction)
         }
@@ -1017,7 +1052,6 @@ private fun GlassesAssistantControls(
             )
             ConnectedChoiceRow {
                 listOf(
-                    0 to stringResource(Res.string.dashboard_live_image_only_first),
                     2 to stringResource(Res.string.dashboard_live_image_every_turn),
                     3 to stringResource(Res.string.dashboard_live_image_video),
                 ).forEachIndexed { index, (seconds, label) ->
@@ -1028,7 +1062,7 @@ private fun GlassesAssistantControls(
                             onAction(GlassesDashboardAction.SetGeminiLiveImageDelay(seconds))
                         },
                         index = index,
-                        count = 3,
+                        count = 2,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("gemini_live_image_delay_$seconds"),
@@ -1202,7 +1236,9 @@ private fun MetaRaybanControls(
                 when (action) {
                     MetaPairingIssueAction.INSTALL_META_AI,
                     MetaPairingIssueAction.OPEN_META_AI -> onAction(GlassesDashboardAction.MetaOpenMetaAi)
-                    MetaPairingIssueAction.OPEN_PAIRING -> onAction(GlassesDashboardAction.MetaOpenPairing)
+                    // The pairing screen offers Meta AI's update page (it needs an Activity).
+                    MetaPairingIssueAction.OPEN_PAIRING,
+                    MetaPairingIssueAction.UPDATE_GLASSES -> onAction(GlassesDashboardAction.MetaOpenPairing)
                     // The invite form on the website (it used to open the pairing screen instead).
                     MetaPairingIssueAction.REQUEST_ACCESS -> runCatching { uriHandler.openUri(META_BETA_ACCESS_URL) }
                 }
@@ -1736,7 +1772,7 @@ private fun OtaFirmwareSourcePickerDialog(
                     )
                     Text(stringResource(Res.string.dashboard_ota_acknowledge))
                 }
-                OtaFirmwareSource.entries.forEach { source ->
+                OtaFirmwareSource.offered.forEach { source ->
                     OutlinedButton(
                         enabled = riskAcknowledged,
                         onClick = { onSourceSelected(source) },
@@ -2027,11 +2063,8 @@ internal fun WarningDialogIcon() {
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
         shape = MaterialTheme.shapes.large,
     ) {
-        Icon(
-            imageVector = Icons.Outlined.WarningAmber,
-            contentDescription = null,
-            modifier = Modifier.padding(12.dp),
-        )
+        // Solid warning triangle with the "!" cut out, a ripple, a short shake and hazard tape.
+        AsciiAnimation(DangerScene, Modifier.width(104.dp).padding(8.dp), ground = AsciiGround.ErrorContainer)
     }
 }
 

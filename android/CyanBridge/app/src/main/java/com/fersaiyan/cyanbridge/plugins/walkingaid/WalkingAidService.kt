@@ -21,8 +21,10 @@ import com.fersaiyan.cyanbridge.devices.metarayban.MetaRaybanManager
 import com.fersaiyan.cyanbridge.media.autocapture.AutoAudioCapturePrefs
 import com.fersaiyan.cyanbridge.media.autocapture.AutoAudioCaptureService
 import com.fersaiyan.cyanbridge.audio.MeetingCapturePrefs
-import com.fersaiyan.cyanbridge.ai.router.CliRelayClient
+import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.DepthAccelerator
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.DepthResult
+import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.DetectedObject
+import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.WalkingAidGroundConfirmer
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.DetectionResult
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.LiteRtVisionBackend
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.VisionBackend
@@ -36,6 +38,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.delay
@@ -48,8 +51,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -81,7 +82,16 @@ class WalkingAidService : Service() {
     private val imageCapture by lazy { WalkingAidImageCapture(this) }
     private val motionEstimator by lazy { WalkingAidCameraMotionEstimator(this) }
     private val hazardTracker = WalkingAidHazardTracker()
-    private val depthMutex = Mutex()
+
+    /** A frame YOLO finished, handed to the depth worker (it owns [frame]'s bitmap copy). */
+    private class DepthRequest(val frame: VisionFrame, val objects: List<DetectedObject>, val liveVideo: Boolean)
+    private var depthWorkerJob: Job? = null
+    private var depthRequests = Channel<DepthRequest>(Channel.CONFLATED) { it.frame.bitmap.recycle() }
+    private val depthBusy = AtomicBoolean(false)
+    @Volatile private var depthAccelerator: DepthAccelerator? = null
+    @Volatile private var lastDepthStartAtMs = 0L
+    @Volatile private var depthIntervalMs = WalkingAidDepthSchedule.MIN_INTERVAL_MS
+    private val groundConfirmer = WalkingAidGroundConfirmer()
     private val latestFrameSequence = AtomicLong(0L)
     private val lastCaptureStartAtMs = AtomicLong(0L)
     private val lastMeasuredCaptureMs = AtomicLong(0L)
@@ -93,6 +103,13 @@ class WalkingAidService : Service() {
 
     private var tts: TtsSpeaker? = null
     private var runtimeInitialized = false
+    /** Completes when the session goal is known (or not asked): Explore narration starts after it. */
+    @Volatile private var goalSettled = CompletableDeferred<Unit>().apply { complete(Unit) }
+    @Volatile private var lastHistorySavedAtMs = 0L
+    @Volatile private var lastNotificationAtMs = 0L
+    @Volatile private var lastAssistantBusyAtMs = 0L
+    private val pendingSpeech = java.util.concurrent.atomic.AtomicReference<Pair<String, Long>?>(null)
+    private var pendingSpeechJob: Job? = null
     private var safetyDisclaimerSpoken = false
     private var wasAutoAudioEnabled = false
 
@@ -225,7 +242,7 @@ class WalkingAidService : Service() {
             WalkingAidPreferences.getCaptureIntervalSeconds(this),
         )
 
-        if (!isMetaRayban && !areGlassesConnected()) {
+        if (!isMetaRayban && !WalkingAidTestHooks.videoActive && !areGlassesConnected()) {
             Log.w(TAG, "Glasses not connected")
             reportFailure(getString(com.fersaiyan.cyanbridge.R.string.walking_aid_not_connected))
             RUNNING.set(false)
@@ -265,47 +282,85 @@ class WalkingAidService : Service() {
         if (!motionEstimator.start()) {
             Log.w(TAG, "Rotation-vector sensor unavailable; temporal tracking will run without camera-motion compensation")
         }
+        // The safety notice finishes before the goal question starts: they are spoken by two speech engines.
+        val safetyNotice = CompletableDeferred<Boolean>()
         if (activeMode == WalkingAidMode.WALKING && WalkingAidPreferences.isSafetyDisclaimerEnabled(this)) {
-            speakTts("Safety notice: check path carefully. ")
+            val notice = localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_safety_notice)
+            // The speech engine was created just now; speaking before it is ready drops the notice.
+            scope.launch(Dispatchers.Main) {
+                tts?.awaitReady(5_000L)
+                if (speakTts(notice, safetyNotice, kind = "system") == null) safetyNotice.complete(false)
+            }
             safetyDisclaimerSpoken = true
+        } else {
+            safetyNotice.complete(true)
         }
+        lastHistorySavedAtMs = 0L
+        lastNotificationAtMs = 0L
+        latestQuestionFrame = null
 
         // Initialize LiteRT Vision Backend (NPU -> GPU -> CPU hierarchy)
-        visionBackend = LiteRtVisionBackend(this, loadDepth = activeMode == WalkingAidMode.WALKING)
+        // Depth only feeds the step/curb warning: with it off, no depth model is created, loaded or run.
+        visionBackend = LiteRtVisionBackend(
+            this,
+            loadDepth = activeMode == WalkingAidMode.WALKING && WalkingAidPreferences.isDepthEnabled(this),
+        )
         // Detectors installed before their NPU builds existed get them now (used from the next start).
         scope.launch(Dispatchers.IO) { WalkingAidModelInstaller.ensureNpuCompanions(this@WalkingAidService) }
         val accelInfo = visionBackend?.acceleratorInfo()
         Log.i(TAG, "Vision engine active: ${accelInfo?.details}")
+        startDepthWorker(videoMode != WalkingAidVideoMode.PERIODIC_PHOTOS)
         val detectorOnNpu = accelInfo?.type == AcceleratorType.NPU_ON_DEVICE
 
         // Ride and bus help: ask the session goal, then read plates or bus signs that YOLO finds.
-        reader = WalkingAidReader(this, scope) { speakTts(it) }
+        reader = WalkingAidReader(this, scope) { speakWhenAssistantIdle(it, kind = "reader") }
+        goalSettled = CompletableDeferred()
         if (WalkingAidPreferences.isGoalQuestionEnabled(this)) {
-            goalJob = scope.launch { askSessionGoal() }
+            goalJob = scope.launch {
+                try {
+                    withTimeoutOrNull(15_000L) { safetyNotice.await() }
+                    askSessionGoal()
+                } finally {
+                    goalSettled.complete(Unit)
+                }
+            }
+        } else {
+            goalSettled.complete(Unit)
         }
 
         if (activeMode == WalkingAidMode.EXPLORE) {
             exploreNarrationJob = scope.launch {
+                // Narration never talks over the goal question (its recording would hear it).
+                goalSettled.await()
                 while (isActive) {
-                    if (!WalkingAidPreferences.isTtsEnabled(this@WalkingAidService)) {
+                    if (!WalkingAidPreferences.isTtsEnabled(this@WalkingAidService) || assistantBusy()) {
                         delay(100)
                         continue
                     }
-                    val announcement = exploreEngine.nextAnnouncement()
-                    if (announcement == null) {
+                    val fast = WalkingAidPreferences.isFastNarration(this@WalkingAidService)
+                    val groups = WalkingAidPacing.groupsPerUtterance(fast, WalkingAidPreferences.getSpeechRate(this@WalkingAidService))
+                    val announcements = exploreEngine.nextAnnouncements(max = groups)
+                    if (announcements.isEmpty()) {
                         delay(100)
                         continue
                     }
-                    val spoken = speakExplore(announcement)
-                    if (spoken) exploreEngine.complete(announcement)
-                    delay(if (spoken) WalkingAidPreferences.getAnnouncementPauseMs(this@WalkingAidService) else 500L)
+                    // A group is heard once its words were spoken (all of them when the sentence completes).
+                    val heard = speakExplore(announcements)
+                    heard.forEach(exploreEngine::complete)
+                    val spoken = heard.size == announcements.size
+                    delay(
+                        if (spoken) {
+                            WalkingAidPacing.pauseAfterSpeechMs(WalkingAidPreferences.getAnnouncementPauseMs(this@WalkingAidService), fast)
+                        } else {
+                            WalkingAidPacing.retryDelayMs(fast)
+                        },
+                    )
                 }
             }
         }
 
         // 1. Launch dedicated Vision Worker (decoupled from camera acquisition rate)
         visionWorkerJob = scope.launch {
-            var frameCount = 0
             var previousFrame: VisionFrame? = null
             var frameEnrichment: Job? = null
             try {
@@ -322,16 +377,8 @@ class WalkingAidService : Service() {
                 previousFrame = frame
                 val frameSequence = latestFrameSequence.incrementAndGet()
 
-                val imageSource = WalkingAidPreferences.getImageDescriptionSource(this@WalkingAidService)
                 val depthSource = WalkingAidPreferences.getDepthSource(this@WalkingAidService)
-                val customInstructions = WalkingAidPreferences.getCustomPrompt(this@WalkingAidService)
                 val focusDescription = WalkingAidPreferences.getModelFocusDescription(this@WalkingAidService)
-                val promptSuffix = customInstructions.takeIf { it.isNotBlank() }
-                    ?.let { "\nAdditional user instructions: $it" }
-                    .orEmpty()
-                val focusSuffix = focusDescription.takeIf { it.isNotBlank() }
-                    ?.let { "\nThe user especially wants help noticing: $it" }
-                    .orEmpty()
 
                 // While Gemma answers on the GPU, YOLO there would slow both down: skip frames until it is done.
                 // NPU detectors interleave with Gemma's steps and keep running.
@@ -357,54 +404,70 @@ class WalkingAidService : Service() {
                     frameTimestampMs = frame.timestampMs,
                 ) else null
                 if (activeMode == WalkingAidMode.EXPLORE) {
-                    exploreEngine.update(detectionResult, frame.timestampMs)
+                    exploreEngine.update(detectionResult, frame.timestampMs, cameraMotion = cameraMotion)
+                }
+                if (WalkingAidTestHooks.events != null) {
+                    WalkingAidTestHooks.emit(
+                        "frame",
+                        "t=${frame.timestampMs} ms=${rawDetection.totalTimeMs} dx=${"%.3f".format(Locale.ROOT, cameraMotion.deltaXNormalized)} objs=" +
+                            detectionResult.objects.joinToString(",") { "${it.label}@${it.position}#${it.trackId}" },
+                    )
                 }
                 if (!rawDetection.isError) reader?.onFrame(frame.bitmap, detectionResult.objects)
                 if (warningDecision?.shouldWarn == true && isFrameCurrent(frameSequence, frame)) {
-                    speakWarning(warningDecision.message)
+                    warn(warningDecision)
                 }
 
-                // Saving history is outside the immediate local-warning critical path.
-                if (frame.sourcePath == null) frame = frame.copy(sourcePath = saveVideoFrame(frame))
+                // Saving history is outside the immediate local-warning critical path. Video frames arrive several
+                // times a second: keep one per second (plus every warning or error) in the history, which also limits
+                // cloud enrichment to those frames and the prefs/JPEG writes to about one per second.
+                val isVideoFrame = frame.sourcePath == null
+                val keepInHistory = !isVideoFrame || detectionResult.isError || warningDecision?.shouldWarn == true ||
+                    frame.timestampMs - lastHistorySavedAtMs >= VIDEO_HISTORY_INTERVAL_MS
+                if (keepInHistory) {
+                    lastHistorySavedAtMs = frame.timestampMs
+                    if (isVideoFrame) frame = frame.copy(sourcePath = saveVideoFrame(frame))
+                    frame.sourcePath?.let { latestQuestionFrame = it to frame.timestampMs }
 
-                // Store historical entry for GUI thumbnail playback and Q&A
-                val descText = if (detectionResult.isError) {
-                    "System Error: ${detectionResult.errorMessage ?: "Vision backend error"}"
-                } else if (activeMode == WalkingAidMode.EXPLORE && detectionResult.objects.isNotEmpty()) {
-                    detectionResult.objects.groupingBy { it.label to it.position }.eachCount()
-                        .map { (key, count) ->
-                            WalkingAidSceneFormatter.format(
-                                this@WalkingAidService,
-                                ExploreObjectGroup(key.first, key.second, count),
-                            )
-                        }.joinToString(" ")
-                } else if (detectionResult.objects.isNotEmpty()) {
-                    "Detected: " + detectionResult.objects.joinToString(", ") { "${it.label} (${it.position})" }
-                } else {
-                    "No supported hazards detected"
-                }
+                    // Store historical entry for GUI thumbnail playback and Q&A
+                    val descText = if (detectionResult.isError) {
+                        "System Error: ${detectionResult.errorMessage ?: "Vision backend error"}"
+                    } else if (activeMode == WalkingAidMode.EXPLORE && detectionResult.objects.isNotEmpty()) {
+                        detectionResult.objects.groupingBy { it.label to it.position }.eachCount()
+                            .map { (key, count) ->
+                                WalkingAidSceneFormatter.format(
+                                    this@WalkingAidService,
+                                    ExploreObjectGroup(key.first, key.second, count),
+                                )
+                            }.joinToString(" ")
+                    } else if (detectionResult.objects.isNotEmpty()) {
+                        "Detected: " + detectionResult.objects.joinToString(", ") { "${it.label} (${it.position})" }
+                    } else {
+                        "No supported hazards detected"
+                    }
 
-                if (detectionResult.isError) {
-                    val errDetail = detectionResult.errorMessage ?: "Vision model error"
-                    Log.e(TAG, "WalkingAid detection error: $errDetail")
-                    val intervalSec = WalkingAidPreferences.getCaptureIntervalSeconds(this@WalkingAidService)
-                    WalkingAidNotificationHelper.updateNotification(
-                        this@WalkingAidService,
-                        "Vision Error: $errDetail",
-                        intervalSec,
+                    if (detectionResult.isError) {
+                        val errDetail = detectionResult.errorMessage ?: "Vision model error"
+                        Log.e(TAG, "WalkingAid detection error: $errDetail")
+                        val intervalSec = WalkingAidPreferences.getCaptureIntervalSeconds(this@WalkingAidService)
+                        WalkingAidNotificationHelper.updateNotification(
+                            this@WalkingAidService,
+                            "Vision Error: $errDetail",
+                            intervalSec,
+                        )
+                    }
+
+                    val record = SceneRecord(
+                        timestampMs = frame.timestampMs,
+                        imagePath = frame.sourcePath ?: "",
+                        description = descText,
+                        depthDescription = null,
+                        stateDecision = if (detectionResult.isError || warningDecision?.shouldWarn == true) StateDecision.WARN else StateDecision.SKIP,
                     )
+                    val maxHistory = WalkingAidPreferences.getImageHistoryMaxCount(this@WalkingAidService)
+                    WalkingAidImageStore.addRecord(record, maxHistory)
+                    WalkingAidImageStore.persist(this@WalkingAidService, maxHistory)
                 }
-
-                val record = SceneRecord(
-                    timestampMs = frame.timestampMs,
-                    imagePath = frame.sourcePath ?: "",
-                    description = descText,
-                    depthDescription = null,
-                    stateDecision = if (detectionResult.isError || warningDecision?.shouldWarn == true) StateDecision.WARN else StateDecision.SKIP,
-                )
-                val maxHistory = WalkingAidPreferences.getImageHistoryMaxCount(this@WalkingAidService)
-                WalkingAidImageStore.addRecord(record, maxHistory)
-                WalkingAidImageStore.persist(this@WalkingAidService, maxHistory)
 
                 // Update real-time telemetry notification
                 val accel = backend.acceleratorInfo()
@@ -419,58 +482,23 @@ class WalkingAidService : Service() {
                 val statusMsg = "LiteRT (${accel.type.name.take(3)}): ${detectionResult.objects.size} obj, " +
                     "${analysisMs}ms analyze, ${captureToDecisionMs}ms total, " +
                     String.format("%.2f fps cadence", measuredFps)
-                WalkingAidNotificationHelper.updateNotification(this@WalkingAidService, statusMsg, (measuredCadenceMs / 1000).toInt().coerceAtLeast(1))
-
-                if (activeMode == WalkingAidMode.EXPLORE) {
-                    frameCount++
-                    continue
+                // Android drops notification updates faster than a few per second; once a second is plenty.
+                if (System.currentTimeMillis() - lastNotificationAtMs >= 1_000L) {
+                    lastNotificationAtMs = System.currentTimeMillis()
+                    WalkingAidNotificationHelper.updateNotification(this@WalkingAidService, statusMsg, (measuredCadenceMs / 1000).toInt().coerceAtLeast(1))
                 }
 
-                // Depth and cloud context are cancellable enrichments and never delay local TTS.
-                val processedFrameCount = frameCount
+                if (activeMode == WalkingAidMode.EXPLORE) continue
+
+                // Local depth: its own worker and cadence (WalkingAidDepthSchedule), handed this frame right after YOLO.
                 val depthEnabled = WalkingAidPreferences.isDepthEnabled(this@WalkingAidService)
-                val needsDepthBitmap = depthEnabled && depthSource == "local" &&
-                    (processedFrameCount % 3 == 0 || detectionResult.objects.any { it.approaching })
-                val depthBitmap = if (needsDepthBitmap) frame.bitmap.copy(Bitmap.Config.ARGB_8888, false) else null
-                val enrichmentFrame = frame.copy(bitmap = depthBitmap ?: frame.bitmap)
-                // Child jobs keep the backend alive through shutdown. Local depth owns a copy
-                // so cancellation of slow native inference cannot hold up the next YOLO frame.
-                frameEnrichment = launch(start = CoroutineStart.UNDISPATCHED) {
-                    try {
-                        coroutineScope {
-                            if (depthEnabled) {
-                                launch {
-                                    enrichDepth(
-                                        frame = enrichmentFrame,
-                                        frameSequence = frameSequence,
-                                        frameCount = processedFrameCount,
-                                        detectionResult = detectionResult,
-                                        backend = backend,
-                                        depthSource = depthSource,
-                                        focusDescription = focusDescription,
-                                        promptSuffix = promptSuffix,
-                                        focusSuffix = focusSuffix,
-                                    )
-                                }
-                            }
-                            if (imageSource == "cloud") {
-                                launch {
-                                    enrichCloudDescription(
-                                        frame = enrichmentFrame,
-                                        frameSequence = frameSequence,
-                                        promptSuffix = promptSuffix,
-                                        focusSuffix = focusSuffix,
-                                    )
-                                }
-                            }
-                        }
-                    } finally {
-                        depthBitmap?.recycle()
-                    }
+                if (depthEnabled && depthSource == "local" && !rawDetection.isError) {
+                    offerDepth(frame, detectionResult.objects, videoMode != WalkingAidVideoMode.PERIODIC_PHOTOS)
                 }
-                enrichmentJob = frameEnrichment
-
-                frameCount++
+                // Owner, 2026-12-03: Walking Aid's vision (detection, depth) stays on the phone; only questions the
+                // wearer asks may use the cloud. Cloud depth and cloud scene descriptions were removed.
+                frameEnrichment = null
+                frameEnrichment?.let { enrichmentJob = it }
             }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -562,45 +590,99 @@ class WalkingAidService : Service() {
         }
     }
 
-    private suspend fun enrichDepth(
-        frame: VisionFrame,
-        frameSequence: Long,
-        frameCount: Int,
-        detectionResult: DetectionResult,
-        backend: VisionBackend,
-        depthSource: String,
-        focusDescription: String,
-        promptSuffix: String,
-        focusSuffix: String,
-    ) {
-        if (!isFrameCurrent(frameSequence, frame)) return
-        val depthResult = if (depthSource == "cloud") {
-            val imagePath = frame.sourcePath?.takeIf { it.isNotBlank() && File(it).exists() } ?: return
-            val modelOverride = WalkingAidPreferences.getDepthModelOverride(this)
-            val prompt = "Analyze relative depth, ground steps, curbs, and drop-offs in this image for a walking aid assistant.$focusSuffix$promptSuffix"
-            val reply = CliRelayClient.imageQuery(this, imagePath, prompt, modelOverride = modelOverride)
-                .getOrNull()
-                ?.takeIf { it.isNotBlank() }
-                ?: return
-            DepthResult(
-                relativeDepthSummary = reply,
-                groundDiscontinuityDetected = listOf("step", "curb", "drop", "hole", "stair")
-                    .any { reply.contains(it, ignoreCase = true) },
-                closestRegion = "center",
-            )
-        } else {
-            val shouldEstimate = frameCount % 3 == 0 || detectionResult.objects.any { it.approaching }
-            if (!shouldEstimate) return
-            depthMutex.withLock {
-                if (!isFrameCurrent(frameSequence, frame)) return
-                backend.estimateDepth(frame)
-            } ?: return
+    /**
+     * The local depth worker: opens the depth model off the frame path (NPU -> GPU -> CPU), then runs it on the frames
+     * [offerDepth] hands over. Depth is never cancelled by newer frames: a result counts while its frame is younger
+     * than WalkingAidDepthSchedule.maxFrameAgeMs.
+     */
+    private fun startDepthWorker(liveVideo: Boolean) {
+        depthAccelerator = null
+        depthBusy.set(false)
+        lastDepthStartAtMs = 0L
+        depthIntervalMs = WalkingAidDepthSchedule.MIN_INTERVAL_MS
+        groundConfirmer.reset()
+        if (activeMode != WalkingAidMode.WALKING || !WalkingAidPreferences.isDepthEnabled(this) ||
+            WalkingAidPreferences.getDepthSource(this) != "local"
+        ) {
+            return
         }
+        depthRequests = Channel(Channel.CONFLATED) { it.frame.bitmap.recycle() }
+        val requests = depthRequests
+        depthWorkerJob = scope.launch {
+            val accelerator = runCatching { visionBackend?.depthAccelerator() }
+                .onFailure { Log.w(TAG, "Depth model did not open", it) }
+                .getOrNull()
+            Log.i(TAG, "Local depth: ${accelerator ?: "off (no depth model)"}" +
+                if (accelerator == DepthAccelerator.CPU && liveVideo) " - CPU depth is photo-mode only" else "")
+            WalkingAidTestHooks.emit("depth_ready", "accel=${accelerator ?: "none"}")
+            depthAccelerator = accelerator
+            try {
+                for (request in requests) {
+                    try {
+                        runLocalDepth(request)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        Log.w(TAG, "Local depth failed on a frame", error)
+                    } finally {
+                        request.frame.bitmap.recycle()
+                        depthBusy.set(false)
+                    }
+                }
+            } finally {
+                requests.close()
+            }
+        }
+    }
 
-        if (!isFrameCurrent(frameSequence, frame)) return
+    /** Hands [frame] (just analysed by YOLO) to the depth worker when the schedule allows; copies its bitmap then. */
+    private fun offerDepth(frame: VisionFrame, objects: List<DetectedObject>, liveVideo: Boolean) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!WalkingAidDepthSchedule.shouldStart(
+                nowMs = now,
+                lastStartMs = lastDepthStartAtMs,
+                intervalMs = depthIntervalMs,
+                accelerator = depthAccelerator,
+                liveVideo = liveVideo,
+                generatingOn = LocalChatSessionManager.generatingBackend(),
+                busy = depthBusy.get(),
+            )
+        ) {
+            return
+        }
+        val copy = frame.bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return
+        depthBusy.set(true)
+        lastDepthStartAtMs = now
+        if (depthRequests.trySend(DepthRequest(frame.copy(bitmap = copy), objects, liveVideo)).isFailure) {
+            copy.recycle()
+            depthBusy.set(false)
+        }
+    }
+
+    private suspend fun runLocalDepth(request: DepthRequest) {
+        val backend = visionBackend ?: return
+        val frame = request.frame
+        val result = backend.estimateDepth(frame, request.objects) ?: return
+        depthIntervalMs = WalkingAidDepthSchedule.intervalMs(result.modelTimeMs)
+        // Spoken only once confirmed in two consecutive results, and only for the band ahead (the warning says "ahead").
+        val confirmed = groundConfirmer.update(result.groundBands, frame.timestampMs)?.takeIf { it.band == 1 }
+        val ageMs = (System.currentTimeMillis() - frame.timestampMs).coerceAtLeast(0L)
+        WalkingAidTestHooks.emit(
+            "depth",
+            "t=${frame.timestampMs} accel=${result.accelerator} ms=${result.inferenceTimeMs} model_ms=${result.modelTimeMs} " +
+                "age=$ageMs bands=" + result.groundBands.joinToString(",") { it?.kind?.name ?: "-" } +
+                " confirmed=${confirmed?.kind ?: "-"}",
+        )
+        if (ageMs > WalkingAidDepthSchedule.maxFrameAgeMs(request.liveVideo)) return
+        reportDepth(frame, result.copy(groundDiscontinuityDetected = confirmed != null),
+            WalkingAidPreferences.getModelFocusDescription(this))
+    }
+
+    /** History note for the frame, plus the spoken warning when [depth] reports a ground hazard. */
+    private fun reportDepth(frame: VisionFrame, depth: DepthResult, focusDescription: String) {
         val depthDecision = WalkingAidWarningEngine.evaluate(
             detection = DetectionResult(objects = emptyList()),
-            depth = depthResult,
+            depth = depth,
             focusDescription = focusDescription,
             frameTimestampMs = frame.timestampMs,
         )
@@ -608,38 +690,11 @@ class WalkingAidService : Service() {
         WalkingAidImageStore.enrichRecord(
             context = this,
             timestampMs = frame.timestampMs,
-            depthDescription = depthResult.relativeDepthSummary,
+            depthDescription = depth.relativeDepthSummary,
             stateDecision = if (depthDecision.shouldWarn) StateDecision.WARN else null,
             maxHistory = maxHistory,
         )
-        if (depthDecision.shouldWarn && isFrameCurrent(frameSequence, frame)) {
-            speakWarning(depthDecision.message)
-        }
-    }
-
-    private suspend fun enrichCloudDescription(
-        frame: VisionFrame,
-        frameSequence: Long,
-        promptSuffix: String,
-        focusSuffix: String,
-    ) {
-        val imagePath = frame.sourcePath?.takeIf { it.isNotBlank() && File(it).exists() } ?: return
-        if (!isFrameCurrent(frameSequence, frame)) return
-        val modelOverride = WalkingAidPreferences.getImageDescriptionModelOverride(this)
-        val prompt = "Describe visible obstacles, vehicles, people, and walking hazards concisely.$focusSuffix$promptSuffix"
-        val reply = CliRelayClient.imageQuery(this, imagePath, prompt, modelOverride = modelOverride)
-            .getOrNull()
-            ?.trim()
-            ?.takeIf { it.isNotBlank() }
-            ?: return
-        if (!isFrameCurrent(frameSequence, frame)) return
-        val maxHistory = WalkingAidPreferences.getImageHistoryMaxCount(this)
-        WalkingAidImageStore.enrichRecord(
-            context = this,
-            timestampMs = frame.timestampMs,
-            description = reply,
-            maxHistory = maxHistory,
-        )
+        if (depthDecision.shouldWarn) warn(depthDecision)
     }
 
     private fun isFrameCurrent(frameSequence: Long, frame: VisionFrame): Boolean {
@@ -648,28 +703,89 @@ class WalkingAidService : Service() {
             ageMs <= WalkingAidWarningEngine.MAX_WARNING_FRAME_AGE_MS
     }
 
+    /** Says a Walking warning; urgent ones (approaching, step or curb) also vibrate the phone. */
+    private fun warn(decision: WarningDecision) {
+        if (activeMode != WalkingAidMode.WALKING) return
+        speakWarning(WalkingAidSceneFormatter.warning(this, decision, clockHour(decision.position, decision.centerX)))
+        if (WalkingAidHaptics.vibratesFor(decision.kind)) {
+            WalkingAidTestHooks.emit("vibrate", "kind=${decision.kind}")
+            WalkingAidHaptics.vibrateWarning(this)
+        }
+    }
+
+    /** Clock hour for a direction when the wearer chose clock directions; null keeps left / ahead / right. */
+    private fun clockHour(position: String?, centerX: Float?): Int? {
+        if (centerX == null || position == "around" || !WalkingAidPreferences.isClockDirections(this)) return null
+        return WalkingAidDirections.clockHour(centerX, WalkingAidDirections.horizontalFovDegrees(DeviceProfileStore.selectedClass(this)))
+    }
+
     @Synchronized
     private fun speakWarning(message: String) {
         if (activeMode != WalkingAidMode.WALKING || message.isBlank() || !WalkingAidPreferences.isTtsEnabled(this)) return
-        scope.launch(Dispatchers.Main) { if (RUNNING.get()) speakTts(message) }
+        scope.launch(Dispatchers.Main) { if (RUNNING.get()) speakTts(message, kind = "warning", flush = true) }
     }
 
-    private suspend fun speakExplore(announcement: ExploreAnnouncement): Boolean {
+    /**
+     * The assistant is listening to or answering a question (glasses button, wake word, the goal question): Walking
+     * Aid holds its narration and reader messages until it has been quiet for [ASSISTANT_HOLD_OFF_MS], so neither
+     * talks over the other and the question recording does not hear Walking Aid. Hazard warnings are not held.
+     */
+    private fun assistantBusy(): Boolean {
+        val busy = com.fersaiyan.cyanbridge.audio.AudioSessionCoordinator.isSpeechBusy() ||
+            com.fersaiyan.cyanbridge.ai.questions.GlassesQuestions.get(this).isQuestionActive()
+        val now = System.currentTimeMillis()
+        if (busy) lastAssistantBusyAtMs = now
+        return busy || now - lastAssistantBusyAtMs < ASSISTANT_HOLD_OFF_MS
+    }
+
+    /** Speaks [message] now, or once the assistant is quiet; a newer message replaces an older one, stale ones drop. */
+    private fun speakWhenAssistantIdle(message: String, kind: String) {
+        if (!assistantBusy()) {
+            scope.launch(Dispatchers.Main) { if (RUNNING.get()) speakTts(message, kind = kind, flush = true) }
+            return
+        }
+        WalkingAidTestHooks.emit("hold", "kind=$kind text=$message")
+        pendingSpeech.set(message to System.currentTimeMillis())
+        if (pendingSpeechJob?.isActive == true) return
+        pendingSpeechJob = scope.launch {
+            while (isActive && RUNNING.get()) {
+                delay(200)
+                if (assistantBusy()) continue
+                val (text, queuedAt) = pendingSpeech.getAndSet(null) ?: break
+                if (System.currentTimeMillis() - queuedAt <= HELD_SPEECH_MAX_AGE_MS) {
+                    withContext(Dispatchers.Main) { speakTts(text, kind = kind, flush = true) }
+                }
+                break
+            }
+        }
+    }
+
+    /** Says [announcements] as one sentence; true only if all of it was spoken to the end. */
+    /**
+     * Speaks [announcements] as one sentence and returns those the listener heard: all when it completes; when it is
+     * cut off (an object left the view, TTS muted, the assistant took over), the groups already spoken by then.
+     */
+    private suspend fun speakExplore(announcements: List<ExploreAnnouncement>): List<ExploreAnnouncement> {
         val completion = CompletableDeferred<Boolean>()
+        val sentences = announcements.map { WalkingAidSceneFormatter.format(this, it.group, clockHour(it.group.position, it.centerX)) }
+        val text = WalkingAidSceneFormatter.utterance(this, sentences)
         val utteranceId = withContext(Dispatchers.Main) {
             if (!RUNNING.get() || !WalkingAidPreferences.isTtsEnabled(this@WalkingAidService)) return@withContext null
-            speakTts(WalkingAidSceneFormatter.format(this@WalkingAidService, announcement.group), completion)
-        } ?: return false
-        return try {
+            speakTts(text, completion, kind = "explore")
+        } ?: return emptyList()
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        announcements.forEach(exploreEngine::markSaid)
+        val completed = try {
             withTimeoutOrNull(30_000) {
                 while (!completion.isCompleted) {
                     // Do not finish describing an object after it leaves the newest scene or TTS is muted.
                     if (!WalkingAidPreferences.isTtsEnabled(this@WalkingAidService) ||
-                        !exploreEngine.isCurrent(announcement)) {
+                        announcements.any { !exploreEngine.isCurrent(it) } || assistantBusy()) {
                         withContext(Dispatchers.Main) { tts?.stop() }
                         return@withTimeoutOrNull false
                     }
-                    delay(100)
+                    // Wakes as soon as the sentence ends, so the pause after it is not lengthened by polling.
+                    withTimeoutOrNull(100) { completion.await() }
                 }
                 completion.await()
             } ?: false
@@ -677,6 +793,12 @@ class WalkingAidService : Service() {
             tts?.forget(utteranceId)
             if (!completion.isCompleted) withContext(NonCancellable + Dispatchers.Main) { tts?.stop() }
         }
+        if (completed) return announcements
+        val heard = WalkingAidPacing.sentencesHeard(
+            sentences, android.os.SystemClock.elapsedRealtime() - startedAt, WalkingAidPreferences.getSpeechRate(this),
+        )
+        if (heard > 0) WalkingAidTestHooks.emit("explore_partly_heard", "heard=$heard of=${sentences.size}")
+        return announcements.take(heard)
     }
 
     private suspend fun captureThumbnail(index: Int): WalkingAidImageCapture.CapturedThumbnail? {
@@ -712,10 +834,20 @@ class WalkingAidService : Service() {
         return file.absolutePath
     }
 
-    private fun speakTts(text: String, completion: CompletableDeferred<Boolean>? = null): String? {
+    /**
+     * Speaks [text]. [flush] interrupts what Walking Aid is saying (warnings, ride and bus news); otherwise it is
+     * queued after it, so a confirmation is not cut off by the next sentence. [kind] labels test events.
+     */
+    private fun speakTts(
+        text: String,
+        completion: CompletableDeferred<Boolean>? = null,
+        kind: String = "system",
+        flush: Boolean = false,
+    ): String? {
         val speaker = tts
         if (speaker == null || !speaker.isReady) {
             Log.w(TAG, "TTS not ready")
+            completion?.complete(false)
             return null
         }
         val locale = Locale.forLanguageTag(ImageQuestionPreferences.get(this).appLanguageTag)
@@ -723,7 +855,12 @@ class WalkingAidService : Service() {
         speaker.setSpeechRate(WalkingAidPreferences.getSpeechRate(this))
 
         val utteranceId = "walking_aid_${utteranceSequence.incrementAndGet()}"
-        val queued = speaker.speak(text, utteranceId) { outcome ->
+        WalkingAidTestHooks.emit("speak", "id=$utteranceId kind=$kind text=$text")
+        val queued = speaker.speak(
+            text, utteranceId,
+            queueMode = if (flush) android.speech.tts.TextToSpeech.QUEUE_FLUSH else android.speech.tts.TextToSpeech.QUEUE_ADD,
+        ) { outcome ->
+            WalkingAidTestHooks.emit("speak_done", "id=$utteranceId outcome=$outcome")
             completion?.complete(outcome == TtsUtteranceOutcome.DONE)
         }
         if (!queued) return null
@@ -736,12 +873,19 @@ class WalkingAidService : Service() {
             return
         }
         Log.i(TAG, "Stopping: $reason")
-        val jobs = listOfNotNull(captureLoopJob, visionWorkerJob, enrichmentJob, exploreNarrationJob, goalJob)
+        val jobs = listOfNotNull(captureLoopJob, visionWorkerJob, enrichmentJob, depthWorkerJob, exploreNarrationJob, goalJob, pendingSpeechJob)
+        pendingSpeech.set(null)
+        pendingSpeechJob = null
+        latestQuestionFrame = null
+        sessionGoal = null
+        com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.RideNotificationPlate.listener = null
         jobs.forEach(Job::cancel)
         goalJob = null
         captureLoopJob = null
         visionWorkerJob = null
         enrichmentJob = null
+        depthWorkerJob = null
+        depthRequests.close()
         exploreNarrationJob = null
         tts?.stop()
 
@@ -780,25 +924,47 @@ class WalkingAidService : Service() {
      */
     private suspend fun askSessionGoal() {
         val prompt = localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_goal_prompt)
-        val answer = runCatching {
-            com.fersaiyan.cyanbridge.ai.questions.GlassesQuestions.get(this).askShortAnswer(prompt)
-        }.onFailure { Log.w(TAG, "Goal question failed: ${it.message}") }.getOrNull()
+        val questions = com.fersaiyan.cyanbridge.ai.questions.GlassesQuestions.get(this)
+        var answer: String? = null
+        // "Answer only my voice": another voice gets "Not your voice." and the wearer is asked once more.
+        for (attempt in 0 until 2) {
+            val captured = runCatching { questions.askShortAnswerCaptured(prompt) }
+                .onFailure { Log.w(TAG, "Goal question failed: ${it.message}") }.getOrNull() ?: break
+            if (captured.blockedByVoiceFilter) {
+                WalkingAidTestHooks.emit("goal_blocked", "attempt=$attempt")
+                speakAndAwait(captured.error.orEmpty(), kind = "system")
+                continue
+            }
+            answer = captured.text
+            break
+        }
         val goal = answer?.let { classifyGoal(it) } ?: WalkingAidGoal.Describe
         Log.i(TAG, "Session goal: ${goal.javaClass.simpleName}")
+        WalkingAidTestHooks.emit("goal", "goal=${goal.javaClass.simpleName} target=${(goal as? WalkingAidGoal.Ride)?.plate ?: (goal as? WalkingAidGoal.Bus)?.route}")
         reader?.goal = goal
+        sessionGoal = goal
+        val ride = (goal as? WalkingAidGoal.Ride)?.takeIf { it.plate == null }?.let { startRideWatch() }
         speakTts(
             when (goal) {
                 WalkingAidGoal.Describe -> localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_goal_describe)
                 is WalkingAidGoal.Ride -> goal.plate?.let {
                     localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_goal_ride_plate, it.toCharArray().joinToString(" "))
-                } ?: localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_goal_ride)
+                } ?: ride?.let(::rideAnnouncement)
+                    ?: localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_goal_ride)
                 is WalkingAidGoal.Bus -> goal.route?.let {
                     localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_goal_bus_route, it)
                 } ?: localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_goal_bus)
             },
+            kind = "goal",
         )
+        if (goal is WalkingAidGoal.Ride && goal.plate == null && ride == null &&
+            !com.fersaiyan.cyanbridge.bridge.notifications.NotificationForwarderService.isListenerBound(this)
+        ) {
+            // Without notification access the plate can only come from the wearer: say how to fix it.
+            speakTts(localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_ride_access_spoken), kind = "system")
+        }
         if (goal != WalkingAidGoal.Describe && !OcrModelStore.isInstalled(this)) {
-            speakTts(localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_reader_downloading))
+            speakTts(localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_reader_downloading), kind = "system")
             withContext(Dispatchers.IO) {
                 runCatching { OcrModelStore.install(this@WalkingAidService) }
                     .onFailure { Log.w(TAG, "Reader models not installed: ${it.message}") }
@@ -806,26 +972,56 @@ class WalkingAidService : Service() {
         }
     }
 
+    /**
+     * Ride mode without a spoken plate: the ride app's notification supplies it. Notifications already showing are
+     * read now; a ride that appears later is announced when it arrives. Returns the ride already known, if any.
+     */
+    private fun startRideWatch(): com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.RideNotificationPlate.Ride? {
+        val rides = com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.RideNotificationPlate
+        rides.listener = { ride ->
+            if (RUNNING.get() && reader?.goal is WalkingAidGoal.Ride) speakWhenAssistantIdle(rideAnnouncement(ride), kind = "reader")
+        }
+        com.fersaiyan.cyanbridge.bridge.notifications.NotificationForwarderService.scanActiveRideNotifications()
+        return rides.current()
+    }
+
+    private fun rideAnnouncement(ride: com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.RideNotificationPlate.Ride): String {
+        val plate = WalkingAidReader.spell(com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.OcrText.plateFormatFix(ride.plate))
+        return ride.description?.let { localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_ride_found_described, it, plate) }
+            ?: localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_goal_ride_plate, plate)
+    }
+
+    /** Speaks [text] and waits (bounded) until it has been said. */
+    private suspend fun speakAndAwait(text: String, kind: String) {
+        if (text.isBlank()) return
+        val done = CompletableDeferred<Boolean>()
+        withContext(Dispatchers.Main) { speakTts(text, done, kind = kind) } ?: return
+        withTimeoutOrNull(10_000L) { done.await() }
+    }
+
+    /**
+     * Keywords first (bus/ride words, plates, route numbers, "bus to <destination>"). The local model only reads
+     * answers the keywords do not understand, and only when it is already loaded: loading Gemma (several GB) next
+     * to YOLO, the reader and the video decoder got the whole app killed by the low-memory killer on the emulator,
+     * and takes longer than the 10 s the question may wait.
+     */
     private suspend fun classifyGoal(answer: String): WalkingAidGoal {
-        val hasLocalModel = withContext(Dispatchers.IO) {
-            com.fersaiyan.cyanbridge.localmodels.storage.LocalModelStorageRepository.resolveSelectedModel(this@WalkingAidService) != null
+        val keywords = WalkingAidGoalParser.parseKeywords(answer)
+        if (keywords != WalkingAidGoal.Describe) return keywords
+        if (!com.fersaiyan.cyanbridge.localmodels.session.LocalChatSessionManager.hasLoadedModel()) return keywords
+        val reply = withTimeoutOrNull(10_000L) {
+            runCatching {
+                com.fersaiyan.cyanbridge.localmodels.provider.LocalModelsProvider().streamChat(
+                    context = this@WalkingAidService,
+                    messages = listOf(
+                        mapOf("role" to "system", "content" to WalkingAidGoalParser.MODEL_INSTRUCTION),
+                        mapOf("role" to "user", "content" to answer),
+                    ),
+                    maxTokens = 24,
+                )
+            }.getOrNull()
         }
-        if (hasLocalModel) {
-            val reply = withTimeoutOrNull(10_000L) {
-                runCatching {
-                    com.fersaiyan.cyanbridge.localmodels.provider.LocalModelsProvider().streamChat(
-                        context = this@WalkingAidService,
-                        messages = listOf(
-                            mapOf("role" to "system", "content" to WalkingAidGoalParser.MODEL_INSTRUCTION),
-                            mapOf("role" to "user", "content" to answer),
-                        ),
-                        maxTokens = 24,
-                    )
-                }.getOrNull()
-            }
-            reply?.let(WalkingAidGoalParser::parseModelReply)?.let { return it }
-        }
-        return WalkingAidGoalParser.parseKeywords(answer)
+        return reply?.let(WalkingAidGoalParser::parseModelReply) ?: keywords
     }
 
     private fun localizedString(id: Int, vararg args: Any): String {
@@ -854,6 +1050,48 @@ class WalkingAidService : Service() {
         const val ACTION_STOP = "com.fersaiyan.cyanbridge.action.WALKING_AID_STOP"
 
         private val RUNNING = AtomicBoolean(false)
+        private const val VIDEO_HISTORY_INTERVAL_MS = 1_000L
+        private const val ASSISTANT_HOLD_OFF_MS = 1_200L
+        private const val HELD_SPEECH_MAX_AGE_MS = 15_000L
+
+        @Volatile private var sessionGoal: WalkingAidGoal? = null
+
+        /**
+         * Context for a question asked while Walking Aid runs (owner, 2026-12-03: the session goal helps cloud and local
+         * models): what the wearer is doing and waiting for, in English like the other model instructions. [cloud]
+         * leaves out what came from the ride app's notification: Walking Aid promises that stays on the phone.
+         */
+        fun sessionContextNote(cloud: Boolean): String? {
+            if (!RUNNING.get()) return null
+            val activity = when (val goal = sessionGoal) {
+                is WalkingAidGoal.Bus -> "waiting for a bus" + (goal.route?.let { " (line or destination: $it)" } ?: "")
+                is WalkingAidGoal.Ride -> {
+                    val ride = com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.RideNotificationPlate.current()
+                    when {
+                        goal.plate != null -> "waiting for a ride car with plate ${goal.plate}"
+                        ride != null && !cloud -> "waiting for a ride car: ${ride.description ?: "car"}, plate ${ride.plate}"
+                        else -> "waiting for a ride car (Uber, 99 or similar)"
+                    }
+                }
+                WalkingAidGoal.Describe, null -> "exploring the surroundings"
+            }
+            return "Context: the user is blind and is walking with CyanBridge Walking Aid running on their smart glasses, " +
+                "$activity. A photo, if any, is Walking Aid's newest camera frame. Answer briefly and practically for " +
+                "someone on the move; give directions as left, ahead or right."
+        }
+
+        /** The newest analyzed frame on disk (path, frame time), for questions asked during the session. */
+        @Volatile private var latestQuestionFrame: Pair<String, Long>? = null
+
+        /**
+         * While Walking Aid runs, its newest analyzed frame (at most [maxAgeMs] old) answers "what is in front of me?"
+         * at once, instead of a second camera capture that would compete with Walking Aid's own stream or photos.
+         */
+        fun freshFrameForQuestion(maxAgeMs: Long = 3_000L): File? {
+            if (!RUNNING.get()) return null
+            val (path, at) = latestQuestionFrame ?: return null
+            return File(path).takeIf { it.isFile && System.currentTimeMillis() - at <= maxAgeMs }
+        }
         private val _lastFailure = MutableStateFlow<String?>(null)
         val lastFailure = _lastFailure.asStateFlow()
         fun dismissFailure() { _lastFailure.value = null }

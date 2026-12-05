@@ -26,6 +26,7 @@ class DashboardSessionPolicyTest {
         GlassesDashboardAction.TestVoiceQuestion,
         GlassesDashboardAction.TestImageQuestion,
         GlassesDashboardAction.OpenExternalImageAutomationDiagnostics,
+        GlassesDashboardAction.StartGeminiLive,
         GlassesDashboardAction.CapturePhoto,
         GlassesDashboardAction.ToggleVideo,
         GlassesDashboardAction.StartAudioRecording,
@@ -138,6 +139,7 @@ class DashboardSessionPolicyTest {
         GlassesDashboardAction.TestVoiceQuestion,
         GlassesDashboardAction.TestImageQuestion,
         GlassesDashboardAction.OpenExternalImageAutomationDiagnostics,
+        GlassesDashboardAction.StartGeminiLive,
         GlassesDashboardAction.CapturePhoto,
         GlassesDashboardAction.ToggleVideo,
         GlassesDashboardAction.StartAudioRecording,
@@ -195,7 +197,7 @@ class DashboardSessionPolicyTest {
     @Test
     fun everyDashboardActionIsListedOnce() {
         allActions.forEach(::requireListed)
-        assertEquals(71, allActions.size)
+        assertEquals(72, allActions.size)
         assertEquals(allActions.size, allActions.map { it.name() }.toSet().size)
     }
 

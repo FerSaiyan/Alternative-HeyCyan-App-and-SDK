@@ -194,6 +194,7 @@ done
 test_class="com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidVisionStackIntegrationTest"
 serial_slug="${serial//[:\/]/_}"
 declare -a phases=(
+  "yolox:realModel_runYoloxOnGlassesLikeJpegs"
   "yolo11:realModel_runYolo11OnGlassesLikeJpegs"
   "yolo-world:realModel_runYoloWorldOnGlassesLikeJpegs"
   "depth-anything:realModel_runDepthAnythingOnGlassesLikeJpegs"

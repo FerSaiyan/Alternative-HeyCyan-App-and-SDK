@@ -140,7 +140,11 @@ private fun SharedChatThreadDestination(
     LaunchedEffect(viewModel) {
         viewModel.openOnce(ChatThreadArgs(chatId = chat.id))
         viewModel.effects.collect { effect ->
-            if (effect is ChatThreadEffect.Message) notice = effect.message.text
+            when (effect) {
+                is ChatThreadEffect.Message -> notice = effect.message.text
+                is ChatThreadEffect.LocalModelNeedsSetup -> notice = effect.message
+                else -> Unit
+            }
         }
     }
 

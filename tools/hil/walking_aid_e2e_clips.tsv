@@ -1,0 +1,5 @@
+# Walking Aid e2e clips (tools/hil/make_walking_aid_e2e_clips.py; sources in its docstring). name	size_bytes	sha256
+session_bus.mp4	9703041	c5fa2f3a16bb3454b8ee04e6c780e3ecc38dd61a91ee4997d183598806cdca51
+session_bus.json	869	805d39b06bb850cf4977fd2d4f34fe6f90f7059b4ed44cf4735664f9fe13045e
+session_ride.mp4	9266348	fabf5539ebab666ae4f1c6f8528a96aa9e22cc5b7c133ecfc37e4445c783fd22
+session_ride.json	547	c694bc4d2c3cde8e97d857c9732453d46f280845fe7d94136947dedfecdbd165

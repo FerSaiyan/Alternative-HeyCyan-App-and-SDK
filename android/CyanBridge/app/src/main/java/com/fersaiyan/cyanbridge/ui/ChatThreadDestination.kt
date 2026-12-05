@@ -148,6 +148,7 @@ class ChatThreadDestination : NavScreen() {
         when (effect) {
             is ChatThreadEffect.Message -> showToast(effect.message)
             ChatThreadEffect.PromptLocalModelSetup -> promptLocalModelSetup()
+            is ChatThreadEffect.LocalModelNeedsSetup -> promptLocalModelSetup(message = effect.message)
             ChatThreadEffect.RequestMicrophonePermission -> requestAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             is ChatThreadEffect.LocalGenerationFailed -> if (DebugLogSupport.isLocalRuntimeIssue(effect.error.message, effect.error)) {
                 DebugLogSupport.showSupportOptionsDialog(
@@ -238,11 +239,14 @@ class ChatThreadDestination : NavScreen() {
         }
     }
 
-    private fun promptLocalModelSetup() {
+    private fun promptLocalModelSetup(
+        title: String = "Local model required",
+        message: String = "Local Models is selected, but no local model is installed. Configure one to start chatting.",
+    ) {
         ExpressiveDialogs.alert(
             activity,
-            title = "Local model required",
-            message = "Local Models is selected, but no local model is installed. Configure one to start chatting.",
+            title = title,
+            message = message,
             dismiss = ExpressiveDialogs.Action("Not now"),
             confirm = ExpressiveDialogs.Action("Configure") {
                 startActivity(AppRoute.LOCAL_MODELS.intent(this))

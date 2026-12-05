@@ -78,6 +78,7 @@ class MyBluetoothReceiver : QCBluetoothCallbackCloneReceiver() {
                     Log.e("rom----", version)
                     // rom version
                     MyApplication.getInstance().firmwareVersion = version
+                    com.fersaiyan.cyanbridge.devices.DeviceProfileStore.onHeyCyanFirmwareVersion(MyApplication.getInstance(), version)
                 }
                 Constants.CHAR_HW_REVISION.toString() -> {
                     // hardware version

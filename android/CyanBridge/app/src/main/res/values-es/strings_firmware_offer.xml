@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_offer_title">Actualiza tus gafas</string>
+    <string name="fw_offer_body">Experimental: esta función es nueva y puede tener riesgos, incluido dejar las gafas en un estado que requiera recuperación. Actualiza tus gafas una vez y ya no tendrás que desvincularlas en la app HeyCyan ni volver a verificarlas cada vez que se reinicien. Tarda unos minutos. Mantén las gafas cargadas y cerca del teléfono.</string>
+    <string name="fw_offer_update">Actualizar ahora</string>
+    <string name="fw_offer_not_now">Ahora no</string>
+    <string name="fw_offer_downloading">Descargando la actualización</string>
+    <string name="fw_offer_started">Actualizando tus gafas. Mantenlas cerca del teléfono.</string>
+    <string name="fw_offer_busy">Tus gafas están ocupadas. Inténtalo de nuevo en un momento.</string>
+    <string name="fw_offer_done_title">Gafas actualizadas</string>
+    <string name="fw_offer_done_body">Tus gafas están al día.</string>
+    <string name="fw_offer_failed_title">Actualización incompleta</string>
+    <string name="fw_offer_failed_body">La actualización no terminó. Mantén las gafas cargadas y cerca del teléfono, y vuelve a conectarlas para intentarlo de nuevo.</string>
+    <string name="fw_offer_ok">Aceptar</string>
+</resources>

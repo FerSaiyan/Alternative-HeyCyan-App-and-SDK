@@ -165,7 +165,7 @@ internal object GeminiLiveRelayPayloads {
         snapshot: GeminiLiveVisionDiagnostics.Snapshot,
     ): String = JSONObject()
         .put("report_id", reportId)
-        .put("session_id", if (config.freeTier || config.economy) reportId else config.reservationId)
+        .put("session_id", if (config.viaProxy) reportId else config.reservationId)
         .put("mode", if (config.economy) "economy" else if (config.freeTier) "free" else "private")
         .put("device_class", deviceClass)
         .put("refresh_mode", if (refreshInitialOnly) "initial_only" else "every_turn")

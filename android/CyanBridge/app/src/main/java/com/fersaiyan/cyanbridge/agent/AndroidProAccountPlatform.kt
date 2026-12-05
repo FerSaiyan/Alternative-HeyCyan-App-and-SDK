@@ -258,6 +258,7 @@ class AndroidProAccountPlatform(context: Context) : ProAccountPlatform {
         ProModelCatalog(
             models = catalog.models.map { ProModelOption(it.id, it.label, it.supportsVision, it.supportsAudio) },
             liveModes = catalog.liveModes.map { it.toShared() },
+            modelPickerNote = catalog.modelPickerNote,
         )
     }
 
@@ -298,17 +299,15 @@ class AndroidProSettingsStore(context: Context) : ProSettingsStore {
     override var requestsModel: String
         get() = ProSubscriptionAiPrefs.getRequestsModel(context)
         set(value) = ProSubscriptionAiPrefs.setRequestsModel(context, value)
-    override var questionsModel: String
-        get() = ProSubscriptionAiPrefs.getQuestionsModel(context)
-        set(value) = ProSubscriptionAiPrefs.setQuestionsModel(context, value)
-    override var tasksModel: String
-        get() = ProSubscriptionAiPrefs.getTasksModel(context)
-        set(value) = ProSubscriptionAiPrefs.setTasksModel(context, value)
     override var systemPrompt: String
         get() = ProSubscriptionAiPrefs.getSystemPrompt(context)
         set(value) = ProSubscriptionAiPrefs.setSystemPrompt(context, value)
 
     override fun resetSystemPrompt() = ProSubscriptionAiPrefs.resetSystemPrompt(context)
+
+    override var memoryForCloud: Boolean
+        get() = ProSubscriptionAiPrefs.isMemoryForCloudEnabled(context)
+        set(value) = ProSubscriptionAiPrefs.setMemoryForCloud(context, value)
 
     override var liveEconomy: Boolean
         get() = AssistantPrefs.GeminiLive.proEconomy[context]

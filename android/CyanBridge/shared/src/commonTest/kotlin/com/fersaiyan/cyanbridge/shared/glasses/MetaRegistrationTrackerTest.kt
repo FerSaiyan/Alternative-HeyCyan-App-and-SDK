@@ -30,10 +30,12 @@ class MetaRegistrationTrackerTest {
     fun pathIsRecordedOnlyAfterMetaAiReturns() {
         var reads = 0
         tracker.beginRegistration(NOT_REGISTERED)
+        assertTrue(tracker.isRegistrationUiOpen, "REGISTERING is expected while Meta AI is open: no stall check yet")
         // The SDK resets its dev-mode value when registration starts: do not read it yet.
         assertEquals(MetaRegistrationEvent.None, tracker.onPhase(REGISTERED) { reads++; false })
         assertEquals(0, reads)
         tracker.registrationUiClosed()
+        assertFalse(tracker.isRegistrationUiOpen)
         assertEquals(
             MetaRegistrationEvent.PathRecorded(MetaRegistrationPath.DEVELOPER_MODE),
             tracker.onPhase(REGISTERED) { true },

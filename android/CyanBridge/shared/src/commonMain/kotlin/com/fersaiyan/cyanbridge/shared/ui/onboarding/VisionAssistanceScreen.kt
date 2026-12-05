@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.ui.onboarding
 
+import com.fersaiyan.cyanbridge.shared.ui.ascii.EyeSoundScene
+import com.fersaiyan.cyanbridge.shared.ui.ascii.AsciiHeroPanel
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -65,10 +67,8 @@ fun VisionAssistanceScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Spacer(Modifier.height(10.dp))
-                Box(Modifier.size(78.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                    contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.AccessibilityNew, null, Modifier.size(42.dp), tint = MaterialTheme.colorScheme.primary)
-                }
+                // Decorative: hidden from TalkBack and VoiceOver like every ASCII scene.
+                AsciiHeroPanel(EyeSoundScene)
                 Spacer(Modifier.height(20.dp))
                 Text(stringResource(Res.string.onboarding_vision_title),
                     Modifier.semantics { heading() },

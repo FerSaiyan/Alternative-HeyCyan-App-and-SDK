@@ -13,4 +13,14 @@
     <string name="walking_aid_bus_read">Letrero del autobús: %1$s, %2$s.</string>
     <string name="walking_aid_reader_downloading">Descargando el lector de letreros y placas.</string>
     <string name="walking_aid_goal_question_setting">Preguntar qué necesito al iniciar (ayuda con viaje y autobús)</string>
+    <string name="walking_aid_ride_match_described">Tu viaje ha llegado: %1$s, matrícula %2$s, %3$s.</string>
+    <string name="walking_aid_ride_found_described">Tu viaje: %1$s, matrícula %2$s.</string>
+    <string name="walking_aid_ride_access_spoken">No puedo leer las notificaciones de tu app de viajes. Permite el acceso a notificaciones en los ajustes de Walking Aid, o dime la matrícula.</string>
+    <string name="walking_aid_ride_access_title">¿Leer notificaciones de apps de viajes?</string>
+    <string name="walking_aid_ride_access_message">Para encontrar tu coche de Uber o 99, Walking Aid lee la matrícula, el modelo y el color en la notificación de la app. Todo ocurre en tu teléfono; no se guarda ni se envía nada.</string>
+    <string name="walking_aid_ride_access_allow">Permitir</string>
+    <string name="walking_aid_ride_access_later">Ahora no</string>
+    <string name="walking_aid_ride_access_row">Notificaciones de apps de viajes (Uber, 99)</string>
+    <string name="walking_aid_ride_access_on">Permitido: la matrícula, el modelo y el color salen de la notificación.</string>
+    <string name="walking_aid_ride_access_off">No permitido: di la matrícula cuando te pregunte.</string>
 </resources>

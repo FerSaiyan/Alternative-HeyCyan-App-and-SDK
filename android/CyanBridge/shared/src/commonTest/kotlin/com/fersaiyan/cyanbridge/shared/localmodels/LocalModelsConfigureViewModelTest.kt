@@ -73,6 +73,23 @@ class LocalModelsConfigureViewModelTest {
     }
 
     @Test
+    fun npuPhonesChooseBetweenNpuGpuOrBoth() = runTest(dispatcher) {
+        platform.choice = ProcessorChoice("Gemma 4 E2B IT", npuId = "npu", npuBytes = 3_000_000_000L, backupId = "gpu", backupBytes = 2_000_000_000L)
+        val vm = viewModel()
+        vm.handle(LocalModelsAction.DownloadCatalogModel("gpu"))
+        val dialog = effects.filterIsInstance<ScreenDialog>().single()
+        assertEquals(3, dialog.items.size)
+        assertTrue(dialog.items.first().startsWith("NPU + GPU backup (recommended) · 5000 MB"))
+        assertTrue(platform.started.isEmpty())
+
+        dialog.onItem(0)
+        assertEquals(listOf(listOf("gpu", "npu")), platform.chains)
+        dialog.onItem(1)
+        dialog.onItem(2)
+        assertEquals(listOf(listOf("gpu", "npu"), listOf("npu"), listOf("gpu")), platform.chains)
+    }
+
+    @Test
     fun savingWithoutAModelKeepsOnlyTheToken() = runTest(dispatcher) {
         val vm = viewModel()
         vm.handle(LocalModelsAction.UpdateText(LocalModelTextField.HUGGING_FACE_TOKEN, "hf_x"))
@@ -115,6 +132,13 @@ private class FakeLocalModelsPlatform : LocalModelsPlatform {
     override fun applyStudio(enabled: Boolean, apiKey: String) = enabled
     override fun downloadInProgress(): LocalModelDownloadUiState? = null
     override fun checkDownload(catalogId: String, huggingFaceToken: String) = DownloadCheck.Allowed("Gemma", null, emptyList())
+    var choice: ProcessorChoice? = null
+    val chains = mutableListOf<List<String>>()
+    override fun processorChoice(catalogId: String) = choice
+    override fun startDownloads(catalogIds: List<String>, token: String?) {
+        chains += catalogIds
+        startDownload(catalogIds.first(), token)
+    }
     override fun startDownload(catalogId: String, token: String?) {
         started += catalogId
     }

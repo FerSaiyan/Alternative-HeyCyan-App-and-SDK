@@ -77,13 +77,15 @@ class WalkingAidSettingsViewModel(
         private set
     var captureInterval by mutableIntStateOf(store[WalkingAid.captureIntervalSeconds])
         private set
-    var imageDescriptionSource by mutableStateOf(store[WalkingAid.imageDescriptionSource])
+    /** Always local (2026-12-03): no cloud scene descriptions. */
+    var imageDescriptionSource by mutableStateOf("local")
         private set
     var imageDescriptionCloudModelId by mutableStateOf(store[WalkingAid.imageDescriptionCloudModelId])
         private set
     var depthEnabled by mutableStateOf(store[WalkingAid.depthEnabled])
         private set
-    var depthSource by mutableStateOf(store[WalkingAid.depthSource])
+    /** Always local (2026-12-03): no cloud depth; a stored "cloud" is ignored. */
+    var depthSource by mutableStateOf("local")
         private set
     var depthCloudModelId by mutableStateOf(store[WalkingAid.depthCloudModelId])
         private set
@@ -92,6 +94,12 @@ class WalkingAidSettingsViewModel(
     var speechRate by mutableFloatStateOf(store[WalkingAid.speechRate])
         private set
     var announcementPause by mutableFloatStateOf(store[WalkingAid.announcementPauseMs] / 1000f)
+        private set
+    var fastNarration by mutableStateOf(store[WalkingAid.fastNarration])
+        private set
+    var clockDirections by mutableStateOf(store[WalkingAid.clockDirections])
+        private set
+    var phoneVibration by mutableStateOf(store[WalkingAid.phoneVibration])
         private set
     var safetyDisclaimerEnabled by mutableStateOf(store[WalkingAid.safetyDisclaimerEnabled])
     var goalQuestionEnabled by mutableStateOf(store[WalkingAid.goalQuestionEnabled])
@@ -251,6 +259,21 @@ class WalkingAidSettingsViewModel(
     fun onAnnouncementPauseChange(seconds: Float) {
         announcementPause = seconds
         save(WalkingAid.announcementPauseMs, (seconds * 1000).toLong())
+    }
+
+    fun onFastNarrationChange(enabled: Boolean) {
+        fastNarration = enabled
+        save(WalkingAid.fastNarration, enabled)
+    }
+
+    fun onClockDirectionsChange(enabled: Boolean) {
+        clockDirections = enabled
+        save(WalkingAid.clockDirections, enabled)
+    }
+
+    fun onPhoneVibrationChange(enabled: Boolean) {
+        phoneVibration = enabled
+        save(WalkingAid.phoneVibration, enabled)
     }
 
     fun onSafetyDisclaimerChange(enabled: Boolean) {

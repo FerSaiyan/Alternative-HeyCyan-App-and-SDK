@@ -30,9 +30,8 @@ internal class ProSubscriptionSettingsDraft {
     var earlyAccessDevices = false
     var backupFrequencyIndex = 0
     var supportChannelIndex = 0
+    /** The Non-live model (stored as the requests model). */
     var requestsModelIndex = 0
-    var questionsModelIndex = 0
-    var tasksModelIndex = 0
 
     fun showQuotaLoading(model: String) {
         quotaStatus = "Quota: loading for model '$model'..."
@@ -74,8 +73,10 @@ internal class ProSubscriptionSettingsDraft {
 
     fun toUiState(
         models: ProSubscriptionModelLabels,
-        questionModels: ProSubscriptionModelLabels,
         systemPrompt: String,
+        liveModes: List<ProLiveMode> = emptyList(),
+        liveEconomy: Boolean = true,
+        modelPickerNote: String = "",
     ) = ProSubscriptionSettingsUiState(
         planStatus = planStatus,
         plan = plan,
@@ -95,66 +96,32 @@ internal class ProSubscriptionSettingsDraft {
         backupFrequencyIndex = backupFrequencyIndex,
         supportChannelIndex = supportChannelIndex,
         modelOptions = models.labels.toList(),
-        questionsModelOptions = questionModels.labels.toList(),
         requestsModel = models.labelAt(requestsModelIndex).orEmpty(),
-        questionsModel = questionModels.labelAt(questionsModelIndex).orEmpty(),
-        tasksModel = models.labelAt(tasksModelIndex).orEmpty(),
+        liveModeOptions = liveModes.map { it.displayLabel },
+        liveMode = ProLiveModelChoice.selected(liveModes, liveEconomy)?.displayLabel.orEmpty(),
+        modelPickerNote = modelPickerNote,
         systemPrompt = systemPrompt,
     )
 }
 
 /**
- * Gemini Live is offered in the Questions picker once per Live mode, so picking an entry also picks
- * Economy (relay proxy, Google may use conversations) or Private (paid API, direct token). The
- * choice is still saved as before: the Live model id as the questions model plus the Live-mode flag.
+ * The Live mode (Economy or Private) is its own choice, used only by continuous Gemini Live
+ * sessions; it is stored as the Live-mode flag (`pro_economy`). Live model ids never appear in the
+ * Non-live model list.
  */
 object ProLiveModelChoice {
     const val ECONOMY = "economy"
     const val PRIVATE = "private"
-    private const val SEPARATOR = "#"
-    private val MULTIPLIER = Regex("\\s*\\(\\s*\\d+\\s*x\\s*\\)", RegexOption.IGNORE_CASE)
 
     /** Any Gemini Live id: the server's (gemini-3.8-live), older builds' (gemini-3.1-flash-live-preview) or "live". */
     fun isLiveModel(id: String): Boolean {
-        val clean = id.trim().lowercase().substringBefore(SEPARATOR)
+        val clean = id.trim().lowercase().substringBefore("#")
         return clean == "live" || ("gemini" in clean && "-live" in clean)
     }
 
-    fun entryId(liveModelId: String, mode: String): String = "$liveModelId$SEPARATOR$mode"
-
-    /** The Live model id and whether the entry is Economy; null for an ordinary model id. */
-    fun parse(entryId: String): Pair<String, Boolean>? {
-        val mode = entryId.substringAfterLast(SEPARATOR, "")
-        if (mode != ECONOMY && mode != PRIVATE) return null
-        return entryId.substringBeforeLast(SEPARATOR) to (mode == ECONOMY)
-    }
-
-    /**
-     * The Questions catalog: [models] with the first Live model replaced, in place, by one entry
-     * per mode ("Gemini 3.8 Live · Economy (7x)"). Further Live ids are dropped.
-     */
-    fun expand(models: Map<String, String>, liveModes: List<ProLiveMode>): Map<String, String> {
-        val out = linkedMapOf<String, String>()
-        var liveAdded = false
-        models.forEach { (id, label) ->
-            if (!isLiveModel(id)) {
-                out[id] = label
-                return@forEach
-            }
-            if (liveAdded) return@forEach
-            liveAdded = true
-            // "Gemini 3.8 Live (36x) · Vision" → "Gemini 3.8 Live"; each mode carries its own multiplier.
-            val base = label.substringBefore(" · ").replace(MULTIPLIER, "").trim().ifBlank { id }
-            listOf(ECONOMY to DEFAULT_ECONOMY_MULTIPLIER, PRIVATE to DEFAULT_PRIVATE_MULTIPLIER).forEach { (mode, fallback) ->
-                val multiplier = liveModes.firstOrNull { it.id == mode }?.quotaMultiplier?.takeIf { it > 0 } ?: fallback
-                out[entryId(id, mode)] = "$base · ${mode.replaceFirstChar { it.uppercase() }} (${multiplier}x)"
-            }
-        }
-        return out
-    }
-
-    private const val DEFAULT_ECONOMY_MULTIPLIER = 7
-    private const val DEFAULT_PRIVATE_MULTIPLIER = 36
+    /** The mode shown as selected for the stored flag; null when [liveModes] lists neither. */
+    fun selected(liveModes: List<ProLiveMode>, economy: Boolean): ProLiveMode? =
+        liveModes.firstOrNull { it.id == if (economy) ECONOMY else PRIVATE }
 }
 
 /** Model id → label catalog behind a model picker; positions index into [labels]. */
@@ -169,7 +136,8 @@ internal class ProSubscriptionModelLabels(initial: Map<String, String> = DEFAULT
     /** Adds saved model ids the list does not show, keeping them selectable (labelled from [knownLabels]). */
     fun includeSaved(saved: List<String>, knownLabels: Map<String, String> = emptyMap()) {
         saved.forEach { id ->
-            // "auto" is the cheap router, the first entry.
+            // "auto" and both router ids are the cheap router, which the list already shows.
+            if (isCheapRouter(id) && routerId() != null) return@forEach
             if (id.isNotBlank() && !id.equals("auto", ignoreCase = true) && idToLabel.keys.none { it.equals(id, ignoreCase = true) }) {
                 idToLabel[id] = knownLabels.entries.firstOrNull { it.key.equals(id, ignoreCase = true) }?.value ?: id
             }
@@ -189,7 +157,9 @@ internal class ProSubscriptionModelLabels(initial: Map<String, String> = DEFAULT
 
     /** Position for a saved model id (or label), falling back to the first entry. */
     fun positionOf(value: String): Int {
-        val canonical = idToLabel.keys.firstOrNull { it.equals(value, ignoreCase = true) } ?: value
+        val canonical = idToLabel.keys.firstOrNull { it.equals(value, ignoreCase = true) }
+            ?: routerId()?.takeIf { isCheapRouter(value) }
+            ?: value
         val label = idToLabel[canonical] ?: value
         val idx = labels.indexOfFirst { it.equals(label, ignoreCase = true) }
         return if (idx >= 0) idx else 0
@@ -201,6 +171,11 @@ internal class ProSubscriptionModelLabels(initial: Map<String, String> = DEFAULT
         val byLabel = idToLabel.entries.firstOrNull { it.value.equals(selectedLabel, ignoreCase = true) }
         return byLabel?.key ?: selectedLabel
     }
+
+    /** The cheap router's id in this list: "cyanbridge/cheap" (2.5.2 servers) or "openrouter/free" (older). */
+    private fun routerId(): String? = idToLabel.keys.firstOrNull { isCheapRouter(it) && !it.equals("auto", ignoreCase = true) }
+
+    private fun isCheapRouter(id: String): Boolean = id.trim().lowercase() in CHEAP_ROUTER_IDS
 
     private fun rebuild() {
         labels.clear()
@@ -218,20 +193,21 @@ internal class ProSubscriptionModelLabels(initial: Map<String, String> = DEFAULT
     }
 
     companion object {
+        /** "auto" (the default) and the router's ids: current, and older servers' and saved choices'. */
+        private val CHEAP_ROUTER_IDS = setOf("auto", "cyanbridge/cheap", "openrouter/free")
+
         /**
-         * Shown until the server catalog loads. Pro offers only models that hear a recording
-         * directly (speech-to-text first adds about 2 s): the cheap router answers audio through
-         * its Gemini route, and MiMo V2.6 Flash replaced the text/image-only Gemma 4 26B A4B.
+         * Shown until the server catalog loads; the cheap router (the default, "auto") stays first.
+         * Gemini Flash is the server's "latest" alias, so no Gemini version is pinned here.
          */
         val DEFAULT_MODELS: Map<String, String> = linkedMapOf(
-            "openrouter/free" to "Cheap models router (1x)",
+            "cyanbridge/cheap" to "Cheap models router (1x)",
             "xiaomi/mimo-v2.6-flash" to "MiMo V2.6 Flash (1x)",
-            "google/gemini-3.7-flash" to "Gemini 3.7 Flash (6x)",
+            GEMINI_FLASH_LATEST to "Gemini Flash (latest)",
         )
 
-        /** Live, offered only in the Questions picker (once per mode). */
-        const val DEFAULT_LIVE_MODEL = "google/gemini-3.8-live"
-        const val DEFAULT_LIVE_LABEL = "Gemini 3.8 Live (36x)"
+        /** The server's canonical id for the newest Gemini Flash (OpenRouter's tilde alias). */
+        const val GEMINI_FLASH_LATEST = "~google/gemini-flash-latest"
     }
 }
 

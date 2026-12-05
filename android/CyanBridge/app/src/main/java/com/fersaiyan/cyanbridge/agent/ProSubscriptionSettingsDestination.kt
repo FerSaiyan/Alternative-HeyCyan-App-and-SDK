@@ -12,6 +12,7 @@ import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionPreferences
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionPromptResolver
 import com.fersaiyan.cyanbridge.shared.billing.ChangeProPlan
 import com.fersaiyan.cyanbridge.shared.billing.OpenStoreSubscriptions
+import com.fersaiyan.cyanbridge.shared.billing.ProLiveModelChoice
 import com.fersaiyan.cyanbridge.shared.billing.ProSubscriptionSettingsUiState
 import com.fersaiyan.cyanbridge.shared.billing.ProSubscriptionSettingsViewModel
 import com.fersaiyan.cyanbridge.shared.billing.StartGeminiLive
@@ -35,6 +36,7 @@ import com.fersaiyan.cyanbridge.customization.AndroidCustomizationPlatform
 import com.fersaiyan.cyanbridge.shared.customization.GlassesCustomizationViewModel
 import com.fersaiyan.cyanbridge.shared.customization.OpenCustomizationUpgrade
 import com.fersaiyan.cyanbridge.shared.customization.PickCustomFirmware
+import com.fersaiyan.cyanbridge.shared.customization.PickCustomWifiFirmware
 import com.fersaiyan.cyanbridge.shared.customization.PickCustomizationTone
 
 /** Hosts the shared Pro settings screen; [ProSubscriptionSettingsViewModel] owns its state. */
@@ -66,6 +68,10 @@ class ProSubscriptionSettingsDestination : NavScreen() {
         customization.onFirmwarePicked(uri?.let(::keepReadable))
     }
 
+    private val wifiFirmwarePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        customization.onWifiFirmwarePicked(uri?.let(::keepReadable))
+    }
+
     internal val state: ProSubscriptionSettingsUiState get() = viewModel.state.value.ui
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -76,11 +82,9 @@ class ProSubscriptionSettingsDestination : NavScreen() {
         setContent {
             val screen by viewModel.state.collectAsState()
             val customizationState by customization.state.collectAsState()
-            // The Live mode is picked with the Questions model; the Live card describes the current one.
-            val liveMode = screen.liveModes.firstOrNull { it.id == if (screen.liveEconomy) "economy" else "private" }
+            // The Live card describes the current Live mode.
+            val liveMode = ProLiveModelChoice.selected(screen.liveModes, screen.liveEconomy)
             Box(modifier = tagsAsResourceIds()) { ProSubscriptionSettingsScreen(
-                liveEconomy = screen.liveEconomy,
-                liveModeLabel = liveMode?.displayLabel,
                 liveModeDescription = liveMode?.description,
                 state = screen.ui,
                 onRefreshPlan = clicked(viewModel::refreshPlan),
@@ -98,10 +102,10 @@ class ProSubscriptionSettingsDestination : NavScreen() {
                 onBackupFrequencyChange = viewModel::setBackupFrequency,
                 onSupportChannelChange = viewModel::setSupportChannel,
                 onRequestsModelChange = viewModel::selectRequestsModel,
-                onQuestionsModelChange = viewModel::selectQuestionsModel,
-                onTasksModelChange = viewModel::selectTasksModel,
+                onLiveModeChange = viewModel::selectLiveMode,
                 onSystemPromptChange = viewModel::setSystemPrompt,
                 onResetSystemPrompt = viewModel::resetSystemPrompt,
+                onMemoryForCloudChange = viewModel::setMemoryForCloud,
                 onBack = ::finish,
                 customization = customizationState,
                 customizationActions = customization,
@@ -143,6 +147,7 @@ class ProSubscriptionSettingsDestination : NavScreen() {
                 tonePicker.launch(arrayOf("audio/*"))
             }
             PickCustomFirmware -> firmwarePicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+            PickCustomWifiFirmware -> wifiFirmwarePicker.launch(arrayOf("application/octet-stream", "*/*"))
             OpenCustomizationUpgrade -> startActivity(AppRoute.PRO_SUBSCRIPTION.intent(this).apply {
                 putExtra(ProSubscriptionDestination.EXTRA_INITIAL_PLAN, "standard")
                 putExtra(ProSubscriptionDestination.EXTRA_CHANGE_PLAN, true)

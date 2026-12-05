@@ -30,8 +30,11 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.google.android.material.button.MaterialButton
 import java.io.File
+import org.json.JSONObject
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -127,6 +130,9 @@ private class AndroidGeminiLiveSession(
         onMain { viewModel.onVisionStatus(message) }
     }
     private var imageButtonRegistered = false
+    /** Set by Gemini's end_session call; main thread only. */
+    private var endRequested = false
+    private var endTimeoutJob: Job? = null
     private val imageButtonHandler: (ManualGlassesPhoto) -> Unit = { photo ->
         scope.launch(Dispatchers.Main) { viewModel.onImageButton(ImageRequest(photo)) }
     }
@@ -199,7 +205,38 @@ private class AndroidGeminiLiveSession(
     override fun onInterrupted() = onMain { viewModel.onInterrupted() }
     override fun onNetworkChanged(available: Boolean) = onMain { viewModel.onNetworkChanged(available) }
     override fun onModelOutputStarted() = onMain { viewModel.onActivity() }
-    override fun onModelTurnComplete() = onMain { viewModel.onModelTurnComplete() }
+    override fun onModelTurnComplete() = onMain {
+        if (!endAfterGoodbye("goodbye spoken")) viewModel.onModelTurnComplete()
+    }
+
+    /** The screen session honours end_session like the glasses-button service; phone tasks stay there. */
+    override fun liveTools(): List<String> = listOf(GeminiLiveTools.END_SESSION)
+
+    override fun onToolCall(id: String, name: String, args: JSONObject) = onMain {
+        if (name != GeminiLiveTools.END_SESSION) {
+            client.sendToolResponse(id, name, JSONObject().put("result", "error").put("message", "Unknown tool"))
+            return@onMain
+        }
+        client.sendToolResponse(id, name, JSONObject().put("result", "ending"))
+        // Gemini says its goodbye after the tool response; stop when that turn completes.
+        endRequested = true
+        endTimeoutJob?.cancel()
+        endTimeoutJob = scope.launch {
+            delay(END_AFTER_REPLY_TIMEOUT_MS)
+            endAfterGoodbye("no reply after the tool call")
+        }
+    }
+
+    /** Stops the session if Gemini asked to end it; false when no end was requested. */
+    private fun endAfterGoodbye(reason: String): Boolean {
+        if (!endRequested) return false
+        endRequested = false
+        endTimeoutJob?.cancel()
+        endTimeoutJob = null
+        android.util.Log.i(TAG, "Ending Live after end_session: $reason")
+        viewModel.stop()
+        return true
+    }
     override fun onSetupComplete() = viewModel.onSetupComplete()
 
     override fun onUserSpeechActivity(active: Boolean) {
@@ -240,5 +277,7 @@ private class AndroidGeminiLiveSession(
 
     private companion object {
         const val TAG = "GeminiLiveActivity"
+        /** Same wait as GeminiLiveForegroundService: stop even if the goodbye never completes. */
+        const val END_AFTER_REPLY_TIMEOUT_MS = 8_000L
     }
 }

@@ -38,6 +38,17 @@ internal object SpokenSystemTurnPrimer {
         GlassesQuestions.get(app).primeSpokenSystemTurn()
     }
 
+    /**
+     * The memory in the cached system turn was written (user facts, today's confirmed facts or summary;
+     * SpokenMemoryContext): prime the new text in the background. The engine skips it when the text did not change
+     * (same cache key).
+     */
+    fun onMemoryChanged(context: Context) {
+        if (cachedPhoneTasks == null) return // nothing cached yet: the next question builds the current text
+        Log.i(TAG, "Memory changed: priming the system turn")
+        GlassesQuestions.get(context.applicationContext).primeSpokenSystemTurn()
+    }
+
     /** Tasker installed, updated or removed while the app runs. */
     fun registerPackageWatcher(context: Context) {
         val receiver = object : BroadcastReceiver() {

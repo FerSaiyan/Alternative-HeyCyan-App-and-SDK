@@ -5,11 +5,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
- 
-
-
-
-
+/**
+ * Pins [JieLiRcspCipher] (key schedule + core, verify direction) to known outputs for a few self-chosen inputs, so a
+ * change to the tables or the round structure fails here. The full validation against vectors taken from the glasses
+ * lives in the private firmware repo.
+ */
 class JieLiRcspCipherTest {
     private fun hex(s: String): ByteArray = ByteArray(s.length / 2) { s.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
 
@@ -28,7 +28,7 @@ class JieLiRcspCipherTest {
         )
         assertArrayEquals(
             hex("ef1379578cb2b234159720cf8ec48eb2"),
-            JieLiRcspCipher.transform(defaultKey, hex("43796142726964676520746573742031")),  
+            JieLiRcspCipher.transform(defaultKey, hex("43796142726964676520746573742031")), // "CyaBridge test 1"
         )
     }
 

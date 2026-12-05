@@ -8,6 +8,7 @@ import com.fersaiyan.cyanbridge.shared.chat.ChatProviderKind
 import com.fersaiyan.cyanbridge.shared.chat.ChatRepository
 import com.fersaiyan.cyanbridge.shared.chat.ChatRole
 import com.fersaiyan.cyanbridge.shared.chat.ChatThread
+import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelUnavailableException
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -100,6 +101,31 @@ class ChatThreadViewModelTest {
     }
 
     @Test
+    fun aModelThatCantTakeTheRecordingAsksForSetupWithoutOfferingLogs() = runTest {
+        backend.model = ChatModelInfo(ChatProviderKind.LOCAL, modelName = "Qwen")
+        val tip = "Qwen3.5 0.8B (Q4_0) can't take recordings. Download Gemma 4 E2B (GPU) in Configure Local Models for photo and voice questions."
+        // Routers may wrap it; the cause chain is searched (log_mwv3s7x5).
+        backend.failWith = RuntimeException("router", LocalModelUnavailableException(tip))
+        val vm = viewModel()
+        vm.updateComposerText("what did I say")
+        vm.onPrimaryAction()
+
+        assertEquals(ChatThreadEffect.LocalModelNeedsSetup(tip), vm.effects.first())
+        assertFalse(vm.isThinking)
+    }
+
+    @Test
+    fun aRealLocalFailureStillOffersLogs() = runTest {
+        backend.model = ChatModelInfo(ChatProviderKind.LOCAL, modelName = "Qwen")
+        backend.failWith = IllegalStateException("Failed to initialize local llama context")
+        val vm = viewModel()
+        vm.updateComposerText("hello")
+        vm.onPrimaryAction()
+
+        assertTrue(vm.effects.first() is ChatThreadEffect.LocalGenerationFailed)
+    }
+
+    @Test
     fun threadTitlesAreTrimmedToSixWords() {
         assertEquals("One two three four five six", ChatThreadViewModel.sanitizeThreadTitle("Title: One two three four five six seven.", "x"))
         assertEquals("fallback prompt", ChatThreadViewModel.sanitizeThreadTitle("Demo mode reply: hi", "fallback prompt?"))
@@ -109,6 +135,7 @@ class ChatThreadViewModelTest {
 private class FakeChatBackend : ChatThreadBackend {
     var model = ChatModelInfo(ChatProviderKind.RELAY, "auto")
     var streamThenCancel = false
+    var failWith: Throwable? = null
     val requests = mutableListOf<ChatReplyRequest>()
 
     override fun modelInfo() = model
@@ -117,6 +144,7 @@ private class FakeChatBackend : ChatThreadBackend {
 
     override suspend fun reply(request: ChatReplyRequest, stream: ChatReplyStream?): String {
         requests += request
+        failWith?.let { throw it }
         if (streamThenCancel) {
             stream?.onToken("Once ")
             stream?.onToken("upon")

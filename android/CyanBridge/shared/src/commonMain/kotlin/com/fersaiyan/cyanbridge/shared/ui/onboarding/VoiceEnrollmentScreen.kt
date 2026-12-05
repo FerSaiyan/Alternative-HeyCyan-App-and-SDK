@@ -1,5 +1,11 @@
 package com.fersaiyan.cyanbridge.shared.ui.onboarding
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.rememberUpdatedState
+import com.fersaiyan.cyanbridge.shared.ui.ascii.VoiceScene
+import com.fersaiyan.cyanbridge.shared.ui.ascii.AsciiGround
+import com.fersaiyan.cyanbridge.shared.ui.ascii.AsciiAnimation
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -126,7 +132,18 @@ fun VoiceEnrollmentScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (!compact) {
-                    VoiceShape(phase = state.phase, level = level, size = 136.dp, modifier = Modifier.padding(top = 8.dp))
+                    if (state.phase == VoiceEnrollmentPhase.DONE) {
+                        VoiceShape(phase = state.phase, level = level, size = 136.dp, modifier = Modifier.padding(top = 8.dp))
+                    } else {
+                        // The voice wave: follows the microphone while listening, idles softly otherwise (decorative).
+                        val waveLevel = rememberUpdatedState(if (state.phase == VoiceEnrollmentPhase.LISTENING) level else -1f)
+                        AsciiAnimation(
+                            VoiceScene,
+                            Modifier.padding(top = 8.dp).widthIn(max = 320.dp).fillMaxWidth(),
+                            ground = AsciiGround.Background,
+                            level = { waveLevel.value },
+                        )
+                    }
                     Spacer(Modifier.height(16.dp))
                 }
                 Text(stringResource(Res.string.voice_enroll_title), style = MaterialTheme.typography.headlineMedium,

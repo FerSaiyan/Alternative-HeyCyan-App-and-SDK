@@ -1,5 +1,9 @@
 package com.fersaiyan.cyanbridge.shared.ui.settings
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.Color
+import com.fersaiyan.cyanbridge.shared.ui.ascii.ParrotMiniScene
+import com.fersaiyan.cyanbridge.shared.ui.ascii.AsciiAnimation
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
@@ -81,7 +85,7 @@ data class SettingsUiState(
     val isProSubscribed: Boolean = false,
     val proPlan: String = "Pro",
     val appLanguageLabel: String = "System default",
-    val providerType: AgentProviderType = AgentProviderType.PRO_SUBSCRIPTION,
+    val providerType: AgentProviderType = AgentProviderType.LOCAL_AGENT,
     val taskerIntegrationsAvailable: Boolean = false,
     val availableProviders: List<AgentProviderType> = AgentProviderAvailability.available(),
     val defaultImageQuestion: String = "Give me a concise description of the image",
@@ -391,17 +395,15 @@ private fun ProSubscriptionCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // The parrot in halftone dots on its icon-dark tile.
                 Surface(
                     modifier = Modifier.size(56.dp),
-                    color = MaterialTheme.colorScheme.tertiary,
-                    contentColor = MaterialTheme.colorScheme.onTertiary,
+                    color = Color(0xFF0D1114),
                     shape = MaterialTheme.shapes.large,
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.AutoAwesome,
-                        contentDescription = null,
-                        modifier = Modifier.padding(14.dp),
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        AsciiAnimation(ParrotMiniScene, Modifier.width(52.dp))
+                    }
                 }
                 Spacer(Modifier.width(16.dp))
                 Column(
@@ -526,23 +528,25 @@ private fun AiAutomationContent(state: SettingsUiState, actions: SettingsScreenA
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     val selectedProvider = AgentProviderAvailability.effective(state.providerType, state.availableProviders)
+    // Pro without an active plan is not applied: the Pro benefits screen opens instead (the purchase switches to Pro).
+    val choose: (AgentProviderType) -> Unit = { type ->
+        if (type == AgentProviderType.PRO_SUBSCRIPTION && !state.isProSubscribed) actions.openSubscription()
+        else actions.setProviderType(type)
+    }
     state.availableProviders.forEach { type ->
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .clickable { actions.setProviderType(type) },
+                .clickable { choose(type) }
+                .testTag("settings_provider_${type.name.lowercase()}"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RadioButton(
                 selected = selectedProvider == type,
-                onClick = { actions.setProviderType(type) },
+                onClick = { choose(type) },
             )
-            val baseLabel = localizedProviderLabel(type)
-            val label = if (type == AgentProviderType.PRO_SUBSCRIPTION && !state.isProSubscribed) {
-                "$baseLabel (Free Gemini Live)"
-            } else baseLabel
-            Text(label, style = MaterialTheme.typography.bodyMedium)
+            Text(localizedProviderLabel(type), style = MaterialTheme.typography.bodyMedium)
         }
     }
     if (state.taskerIntegrationsAvailable) {

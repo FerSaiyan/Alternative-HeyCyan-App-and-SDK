@@ -4,10 +4,11 @@ package com.fersaiyan.cyanbridge.ai.live
  * Chooses how a photo question goes out: as one ordered `clientContent` turn (image, then text)
  * or as the older realtime frame + [GeminiLiveClient.IMAGE_INGEST_WAIT_MS] wait + text turn.
  *
- * The single turn is used only on a connection whose server announced
- * [GeminiLiveServerEvent.ProxyCapabilities] (CyanBridge's Free/Economy proxy, asked with
- * `client_turns=image`) and only for an image within the announced size. Google's direct
- * Private endpoint and older proxies never announce it, so they keep the wait path.
+ * The single turn is used on direct Google sessions (every mode with a direct token; measured to
+ * answer from the image with no wait) for an image up to [DIRECT_MAX_IMAGE_BYTES], and on a proxy
+ * connection whose server announced [GeminiLiveServerEvent.ProxyCapabilities] (CyanBridge's
+ * Free/Economy proxy, asked with `client_turns=image`) for an image within the announced size.
+ * Older proxies never announce it, so they keep the wait path.
  *
  * If a connection closes as refused (1008 "Unsupported Live message", or 1007 invalid argument
  * from Google) while a single turn is still unanswered, single turns are switched off for the
@@ -31,9 +32,12 @@ internal class GeminiLiveImageTurns(private val rejection: Rejection = Rejection
     /** Whether the next connection should ask the proxy for its capabilities. */
     val requestCapabilities: Boolean get() = !rejection.rejected
 
-    /** A new socket: nothing is known about the server yet. */
-    fun onConnecting() {
-        maxImageBytes = 0
+    /**
+     * A new socket. A [direct] Google session accepts single turns at once; a proxy is unknown
+     * until it announces its capabilities.
+     */
+    fun onConnecting(direct: Boolean = false) {
+        maxImageBytes = if (direct) DIRECT_MAX_IMAGE_BYTES else 0
         awaitingAnswer = false
     }
 
@@ -63,5 +67,10 @@ internal class GeminiLiveImageTurns(private val rejection: Rejection = Rejection
         maxImageBytes = 0
         if (refused) rejection.rejected = true
         return refused
+    }
+
+    companion object {
+        /** Larger photos on a direct session keep the frame + wait + text path. */
+        const val DIRECT_MAX_IMAGE_BYTES = 2_000_000
     }
 }

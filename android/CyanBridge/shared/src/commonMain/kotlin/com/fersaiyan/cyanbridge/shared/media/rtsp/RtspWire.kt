@@ -23,6 +23,30 @@ data class RtspDescription(
     val localSdp: ByteArray,
     val tracks: List<RtspTrack>,
 ) {
+    /**
+     * The same description with only its video tracks: the local SDP keeps the session lines and
+     * the video media sections, renumbered `track1..`. Glasses streams use this so the camera chip
+     * never sets up or sends its audio track (questions use the Bluetooth microphone). Unchanged
+     * when there is no video track.
+     */
+    fun videoOnly(): RtspDescription {
+        val video = tracks.filter { it.mediaType == "video" }
+        if (video.isEmpty() || video.size == tracks.size) return this
+        val session = mutableListOf<String>()
+        val sections = mutableListOf<MutableList<String>>()
+        rtspAsciiString(localSdp).lineSequence().filter { it.isNotBlank() }.forEach { line ->
+            if (line.startsWith("m=")) sections.add(mutableListOf(line))
+            else (sections.lastOrNull() ?: session).add(line)
+        }
+        var next = 0
+        val kept = sections.filter { it.first().substringAfter("m=").substringBefore(' ') == "video" }
+            .flatMap { section ->
+                next++
+                section.map { if (it.startsWith("a=control:track")) "a=control:track$next" else it }
+            }
+        return copy(localSdp = rtspAsciiBytes((session + kept).joinToString("\r\n") + "\r\n"), tracks = video)
+    }
+
     companion object {
         /**
          * Rewrites a DESCRIBE response for local viewers: connection set to 127.0.0.1, track

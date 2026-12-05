@@ -68,6 +68,8 @@ sealed interface OnboardingScreen {
 fun starterModelChoices(ramGb: Double): List<OnboardingChoice> {
     val recommendedId = LocalModelCatalogRepository.recommendedStarterForRam(ramGb)?.id
     return STARTER_MODEL_COPY.mapNotNull { (id, title, description) ->
+        // Only what this runtime lists: the Qwen3.5 0.8B LiteRT-LM package or, before LiteRT-LM 0.20.0, its GGUF.
+        if (!LocalModelCatalogRepository.isAvailable(id)) return@mapNotNull null
         val entry = LocalModelCatalogRepository.findById(id) ?: return@mapNotNull null
         OnboardingChoice(
             id = id,
@@ -83,6 +85,7 @@ fun starterModelChoices(ramGb: Double): List<OnboardingChoice> {
 private val STARTER_MODEL_COPY = listOf(
     Triple("gemma4-e2b-it-litert", "Gemma 4 E2B - Fast", "Fast local text, image, and audio understanding."),
     Triple("gemma4-e4b-it-litert", "Gemma 4 E4B - Slower but smarter", "Higher-quality local answers for devices with more memory."),
+    Triple("qwen3.5-0.8b-litert", "Qwen3.5 0.8B - Super small", "A compact, quick model for text and photo questions on lower-memory devices."),
     Triple("qwen3.5-0.8b-q4", "Qwen3.5 0.8B - Super small", "A compact, quick text model for lower-memory devices."),
 )
 

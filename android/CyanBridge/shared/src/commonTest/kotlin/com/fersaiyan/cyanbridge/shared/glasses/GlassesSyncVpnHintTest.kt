@@ -12,8 +12,10 @@ class GlassesSyncVpnHintTest {
     }
 
     @Test
-    fun noHintBeforeTheWifiDirectLinkCameUp() {
-        assertNull(GlassesSyncVpnHint.message(SyncVpnState(coversApp = true), glassesReached = false))
+    fun aSofterHintWhenAVpnCoversTheAppButTheGlassesWereNotReached() {
+        val message = GlassesSyncVpnHint.message(SyncVpnState(coversApp = true), glassesReached = false)
+        assertEquals(true, message?.startsWith("A VPN is active and may be blocking"))
+        assertTrue(message!!.contains("pause the VPN while syncing"))
     }
 
     @Test

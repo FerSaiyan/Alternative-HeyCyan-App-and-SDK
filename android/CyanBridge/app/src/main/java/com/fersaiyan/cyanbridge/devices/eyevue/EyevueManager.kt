@@ -1,7 +1,13 @@
 package com.fersaiyan.cyanbridge.devices.eyevue
 
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.fersaiyan.cyanbridge.glasses.GlassesPhotoCapture
 import com.fersaiyan.cyanbridge.glasses.NativeGlassesPhotoCapture
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
@@ -20,7 +26,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -30,13 +40,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 
 data class EyevueState(
     val connectionLabel: String = "Disconnected",
-    val protocolState: String = EyevueGattState.DISCONNECTED.name,
+    val protocolState: String = EyevueLinkPhase.IDLE.protocolState,
+    val linkPhase: EyevueLinkPhase = EyevueLinkPhase.IDLE,
     val deviceAddress: String? = null,
     val deviceName: String? = null,
     val batteryPercent: Int? = null,
@@ -61,7 +73,13 @@ sealed interface RcspInstallProgress {
     data object Restarting : RcspInstallProgress
 }
 
-/** Owns Eyevue's native BLE connection and exposes vendor commands to the app. */
+/**
+ * Owns Eyevue's native BLE connection and exposes vendor commands to the app.
+ *
+ * Once asked to connect, the manager keeps the glasses connected until [disconnect]: when the link
+ * drops (glasses off, out of range) it waits with Android's background connection plus a low-power
+ * scan filtered to the glasses, instead of repeating direct attempts that time out. See [runLink].
+ */
 class EyevueManager private constructor(context: Context) {
     companion object {
         private const val TAG = "EyevueManager"
@@ -71,6 +89,22 @@ class EyevueManager private constructor(context: Context) {
         private const val RCSP_RECONNECT_ATTEMPTS = 20
         private const val RCSP_RECONNECT_DELAY_MS = 3_000L
         private const val RCSP_CANCEL_POLL_MS = 500L
+
+        /**
+         * Safety net for an AI photo. The transfer's own deadlines end it first: no start within
+         * 4 s, 1.5 s without a frame, or 3 s + size / 1500 B/s (see EyevuePhotoAssembler).
+         */
+        private const val PHOTO_SAFETY_TIMEOUT_MS = 30_000L
+
+        /** After a scan hit, how long Android's own background connection gets before a direct attempt. */
+        private const val SEEN_GRACE_MS = 3_000L
+
+        /** A background connection that failed outright (rare) is reopened after this, doubling. */
+        private const val BACKGROUND_RETRY_FIRST_MS = 5_000L
+        private const val BACKGROUND_RETRY_MAX_MS = 60_000L
+
+        /** Without the Bluetooth permission there is nothing to try; check again this often. */
+        private const val PERMISSION_RECHECK_MS = 10_000L
 
         @Volatile
         private var instance: EyevueManager? = null
@@ -84,15 +118,38 @@ class EyevueManager private constructor(context: Context) {
         fun instanceOrNull(): EyevueManager? = instance
     }
 
-    private val client = EyevueGattClient(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val client = EyevueGattClient(appContext)
+    private val scanner = EyevueNearbyScanner(appContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _state = MutableStateFlow(EyevueState())
     private val _wakeWordEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    private var connectJob: Job? = null
+
+    /** The glasses the app wants connected; null when idle or after the user pressed Disconnect. */
+    private data class LinkTarget(val address: String, val name: String?)
+
+    @Volatile private var target: LinkTarget? = null
+    private var linkJob: Job? = null
+    private val linkLock = Any()
+
+    /** The glasses' Classic link came up, or another sign that they are nearby (see [onGlassesNearby]). */
+    private val nearbyHints = Channel<Unit>(Channel.CONFLATED)
+
+    private val bluetoothOn = MutableStateFlow(isAdapterEnabled())
+
+    /** A firmware install drives its own reconnects; the link loop stays out of its way meanwhile. */
+    private val updateInProgress = MutableStateFlow(false)
+
+    /**
+     * Sent once per connection after the startup reads (AutoPair sets the hidden maximum recording
+     * length here so it survives every reconnect).
+     */
+    @Volatile var recordingSecondsOnConnect: Int? = null
     private val photoCapture = NativeGlassesPhotoCapture(
         device = DeviceClass.EYEVUE,
         connected = client::isConnected,
         trigger = {
+            client.preparePhotoTransfer()
             // AA15 AI stream; await the actual write rather than launching a detached command.
             if (!sendNow(EyevueProtocol.buildAiPhotoPacket(), "take AI photo")) {
                 throw IOException("Could not request the Eyevue photo")
@@ -106,90 +163,317 @@ class EyevueManager private constructor(context: Context) {
     val wakeWordEvents: SharedFlow<Unit> = _wakeWordEvents.asSharedFlow()
     private val rcspMutex = Mutex()
 
+    /** Orders the glasses-mic start (0x57) and stop (0x56) writes. */
+    private val micMutex = Mutex()
+
+    /** The wake-word path's 0x56; a following stream start waits for it. */
+    @Volatile private var voiceRecognitionStop: Job? = null
+
+    /** An AI photo is requested or streaming (see [EyevueGattClient.photoTransferActive]). */
+    val photoTransferActive: StateFlow<Boolean> get() = client.photoTransferActive
+
+    /** The last AI photo had missing chunks (logged as `photo gap`); the image was still handed on. */
+    val lastPhotoHadGap: Boolean get() = client.lastPhotoResult?.hasGap == true
+
     /** The RCSP target info read last on this connection (firmware version). */
     @Volatile var rcspInfo: RcspTargetInfo? = null
         private set
 
     init {
-        client.photoPacketListener = { packet ->
-            photoCapture.onPacket()
-            if (packet.size > 4 && (packet[4].toInt() and 255) == EyevueProtocol.CMD_RECEIVE_PHOTO_DATA_START) {
-                GeminiLiveImageButtonRouter.nativePhotoReceiver(DeviceClass.EYEVUE)?.let { receiver ->
-                    photoCapture.onManualStreamStart(12_000, receiver)
-                }
+        client.photoPacketListener = { photoCapture.onPacket() }
+        client.photoStartListener = {
+            GeminiLiveImageButtonRouter.nativePhotoReceiver(DeviceClass.EYEVUE)?.let { receiver ->
+                photoCapture.onManualStreamStart(PHOTO_SAFETY_TIMEOUT_MS, receiver)
             }
         }
         client.photoListener = { image -> photoCapture.onPhoto(image) }
+        client.photoFailureListener = { message -> photoCapture.onFailure(message) }
         scope.launch {
             client.state.collect { gattState ->
-                if (gattState == EyevueGattState.DISCONNECTED || gattState == EyevueGattState.ERROR) {
+                if (gattState == EyevueGattState.DISCONNECTED || gattState == EyevueGattState.WAITING) {
                     GlassesPhotoCapture.invalidate(DeviceClass.EYEVUE)
                 }
-                val current = _state.value
-                val label = when (gattState) {
-                    EyevueGattState.DISCONNECTED -> "Eyevue disconnected"
-                    EyevueGattState.CONNECTING -> "Connecting to Eyevue"
-                    EyevueGattState.CONNECTED -> "Eyevue connected"
-                    EyevueGattState.ERROR -> current.lastError ?: "Eyevue connection failed"
+                if (target == null) {
+                    // No link loop (firmware tools or a closed link): show the transport as it is.
+                    setPhase(
+                        when (gattState) {
+                            EyevueGattState.CONNECTED -> EyevueLinkPhase.CONNECTED
+                            EyevueGattState.CONNECTING -> EyevueLinkPhase.CONNECTING
+                            else -> EyevueLinkPhase.IDLE
+                        },
+                    )
+                } else if (gattState == EyevueGattState.CONNECTING && _state.value.linkPhase.reconnecting) {
+                    // The background connection found the glasses; the session is being set up.
+                    setPhase(EyevueLinkPhase.CONNECTING)
                 }
-                _state.value = current.copy(
-                    connectionLabel = label,
-                    protocolState = gattState.name,
-                )
             }
         }
         scope.launch {
             client.frames.collect(::handleFrame)
         }
+        registerBluetoothStateReceiver()
     }
 
+    private fun isAdapterEnabled(): Boolean = runCatching {
+        (appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter?.isEnabled == true
+    }.getOrDefault(false)
+
+    private fun registerBluetoothStateReceiver() {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                when (intent?.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)) {
+                    BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> if (bluetoothOn.value) {
+                        bluetoothOn.value = false
+                        // Pending GATT objects die with the adapter; drop them now so nothing waits on them.
+                        client.disconnect()
+                    }
+                    BluetoothAdapter.STATE_ON -> bluetoothOn.value = true
+                }
+            }
+        }
+        runCatching {
+            ContextCompat.registerReceiver(
+                appContext,
+                receiver,
+                IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }.onFailure { Log.w(TAG, "Bluetooth state receiver not registered: ${it.message}") }
+    }
+
+    private fun setPhase(phase: EyevueLinkPhase) {
+        val previous = _state.value.linkPhase
+        _state.update {
+            it.copy(connectionLabel = phase.label, protocolState = phase.protocolState, linkPhase = phase)
+        }
+        if (previous != phase) Log.i(TAG, "Eyevue link: $previous -> $phase")
+    }
+
+    /**
+     * Connects to [address] now (one direct attempt) and keeps the glasses connected from then on,
+     * until [disconnect]. Used for a user's pick or Reconnect press; restarts any running loop.
+     */
     fun connect(address: String, deviceName: String? = null) {
         val normalized = address.trim()
         if (normalized.isBlank()) {
-            updateError("No Eyevue Bluetooth address was selected")
+            Log.w(TAG, "No Eyevue Bluetooth address was selected")
+            _state.value = _state.value.copy(lastError = "No Eyevue Bluetooth address was selected")
             return
         }
-        connectJob?.cancel()
         GlassesPhotoCapture.invalidate(DeviceClass.EYEVUE)
-        // The GATT client keeps an open link as is: drop it first when other glasses were chosen.
-        val previous = _state.value.deviceAddress
-        if (previous != null && !previous.equals(normalized, ignoreCase = true)) client.disconnect()
-        _state.value = EyevueState(
-            connectionLabel = "Connecting to Eyevue",
-            protocolState = EyevueGattState.CONNECTING.name,
-            deviceAddress = normalized,
-            deviceName = deviceName,
-        )
-        connectJob = scope.launch {
-            val result = client.connect(normalized)
-            if (result.isFailure) {
-                updateError(result.exceptionOrNull()?.message ?: "Eyevue connection failed")
-                return@launch
-            }
-
-            _state.value = _state.value.copy(
-                connectionLabel = "Eyevue connected",
-                protocolState = EyevueGattState.CONNECTED.name,
-                lastError = null,
+        synchronized(linkLock) {
+            linkJob?.cancel()
+            // The GATT client keeps an open link as is: drop it first when other glasses were chosen.
+            val previous = _state.value.deviceAddress
+            if (previous != null && !previous.equals(normalized, ignoreCase = true)) client.disconnect()
+            val next = LinkTarget(normalized, deviceName ?: target?.takeIf { it.address.equals(normalized, true) }?.name)
+            target = next
+            _state.value = EyevueState(
+                connectionLabel = EyevueLinkPhase.CONNECTING.label,
+                protocolState = EyevueLinkPhase.CONNECTING.protocolState,
+                linkPhase = EyevueLinkPhase.CONNECTING,
+                deviceAddress = normalized,
+                deviceName = next.name,
             )
-            // Match the vendor startup burst without sending any Oudmon command.
-            sendNow(EyevueProtocol.buildGetCustomerPacket(), "get customer")
-            sendNow(EyevueProtocol.buildGetBatteryPacket(), "get battery")
-            sendNow(EyevueProtocol.buildGetCapacityPacket(), "get capacity")
-            sendNow(EyevueProtocol.buildGetVoiceAssistantStatusPacket(), "get AI wake-word status")
+            linkJob = scope.launch { runLink(next) }
         }
     }
 
+    /**
+     * Makes sure the link loop runs for [address] (AutoPair, Bluetooth on, app start). A no-op while
+     * it already does, so repeated calls never stack connection attempts.
+     */
+    fun ensureConnection(address: String, deviceName: String? = null) {
+        val current = target
+        val running = synchronized(linkLock) { linkJob?.isActive == true }
+        if (current != null && running && current.address.equals(address.trim(), ignoreCase = true) &&
+            _state.value.linkPhase != EyevueLinkPhase.PERMISSION_MISSING
+        ) {
+            return
+        }
+        connect(address, deviceName)
+    }
+
+    /**
+     * A sign that the glasses are on and close (their Classic link came up). While waiting, this
+     * counts like a scan hit: a direct attempt follows unless the background connection lands first.
+     */
+    fun onGlassesNearby(address: String) {
+        val current = target ?: return
+        if (!current.address.equals(address.trim(), ignoreCase = true)) return
+        if (!_state.value.linkPhase.reconnecting) return
+        Log.i(TAG, "Eyevue glasses reported nearby")
+        nearbyHints.trySend(Unit)
+    }
+
+    /** User Disconnect (or other glasses chosen): closes the link and stops reconnecting. */
     fun disconnect() {
         GlassesPhotoCapture.invalidate(DeviceClass.EYEVUE)
-        connectJob?.cancel()
-        connectJob = null
+        synchronized(linkLock) {
+            target = null
+            linkJob?.cancel()
+            linkJob = null
+        }
         client.disconnect()
         _state.value = EyevueState(
-            connectionLabel = "Eyevue disconnected",
-            protocolState = EyevueGattState.DISCONNECTED.name,
+            connectionLabel = EyevueLinkPhase.IDLE.label,
+            protocolState = EyevueLinkPhase.IDLE.protocolState,
+            linkPhase = EyevueLinkPhase.IDLE,
         )
     }
+
+    private enum class WaitOutcome { CONNECTED, SEEN, PROBE, BACKGROUND_FAILED, BLUETOOTH_OFF }
+
+    /**
+     * Keeps [link] connected while it is the target:
+     * - first one direct attempt (10 s); if it fails the glasses are treated as off or away
+     *   ([EyevueLinkPhase.WAITING]), not as an error;
+     * - while waiting, one background connection (`autoConnect`) is pending and a low-power scan
+     *   watches for the glasses; when the scan (or their Classic link) sees them and the background
+     *   connection has not completed within [SEEN_GRACE_MS], one direct attempt runs instead;
+     * - direct attempts that fail while the glasses are seen nearby back off (3/10/30/60 s) and,
+     *   after three in a row, show [EyevueLinkPhase.FAILING] while still retrying;
+     * - Bluetooth off and a missing permission are shown and waited out;
+     * - after every connection the startup reads run again.
+     * Only one attempt is ever open at a time.
+     */
+    private suspend fun runLink(link: LinkTarget) {
+        val backoff = EyevueReconnectBackoff()
+        val probes = EyevueProbeSchedule()
+        var backgroundRetryMs = BACKGROUND_RETRY_FIRST_MS
+        var direct = true
+        var seenNearby = false
+        var probing = false
+        while (currentCoroutineContext().isActive && target === link) {
+            if (updateInProgress.value) {
+                setPhase(EyevueLinkPhase.CONNECTING)
+                updateInProgress.first { !it }
+                continue
+            }
+            if (client.isConnected()) {
+                backoff.reset()
+                probes.reset()
+                backgroundRetryMs = BACKGROUND_RETRY_FIRST_MS
+                setPhase(EyevueLinkPhase.CONNECTED)
+                _state.update { it.copy(lastError = null) }
+                onSessionReady()
+                client.state.first { it != EyevueGattState.CONNECTED }
+                if (!updateInProgress.value) Log.i(TAG, "Eyevue link lost; waiting for the glasses to come back")
+                direct = false
+                seenNearby = false
+                continue
+            }
+            if (!bluetoothOn.value) {
+                setPhase(EyevueLinkPhase.BLUETOOTH_OFF)
+                bluetoothOn.first { it }
+                direct = true
+                seenNearby = false
+                continue
+            }
+            if (!client.hasConnectPermission()) {
+                setPhase(EyevueLinkPhase.PERMISSION_MISSING)
+                delay(PERMISSION_RECHECK_MS)
+                direct = true
+                continue
+            }
+            if (direct) {
+                // A backup probe keeps the calm "will reconnect" label; it is a guess, not a sighting.
+                if (!backoff.failing && !probing) setPhase(EyevueLinkPhase.CONNECTING)
+                val result = client.connect(link.address)
+                probing = false
+                if (result.isSuccess) continue
+                Log.i(TAG, "Eyevue direct connection failed: ${result.exceptionOrNull()?.message}")
+                direct = false
+                if (seenNearby) {
+                    val wait = backoff.onFailure()
+                    setPhase(if (backoff.failing) EyevueLinkPhase.FAILING else EyevueLinkPhase.WAITING)
+                    if (wait > 0) delay(wait)
+                } else {
+                    setPhase(EyevueLinkPhase.WAITING)
+                }
+                continue
+            }
+            if (!backoff.failing) setPhase(EyevueLinkPhase.WAITING)
+            when (awaitGlasses(link, probes)) {
+                WaitOutcome.CONNECTED -> Unit
+                WaitOutcome.SEEN -> {
+                    direct = true
+                    seenNearby = true
+                }
+                WaitOutcome.PROBE -> {
+                    direct = true
+                    seenNearby = false
+                    probing = true
+                }
+                WaitOutcome.BACKGROUND_FAILED -> {
+                    delay(backgroundRetryMs)
+                    backgroundRetryMs = (backgroundRetryMs * 2).coerceAtMost(BACKGROUND_RETRY_MAX_MS)
+                }
+                WaitOutcome.BLUETOOTH_OFF -> Unit
+            }
+        }
+    }
+
+    /** One background connection plus the nearby watchers; returns whichever settles first. */
+    private suspend fun awaitGlasses(link: LinkTarget, probes: EyevueProbeSchedule): WaitOutcome = coroutineScope {
+        while (nearbyHints.tryReceive().isSuccess) Unit // drop hints from before this wait
+        val background = async { client.connect(link.address, background = true) }
+        val nearby = Channel<WaitOutcome>(Channel.CONFLATED)
+        launch {
+            if (scanner.awaitAdvertising(link.address, link.name)) {
+                nearby.send(WaitOutcome.SEEN)
+            } else {
+                // No scan possible: back the background connection up with a rare direct attempt.
+                delay(probes.nextDelayMs())
+                nearby.send(WaitOutcome.PROBE)
+            }
+        }
+        val bluetoothOff = async { bluetoothOn.first { !it } }
+        val first = select<WaitOutcome> {
+            background.onAwait { if (it.isSuccess) WaitOutcome.CONNECTED else WaitOutcome.BACKGROUND_FAILED }
+            nearby.onReceive { it }
+            nearbyHints.onReceive { WaitOutcome.SEEN }
+            bluetoothOff.onAwait { WaitOutcome.BLUETOOTH_OFF }
+        }
+        val outcome = when (first) {
+            WaitOutcome.SEEN, WaitOutcome.PROBE -> {
+                // Android's own connection often lands at the same moment; give it a short head start.
+                val early = if (first == WaitOutcome.SEEN) withTimeoutOrNull(SEEN_GRACE_MS) { background.await() } else null
+                when {
+                    early?.isSuccess == true -> WaitOutcome.CONNECTED
+                    early == null && client.state.value == EyevueGattState.CONNECTING ->
+                        if (background.await().isSuccess) WaitOutcome.CONNECTED else first
+                    else -> {
+                        Log.i(TAG, "Eyevue glasses ${if (first == WaitOutcome.SEEN) "seen nearby" else "probe"}: direct attempt")
+                        first
+                    }
+                }
+            }
+            WaitOutcome.BACKGROUND_FAILED -> {
+                Log.i(TAG, "Eyevue background connection ended: ${background.await().exceptionOrNull()?.message}")
+                first
+            }
+            else -> first
+        }
+        coroutineContext.cancelChildren()
+        outcome
+    }
+
+    /** The startup reads of the vendor app (no Oudmon command), after every connection. */
+    private suspend fun onSessionReady() {
+        sendNow(EyevueProtocol.buildGetCustomerPacket(), "get customer")
+        sendNow(EyevueProtocol.buildGetBatteryPacket(), "get battery")
+        sendNow(EyevueProtocol.buildGetCapacityPacket(), "get capacity")
+        sendNow(EyevueProtocol.buildGetVoiceAssistantStatusPacket(), "get AI wake-word status")
+        recordingSecondsOnConnect?.let { seconds ->
+            if (sendNow(EyevueProtocol.buildRecordDurationPacket(seconds), "set recording duration")) {
+                Log.i(TAG, "EyeVue recording duration defaulted to ${seconds}s")
+            }
+        }
+    }
+
+    /** Normal BLE connection priority while the livestream uses Wi-Fi Direct and SCO. */
+    fun relaxPriorityForLivestream() = client.relaxPriorityForLivestream()
 
     fun isConnected(): Boolean = client.isConnected()
 
@@ -207,12 +491,13 @@ class EyevueManager private constructor(context: Context) {
         "take photo",
     )
 
-    suspend fun capturePhotoForAi(timeoutMs: Long = 12_000L): ByteArray = photoCapture.capture(timeoutMs)
+    suspend fun capturePhotoForAi(timeoutMs: Long = PHOTO_SAFETY_TIMEOUT_MS): ByteArray = photoCapture.capture(timeoutMs)
 
-    fun stopVoiceRecognition() = send(
-        EyevueProtocol.buildStopVoiceRecognitionPacket(),
-        "stop voice recognition",
-    )
+    fun stopVoiceRecognition() {
+        voiceRecognitionStop = scope.launch {
+            micMutex.withLock { sendNow(EyevueProtocol.buildStopVoiceRecognitionPacket(), "stop voice recognition") }
+        }
+    }
 
     fun toggleVideo() {
         launchCameraCommand("toggle video") {
@@ -374,17 +659,31 @@ class EyevueManager private constructor(context: Context) {
 
     /** Opens the glasses-mic Opus stream; [listener] gets every 0x46 payload (N x 40-byte packets). */
     suspend fun startMicStream(listener: (ByteArray) -> Unit): Boolean {
-        client.voiceListener = listener
-        val sent = sendNow(EyevueProtocol.buildStartVoiceStreamPacket(), "start the glasses microphone")
-        if (!sent) client.voiceListener = null
-        return sent
+        // A wake word's 0x56 written after this 0x57 would end the new stream.
+        voiceRecognitionStop?.join()
+        return micMutex.withLock {
+            client.voiceListener = listener
+            val sent = sendNow(EyevueProtocol.buildStartVoiceStreamPacket(), "start the glasses microphone")
+            if (!sent && client.voiceListener === listener) client.voiceListener = null
+            sent
+        }
     }
 
-    suspend fun stopMicStream() {
-        try {
-            sendNow(EyevueProtocol.buildStopVoiceRecognitionPacket(), "stop the glasses microphone")
-        } finally {
-            client.voiceListener = null
+    /** Sends 0x57 again for a stream [listener] still owns (the glasses stopped streaming on their own). */
+    suspend fun restartMicStream(listener: (ByteArray) -> Unit): Boolean = micMutex.withLock {
+        client.voiceListener === listener &&
+            sendNow(EyevueProtocol.buildStartVoiceStreamPacket(), "restart the glasses microphone")
+    }
+
+    /** Closes the stream; with [listener], only while that listener still owns it (no newer stream). */
+    suspend fun stopMicStream(listener: ((ByteArray) -> Unit)? = null) {
+        micMutex.withLock {
+            if (listener != null && client.voiceListener !== listener) return@withLock
+            try {
+                sendNow(EyevueProtocol.buildStopVoiceRecognitionPacket(), "stop the glasses microphone")
+            } finally {
+                client.voiceListener = null
+            }
         }
     }
 
@@ -428,15 +727,21 @@ class EyevueManager private constructor(context: Context) {
         val address = _state.value.deviceAddress ?: return@withLock "error: no EyeVue address"
         if (!client.isConnected()) return@withLock "error: EyeVue is not connected"
         val sender = RcspOtaSender(ufw)
-        val result = runRcsp(
-            sender,
-            reconnect = {
-                onEvent(RcspInstallProgress.Restarting)
-                reconnectForUpdate(address)
-            },
-            onProgress = onEvent,
-            cancelRequested = cancelRequested,
-        )
+        updateInProgress.value = true
+        val result = try {
+            runRcsp(
+                sender,
+                reconnect = {
+                    onEvent(RcspInstallProgress.Restarting)
+                    reconnectForUpdate(address)
+                },
+                onProgress = onEvent,
+                cancelRequested = cancelRequested,
+            )
+        } finally {
+            // The link loop picks the glasses up again (also after they restart into the new firmware).
+            updateInProgress.value = false
+        }
         rcspInfo = sender.info
         if (result == "ok") {
             "ok: firmware ${sender.versionBefore ?: "?"} -> ${sender.info.version ?: "?"}"
@@ -530,6 +835,11 @@ class EyevueManager private constructor(context: Context) {
     }
 
     private suspend fun sendNow(packet: ByteArray, operation: String): Boolean {
+        if (!client.isConnected()) {
+            // Not an error: the glasses are off, away or still being set up; the link loop reconnects.
+            Log.i(TAG, "Eyevue $operation skipped: the glasses are not connected")
+            return false
+        }
         val result = client.write(packet)
         if (result.isFailure) {
             val error = result.exceptionOrNull() ?: IOException("Unknown Eyevue write failure")
@@ -605,11 +915,9 @@ class EyevueManager private constructor(context: Context) {
         return ((payload[0].toInt() and 0xFF) shl 8) or (payload[1].toInt() and 0xFF)
     }
 
+    /** A failed command. The connection headline keeps showing the link's real state. */
     private fun updateError(message: String) {
         Log.w(TAG, message)
-        _state.value = _state.value.copy(
-            connectionLabel = "Eyevue error",
-            lastError = message,
-        )
+        _state.update { it.copy(lastError = message) }
     }
 }

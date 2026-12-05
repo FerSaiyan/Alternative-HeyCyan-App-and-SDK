@@ -12,6 +12,12 @@ import com.fersaiyan.cyanbridge.ai.decision.NextTokenDecisionRuntime
 import com.fersaiyan.cyanbridge.ai.decision.SharedGemmaDecisionEngine
 import com.fersaiyan.cyanbridge.localmodels.engine.SharedGemmaInferenceEngine
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogEntry
+import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogRepository
+import com.fersaiyan.cyanbridge.localmodels.settings.LocalModelSettingsRepository
+import com.fersaiyan.cyanbridge.shared.prefs.AgentPrefs.NpuModelFallback
+import com.fersaiyan.cyanbridge.shared.prefs.edit
+import com.fersaiyan.cyanbridge.shared.prefs.get
+import com.fersaiyan.cyanbridge.shared.prefs.set
 import com.fersaiyan.cyanbridge.localmodels.device.DeviceCapabilityService
 import com.fersaiyan.cyanbridge.localmodels.engine.EngineLoadConfig
 import com.fersaiyan.cyanbridge.localmodels.engine.GenerationConfig
@@ -28,6 +34,7 @@ import com.fersaiyan.cyanbridge.localmodels.settings.LocalModelRuntime
 import com.fersaiyan.cyanbridge.localmodels.provider.LocalModelRequestPriority
 import com.fersaiyan.cyanbridge.localmodels.storage.InstalledLocalModel
 import com.fersaiyan.cyanbridge.localmodels.storage.LocalModelStorageRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -84,7 +91,7 @@ object LocalChatSessionManager {
     private var loadedModelId: String? = null
     private var loadedModelPath: String? = null
     private var loadedConfig: EngineLoadConfig? = null
-    private var activeBackend: LocalComputeBackend? = null
+    @Volatile private var activeBackend: LocalComputeBackend? = null
     private var activeGpuLayers: Int = 0
     private var gpuFallbackMessage: String? = null
     @Volatile private var activeRequestId: String? = null
@@ -100,6 +107,12 @@ object LocalChatSessionManager {
 
     /** A generation is running (read without the lock; Walking Aid backs off on the GPU meanwhile). */
     fun isGenerating(): Boolean = activeRequestId != null
+
+    /** The processor a running generation uses (read without the lock), or null when nothing is generating. */
+    fun generatingBackend(): LocalComputeBackend? = if (activeRequestId != null) activeBackend else null
+
+    /** A model is loaded now (read without the lock): callers that must not trigger a multi-GB load check this. */
+    fun hasLoadedModel(): Boolean = engine != null
 
     /** One line for support reports; reads without the lock, so it never waits on a running generation. */
     fun diagnosticsSummary(): String {
@@ -119,7 +132,60 @@ object LocalChatSessionManager {
         )
     }
 
+    /**
+     * Loads [model] (unless it is already loaded with these settings). An NPU-only package whose GPU copy is installed
+     * ([LocalModelCatalogEntry.gpuBackupId]) hands over to that copy when it cannot start on this phone's NPU, or
+     * killed the app while opening, and keeps doing so until the next app version.
+     */
     suspend fun ensureModelLoaded(
+        context: Context,
+        model: InstalledLocalModel,
+        catalogEntry: LocalModelCatalogEntry?,
+        settings: LocalGenerationSettings,
+    ): LocalModelLoadDetails {
+        val backup = catalogEntry?.takeIf { it.npuOnly }?.gpuBackupId
+            ?.let { LocalModelStorageRepository.findByCatalogId(context, it) }
+            ?.takeIf { File(it.absolutePath).exists() }
+            ?: return loadModel(context, model, catalogEntry, settings)
+        // Already running (the usual case, once per question): no crash bookkeeping needed.
+        if (loadedModelId == model.id && loadedModelPath == model.absolutePath) return loadModel(context, model, catalogEntry, settings)
+        NpuModelFallback.openingModel[context]?.let { marker ->
+            val (id, pid) = marker.substringBeforeLast('@') to marker.substringAfterLast('@').toIntOrNull()
+            if (pid != android.os.Process.myPid()) {
+                // Set by a process that died while opening this NPU package (e.g. the low-memory killer).
+                Log.w(TAG, "NPU package $id did not finish opening last time")
+                NpuModelFallback.edit(context, commit = true) {
+                    this[NpuModelFallback.openingModel] = null
+                    this[NpuModelFallback.brokenModel] = "$id@${BuildConfig.VERSION_CODE}"
+                }
+            }
+        }
+        if (NpuModelFallback.brokenModel[context] != "${model.id}@${BuildConfig.VERSION_CODE}") {
+            NpuModelFallback.edit(context, commit = true) {
+                this[NpuModelFallback.openingModel] = "${model.id}@${android.os.Process.myPid()}"
+            }
+            try {
+                return loadModel(context, model, catalogEntry, settings)
+            } catch (err: CancellationException) {
+                throw err
+            } catch (err: Throwable) {
+                Log.w(TAG, "NPU package ${model.displayName} failed; using ${backup.displayName} until the next app version", err)
+                NpuModelFallback.brokenModel[context] = "${model.id}@${BuildConfig.VERSION_CODE}"
+                DiagnosticEvents.record(
+                    DiagnosticLevel.WARN, DiagnosticSubsystem.MODEL, "npu model fell back to its gpu copy",
+                    mapOf("model" to model.displayName, "backup" to backup.displayName, "error" to (err.message ?: err.javaClass.simpleName)),
+                )
+            } finally {
+                NpuModelFallback.edit(context, commit = true) { this[NpuModelFallback.openingModel] = null }
+            }
+        }
+        val backupSettings = LocalModelSettingsRepository.getForModel(context, backup.id).let {
+            if (it.computeBackend == LocalComputeBackend.NPU_EXPERIMENTAL) it.copy(computeBackend = LocalComputeBackend.GPU) else it
+        }
+        return loadModel(context, backup, LocalModelCatalogRepository.findById(backup.catalogId), backupSettings)
+    }
+
+    private suspend fun loadModel(
         context: Context,
         model: InstalledLocalModel,
         catalogEntry: LocalModelCatalogEntry?,
@@ -468,13 +534,19 @@ object LocalChatSessionManager {
                             it
                         },
                         onFailure = { err ->
-                            Log.e(TAG, "Local generation failed requestId=$reqId", err)
-                            DiagnosticEvents.error(
-                                DiagnosticSubsystem.MODEL, "generation failed",
-                                mapOf("backend" to (activeBackend?.name ?: "?")), err,
-                            )
                             lastGenerationCappedByMaxTokens = false
-                            state = LocalSessionState.Error(err.message ?: "Local generation failed")
+                            if (err is CancellationException) {
+                                // Stopped or superseded, not failed: the model is still loaded (log_mwv3s7x5).
+                                Log.i(TAG, "Local generation cancelled requestId=$reqId")
+                                state = LocalSessionState.Ready(modelId)
+                            } else {
+                                Log.e(TAG, "Local generation failed requestId=$reqId", err)
+                                DiagnosticEvents.error(
+                                    DiagnosticSubsystem.MODEL, "generation failed",
+                                    mapOf("backend" to (activeBackend?.name ?: "?")), err,
+                                )
+                                state = LocalSessionState.Error(err.message ?: "Local generation failed")
+                            }
                             throw err
                         },
                     )
@@ -663,7 +735,7 @@ object LocalChatSessionManager {
 
     private fun createEngine(runtime: LocalModelRuntime, context: Context): LocalInferenceEngine {
         return when (runtime) {
-            LocalModelRuntime.LLAMA_CPP -> if (BuildConfig.SHARED_GEMMA_PROTOTYPE) SharedGemmaInferenceEngine() else LlamaCppLocalInferenceEngine()
+            LocalModelRuntime.LLAMA_CPP -> if (BuildConfig.SHARED_GEMMA_PROTOTYPE) SharedGemmaInferenceEngine() else LlamaCppLocalInferenceEngine(context)
             LocalModelRuntime.LITERT -> LiteRtLocalInferenceEngine(context)
             LocalModelRuntime.REMOTE_OPENAI -> throw IllegalStateException(
                 "REMOTE_OPENAI does not use a local engine. Requests go through RemoteOpenAiClient."

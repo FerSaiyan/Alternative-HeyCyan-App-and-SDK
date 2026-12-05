@@ -57,7 +57,9 @@ object LocalAgentMemoryStore {
         return dir
     }
 
-    fun userFactsFile(context: Context): File = File(baseDir(context), "USER_FACTS.md")
+    private const val USER_FACTS_FILE_NAME = "USER_FACTS.md"
+
+    fun userFactsFile(context: Context): File = File(baseDir(context), USER_FACTS_FILE_NAME)
 
     fun agentPersonaFile(context: Context): File = File(baseDir(context), "AGENT_PERSONA.md")
 
@@ -158,7 +160,25 @@ object LocalAgentMemoryStore {
         return runCatching { file.readText(Charsets.UTF_8) }.getOrDefault("")
     }
 
+    /**
+     * Called after a write to the memory the spoken-question system turn carries (SpokenMemoryContext: USER_FACTS.md,
+     * daily_facts_confirmed/, daily_summaries/). Set by GlassesQuestions, which re-primes LiteRT-LM's cached system turn
+     * in the background instead of on the next question.
+     */
+    @Volatile var onSpokenMemoryWritten: ((Context) -> Unit)? = null
+
+    private val SPOKEN_MEMORY_DIRS = setOf("daily_facts_confirmed", "daily_summaries")
+
     fun writeText(file: File, text: String) {
+        writeTextInternal(file, text)
+        if (file.name == USER_FACTS_FILE_NAME || file.parentFile?.name in SPOKEN_MEMORY_DIRS) {
+            appContextOrNull()?.let { ctx ->
+                runCatching { onSpokenMemoryWritten?.invoke(ctx) }.onFailure { Log.w(TAG, "Memory listener failed", it) }
+            }
+        }
+    }
+
+    private fun writeTextInternal(file: File, text: String) {
         file.parentFile?.mkdirs()
 
         val context = appContextOrNull()

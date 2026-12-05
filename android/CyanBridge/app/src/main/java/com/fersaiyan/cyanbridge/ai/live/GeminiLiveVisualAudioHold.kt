@@ -1,104 +1,105 @@
 package com.fersaiyan.cyanbridge.ai.live
 
 /**
- * Short outgoing-audio delay line that can hold a turn's trailing silence back from Gemini's
- * server VAD until a fresh visual context has been sent, so the turn is not finalized without
- * its image. Every operation is serialized on one lock and forwards packets in socket order.
+ * Keeps a turn's trailing silence away from Gemini's server VAD while a fresh photo for that turn
+ * is pending, so the turn is not finalized without its image. Nothing is ever delayed while the
+ * user speaks: while a hold is armed ([defer]) every voiced chunk streams at once, and only quiet
+ * chunks are held. A voiced chunk first sends the quiet chunks held before it (a pause inside the
+ * sentence arrives as a short burst). Once the photo frame is queued ([onFrameQueued]) the hold
+ * still lasts [ingestMarginMs], because Gemini needs that long to take in a realtime frame before
+ * the turn may end. Without a hold, audio streams as captured.
+ *
+ * Every operation is serialized on one lock and forwards packets in socket order.
  */
-internal class GeminiLiveVisualAudioHold {
+internal class GeminiLiveVisualAudioHold(private val ingestMarginMs: Long = IMAGE_INGEST_MARGIN_MS) {
     private val lock = Any()
-    private val delayedAudio = ArrayDeque<ByteArray>()
-    private var audioDeferredForVisualContext = false
-    private var visualAudioHoldStarted = false
-    private var heldVisualSilenceChunks = 0
+    private val heldQuiet = ArrayDeque<ByteArray>()
+    private var armed = false
+    private var frameQueuedAtMs = NO_FRAME
+    private var releaseRequested = false
 
     /** Arms the hold while [isLive]; [onArmed] runs only when a new hold starts. */
     fun defer(isLive: () -> Boolean, onArmed: () -> Unit) {
         synchronized(lock) {
-            if (!isLive()) return
-            if (!audioDeferredForVisualContext) {
-                audioDeferredForVisualContext = true
-                visualAudioHoldStarted = false
-                heldVisualSilenceChunks = 0
-                onArmed()
-            }
+            if (!isLive() || armed) return
+            armed = true
+            frameQueuedAtMs = NO_FRAME
+            releaseRequested = false
+            onArmed()
         }
     }
 
-    /** Releases a held tail through [send]; [onReleased] receives the released chunk count. */
-    fun release(isLive: () -> Boolean, send: (ByteArray) -> Unit, onReleased: (Int) -> Unit) {
+    /** The turn's photo was queued at [nowMs]: the hold ends no sooner than [ingestMarginMs] later. */
+    fun onFrameQueued(nowMs: Long) {
         synchronized(lock) {
-            if (!audioDeferredForVisualContext) return
-            audioDeferredForVisualContext = false
-            visualAudioHoldStarted = false
-            heldVisualSilenceChunks = 0
-            if (!isLive()) {
-                delayedAudio.clear()
+            if (armed) frameQueuedAtMs = nowMs
+        }
+    }
+
+    /**
+     * Ends the hold: at once when no frame was queued, else at the frame's ingest deadline. Returns
+     * 0 when the hold ended (held chunks went to [send] while [isLive], else were dropped, and
+     * [onReleased] got their count) or the milliseconds until the deadline; call again then (a
+     * chunk captured past the deadline also ends it).
+     */
+    fun release(isLive: () -> Boolean, nowMs: Long, send: (ByteArray) -> Unit, onReleased: (Int) -> Unit = {}): Long {
+        synchronized(lock) {
+            if (!armed) return 0L
+            releaseRequested = true
+            val waitMs = releaseDueMs() - nowMs
+            if (waitMs > 0) return waitMs
+            onReleased(endHold(isLive, send))
+            return 0L
+        }
+    }
+
+    /**
+     * One captured packet: streamed at once without a hold, or when [voiced] (after the quiet
+     * chunks held before it); held while a hold is armed and it is quiet.
+     */
+    fun offer(bytes: ByteArray, voiced: Boolean, nowMs: Long, send: (ByteArray) -> Unit) {
+        synchronized(lock) {
+            if (armed && releaseRequested && nowMs >= releaseDueMs()) endHold({ true }, send)
+            if (armed && !voiced) {
+                heldQuiet.addLast(bytes.copyOf())
                 return
             }
-            val chunks = delayedAudio.size
-            while (delayedAudio.isNotEmpty()) send(delayedAudio.removeFirst())
-            onReleased(chunks)
+            while (heldQuiet.isNotEmpty()) send(heldQuiet.removeFirst())
+            send(bytes)
         }
     }
 
-    /** Queues one captured packet and streams the oldest one once the delay line is full. */
-    fun offer(bytes: ByteArray, isSpeaking: () -> Boolean, send: (ByteArray) -> Unit) {
-        synchronized(lock) {
-            val speaking = isSpeaking()
-            if (audioDeferredForVisualContext && visualAudioHoldStarted && speaking) {
-                repeat(heldVisualSilenceChunks.coerceAtMost(delayedAudio.size)) {
-                    delayedAudio.removeLast()
-                }
-                heldVisualSilenceChunks = 0
-                visualAudioHoldStarted = false
-            }
-
-            if (!audioDeferredForVisualContext || !visualAudioHoldStarted || speaking) {
-                delayedAudio.addLast(bytes.copyOf())
-            }
-            if (audioDeferredForVisualContext && !speaking && !visualAudioHoldStarted) {
-                visualAudioHoldStarted = true
-                // The detector changes state on the fifteenth silent chunk. Those chunks are
-                // already inside the delayed tail, so retain exactly that tail and no more.
-                heldVisualSilenceChunks = VISUAL_TRAILING_SILENCE_CHUNKS.coerceAtMost(delayedAudio.size)
-            }
-            val canStream = !audioDeferredForVisualContext ||
-                (!visualAudioHoldStarted && speaking)
-            if (canStream && delayedAudio.size > AUDIO_DELAY_CHUNKS) {
-                send(delayedAudio.removeFirst())
-            }
-        }
-    }
-
-    /** Drops any hold and sends everything queued while [isLive]; otherwise discards it. */
+    /** Drops any hold and sends everything held while [isLive]; otherwise discards it. */
     fun flush(isLive: () -> Boolean, send: (ByteArray) -> Unit) {
-        synchronized(lock) {
-            audioDeferredForVisualContext = false
-            visualAudioHoldStarted = false
-            heldVisualSilenceChunks = 0
-            if (isLive()) {
-                while (delayedAudio.isNotEmpty()) send(delayedAudio.removeFirst())
-            } else {
-                delayedAudio.clear()
-            }
-        }
+        synchronized(lock) { endHold(isLive, send) }
     }
 
-    /** Drops any hold and discards everything queued. */
+    /** Drops any hold and discards everything held. */
     fun clear() {
-        synchronized(lock) {
-            audioDeferredForVisualContext = false
-            visualAudioHoldStarted = false
-            heldVisualSilenceChunks = 0
-            delayedAudio.clear()
+        synchronized(lock) { endHold({ false }) {} }
+    }
+
+    private fun releaseDueMs(): Long = if (frameQueuedAtMs == NO_FRAME) 0L else frameQueuedAtMs + ingestMarginMs
+
+    private fun endHold(isLive: () -> Boolean, send: (ByteArray) -> Unit): Int {
+        armed = false
+        frameQueuedAtMs = NO_FRAME
+        releaseRequested = false
+        val count = heldQuiet.size
+        if (isLive()) {
+            while (heldQuiet.isNotEmpty()) send(heldQuiet.removeFirst())
+        } else {
+            heldQuiet.clear()
         }
+        return count
     }
 
     companion object {
-        // Keep more than the detector's 600 ms trailing-silence window. During a still transfer,
-        // speech streams normally while this tail is held back from Gemini's 500 ms server VAD.
-        const val AUDIO_DELAY_CHUNKS = 16
-        const val VISUAL_TRAILING_SILENCE_CHUNKS = 15
+        /**
+         * Measured 2026-12-01 on production: a realtime frame followed by the end of the turn 300 ms
+         * later was not seen, 600 ms later it was; 800 ms leaves a margin.
+         */
+        const val IMAGE_INGEST_MARGIN_MS = 800L
+        private const val NO_FRAME = -1L
     }
 }

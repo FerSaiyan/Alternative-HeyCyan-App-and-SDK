@@ -79,11 +79,9 @@ enum class WebSearchEngine {
               // The AI Overview; "People also ask" answers (under [data-initq]) use the same block and are skipped.
               const overview = [...document.querySelectorAll('[data-subtree="aimc"]')].find(e => !e.closest('[data-initq]'));
               const main = overview && overview.querySelector('[data-container-id="main-col"]');
-              // Lead paragraph only: the overview goes on with headings, lists and sources.
-              const lead = main ? ((main.innerText || '').split('\n').map(l => l.trim())
-                  .find(l => l.length > 20 && !/^AI Mode replied|function\s*\(/.test(l)) || '')
-                // Inline source chips trail the last sentence ("… nos Estados Unidos. InfoMoney +").
-                .replace(/([.!?…])\s+[^.!?…]{1,40}$/, '$1') : '';
+              // The lead paragraph is assembled in Kotlin from the overview's lines (AiOverviewLead), which also
+              // removes inline source chips (AiOverviewChips).
+              const lead = '';
               // Top organic results as "title: description"; ads live outside #rso (#tads).
               const snippets = [...document.querySelectorAll('#rso .VwiC3b')].map(snippet => {
                 const block = snippet.closest('#rso > div') || snippet.parentElement;
@@ -100,6 +98,8 @@ enum class WebSearchEngine {
               }
               return JSON.stringify({
                 answer: lead,
+                // The overview's text as rendered: the lead is read from it (AiOverviewLead).
+                overviewText: main ? (main.innerText || '').slice(0, 1500) : '',
                 pending: !!overview,
                 complete: !!overview && overview.getAttribute('data-complete') === 'true',
                 snippets,
@@ -152,6 +152,8 @@ object WebSearchAssist {
     private const val POLL_MS = 250L
     /** AI answers stream in; one is complete once unchanged for this long (or the page marks it complete). */
     private const val STABLE_MS = 750L
+    /** A Google lead that does not end a sentence yet counts as complete only once unchanged this long. */
+    private const val OPEN_LEAD_STABLE_MS = 2_000L
     /** With snippets but no sign of an AI answer for this long, none is coming. */
     private const val NO_ASSIST_MS = 1_000L
     private const val MAX_INFO_BOX_CHARS = 800
@@ -215,11 +217,17 @@ object WebSearchAssist {
                 page = readPage(web, engine.readPage) ?: continue
                 val now = SystemClock.elapsedRealtime()
                 if (page.blocked) break
-                if (page.answer != answer) {
-                    answer = page.answer
+                // Google's lead is read from the overview's lines (AiOverviewLead), not the first line alone.
+                val pageAnswer = if (engine == WebSearchEngine.GOOGLE) AiOverviewLead.from(page.overviewText) else page.answer
+                if (pageAnswer != answer) {
+                    answer = pageAnswer
                     answerSince = now
+                    Log.d(TAG, "AI answer +${now - started} ms chars=${answer.length} complete=${page.complete}")
                 }
-                if (answer.isNotEmpty() && (page.complete || now - answerSince >= STABLE_MS)) break
+                // A Google lead still streaming in may stop mid-sentence: it gets longer to grow before it counts.
+                val settled = now - answerSince >= STABLE_MS &&
+                    (engine != WebSearchEngine.GOOGLE || AiOverviewLead.endsSentence(answer) || now - answerSince >= OPEN_LEAD_STABLE_MS)
+                if (answer.isNotEmpty() && (page.complete || settled)) break
                 if (page.snippets.isNotEmpty() && snippetsSince == 0L) snippetsSince = now
                 if (!page.pending && snippetsSince != 0L && now - snippetsSince >= NO_ASSIST_MS) break
                 // Loaded with nothing at all (no results for the query): stop after the same grace period.
@@ -227,9 +235,18 @@ object WebSearchAssist {
                     if (emptySince == 0L) emptySince = now else if (now - emptySince >= NO_ASSIST_MS) break
                 }
             }
+            val lead = answer.ifBlank { null }?.let { raw ->
+                if (engine != WebSearchEngine.GOOGLE) return@let raw
+                AiOverviewChips.strip(raw).also { stripped ->
+                    // Public result text: shows the chip formats live pages use (debug level only).
+                    Log.d(TAG, "AI Overview lead tail='${raw.trim().takeLast(60)}'")
+                    Log.d(TAG, "AI Overview text='${page.overviewText.replace("\n", " ⏎ ")}'")
+                    if (stripped != raw.trim()) Log.d(TAG, "AI Overview chips stripped raw='${raw.trim().take(600)}' answer='${stripped.take(600)}'")
+                }
+            }
             Result(
                 engine = engine,
-                answer = answer.ifBlank { null }?.takeUnless { NOT_FOUND.containsMatchIn(it) },
+                answer = lead?.takeUnless { NOT_FOUND.containsMatchIn(it) },
                 infoBox = page.infoBox.replace(Regex("""\n\s*\n"""), "\n").trim().take(MAX_INFO_BOX_CHARS).ifBlank { null },
                 snippets = page.snippets,
                 blocked = page.blocked,
@@ -267,6 +284,8 @@ object WebSearchAssist {
         val blocked: Boolean,
         /** The results page finished loading (an empty one means the search found nothing). */
         val loaded: Boolean,
+        /** Google: the AI Overview's rendered text, which the lead is read from. */
+        val overviewText: String = "",
     )
 
     private suspend fun pageExcerpt(web: WebView): String? = suspendCancellableCoroutine { done ->
@@ -290,6 +309,7 @@ object WebSearchAssist {
                     infoBox = json.optString("infoBox"),
                     blocked = json.optBoolean("blocked"),
                     loaded = json.optBoolean("loaded"),
+                    overviewText = json.optString("overviewText"),
                 )
             }.getOrNull()
             if (done.isActive) done.resume(state)

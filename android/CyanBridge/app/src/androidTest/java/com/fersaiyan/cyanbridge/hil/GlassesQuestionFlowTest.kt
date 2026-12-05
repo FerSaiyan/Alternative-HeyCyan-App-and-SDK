@@ -23,6 +23,7 @@ import com.fersaiyan.cyanbridge.ai.search.WebSearchAssist
 import com.fersaiyan.cyanbridge.ai.search.WebSearchEngine
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionDefaults
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogRepository
+import com.fersaiyan.cyanbridge.localmodels.readiness.LocalModelReadinessMonitor
 import com.fersaiyan.cyanbridge.localmodels.remote.RemoteOpenAiPrefs
 import com.fersaiyan.cyanbridge.localmodels.session.LocalChatSessionManager
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalComputeBackend
@@ -103,9 +104,9 @@ class GlassesQuestionFlowTest {
         LocalAgentPrefs.setGlassesAssistantMode(context, GlassesAssistantMode.CUSTOM_AI_PROVIDER)
         if (pro) {
             LocalAgentPrefs.setProviderType(context, AgentProviderType.PRO_SUBSCRIPTION)
-            // Refreshes the relay's audio-capable list; -e gq_pro_model <id> picks a non-Live questions model.
+            // Refreshes the relay's audio-capable list; -e gq_pro_model <id> picks the Non-live model.
             ProSubscriptionRelayClient.fetchModelCatalog(context).getOrThrow()
-            args.getString("gq_pro_model")?.let { ProSubscriptionAiPrefs.setQuestionsModel(context, it) }
+            args.getString("gq_pro_model")?.let { ProSubscriptionAiPrefs.setRequestsModel(context, it) }
             assumeTrue("the Pro questions model must hear audio", ProSubscriptionAiPrefs.questionsModelHearsAudio(context))
         } else {
             LocalAgentPrefs.setProviderType(context, AgentProviderType.LOCAL_AGENT)
@@ -115,6 +116,9 @@ class GlassesQuestionFlowTest {
             }
             val model = LocalModelStorageRepository.registerImportedModel(context, File(modelPath).nameWithoutExtension, File(modelPath))
             args.getString("gq_projector")?.let { LocalModelProjectorStore.attach(context, model, File(it)) }
+            // Imported here, not downloaded: without the marker, opening the glasses screen runs the model's first
+            // preparation and questions wait for it ("being prepared" cue).
+            LocalModelReadinessMonitor.markPrepared(context, model.id)
             LocalModelStorageRepository.setSelectedModelId(context, model.id)
             LocalModelSettingsRepository.saveForModel(
                 context,

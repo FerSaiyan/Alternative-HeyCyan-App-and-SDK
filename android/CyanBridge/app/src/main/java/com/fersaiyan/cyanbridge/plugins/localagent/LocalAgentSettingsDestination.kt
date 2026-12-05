@@ -150,6 +150,13 @@ class LocalAgentSettingsDestination : NavScreen(), LocalAgentSettingsActions {
     }
 
     private fun setPlanningProvider(type: AgentProviderType) {
+        // Same rule as Settings: Pro without an active plan opens the Pro benefits screen instead of being saved.
+        if (type == AgentProviderType.PRO_SUBSCRIPTION &&
+            !com.fersaiyan.cyanbridge.agent.ProSubscriptionPrefs.isActiveLocally(this)
+        ) {
+            startActivity(AppRoute.PRO_SUBSCRIPTION.intent(this))
+            return
+        }
         LocalAgentPlugin.setPlanningProvider(this, type)
         if (type != AgentProviderType.LOCAL_AGENT) {
             lifecycleScope.launch(Dispatchers.IO) {

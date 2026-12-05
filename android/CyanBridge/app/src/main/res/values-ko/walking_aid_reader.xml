@@ -13,4 +13,14 @@
     <string name="walking_aid_bus_read">버스 표지판: %1$s, %2$s.</string>
     <string name="walking_aid_reader_downloading">표지판 및 번호판 판독기를 다운로드하는 중이에요.</string>
     <string name="walking_aid_goal_question_setting">시작할 때 필요한 것 묻기 (차량 및 버스 도움)</string>
+    <string name="walking_aid_ride_match_described">차량이 도착했어요: %1$s, 번호판 %2$s, %3$s.</string>
+    <string name="walking_aid_ride_found_described">배차된 차량: %1$s, 번호판 %2$s.</string>
+    <string name="walking_aid_ride_access_spoken">차량 호출 앱의 알림을 읽을 수 없어요. Walking Aid 설정에서 알림 접근을 허용하거나 번호판을 말해 주세요.</string>
+    <string name="walking_aid_ride_access_title">차량 호출 앱 알림을 읽을까요?</string>
+    <string name="walking_aid_ride_access_message">Uber나 99 차량을 찾기 위해 Walking Aid가 앱 알림에서 번호판, 차종, 색상을 읽어요. 휴대폰 안에서만 처리되며 저장하거나 전송하지 않아요.</string>
+    <string name="walking_aid_ride_access_allow">허용</string>
+    <string name="walking_aid_ride_access_later">나중에</string>
+    <string name="walking_aid_ride_access_row">차량 호출 앱 알림 (Uber, 99)</string>
+    <string name="walking_aid_ride_access_on">허용됨: 번호판, 차종, 색상을 알림에서 가져와요.</string>
+    <string name="walking_aid_ride_access_off">허용 안 됨: 물어보면 번호판을 말해 주세요.</string>
 </resources>

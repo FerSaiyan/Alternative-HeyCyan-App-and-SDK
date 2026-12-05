@@ -14,9 +14,27 @@ data class WalkingAidModelCatalogEntry(
 
 /** Public LiteRT/TFLite artifacts installed directly into Walking Aid's model directory. */
 object WalkingAidModelCatalog {
+    const val YOLOX_ID = "yolox-s-walking-416"
+    const val YOLO11N_ID = "yolo11n-tflite"
+    const val DEPTH_ID = "depth-anything-v2-small-252x336"
+    const val YOLO_WORLD_ID = "yolo-world-tflite"
+
     val entries = listOf(
         WalkingAidModelCatalogEntry(
-            id = "yolo11n-tflite",
+            id = YOLOX_ID,
+            displayName = "YOLOX-S walking detector (LiteRT, 416)",
+            description = "On-device recognition of people, vehicles and 40 street and indoor objects for walking: " +
+                "stairs, poles, bollards, crosswalks, traffic lights, doors and more (NPU, GPU or CPU).",
+            sourceUrl = "https://huggingface.co/Fertroll10/cyanbridge-npu-models/resolve/${WalkingAidYoloxModels.REVISION}/${WalkingAidYoloxModels.CPU_GPU.path}",
+            sourcePageUrl = "https://huggingface.co/Fertroll10/cyanbridge-npu-models",
+            expectedFilename = WalkingAidYoloxModels.CPU_GPU.localName,
+            sizeBytes = WalkingAidYoloxModels.CPU_GPU.bytes,
+            sha256 = WalkingAidYoloxModels.CPU_GPU.sha256,
+            licenseNote = "YOLOX is Apache-2.0; trained on ROD, WOTR, Open Images (CC BY) and NavAble (CC BY 4.0) " +
+                "data; attributions in the model repository manifest.",
+        ),
+        WalkingAidModelCatalogEntry(
+            id = YOLO11N_ID,
             displayName = "YOLO11n (LiteRT/TFLite)",
             description = "Fast on-device recognition of common people, animals, vehicles, and objects.",
             sourceUrl = "https://huggingface.co/mehmetkeremturkcan/RubikPi.YOLO11x.Detection/resolve/8eddca915fdcd0e64d56846bf3f895980b526848/yolo11n.tflite",
@@ -27,18 +45,18 @@ object WalkingAidModelCatalog {
             licenseNote = "Ultralytics YOLO11 is distributed under AGPL-3.0 terms.",
         ),
         WalkingAidModelCatalogEntry(
-            id = "depth-anything-3-small-litert",
-            displayName = "Depth Anything 3 Small (LiteRT)",
-            description = "On-device monocular relative-depth estimation for walking hazards.",
-            sourceUrl = "https://huggingface.co/litert-community/Depth-Anything-3-Small/resolve/5cd25d936e3fde2edef68f53b4123401454ac9c8/da3_small_gpu_fp16.tflite",
-            sourcePageUrl = "https://huggingface.co/litert-community/Depth-Anything-3-Small",
-            expectedFilename = "depth_anything_3_small.tflite",
-            sizeBytes = 55_035_456L,
-            sha256 = "e170369a72ba1bba7486a4d2de555639fccd0595a9bb5b5349f7733ed4aebd1f",
-            licenseNote = "Depth Anything 3 Small and this LiteRT conversion are Apache-2.0.",
+            id = DEPTH_ID,
+            displayName = "Depth Anything V2 Small (LiteRT, 252x336)",
+            description = "On-device relative depth for curb and step warnings (NPU, GPU or CPU).",
+            sourceUrl = "https://huggingface.co/Fertroll10/cyanbridge-npu-models/resolve/${WalkingAidDepthModels.REVISION}/${WalkingAidDepthModels.CPU_GPU.path}",
+            sourcePageUrl = "https://huggingface.co/Fertroll10/cyanbridge-npu-models",
+            expectedFilename = WalkingAidDepthModels.CPU_GPU.localName,
+            sizeBytes = WalkingAidDepthModels.CPU_GPU.bytes,
+            sha256 = WalkingAidDepthModels.CPU_GPU.sha256,
+            licenseNote = "Depth Anything V2 Small and this LiteRT conversion are Apache-2.0.",
         ),
         WalkingAidModelCatalogEntry(
-            id = "yolo-world-tflite",
+            id = YOLO_WORLD_ID,
             displayName = "YOLO-World (LiteRT/TFLite)",
             description = "Larger on-device detector with a built-in vocabulary of common objects.",
             sourceUrl = "https://huggingface.co/wondervictor/YOLO-World/resolve/4340b03f4f59f46279a6581bbb818e0f77765d4d/yolo_world_x_coco_zeroshot_rep_integer_quant.tflite",
@@ -50,11 +68,50 @@ object WalkingAidModelCatalog {
         ),
     )
 
+    /**
+     * GPU companions (not listed in the UI): the float YOLO11n graph (cpu_gpu/ANY yolo11n_640_fp32_v4noargmax, the
+     * source of the per-SoC NPU builds) with fp16 weights, float32 I/O and the NPU builds' outputs. LiteRT 2.4's GPU
+     * returns zeros or wrong values for the CPU model's UINT8 I/O, and int8 activations are wrong or slow on every
+     * phone tested; this file ran at 6-26 ms on the GPU and matches its CPU run (GpuSweepTest, 2026-11-27).
+     */
+    val gpuCompanions = mapOf(
+        YOLO11N_ID to WalkingAidModelCatalogEntry(
+            id = "yolo11n-tflite-gpu-fp16w",
+            displayName = "YOLO11n GPU (float graph, fp16 weights)",
+            description = "YOLO11n float graph with fp16 weights for the LiteRT GPU accelerator.",
+            sourceUrl = "https://huggingface.co/Fertroll10/cyanbridge-npu-models/resolve/22d594777ca4e5962daf59ce0f287efa4e3e2f4e/gpu/yolo11n_640_v4noargmax_fp16w.tflite",
+            sourcePageUrl = "https://huggingface.co/Fertroll10/cyanbridge-npu-models",
+            expectedFilename = "yolo11n_gpu_fp16w.tflite",
+            sizeBytes = 5_444_412L,
+            sha256 = "8b3058eeeec6d573e71a2599651e47ebca65d4fab4608ead050ee788f9d7b7ed",
+            licenseNote = "Ultralytics YOLO11 is distributed under AGPL-3.0 terms.",
+        ),
+    )
+
     fun findById(id: String): WalkingAidModelCatalogEntry? = entries.firstOrNull { it.id == id }
 
+    private fun byId(id: String): WalkingAidModelCatalogEntry = entries.first { it.id == id }
+
+    /**
+     * The detector offered for download: YOLOX for new installs (owner, 2026-12-04). Which one runs depends on the
+     * files present ([WalkingAidModelInstaller.activeDetector]): installs that only have YOLO11n keep it until the
+     * wearer downloads YOLOX (WalkingAidDetectorUpgrade offers it once).
+     */
+    val defaultDetector: WalkingAidModelCatalogEntry
+        get() = byId(YOLOX_ID)
+
+    /** YOLO11n: the detector of 2.5.1 and older installs (fallback code path). */
+    val legacyDetector: WalkingAidModelCatalogEntry
+        get() = byId(YOLO11N_ID)
+
+    /** Detector entries that can run Walking Aid, preferred first. */
+    val detectors: List<WalkingAidModelCatalogEntry>
+        get() = listOf(defaultDetector, legacyDetector)
+
+    /** The entry of a (legacy) model-type pref value: YOLO-World or YOLO11n. The default detector is [defaultDetector]. */
     fun detectorFor(type: String): WalkingAidModelCatalogEntry =
-        if (type == WalkingAidPreferences.MODEL_TYPE_YOLO_WORLD) entries[2] else entries[0]
+        if (type == WalkingAidPreferences.MODEL_TYPE_YOLO_WORLD) byId(YOLO_WORLD_ID) else legacyDetector
 
     val depth: WalkingAidModelCatalogEntry
-        get() = entries[1]
+        get() = byId(DEPTH_ID)
 }

@@ -34,6 +34,10 @@ private class ProductAnalyticsLifecycleCallbacks(
 ) : Application.ActivityLifecycleCallbacks {
     override fun onActivityStarted(activity: Activity) {
         AnalyticsClient.recordDailyHeartbeat(application)
+        // Daily, deduped glasses usage snapshot of the last selected device (opt-out respected).
+        AnalyticsClient.recordGlassesSnapshot(application)
+        // Opportunistically deliver any firmware-update counts queued by the OTA path while offline.
+        AnalyticsClient.flushFirmwareCensus(application)
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit

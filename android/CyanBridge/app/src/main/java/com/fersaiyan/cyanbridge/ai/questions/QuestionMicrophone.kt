@@ -17,12 +17,16 @@ import com.fersaiyan.cyanbridge.audio.AudioSessionCoordinator
 import com.fersaiyan.cyanbridge.audio.AudioSessionGrant
 import com.fersaiyan.cyanbridge.audio.AudioSessionHandle
 import com.fersaiyan.cyanbridge.audio.VendorPcmMicrophone
+import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
+import com.fersaiyan.cyanbridge.devices.eyevue.EyevueManager
+import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager
 import com.fersaiyan.cyanbridge.shared.assistant.CapturedQuestion
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenQuestionMicrophone
 import com.fersaiyan.cyanbridge.shared.audio.AudioRoutePolicy
 import com.fersaiyan.cyanbridge.shared.audio.AudioRoutePreference
 import com.fersaiyan.cyanbridge.shared.audio.AudioRouteWait
 import com.fersaiyan.cyanbridge.shared.audio.AudioSessionRequest
+import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.devices.GlassesAudioProfile
 import com.oudmon.ble.base.bluetooth.DeviceManager
 import kotlinx.coroutines.CancellationException
@@ -30,6 +34,7 @@ import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -57,7 +62,9 @@ import kotlin.coroutines.resume
  * MemoMind's Opus recording link) are recorded from that stream on the DEVICE_SDK route, so no
  * Bluetooth call route is opened next to it and Android's background microphone rules do not
  * apply. The stream starts before the beep so its start-up overlaps the beep and cue; when it
- * cannot start and the profile has another route (MemoMind: HFP), the question is asked there.
+ * cannot start and the profile has another route (MemoMind, EyeVue: HFP), the question is asked
+ * there. EyeVue records from its BLE Opus stream, and holds beep, cue and stream until an AI photo
+ * streaming next to it is in ([VendorPcmMicrophone.awaitQuietLink]).
  */
 internal class QuestionMicrophone(
     context: Context,
@@ -69,22 +76,37 @@ internal class QuestionMicrophone(
     private val onQuestionRecorded: () -> Unit,
     /** A model hears the recording, so no on-device transcript is needed. */
     private val audioGoesToModel: () -> Boolean,
+    /** Recording is starting (the Pro relay connection opens meanwhile). */
+    private val onCaptureStarted: () -> Unit = {},
     /** The selected glasses' SDK microphone when it can stream now (see [VendorPcmMicrophone.forSelectedGlasses]). */
     private val sdkMicrophone: () -> VendorPcmMicrophone? = { VendorPcmMicrophone.forSelectedGlasses(context) },
 ) : SpokenQuestionMicrophone {
     private val appContext = context.applicationContext
     private val mutex = Mutex()
 
+    /** A question (or Walking Aid's goal answer) is being recorded or checked right now. */
+    val isCapturing: Boolean get() = mutex.isLocked
+
     /** Starts SDK streams; outlives a question so an abandoned start can finish on its own. */
     private val streamScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * The last question's closing beep, played after its recording returned; its session (and the
+     * Bluetooth route) closes when the beep ends. The next recording waits for it.
+     */
+    @Volatile private var closingBeep: Job? = null
 
     /** The SDK stream could not start, and the profile has another route for questions. */
     private class SdkStreamUnavailableException(cause: Throwable) : Exception(cause.message, cause)
 
     private class MicrophoneBusyException : Exception(MICROPHONE_BUSY)
 
-    override suspend fun recordQuestion(onsetTimeoutMs: Long): CapturedQuestion =
-        capture(onsetTimeoutMs, voiceOnly = true, transcribe = false)
+    override suspend fun recordQuestion(onsetTimeoutMs: Long, followUp: Boolean): CapturedQuestion =
+        capture(onsetTimeoutMs, voiceOnly = true, transcribe = false, cue = if (followUp) followUpCue() else null)
+
+    /** Short and natural after an answer: "Anything else?" instead of the opening "Ask." */
+    private fun followUpCue(): String =
+        ImageQuestionDefaults.followUpCueForLanguage(ImageQuestionPreferences.get(appContext).appLanguageTag)
 
     override fun deleteRecording(audioPath: String) {
         File(audioPath).delete()
@@ -97,13 +119,16 @@ internal class QuestionMicrophone(
         transcribe: Boolean? = null,
         /** Spoken instead of the usual "ask" cue (e.g. Walking Aid's "What do you need help with?"). */
         cue: String? = null,
+        /** False for short answers no model answers (Walking Aid's goal): no "loading the model" cue. */
+        announceModelLoad: Boolean = true,
     ): CapturedQuestion = mutex.withLock {
+        onCaptureStarted()
         prewarmSpeakerCheck()
         if (GlassesQuestionTestHooks.questionAudioActive) {
             Log.i("ImageQuestionAudio", "Using test question audio instead of the microphone")
             val fixture = GlassesQuestionTestHooks.takeQuestionAudio(appContext.cacheDir)
                 ?: return@withLock CapturedQuestion(null, false)
-            return@withLock processRecordedQuestion(fixture, voiceOnly, transcribe)
+            return@withLock processRecordedQuestion(fixture, voiceOnly, transcribe, announceModelLoad)
         }
         val sdk = sdkMicrophone()?.takeIf { it.sampleRateHz == AudioQuestionRecorder.SAMPLE_RATE }
         val recorded = try {
@@ -122,33 +147,56 @@ internal class QuestionMicrophone(
             Log.w("ImageQuestionAudio", "Question capture failed", error)
             return@withLock CapturedQuestion(null, false, error = error.message ?: "Microphone capture failed")
         } ?: return@withLock CapturedQuestion(null, false)
-        processRecordedQuestion(recorded, voiceOnly, transcribe)
+        processRecordedQuestion(recorded, voiceOnly, transcribe, announceModelLoad)
     }
 
     /**
      * One attempt on the route [AudioRoutePolicy.forQuestion] picks for [sdk]: session, route,
      * beep, cue, recording, closing beep. Returns null when nobody spoke.
+     *
+     * After a recording the closing beep is not waited for: the recorder is already closed (the
+     * beep cannot be recorded) and the question goes on (upload) while it plays; the session stays
+     * open until the beep ends.
      */
     private suspend fun record(timeoutMs: Long, voiceOnly: Boolean, sdk: VendorPcmMicrophone?, cue: String? = null): File? {
+        closingBeep?.join()
         val route = AudioRoutePolicy.forQuestion(deviceAudio(), sdkStreamAvailable = sdk != null)
         val session = openSession(route) ?: throw MicrophoneBusyException()
-        val stream = sdk?.takeIf { route == AudioRoutePreference.DEVICE_SDK }?.let(AudioQuestionRecorder::SdkMicrophoneStream)
-        val begin = SystemClock.elapsedRealtime()
-        // Started before the beep: MemoMind's link start (01/2F, RFCOMM, 52 01 00) overlaps beep and cue.
-        val streaming = stream?.let { streamScope.async { it.open() } }
+        val sdkRoute = sdk?.takeIf { route == AudioRoutePreference.DEVICE_SDK }
+        // EyeVue: beep, cue and stream start wait for an AI photo still streaming over BLE. A headset
+        // (SCO) route waits for every glasses photo transfer, also when it is a glasses-mic fallback.
+        try {
+            if (sdkRoute != null) sdkRoute.awaitQuietLink() else QuestionPhotoTransfers.awaitIdleBeforeHeadsetRoute()
+        } catch (cancelled: CancellationException) {
+            session.close()
+            throw cancelled
+        }
+        val stream = sdkRoute?.let(AudioQuestionRecorder::SdkMicrophoneStream)
+        var begin = SystemClock.elapsedRealtime()
+        // Glasses whose microphone hears their own speaker (EyeVue, HeyCyan: no echo cancellation)
+        // open it after the beep and cue, so the cue is never recorded. Others start before the beep:
+        // MemoMind's link start (01/2F, RFCOMM, 52 01 00) overlaps beep and cue.
+        val opensAfterCue = sdkRoute?.opensAfterCue == true
+        var streaming = if (opensAfterCue) null else stream?.let { streamScope.async { it.open() } }
         var audioFile: File? = null
+        var sessionClosesAfterBeep = false
         try {
             // Closing the session (also on cancellation) closes the recorder and leaves the shared
             // route; the route is restored only if no other session (a meeting, Live) still uses it.
-            session.use {
+            try {
                 val joined = withContext(Dispatchers.Main) {
                     val joined = connectRoute(session)
                     playTone(android.media.ToneGenerator.TONE_PROP_BEEP)
-                    if (streaming != null) Log.i("ImageQuestionAudio", "Question beep done at +${SystemClock.elapsedRealtime() - begin} ms")
-                    speakCue(voiceOnly, cue)
+                    if (stream != null) Log.i("ImageQuestionAudio", "Question beep done at +${SystemClock.elapsedRealtime() - begin} ms")
+                    speakCue(cue)
                     joined
                 }
-                if (streaming != null) awaitStream(streaming, stream, begin)
+                if (stream != null && streaming == null) {
+                    Log.i("ImageQuestionAudio", "Question cue done at +${SystemClock.elapsedRealtime() - begin} ms; opening the glasses microphone")
+                    begin = SystemClock.elapsedRealtime()
+                    streaming = streamScope.async { stream.open() }
+                }
+                streaming?.let { awaitStream(it, stream!!, begin) }
                 // A phone-microphone recording needs the question's foreground service while no
                 // screen of the app is visible; it is normally up by now. SDK streams do not.
                 val foreground = if (stream == null) AiQuestionForegroundService.awaitMicrophoneAccess() else null
@@ -161,7 +209,23 @@ internal class QuestionMicrophone(
                     // Without a question service (an image follow-up after the answer) it stays "not heard".
                     if (foreground == MicrophoneAccess.NOT_STARTED) null else error(BACKGROUND_MICROPHONE_BLOCKED)
                 }
-                withContext(Dispatchers.Main) { playTone(android.media.ToneGenerator.TONE_PROP_BEEP2) }
+                if (audioFile != null && releaseRouteInBackground()) {
+                    // The closing beep and leaving the headset (SCO) route (~0.5 s, it blocks its thread) run in
+                    // the background while the question goes on (recorder already closed: the beep cannot be
+                    // recorded). The next recording and the "not your voice" cue wait for them (closingBeep).
+                    closingBeep = releaseScope.launch {
+                        try {
+                            withContext(Dispatchers.Main) { playTone(android.media.ToneGenerator.TONE_PROP_BEEP2) }
+                        } finally {
+                            session.close()
+                        }
+                    }
+                    sessionClosesAfterBeep = true
+                } else {
+                    withContext(Dispatchers.Main) { playTone(android.media.ToneGenerator.TONE_PROP_BEEP2) }
+                }
+            } finally {
+                if (!sessionClosesAfterBeep) session.close()
             }
         } catch (cancelled: CancellationException) {
             streaming?.cancel()
@@ -223,13 +287,34 @@ internal class QuestionMicrophone(
      * headsets are offered), or nothing for glasses with an SDK microphone. Throws when a headset is
      * offered but the glasses' microphone could not be selected.
      */
+    private val releaseScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
+
+    /** Debug builds: `debug.cyanbridge.sco_release_after` = 0 waits for the route to be left before answering. */
+    private fun releaseRouteInBackground(): Boolean {
+        if (!com.fersaiyan.cyanbridge.BuildConfig.DEBUG) return true
+        return runCatching {
+            Runtime.getRuntime().exec(arrayOf("getprop", "debug.cyanbridge.sco_release_after"))
+                .inputStream.bufferedReader().use { it.readText() }.trim()
+        }.getOrDefault("") != "0"
+    }
+
+    /** Debug builds: `debug.cyanbridge.sco_settle_ms` replaces the wait after the headset route is up. */
+    private fun routeWait(): AudioRouteWait {
+        if (!com.fersaiyan.cyanbridge.BuildConfig.DEBUG) return ROUTE_WAIT
+        val settle = runCatching {
+            Runtime.getRuntime().exec(arrayOf("getprop", "debug.cyanbridge.sco_settle_ms"))
+                .inputStream.bufferedReader().use { it.readText() }.trim().toLongOrNull()
+        }.getOrNull() ?: return ROUTE_WAIT
+        return ROUTE_WAIT.copy(settleMs = settle.coerceIn(0L, 2_000L))
+    }
+
     private suspend fun connectRoute(session: AudioSessionHandle): AudioRouteResult {
         if (session.request.route == AudioRoutePreference.DEVICE_SDK) {
             Log.i("ImageQuestionAudio", "Question route: glasses SDK microphone, no Bluetooth call route")
             return AudioRouteResult.PHONE
         }
-        val glassesName = runCatching { DeviceManager.getInstance().deviceName }.getOrNull()
-        val route = session.connectRoute(ROUTE_WAIT, preferredDeviceName = glassesName, requireUnambiguous = true)
+        val glassesName = selectedGlassesHeadsetName()
+        val route = session.connectRoute(routeWait(), preferredDeviceName = glassesName, requireUnambiguous = true)
         Log.i(
             "ImageQuestionAudio",
             "Question route ready=${route.bluetoothActive} ambiguous=${route.ambiguous} " +
@@ -241,12 +326,27 @@ internal class QuestionMicrophone(
         return route
     }
 
+    /** The selected glasses' Bluetooth name, to pick their headset when several are offered. */
+    private fun selectedGlassesHeadsetName(): String? {
+        val selected = DeviceProfileStore.loadLastSelected(appContext)
+        return when (selected?.selectedClass) {
+            DeviceClass.TUNEBUDS -> TuneBudsManager.getInstance(appContext).state.value.deviceName ?: selected.advertisedName
+            DeviceClass.EYEVUE -> EyevueManager.instanceOrNull()?.state?.value?.deviceName ?: selected.advertisedName
+            else -> runCatching { DeviceManager.getInstance().deviceName }.getOrNull()
+        }
+    }
+
     /**
      * Everything after capture: load cue, the "Answer only my voice" check, then the on-device
      * transcript or the raw audio. The check runs next to the transcription; a confident other
      * voice is not answered: the recording is deleted and the flow speaks [notWearerCue] as an error.
      */
-    private suspend fun processRecordedQuestion(recorded: File, voiceOnly: Boolean, transcribe: Boolean? = null): CapturedQuestion = coroutineScope {
+    private suspend fun processRecordedQuestion(
+        recorded: File,
+        voiceOnly: Boolean,
+        transcribe: Boolean? = null,
+        announceModelLoad: Boolean = true,
+    ): CapturedQuestion = coroutineScope {
         val flow = if (voiceOnly) "voice" else "image"
         val recordedAt = SystemClock.elapsedRealtime()
         // Read before transcription, which deletes the file once it has a transcript.
@@ -254,7 +354,7 @@ internal class QuestionMicrophone(
             if (VoiceProfile.filterActive(appContext)) runCatching { readWavPcm16(recorded) }.getOrNull() else null
         }
         // The model-load cue follows the check, so another voice hears only "Not your voice".
-        if (pcm == null) onQuestionRecorded()
+        if (pcm == null && announceModelLoad) onQuestionRecorded()
         var checkedAt = 0L
         val speakerCheck = pcm?.let {
             async(Dispatchers.Default) { VoiceProfile.check(appContext, it, flow).also { checkedAt = SystemClock.elapsedRealtime() } }
@@ -266,11 +366,13 @@ internal class QuestionMicrophone(
             // Another voice: no transcript, model or provider call. The recording is dropped.
             transcription.cancel()
             recorded.delete()
+            // The "not your voice" cue follows at once: let the closing beep end first.
+            closingBeep?.join()
             Log.i("ImageQuestionAudio", "Speaker check blocked the question +${checkedAt - recordedAt} ms after recording")
             GlassesQuestionTestHooks.emit("speaker_blocked", "flow=$flow reason=${check.reason}")
             return@coroutineScope CapturedQuestion(null, heardSpeech = true, error = notWearerCue())
         }
-        if (check != null) onQuestionRecorded()
+        if (check != null && announceModelLoad) onQuestionRecorded()
         val captured = transcription.await()
         if (check != null) {
             // What the check added to the question: the time it ran past the transcription (if any).
@@ -331,7 +433,7 @@ internal class QuestionMicrophone(
         }
     }
 
-    private suspend fun speakCue(voiceOnly: Boolean = false, customCue: String? = null) {
+    private suspend fun speakCue(customCue: String? = null) {
         suspendCancellableCoroutine { cont ->
             val completed = AtomicBoolean(false)
             val utteranceId = "image_question_cue_${System.nanoTime()}"
@@ -351,8 +453,8 @@ internal class QuestionMicrophone(
             }
 
             val questionSettings = ImageQuestionPreferences.get(appContext)
-            val cue = customCue ?: if (voiceOnly) ImageQuestionDefaults.listeningCueForLanguage(questionSettings.appLanguageTag)
-                else ImageQuestionDefaults.questionCueForLanguage(questionSettings.appLanguageTag)
+            // "Ask." opens every question (voice-only too); follow-ups pass "Anything else?".
+            val cue = customCue ?: ImageQuestionDefaults.questionCueForLanguage(questionSettings.appLanguageTag)
             speaker.configureForVoiceCommunication("image-question cue")
             Log.i(
                 "ImageQuestionAudio",

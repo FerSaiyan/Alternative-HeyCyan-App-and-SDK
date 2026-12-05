@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_offer_title">Brille aktualisieren</string>
+    <string name="fw_offer_body">Experimentell: Diese Funktion ist noch neu und kann Risiken bergen, bis hin zu einer Brille, die wiederhergestellt werden muss. Aktualisieren Sie Ihre Brille einmal. Danach müssen Sie sie nicht mehr in der HeyCyan-App entkoppeln oder nach jedem Neustart erneut bestätigen. Das dauert einige Minuten. Halten Sie die Brille geladen und in der Nähe Ihres Handys.</string>
+    <string name="fw_offer_update">Jetzt aktualisieren</string>
+    <string name="fw_offer_not_now">Nicht jetzt</string>
+    <string name="fw_offer_downloading">Update wird heruntergeladen</string>
+    <string name="fw_offer_started">Ihre Brille wird aktualisiert. Halten Sie sie in der Nähe Ihres Handys.</string>
+    <string name="fw_offer_busy">Ihre Brille ist gerade beschäftigt. Versuchen Sie es gleich noch einmal.</string>
+    <string name="fw_offer_done_title">Brille aktualisiert</string>
+    <string name="fw_offer_done_body">Ihre Brille ist auf dem neuesten Stand.</string>
+    <string name="fw_offer_failed_title">Update nicht abgeschlossen</string>
+    <string name="fw_offer_failed_body">Das Update wurde nicht abgeschlossen. Halten Sie die Brille geladen und in der Nähe Ihres Handys und verbinden Sie sie erneut, um es noch einmal zu versuchen.</string>
+    <string name="fw_offer_ok">OK</string>
+</resources>

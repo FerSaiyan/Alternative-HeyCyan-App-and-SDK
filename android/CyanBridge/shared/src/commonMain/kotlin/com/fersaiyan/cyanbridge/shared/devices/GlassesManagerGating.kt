@@ -153,6 +153,7 @@ object GlassesManagerGating {
         GlassesDashboardAction.TestVoiceQuestion,
         GlassesDashboardAction.TestImageQuestion,
         GlassesDashboardAction.OpenExternalImageAutomationDiagnostics,
+        GlassesDashboardAction.StartGeminiLive,
         GlassesDashboardAction.ToggleAdvanced,
         GlassesDashboardAction.StartAgent,
         GlassesDashboardAction.StopAgent,

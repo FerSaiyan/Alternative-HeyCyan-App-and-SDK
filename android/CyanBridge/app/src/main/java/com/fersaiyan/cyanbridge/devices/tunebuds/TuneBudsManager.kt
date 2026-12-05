@@ -1,9 +1,11 @@
 package com.fersaiyan.cyanbridge.devices.tunebuds
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import com.fersaiyan.cyanbridge.ai.live.GeminiLiveImageButtonRouter
 import com.fersaiyan.cyanbridge.glasses.GlassesPhotoCapture
+import com.fersaiyan.cyanbridge.glasses.GlassesPhotoTransferException
 import com.fersaiyan.cyanbridge.glasses.NativeGlassesPhotoCapture
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsAiPhotoListener
@@ -24,6 +26,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
@@ -54,8 +58,13 @@ data class TuneBudsState(
 /** Owns the TuneBuds SPP link; the shared [TuneBudsSession] runs the AB Mate commands over it. */
 class TuneBudsManager private constructor(context: Context) {
     companion object {
+        /** AI record (meeting ASR / translation): [type, 1] starts, [type, 0] stops; audio as 0xB2. */
+        private const val CMD_AI_RECORD_STATE = 0xB1
         private const val TAG = "TuneBudsManager"
         private const val MIC_REQUEST_WAIT_MS = 2_000L
+        /** A failed AI photo is taken again once only when it failed within this time. */
+        private const val PHOTO_RETRY_WINDOW_MS = 6_000L
+        private const val PHOTO_RETRY_MIN_TIMEOUT_MS = 5_000L
 
         @Volatile
         private var instance: TuneBudsManager? = null
@@ -72,10 +81,17 @@ class TuneBudsManager private constructor(context: Context) {
     private val operationMutex = Mutex()
     private val _state = MutableStateFlow(TuneBudsState())
     private var connectJob: Job? = null
+
+    /** The current AI photo capture failed in a way a new capture may fix (see [capturePhotoForAi]). */
+    @Volatile private var photoFailureRetryable = false
     private val photoCapture = NativeGlassesPhotoCapture(
         device = DeviceClass.TUNEBUDS,
         connected = { client.isConnected },
-        trigger = session::requestAiPhoto,
+        trigger = {
+            session.logChunks = TuneBudsLinkTuning.chunkLog()
+            session.strictPhotoEnd = TuneBudsLinkTuning.strictTail()
+            session.requestAiPhoto()
+        },
         resetStream = session::resetAiPhoto,
         manualScope = scope,
     )
@@ -102,6 +118,7 @@ class TuneBudsManager private constructor(context: Context) {
 
             override fun onFailure(message: String) {
                 Log.w(TAG, message)
+                photoFailureRetryable = session.lastPhotoFailureRetryable
                 photoCapture.onFailure(message)
             }
         }
@@ -123,6 +140,16 @@ class TuneBudsManager private constructor(context: Context) {
         }
         // Read the latest value, not the emitted one, so a late update never restores stale data.
         scope.launch { session.state.collect { _state.update { it.copy(device = session.state.value) } } }
+        // Firmware identity in the log, for comparing units in field reports.
+        scope.launch {
+            session.state.map { Triple(it.model, it.firmwareVersion, it.coprocessorVersion) }
+                .distinctUntilChanged()
+                .collect { (model, firmware, coprocessor) ->
+                    if (firmware != null || coprocessor != null) {
+                        Log.i("TuneBudsManager", "TuneBuds versions: model=$model firmware=$firmware camera=$coprocessor")
+                    }
+                }
+        }
     }
 
     @Synchronized
@@ -185,10 +212,34 @@ class TuneBudsManager private constructor(context: Context) {
         session.closeCamera()
     }
 
-    suspend fun capturePhotoForAi(timeoutMs: Long = 15_000L): ByteArray {
+    /**
+     * Takes an AI photo over the command link. A transfer the glasses failed (failure status, or a
+     * final chunk showing missing data) is taken again once when it failed quickly.
+     */
+    internal suspend fun capturePhotoForAi(
+        timeoutMs: Long = 15_000L,
+        events: NativeGlassesPhotoCapture.PhotoEvents? = null,
+    ): ByteArray {
         check(operationMutex.tryLock()) { "TuneBuds camera is busy with another operation" }
-        try { return photoCapture.capture(timeoutMs) }
-        finally { operationMutex.unlock() }
+        try {
+            val startedAt = SystemClock.elapsedRealtime()
+            photoFailureRetryable = false
+            try {
+                return photoCapture.capture(timeoutMs, events)
+            } catch (failure: GlassesPhotoTransferException) {
+                val elapsed = SystemClock.elapsedRealtime() - startedAt
+                if (!photoFailureRetryable || elapsed >= PHOTO_RETRY_WINDOW_MS || !TuneBudsLinkTuning.retryOnFail()) {
+                    throw failure
+                }
+                Log.i(TAG, "AI photo failed after $elapsed ms (${failure.message}); taking it again once")
+                photoFailureRetryable = false
+                return photoCapture.capture((timeoutMs - elapsed).coerceAtLeast(PHOTO_RETRY_MIN_TIMEOUT_MS), events).also {
+                    Log.i(TAG, "AI photo retry succeeded after ${SystemClock.elapsedRealtime() - startedAt} ms")
+                }
+            }
+        } finally {
+            operationMutex.unlock()
+        }
     }
 
     fun toggleVideo() = launchCommand("toggle video recording", usesCamera = true) { session.toggleVideo() }
@@ -272,6 +323,57 @@ class TuneBudsManager private constructor(context: Context) {
             Log.w(TAG, "Could not open the TuneBuds microphone", error)
             session.micAudioListener = null
             false
+        }
+    }
+
+    /**
+     * Debug trial of the official app's non-SCO microphone paths. Logs the AI capabilities, marks
+     * the AI service as authorised (0xF7 key 0x8B = 01 01, as the official app does after its AI
+     * kit starts), then asks for AI record (0xB1 [00 01]); if that is refused and the glasses
+     * report Opus support, AI chat in Opus mode (0xB0 [02]). Audio arrives as 0xB2 on [listener].
+     * Returns the path that was accepted ("record" or "chat"), or null.
+     */
+    suspend fun startAiRecordMic(listener: (ByteArray) -> Unit): String? {
+        if (!client.isConnected) return null
+        runCatching { session.requestCapabilities() }
+        val st = session.state.value
+        Log.i(TAG, "TuneBuds AI capabilities: opus=${st.supportOpus} aiChat=${st.supportAiChat} aiKit=${st.aiKitSupport}")
+        session.micAudioListener = listener
+        val auth = runCatching {
+            withTimeoutOrNull(MIC_REQUEST_WAIT_MS) {
+                session.request(TuneBudsProtocol.CMD_GLASS_CONFIG, TuneBudsProtocol.buildConfigPayload(0x8B, byteArrayOf(1, 1)))
+            }
+        }
+        Log.i(TAG, "TuneBuds AI service-auth config: ${auth.getOrNull()?.payload?.let { TuneBudsProtocol.parseStatus(it) } ?: auth.exceptionOrNull()?.message ?: "no response"}")
+        val record = runCatching {
+            withTimeoutOrNull(MIC_REQUEST_WAIT_MS) { session.request(CMD_AI_RECORD_STATE, byteArrayOf(0, 1)) }
+        }
+        val recordStatus = record.getOrNull()?.payload?.let { TuneBudsProtocol.parseStatus(it) }
+        Log.i(TAG, "TuneBuds AI record start 0xB1 [00 01]: status=$recordStatus ${record.exceptionOrNull()?.message ?: ""}")
+        if (recordStatus == 0) return "record"
+        if (st.supportOpus == 1 || st.supportOpus == null) {
+            val chat = runCatching {
+                withTimeoutOrNull(MIC_REQUEST_WAIT_MS) {
+                    session.request(TuneBudsProtocol.CMD_AI_CHAT_STATE, byteArrayOf(TuneBudsProtocol.AI_CHAT_OPEN_OPUS.toByte()))
+                }
+            }
+            Log.i(TAG, "TuneBuds AI chat Opus 0xB0 [02]: status=${chat.getOrNull()?.payload?.let { TuneBudsProtocol.parseStatus(it) }} ${chat.exceptionOrNull()?.message ?: ""}")
+            return "chat"
+        }
+        session.micAudioListener = null
+        return null
+    }
+
+    suspend fun stopAiRecordMic(path: String?) {
+        try {
+            if (client.isConnected) runCatching {
+                withTimeoutOrNull(MIC_REQUEST_WAIT_MS) {
+                    if (path == "record") session.request(CMD_AI_RECORD_STATE, byteArrayOf(0, 0))
+                    else session.request(TuneBudsProtocol.CMD_AI_CHAT_STATE, byteArrayOf(TuneBudsProtocol.AI_CHAT_CLOSE.toByte()))
+                }
+            }
+        } finally {
+            session.micAudioListener = null
         }
     }
 

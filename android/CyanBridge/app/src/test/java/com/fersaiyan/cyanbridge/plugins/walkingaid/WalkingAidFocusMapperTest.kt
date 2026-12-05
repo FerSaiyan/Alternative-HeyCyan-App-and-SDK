@@ -22,7 +22,8 @@ class WalkingAidFocusMapperTest {
 
     @Test
     fun unknownWordsDoNotCreateFakeDetectorLabels() {
-        val matches = WalkingAidFocusMapper.resolve("low branches and open doors")
+        // "door" is a YOLOX walking detector class; windows and branches are not.
+        val matches = WalkingAidFocusMapper.resolve("low branches and open windows")
         assertTrue("Unexpected matches: $matches", matches.isEmpty())
     }
 

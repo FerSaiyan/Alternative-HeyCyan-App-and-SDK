@@ -1,15 +1,16 @@
 package com.fersaiyan.cyanbridge.shared.devices.eyevue
 
+import com.fersaiyan.cyanbridge.shared.devices.UnitMac
 import kotlin.random.Random
 
- 
-
-
-
-
-
-
-
+/**
+ * JieLi RCSP, the EyeVue (BR28) firmware-update and target-info protocol on GATT service AE00
+ * (AE01 write, AE02 notify). Ported from the owner's reference implementation.
+ *
+ * Frame: `FE DC BA | flags | opcode | u16 BE len | body | EF`. flags bit7 = command, bit6 = the
+ * command expects a response. Command body = sn [, xmOpcode for opcode 0x01], payload; response
+ * body = status, sn [, xmOpcode], payload.
+ */
 data class RcspPacket(
     val opcode: Int,
     val payload: ByteArray = ByteArray(0),
@@ -20,7 +21,7 @@ data class RcspPacket(
     val xmOpcode: Int = 0,
 )
 
- 
+/** The RCSP 0x03 target-info answer (the fields the app uses). */
 data class RcspTargetInfo(
     val versionCode: Int? = null,
     val doubleBackup: Boolean = false,
@@ -30,8 +31,10 @@ data class RcspTargetInfo(
     val pid: Int? = null,
     val projectCode: String? = null,
     val customVersion: String? = null,
+    /** The classic Bluetooth (EDR) address, `AA:BB:CC:DD:EE:FF`, when the glasses report it. */
+    val edrAddress: String? = null,
 ) {
-     
+    /** Firmware version as the vendor shows it (`1.3.6.0`). */
     val version: String? get() = versionCode?.let(JieliRcsp::versionName)
 }
 
@@ -56,7 +59,7 @@ object JieliRcsp {
     private val PREFIX = byteArrayOf(0xFE.toByte(), 0xDC.toByte(), 0xBA.toByte())
     private const val END = 0xEF
 
-     
+    /** RcspAuth reset: `FE DC BA C0 06 00 02 00 01 EF`, sent raw before the challenge. */
     val AUTH_RESET_CMD: ByteArray = hex("FEDCBAC00600020001EF")
     val AUTH_OK: ByteArray = byteArrayOf(0x02) + "pass".encodeToByteArray()
     val DEFAULT_LINK_KEY: ByteArray = hex("06775f87918dd423005df1d8cf0c142b")
@@ -73,13 +76,13 @@ object JieliRcsp {
         254 to "reboot to continue",
     )
 
-     
+    /** The largest attribute value ATT allows (Core spec Vol 3 Part F 3.2.9), whatever the MTU. */
     const val MAX_ATT_VALUE = 512
 
-     
-
-
-
+    /**
+     * Bytes per AE01 write at the negotiated ATT [mtu]: MTU - 3, capped at [MAX_ATT_VALUE].
+     * At MTU 517 a 514-byte write is rejected by the peer's GATT server.
+     */
     fun attWriteSize(mtu: Int): Int = (mtu - 3).coerceIn(20, MAX_ATT_VALUE)
 
     fun encode(p: RcspPacket): ByteArray {
@@ -94,7 +97,7 @@ object JieliRcsp {
         ) + body.toByteArray() + byteArrayOf(END.toByte())
     }
 
-     
+    /** `x.y.z.w` from the 4-nibble version code. */
     fun versionName(code: Int): String =
         "${(code shr 12) and 15}.${(code shr 8) and 15}.${(code shr 4) and 15}.${code and 15}"
 
@@ -108,6 +111,7 @@ object JieliRcsp {
             val v = data.copyOfRange(i + 2, i + 1 + ln)
             i += 1 + ln
             info = when (type) {
+                2 -> UnitMac.fromRcspEdrAttribute(v)?.let { info.copy(edrAddress = it) } ?: info
                 5 -> if (v.size >= 2) info.copy(versionCode = be16(v, 0)) else info
                 8 -> if (v.isNotEmpty()) info.copy(doubleBackup = v[0].u8() == 1, needBootLoader = v.size > 1 && v[1].u8() == 1) else info
                 9 -> if (v.isNotEmpty()) info.copy(mandatory = v[0].u8() == 1) else info
@@ -124,7 +128,7 @@ object JieliRcsp {
         return info
     }
 
-     
+    // ── E1 link authentication (Bluetooth SAFER+ Ar/Ar' with the JieLi default key) ──
 
     private val EXP = IntArray(256)
     private val LOG = IntArray(256)
@@ -203,7 +207,7 @@ object JieliRcsp {
         return ar(kt, y, prime = true).let { out -> ByteArray(16) { out[it].toByte() } }
     }
 
-     
+    /** `01 || E1(challenge[1..16])`: the answer to a 17-byte `00 || rand` challenge. */
     fun authResponse(challenge17: ByteArray): ByteArray = byteArrayOf(0x01) + e1(challenge17.copyOfRange(1, 17))
 
     internal fun be16(b: ByteArray, o: Int) = (b[o].u8() shl 8) or b[o + 1].u8()
@@ -215,7 +219,7 @@ object JieliRcsp {
     private fun hex(s: String) = ByteArray(s.length / 2) { s.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
 }
 
- 
+/** Reassembles RCSP frames from notifications (drops garbage and over-long frames). */
 class RcspParser(private val maxMtu: Int = 530) {
     private var buf = ByteArray(0)
 
@@ -281,19 +285,19 @@ class RcspParser(private val maxMtu: Int = 530) {
     }
 }
 
- 
-
-
-
-
-
-
-
-
-
-
-
-
+/**
+ * The app side of a JieLi RCSP session, as a synchronous state machine (mirrors the vendor
+ * upgrade steps). Feed every AE02 notification to [onBytes] and write everything [drainOutbox]
+ * returns to AE01. With [readInfoOnly] it authenticates, reads the target info and stops.
+ *
+ * Link drops are part of an update: after [State.RECONNECT] (single-bank loader switch) or
+ * [State.REBOOTING] the glasses restart; reconnect and call [onReconnected].
+ *
+ * Authentication is per link, like the vendor SDK (`isDeviceAuthPass`: once a device passed
+ * RcspAuth it skips auth until it disconnects). A second sender on a link that already passed
+ * auth starts with `onConnected(linkAuthenticated = true)`; [linkAuthenticated] tells the caller
+ * when the current link has passed.
+ */
 class RcspOtaSender(
     private val file: ByteArray,
     private val readInfoOnly: Boolean = false,
@@ -306,7 +310,7 @@ class RcspOtaSender(
     var state = State.IDLE
         private set
 
-     
+    /** null while running; "ok" or "error: ..." when [state] is DONE. */
     var result: String? = null
         private set
     var info: RcspTargetInfo = RcspTargetInfo()
@@ -325,16 +329,16 @@ class RcspOtaSender(
     private var myChallenge = ByteArray(0)
     private var resume: State? = null
 
-     
+    /** True once the current link passed RCSP auth (or needs none). Reset by a reconnect. */
     var linkAuthenticated = false
         private set
 
     fun drainOutbox(): List<ByteArray> = List(outbox.size) { outbox.removeFirst() }
 
-     
+    /** Starts on a connected link; [linkAuthenticated] when an earlier session already authenticated it. */
     fun onConnected(linkAuthenticated: Boolean = false) = startSession(resumeState = null, authenticated = linkAuthenticated)
 
-     
+    /** After the glasses dropped the link as part of the update: authenticate again and continue. */
     fun onReconnected() {
         if (state == State.DONE) return
         val next = when (state) {
@@ -352,11 +356,11 @@ class RcspOtaSender(
     val progressPercent: Int?
         get() = if (contentSize > 0) (bytesSent * 100 / contentSize).toInt().coerceIn(0, 100) else null
 
-     
-
-
-
-
+    /**
+     * Whether stopping now leaves the installed firmware intact: before the glasses enter update
+     * mode, or during a dual-bank transfer (the vendor SDK only sends E4 exit for dual-bank
+     * devices: "single flash ota cannot be interrupted").
+     */
     val canCancel: Boolean
         get() = when (state) {
             State.IDLE, State.AUTH1, State.AUTH2, State.INFO, State.E1 -> true
@@ -364,7 +368,7 @@ class RcspOtaSender(
             else -> false
         }
 
-     
+    /** Stops the session when [canCancel]: a dual-bank transfer is ended with E4 exit; returns false otherwise. */
     fun cancel(): Boolean {
         if (!canCancel) return false
         if (state == State.TRANSFER) command(JieliRcsp.OP_E4_EXIT_UPDATE, ByteArray(0), null)
@@ -439,7 +443,7 @@ class RcspOtaSender(
         if (code != 0) return fail("E2 refused: $code ${JieliRcsp.E2_CODES[code] ?: "?"}")
         when {
             info.doubleBackup || info.mandatory -> command(JieliRcsp.OP_E3_ENTER_UPDATE, ByteArray(0), ::onE3)
-            info.needBootLoader -> state = State.WAIT_DEVICE  
+            info.needBootLoader -> state = State.WAIT_DEVICE // the glasses start pulling the loader themselves
             else -> readyReconnect()
         }
     }

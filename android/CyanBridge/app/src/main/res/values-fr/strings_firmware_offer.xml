@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_offer_title">Mettez à jour vos lunettes</string>
+    <string name="fw_offer_body">Expérimental : cette fonction est récente et peut comporter des risques, y compris laisser vos lunettes à récupérer. Mettez à jour vos lunettes une fois : vous n\'aurez plus à les dissocier dans l\'app HeyCyan ni à les revérifier à chaque redémarrage. Cela prend quelques minutes. Gardez les lunettes chargées et près de votre téléphone.</string>
+    <string name="fw_offer_update">Mettre à jour</string>
+    <string name="fw_offer_not_now">Pas maintenant</string>
+    <string name="fw_offer_downloading">Téléchargement de la mise à jour</string>
+    <string name="fw_offer_started">Mise à jour des lunettes en cours. Gardez-les près de votre téléphone.</string>
+    <string name="fw_offer_busy">Vos lunettes sont occupées. Réessayez dans un instant.</string>
+    <string name="fw_offer_done_title">Lunettes mises à jour</string>
+    <string name="fw_offer_done_body">Vos lunettes sont à jour.</string>
+    <string name="fw_offer_failed_title">Mise à jour inachevée</string>
+    <string name="fw_offer_failed_body">La mise à jour ne s\'est pas terminée. Gardez les lunettes chargées et près de votre téléphone, puis reconnectez-les pour réessayer.</string>
+    <string name="fw_offer_ok">OK</string>
+</resources>

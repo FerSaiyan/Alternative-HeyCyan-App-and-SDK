@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Capture-cue options (recording light / camera sound off): accessibility only, checked by a person. -->
+    <string name="capture_cue_note">Nur für blinde und sehbehinderte Menschen, die dies für die Barrierefreiheit brauchen. Eine Person prüft jede Anfrage, bevor etwas erstellt wird. Senden Sie danach einen Nachweis Ihrer Sehbehinderung mit Ihrem Anfragecode per E-Mail an suporte_tech@cyanbridgelabs.com. Sie sind dafür verantwortlich, dass dies dort erlaubt ist, wo Sie die Brille nutzen.</string>
+    <string name="capture_cue_attest">Ich bin blind oder sehbehindert und brauche das. Das Ausschalten ist dort erlaubt, wo ich die Brille nutze.</string>
+    <string name="capture_cue_country">Land, in dem Sie die Brille nutzen</string>
+</resources>

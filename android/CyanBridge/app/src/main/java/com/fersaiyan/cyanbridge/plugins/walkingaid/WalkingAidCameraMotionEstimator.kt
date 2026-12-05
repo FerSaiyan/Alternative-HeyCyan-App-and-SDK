@@ -104,7 +104,9 @@ class WalkingAidCameraMotionEstimator(@Suppress("UNUSED_PARAMETER") context: Con
         private const val SAMPLE_HEIGHT = 36
         private const val SAMPLE_STEP = 2
         private const val MARGIN = 4
-        private const val MAX_SHIFT_PIXELS = 8
+        // 14 of 48 columns: a head turn moves the image ~20 % of its width between frames when detection runs at
+        // 1-2 frames per second (CPU fallback, emulator); 8 (17 %) missed those turns entirely.
+        private const val MAX_SHIFT_PIXELS = 14
         private const val MIN_CONFIDENCE = 0.08f
     }
 }

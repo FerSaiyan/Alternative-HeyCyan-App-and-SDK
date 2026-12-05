@@ -17,6 +17,20 @@ interface NotesRepository {
         tagsCsv: String? = null,
     ): Long
 
+    /**
+     * Saves a meeting note whose body is already written (summary + transcript): a new note, or the note [id] replaced.
+     * [transcript] is the plain transcript kept in its own column (null when transcript storage is off).
+     */
+    suspend fun saveMeetingNote(
+        id: Long?,
+        title: String,
+        markdown: String,
+        transcript: String?,
+        durationSec: Long?,
+        deviceClass: String?,
+        tagsCsv: String?,
+    ): Long
+
     suspend fun createFromTranscript(
         transcript: String,
         hintTitle: String? = null,

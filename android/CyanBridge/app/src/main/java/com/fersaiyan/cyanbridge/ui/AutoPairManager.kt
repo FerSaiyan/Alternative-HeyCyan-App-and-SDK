@@ -17,6 +17,8 @@ import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620Manager
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraSdkModel
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesSession
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesSessionCoordinator
 import com.hjq.permissions.Permission
 import com.hjq.permissions.XXPermissions
 import com.oudmon.ble.base.bluetooth.BleOperateManager
@@ -87,11 +89,12 @@ object AutoPairManager {
                 }
                 val connected = BleOperateManager.getInstance().isConnected
                 if (selectedClass == DeviceClass.EYEVUE) {
-                    if (EyevueManager.getInstance(appContext).isConnected()) {
-                        backoffMs = 5_000L
-                        delay(20_000L)
-                        continue
-                    }
+                    // EyevueManager reconnects on its own (background connection plus a filtered
+                    // scan); this only makes sure its loop runs. No direct attempts from here.
+                    ensureEyevue(appContext, reason = "loop")
+                    backoffMs = 5_000L
+                    delay(20_000L)
+                    continue
                 }
                 if (selectedClass == DeviceClass.MEMOMIND) {
                     if (MemoMindManager.getInstance(appContext).isConnected()) {
@@ -120,6 +123,7 @@ object AutoPairManager {
                     delay(20_000L)
                     continue
                 }
+                if (!connected) heyCyanDurationsApplied.set(false)
 
                 val attempted = tryConnectOnce(appContext, reason = "loop")
                 if (!attempted) {
@@ -178,7 +182,8 @@ object AutoPairManager {
                 Log.d(TAG, "Skipping Eyevue reconnect ($reason): suppressed")
                 return
             }
-            connectEyevueWithMaximumDuration(context, mac, null)
+            // The saved glasses' link came up: they are on and nearby.
+            if (ensureEyevue(context, reason)) EyevueManager.getInstance(context).onGlassesNearby(mac)
             return
         }
         if (DeviceProfileStore.selectedClass(context) == DeviceClass.TUNEBUDS) {
@@ -254,12 +259,6 @@ object AutoPairManager {
         // Pairing persists the user's explicit selection independently of the vendor SDK.
         // Prefer it so devices with names outside our fallback heuristics still reconnect.
         val profile = DeviceProfileStore.loadLastSelected(context)
-        if (profile?.selectedClass == DeviceClass.EYEVUE) {
-            profile.macAddress.takeIf { it.isNotBlank() }?.let {
-                connectEyevueWithMaximumDuration(context, it, profile.advertisedName)
-            }
-            return null
-        }
         if (profile?.selectedClass == DeviceClass.MOYOUNG_W620) {
             profile.macAddress.takeIf { it.isNotBlank() }?.let {
                 MoyoungW620Manager.getInstance(context).connect(it, profile.advertisedName)
@@ -337,6 +336,8 @@ object AutoPairManager {
             Log.d(TAG, "Skipping auto-pair ($reason): suppressed")
             return false
         }
+        // Before the Bluetooth check: EyevueManager shows "Bluetooth is off" and resumes on its own.
+        if (DeviceProfileStore.selectedClass(context) == DeviceClass.EYEVUE) return ensureEyevue(context, reason)
         if (!isBluetoothEnabled()) {
             Log.d(TAG, "Skipping auto-pair ($reason): Bluetooth disabled")
             return false
@@ -416,8 +417,7 @@ object AutoPairManager {
         if (!isBluetoothEnabled()) return false
 
         if (DeviceProfileStore.selectedClass(context) == DeviceClass.EYEVUE) {
-            connectEyevueWithMaximumDuration(context, mac, null)
-            return true
+            return ensureEyevue(context, reason)
         }
         if (DeviceProfileStore.selectedClass(context) == DeviceClass.TUNEBUDS) {
             TuneBudsManager.getInstance(context).connect(mac)
@@ -454,26 +454,48 @@ object AutoPairManager {
         return true
     }
 
-    private fun connectEyevueWithMaximumDuration(context: Context, mac: String, name: String?) {
-        val manager = EyevueManager.getInstance(context)
-        manager.connect(mac, name)
-        scope.launch {
-            repeat(60) {
-                if (manager.isConnected()) {
-                    manager.setRecordingDuration(EYEVUE_MAX_RECORDING_SECONDS)
-                    Log.i(TAG, "EyeVue recording duration defaulted to ${EYEVUE_MAX_RECORDING_SECONDS}s")
-                    return@launch
-                }
-                delay(100L)
-            }
+    /**
+     * Starts EyevueManager's link loop for the saved EyeVue glasses unless it already runs (never a
+     * second attempt). The maximum recording length is re-sent on every connection.
+     * @return false when no EyeVue glasses are saved.
+     */
+    private fun ensureEyevue(context: Context, reason: String): Boolean {
+        val profile = DeviceProfileStore.loadLastSelected(context)
+            ?.takeIf { it.selectedClass == DeviceClass.EYEVUE && it.macAddress.isNotBlank() }
+        if (profile == null) {
+            Log.d(TAG, "Skipping Eyevue auto-connect ($reason): no saved EyeVue glasses")
+            return false
         }
+        val manager = EyevueManager.getInstance(context)
+        manager.recordingSecondsOnConnect = EYEVUE_MAX_RECORDING_SECONDS
+        manager.ensureConnection(profile.macAddress, profile.advertisedName)
+        return true
+    }
+
+    /**
+     * The maximum capture durations are a setting on the glasses, so they are sent once per connection. They
+     * use the same command type as the media-sync Wi-Fi start, and the vendor SDK keeps one pending reply per
+     * command type: re-sending them during a sync took the Wi-Fi start's reply (false "did not acknowledge
+     * transfer mode" errors).
+     */
+    private val heyCyanDurationsApplied = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** The HeyCyan link went down: the next connection gets the durations again. */
+    fun onHeyCyanDisconnected() {
+        heyCyanDurationsApplied.set(false)
     }
 
     private fun scheduleHeyCyanMaximumDurations() {
+        if (!heyCyanDurationsApplied.compareAndSet(false, true)) return
         scope.launch {
             val manager = BleOperateManager.getInstance()
             repeat(60) {
                 if (manager.isConnected) {
+                    if (GlassesSessionCoordinator.isOwnedBy(GlassesSession.MEDIA_SYNC)) {
+                        // Never during a sync; a later loop tick applies them.
+                        heyCyanDurationsApplied.set(false)
+                        return@launch
+                    }
                     setHeyCyanCaptureDuration(dataType = 0x02, seconds = HEY_CYAN_MAX_VIDEO_SECONDS)
                     delay(150L)
                     setHeyCyanCaptureDuration(dataType = 0x06, seconds = HEY_CYAN_MAX_AUDIO_SECONDS)
@@ -481,6 +503,7 @@ object AutoPairManager {
                 }
                 delay(100L)
             }
+            heyCyanDurationsApplied.set(false)
             Log.w(TAG, "HeyCyan maximum capture durations were not applied: connection timed out")
         }
     }

@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
@@ -17,8 +18,8 @@ import java.util.zip.ZipInputStream
 class FirmwareFile(val name: String, val bytes: ByteArray)
 
 /**
- * The HeyCyan Wi-Fi `.swu` a bundle does not carry: the app fetches it from the firmware catalog
- * (`/api/firmware/download`, channel `led` or `pure`) and checks it against [sha256] and [size].
+ * The HeyCyan Wi-Fi `.swu` a bundle does not carry (too large for the e-mail): the customer receives it separately
+ * (download link or attachment) and picks it; the app checks it against [sha256] and [size]. Nothing is downloaded.
  */
 data class WifiCatalogRef(
     val channel: String,
@@ -38,6 +39,11 @@ data class CustomFirmwareBundle(
     val ble: FirmwareFile,
     /** An attached Wi-Fi `.swu` (fallback bundles only). */
     val wifi: FirmwareFile?,
+    /**
+     * HeyCyan: the build changes nothing on the Wi-Fi chip (`install.wifi_unchanged`, or no Wi-Fi file nor reference):
+     * only the BLE .bin is installed and the glasses keep their Wi-Fi firmware.
+     */
+    val wifiUnchanged: Boolean = false,
     /** The catalog `.swu` to fetch (HeyCyan bundles without an attached `.swu`). */
     val wifiCatalog: WifiCatalogRef? = null,
 )
@@ -147,11 +153,14 @@ object CustomFirmwareBundleReader {
                 size = size,
             )
         }
+        val installWifiUnchanged = ((manifest["install"] as? JsonObject)?.get("wifi_unchanged") as? JsonPrimitive)?.booleanOrNull == true
+        val wifiUnchanged = installWifiUnchanged || (wifi == null && wifiCatalog == null)
         when (family) {
             CustomizationFamily.HEYCYAN -> {
                 require(ble.name.endsWith(".bin", ignoreCase = true)) { "The HeyCyan Bluetooth image must be a .bin" }
-                require(wifiCatalog != null || (wifi != null && wifi.name.endsWith(".swu", ignoreCase = true))) {
-                    "HeyCyan firmware needs the Wi-Fi .swu reference and the Bluetooth .bin"
+                require(wifi == null || wifi.name.endsWith(".swu", ignoreCase = true)) { "The HeyCyan Wi-Fi image must be a .swu" }
+                require(!(installWifiUnchanged && (wifi != null || wifiCatalog != null))) {
+                    "The firmware manifest says the Wi-Fi firmware is unchanged but also names a Wi-Fi file"
                 }
             }
             CustomizationFamily.EYEVUE -> require(ble.name.endsWith(".ufw", ignoreCase = true)) { "The EyeVue image must be a .ufw" }
@@ -167,6 +176,7 @@ object CustomFirmwareBundleReader {
             ble = ble,
             wifi = wifi,
             wifiCatalog = wifiCatalog,
+            wifiUnchanged = wifiUnchanged,
         )
     }
 

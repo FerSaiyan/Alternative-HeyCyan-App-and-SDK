@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Glasses firmware update offer (reader: ota/CyanBridgeLineUpdate). -->
+<resources>
+    <string name="fw_offer_title">Update your glasses</string>
+    <string name="fw_offer_body">Experimental: this is an early feature and may carry risks, including leaving your glasses needing recovery. Update your glasses once so you no longer have to unpair them in the HeyCyan app or re-verify them every time they restart. It takes a few minutes. Keep the glasses charged and near your phone.</string>
+    <string name="fw_offer_update">Update now</string>
+    <string name="fw_offer_not_now">Not now</string>
+    <string name="fw_offer_downloading">Downloading the update</string>
+    <string name="fw_offer_started">Updating your glasses. Keep them near your phone.</string>
+    <string name="fw_offer_busy">Your glasses are busy. Try again in a moment.</string>
+    <string name="fw_offer_done_title">Glasses updated</string>
+    <string name="fw_offer_done_body">Your glasses are up to date.</string>
+    <string name="fw_offer_failed_title">Update not finished</string>
+    <string name="fw_offer_failed_body">The update did not finish. Keep the glasses charged and near your phone, then reconnect them to try again.</string>
+    <string name="fw_offer_ok">OK</string>
+</resources>

@@ -15,10 +15,21 @@ class MentraSdkGlassesTest {
             "Even G1_42_L_57863C" to DeviceClass.EVEN_G1,
             "Even G1_42_R_57863D" to DeviceClass.EVEN_G1,
             "Even G2_32_L_3FFA6C" to DeviceClass.EVEN_G2,
+            // A G2 arm may advertise without the "Even " prefix (serial comes from the advertisement).
+            "G2_12_L_5A" to DeviceClass.EVEN_G2,
+            "Even G2_12_L_5A" to DeviceClass.EVEN_G2,
+            // A bare G1 without the prefix is NOT matched (G1 always advertises "Even G1_").
+            "G1_42_L_57863C" to DeviceClass.UNKNOWN,
             "Nex1-0042" to DeviceClass.MENTRA_DISPLAY,
             "MENTRA_DISPLAY_7" to DeviceClass.MENTRA_DISPLAY,
             "NIMO_A1B2" to DeviceClass.NIMO,
+            "nimo_abc" to DeviceClass.NIMO,
+            // The iOS ANCS side channel "nimo…_ble" never hosts the data channel.
+            "nimo_abc_ble" to DeviceClass.UNKNOWN,
             "MENTRA_LIVE_BLE_1" to DeviceClass.MENTRA_LIVE,
+            // Mentra Live's exact standard-peripheral name.
+            "Xy_A" to DeviceClass.MENTRA_LIVE,
+            "Xy_AB" to DeviceClass.UNKNOWN,
             // AR99 is never recognized by name; nor are lookalikes.
             "AR99_123456" to DeviceClass.UNKNOWN,
             "Galaxy G1 phone" to DeviceClass.UNKNOWN,
@@ -26,9 +37,21 @@ class MentraSdkGlassesTest {
 
         assertTrue(MentraSdkModel.isSecondaryArm("Even G1_42_R_57863D"))
         assertFalse(MentraSdkModel.isSecondaryArm("Even G1_42_L_57863C"))
+        assertTrue(MentraSdkModel.isSecondaryArm("G2_12_R_5B"))
+        assertFalse(MentraSdkModel.isSecondaryArm("G2_12_L_5A"))
         assertEquals("42", MentraSdkModel.sdkNameFor(MentraSdkModel.G1, "Even G1_42_L_57863C"))
         assertEquals(MentraSdkModel.G2, MentraSdkModel.forSdkDeviceType("Even Realities G2"))
         assertEquals(listOf(MentraSdkModel.DISPLAY), MentraSdkModel.entries.filterNot { it.onIos })
+    }
+
+    @Test
+    fun mentraLiveAdvertFallbackNeedsItsMagicBytes() {
+        // Company 0xB822 with ASCII "MP" (0x4D 0x50) classifies a renamed/nameless Mentra Live.
+        val mp = mapOf(0xB822 to byteArrayOf(0x4D, 0x50, 0x01, 0x02))
+        assertEquals(DeviceClass.MENTRA_LIVE, BleDeviceClassifier.guessDeviceClass("Renamed", manufacturerData = mp))
+        // Same company, wrong magic → no match.
+        val wrong = mapOf(0xB822 to byteArrayOf(0x00, 0x50))
+        assertEquals(DeviceClass.UNKNOWN, BleDeviceClassifier.guessDeviceClass("Renamed", manufacturerData = wrong))
     }
 
     /** One manufacturer-specific structure (length, 0xFF, data) after a flags structure. */

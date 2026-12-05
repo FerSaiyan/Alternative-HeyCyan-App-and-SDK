@@ -3,6 +3,7 @@ package com.fersaiyan.cyanbridge.agent
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.fersaiyan.cyanbridge.localmodels.engine.LlamaGpuGuard
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogEntry
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogRepository
 import com.fersaiyan.cyanbridge.localmodels.device.DeviceCapabilityService
@@ -35,6 +36,7 @@ import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelsOverview
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelsPlatform
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelsSection
 import com.fersaiyan.cyanbridge.shared.localmodels.ModelInfo
+import com.fersaiyan.cyanbridge.shared.localmodels.ProcessorChoice
 import com.fersaiyan.cyanbridge.shared.localmodels.Refusal
 import com.fersaiyan.cyanbridge.shared.localmodels.RemoteInferenceUiState
 import com.fersaiyan.cyanbridge.shared.localmodels.StudioBridgeUiState
@@ -84,7 +86,7 @@ class AndroidLocalModelsPlatform(context: Context) : LocalModelsPlatform {
 
     override fun catalog(huggingFaceToken: String): List<LocalModelCatalogUiItem> {
         val installedByCatalogId = installedModels.associateBy { it.catalogId }
-        return LocalModelCatalogRepository.curatedModels.map { entry ->
+        return LocalModelCatalogRepository.availableModels.map { entry ->
             val installed = installedByCatalogId[entry.id]
             // Per-SoC NPU entries show this phone's file (size, source) or why there is none.
             val resolved = NpuCatalogVariants.forDevice(context, entry).entry
@@ -162,7 +164,7 @@ class AndroidLocalModelsPlatform(context: Context) : LocalModelsPlatform {
         return draft.copy(
             computeBackendOptions = LocalComputeBackend.entries.map { it.label },
             computeBackendIndex = draft.backend.ordinal.coerceAtLeast(0),
-            computeBackendNote = backendNote(draft.backend, draft.runtime),
+            computeBackendNote = backendNote(draft.backend, draft.runtime, selected),
             mtpOptions = LocalMtpMode.entries.map { it.label },
             mtpIndex = draft.mtpMode.ordinal,
             mtpSupported = mtpSupport,
@@ -170,7 +172,8 @@ class AndroidLocalModelsPlatform(context: Context) : LocalModelsPlatform {
             runtimeOptions = LocalModelRuntime.entries.map { it.label },
             runtimeIndex = draft.runtime.ordinal,
             runtimeNote = runtimeNote(draft.runtime),
-            gpuLayersEnabled = draft.backend != LocalComputeBackend.CPU,
+            gpuLayersEnabled = draft.backend != LocalComputeBackend.CPU &&
+                (draft.runtime != LocalModelRuntime.LLAMA_CPP || LlamaGpuGuard.packaged),
             templateOptions = templateOptions,
             templateIndex = draft.templateIndex.coerceIn(0, templateOptions.lastIndex.coerceAtLeast(0)),
         )
@@ -183,6 +186,11 @@ class AndroidLocalModelsPlatform(context: Context) : LocalModelsPlatform {
 
         val existing = LocalModelSettingsRepository.getForModel(context, model.id)
         val templateId = if (draft.templateIndex <= 0) null else PromptTemplateRegistry.templates.getOrNull(draft.templateIndex - 1)?.id
+        // Saving GPU for a GGUF model is the opt-in to llama.cpp's experimental Vulkan path (and one more try
+        // after a GPU crash); a GPU value stored by older versions alone doesn't turn it on.
+        if (draft.runtime == LocalModelRuntime.LLAMA_CPP && draft.backend == LocalComputeBackend.GPU && LlamaGpuGuard.packaged) {
+            LlamaGpuGuard.optIn(context)
+        }
         val settings = existing.copy(
             temperature = draft.temperature.toDoubleOrNull()?.coerceIn(0.0, 2.0) ?: existing.temperature,
             topP = draft.topP.toDoubleOrNull()?.coerceIn(0.0, 1.0) ?: existing.topP,
@@ -292,6 +300,47 @@ class AndroidLocalModelsPlatform(context: Context) : LocalModelsPlatform {
 
     override fun startDownload(catalogId: String, token: String?) =
         ModelDownloadForegroundService.startDownload(context, catalogId, token)
+
+    override fun startDownloads(catalogIds: List<String>, token: String?) =
+        ModelDownloadForegroundService.startDownload(context, catalogIds.first(), token, then = catalogIds.drop(1))
+
+    /**
+     * Downloading a model that has both an NPU build for this phone and a GPU/CPU package (Gemma 4 E2B), with neither
+     * installed: ask which to get. Not asked when one is already here (the other then becomes the backup or the
+     * upgrade on its own) or when this phone has no NPU build.
+     */
+    override fun processorChoice(catalogId: String): ProcessorChoice? {
+        val entry = LocalModelCatalogRepository.findById(catalogId) ?: return null
+        val npu = if (entry.npuOnly) entry else LocalModelCatalogRepository.npuCounterpartOf(entry.id) ?: return null
+        val backup = npu.gpuBackupId?.let(LocalModelCatalogRepository::findById) ?: return null
+        if (!LocalModelCatalogRepository.isAvailable(npu.id) || !LocalModelCatalogRepository.isAvailable(backup.id)) return null
+        val installedIds = LocalModelStorageRepository.listInstalled(context).map { it.catalogId }.toSet()
+        if (npu.id in installedIds || backup.id in installedIds) return null
+        val npuFile = NpuCatalogVariants.forDevice(context, npu).entry ?: return null
+        if (npuFile.sourceUrl.isNullOrBlank() || backup.sourceUrl.isNullOrBlank()) return null
+        return ProcessorChoice(
+            modelName = backup.displayName.substringBefore(" (").ifBlank { backup.displayName },
+            npuId = npu.id,
+            npuBytes = npuFile.sizeBytes,
+            backupId = backup.id,
+            backupBytes = backup.sizeBytes,
+        )
+    }
+
+    override fun checkCombinedDownload(catalogIds: List<String>): Refusal? {
+        val bytes = catalogIds.sumOf { id ->
+            LocalModelCatalogRepository.findById(id)?.let { NpuCatalogVariants.forDevice(context, it).entry ?: it }?.sizeBytes ?: 0L
+        }
+        val needed = bytes + (DOWNLOAD_HEADROOM_GB * GIB).toLong()
+        val free = DeviceCapabilityService.snapshot(context).freeStorageBytes
+        return if (free >= needed) null else Refusal(
+            "Not enough free storage for both: need about ${humanSize(needed)}, ${humanSize(free)} free. " +
+                "Pick NPU only or GPU only.",
+            long = true,
+        )
+    }
+
+    override fun formatSize(bytes: Long): String = humanSize(bytes)
 
     override fun cancelDownload() = ModelDownloadForegroundService.cancelDownload(context)
 
@@ -413,16 +462,44 @@ class AndroidLocalModelsPlatform(context: Context) : LocalModelsPlatform {
         resolution.reason?.let { return it }
         val assessment = assess(resolution.entry ?: catalogEntry)
         if (!assessment.supported) return assessment.blockers.joinToString(" ")
-        return assessment.warnings.joinToString(" ").ifBlank { "Compatible with this device" }
+        return assessment.warnings.joinToString(" ").ifBlank {
+            if (catalogEntry.npuOnly) "Recommended: built for this phone's NPU" else "Compatible with this device"
+        }
     }
 
-    private fun backendNote(backend: LocalComputeBackend, runtime: LocalModelRuntime): String = when (backend) {
-        LocalComputeBackend.GPU -> if (runtime == LocalModelRuntime.LITERT) {
-            "Recommended default. LiteRT uses the device GPU and falls back to CPU if initialization fails."
-        } else {
-            "Recommended default. llama.cpp offloads compatible layers to the GPU."
+    private fun backendNote(backend: LocalComputeBackend, runtime: LocalModelRuntime, selected: InstalledLocalModel?): String {
+        val entry = selected?.let { LocalModelCatalogRepository.findById(it.catalogId) }
+        if (entry?.npuOnly == true) {
+            val backup = entry.gpuBackupId?.let { id -> installedModels.firstOrNull { it.catalogId == id } }
+            return "This package is compiled for this phone's NPU and runs only there (recommended: fastest). " +
+                if (backup != null) "If the NPU can't start, ${backup.displayName} on the GPU takes over."
+                else "Without a GPU copy there is no fallback if the NPU can't start."
         }
-        LocalComputeBackend.CPU -> "Most compatible, but usually slower on modern phones."
+        // A GPU/CPU package whose NPU build exists for this phone: point at the faster download.
+        val npuUpgrade = entry?.let { LocalModelCatalogRepository.npuCounterpartOf(it.id) }
+            ?.takeIf { npu -> installedModels.none { it.catalogId == npu.id } && NpuCatalogVariants.forDevice(context, npu).entry != null }
+        val base = baseBackendNote(backend, runtime)
+        return if (npuUpgrade == null) base
+        else "$base This phone has an NPU build of this model (${npuUpgrade.displayName}), about 2x faster: download it " +
+            "from the catalog and keep this one as its backup."
+    }
+
+    private fun baseBackendNote(backend: LocalComputeBackend, runtime: LocalModelRuntime): String = when (backend) {
+        LocalComputeBackend.GPU -> when {
+            runtime == LocalModelRuntime.LITERT ->
+                "Recommended without an NPU build. LiteRT uses the device GPU and falls back to CPU if initialization fails."
+            !LlamaGpuGuard.packaged ->
+                "GPU isn't available for GGUF models in this version: llama.cpp runs them on the CPU. Choose CPU."
+            LlamaGpuGuard.blocked(context) ->
+                "The GPU crashed CyanBridge on this phone, so llama.cpp uses the CPU. Save with GPU again to retry once."
+            else -> "Experimental: once saved, llama.cpp runs on the GPU through Vulkan and uses the CPU if the GPU " +
+                "can't start. If the GPU crashes the app, this phone goes back to the CPU."
+        }
+        LocalComputeBackend.CPU -> if (runtime == LocalModelRuntime.LLAMA_CPP) {
+            "Recommended for GGUF models."
+        } else {
+            "Most compatible, but usually slower on modern phones."
+        }
         LocalComputeBackend.NPU_EXPERIMENTAL -> if (runtime == LocalModelRuntime.LITERT) {
             "Uses LiteRT's NPU backend when the device and model package support it; otherwise CyanBridge falls back to GPU/CPU."
         } else {
@@ -440,6 +517,8 @@ class AndroidLocalModelsPlatform(context: Context) : LocalModelsPlatform {
         private const val KIB = 1024.0
         private const val MIB = KIB * 1024.0
         private const val GIB = MIB * 1024.0
+        /** Per download, as DeviceCapabilityService asks of one. */
+        private const val DOWNLOAD_HEADROOM_GB = 0.35
 
         fun humanSize(bytes: Long): String {
             val b = bytes.toDouble()

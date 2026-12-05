@@ -9,7 +9,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * The bundled vendor SDK's rsp-channel battery parser (patched in glasses_sdk_20250723_v01.aar).
+ * The bundled vendor SDK's rsp-channel battery parser (patched).
  *
  * The original BatteryRsp.acceptData read data[0] and data[1] with no length check, and the vendor's
  * QCDataParser calls it outside its try/catch, so a short battery reply was an uncaught

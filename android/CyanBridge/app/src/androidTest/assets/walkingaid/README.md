@@ -22,3 +22,17 @@ Encoding: ffmpeg `libx264`, `-r 6 -preset veryslow -crf 23 -pix_fmt yuv420p
 Meta encoding uses `libx265 -preset fast -crf 23 -tag:v hvc1`, with
 `pools=2:frame-threads=1:bframes=0:repeat-headers=1`, from the upright H.264 intermediate.
 The real-model CI runner separately verifies the YOLO model's pinned checksum.
+
+## Walking Aid end-to-end voice clips
+
+`en_goal_bus_cabral`, `en_goal_ride`, `en_goal_describe`, `en_whats_ahead` (the wearer, Piper
+`en_US-lessac-medium`) and `ptbr_goal_bus` (another person, Piper `pt_BR-faber-medium`) are stock-voice
+TTS, the same pinned voices as `glasses_questions/` (onnx SHA-256 `5efe09e6…` / `858555e3…`):
+`echo "<text>" | piper -m <voice>.onnx -f raw.wav`, then ffmpeg to 16 kHz mono PCM16 with 300 ms lead and
+500 ms tail (`-af adelay=300|300,apad=pad_dur=0.5 -map_metadata -1 -bitexact`, 44-byte header). Texts:
+"I'm waiting for the bus to Cabral.", "I'm waiting for my Uber.", "Just describe what is around me.",
+"What is in front of me right now?", "Estou esperando o ônibus para o Boqueirão.".
+
+The session clips themselves are not in the APK (about 9 MB each, and their photos are third-party):
+`tools/hil/make_walking_aid_e2e_clips.py` builds them, `tools/hil/walking_aid_e2e_clips.tsv` pins them, and
+`tools/hil/run_walking_aid_e2e.sh` stages them into the app sandbox.

@@ -251,7 +251,7 @@ class SettingsDestination : NavScreen(), SettingsScreenActions {
             voiceModelDownloadSize = SpeakerModels.preferred(this).takeIf {
                 VoiceProfile.isEnrolled(this) && SpeakerModelStore.isDownloadable(it) &&
                     !SpeakerModelStore.isInstalled(this, it) && !SpeakerModelDownloads.isRunning
-            }?.let { android.text.format.Formatter.formatShortFileSize(this, it.sizeBytes) },
+            }?.let { android.text.format.Formatter.formatShortFileSize(this, it.totalBytes) },
             visionAssistanceEnabled = VisionAssistancePreferences.isEnabled(visionAssistancePreferences()),
             mediaSyncFlowAvailable = true,
             mediaSyncFlow = AppPrefs.Main.mediaSyncFlow[this],
@@ -379,6 +379,12 @@ class SettingsDestination : NavScreen(), SettingsScreenActions {
     }
 
     override fun setProviderType(type: AgentProviderType) {
+        // Pro needs an active plan: show its benefits instead of saving a Pro choice that cannot answer. A purchase
+        // switches the provider to Pro (ProSubscriptionRoutingPolicy.applyAfterActivation).
+        if (type == AgentProviderType.PRO_SUBSCRIPTION && !ProSubscriptionPrefs.isActiveLocally(this)) {
+            startActivity(AppRoute.PRO_SUBSCRIPTION.intent(this))
+            return
+        }
         AutomationPrefs.setProviderType(this, type)
         syncAgentProviderToAiProvider(type)
         if (type != AgentProviderType.LOCAL_AGENT) {

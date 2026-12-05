@@ -64,13 +64,18 @@ class StreamingSpeechSessionManager(
         speechQueueController.attachTtsEngine(tts, ready)
     }
 
+    /**
+     * [afterCurrentSpeech]: what the engine is saying now (a cue such as "Let me check") is not stopped; the session's
+     * first words are queued after it.
+     */
     @Synchronized
     fun startNewSession(
         languageTag: String? = null,
         generationJob: Job? = null,
         onSpeechCompleted: (() -> Unit)? = null,
+        afterCurrentSpeech: Boolean = false,
     ): Long {
-        cancelActiveStreamingResponse()
+        cancelActiveStreamingResponse(stopSpeech = !afterCurrentSpeech)
 
         val newSessionId = sessionIdCounter.getAndIncrement()
         this.activeSessionId = newSessionId
@@ -79,9 +84,9 @@ class StreamingSpeechSessionManager(
         this.onActiveSpeechCompleted = onSpeechCompleted
 
         chunker.startSession(newSessionId)
-        speechQueueController.startSession(newSessionId)
+        speechQueueController.startSession(newSessionId, firstAfterCurrentSpeech = afterCurrentSpeech)
 
-        Log.i(TAG, "Started new streaming speech session id=$newSessionId lang=$languageTag")
+        Log.i(TAG, "Started new streaming speech session id=$newSessionId lang=$languageTag afterCurrentSpeech=$afterCurrentSpeech")
         return newSessionId
     }
 
@@ -98,7 +103,7 @@ class StreamingSpeechSessionManager(
     }
 
     @Synchronized
-    fun cancelActiveStreamingResponse() {
+    fun cancelActiveStreamingResponse(stopSpeech: Boolean = true) {
         val cancelledSessionId = activeSessionId
         if (cancelledSessionId != 0L) {
             Log.i(TAG, "Cancelling active streaming speech session id=$cancelledSessionId")
@@ -109,7 +114,7 @@ class StreamingSpeechSessionManager(
         job?.cancel()
 
         chunker.reset()
-        speechQueueController.cancelSession()
+        speechQueueController.cancelSession(stopSpeech)
         activeSessionId = 0L
         currentLanguageTag = null
         onActiveSpeechCompleted = null

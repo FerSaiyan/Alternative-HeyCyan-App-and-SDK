@@ -110,6 +110,8 @@ object GlassesWifiStartHint {
         peerSeen: Boolean,
         glassesWifiUp: Boolean,
         peerName: String? = null,
+        /** Other Wi-Fi Direct peers (e.g. a TV or streaming stick) were discovered but none were the glasses. */
+        otherPeersSeen: Boolean = false,
     ): String? {
         if (peerSeen) return null
         val temperature = condition.temperatureCelsius
@@ -125,6 +127,12 @@ object GlassesWifiStartHint {
                 (condition.batteryPercent ?: Int.MAX_VALUE) <= SESSION_STOP_PERCENT ->
                 "The glasses stopped Wi-Fi Direct because their battery ran down to ${condition.batteryPercent} %. " +
                     "Charge them, then sync again."
+            glassesWifiUp && otherPeersSeen -> {
+                val name = peerName?.takeIf { it.isNotBlank() }?.let { " \"$it\"" }.orEmpty()
+                "The glasses started Wi-Fi Direct$name, but the phone saw other Wi-Fi Direct devices (a TV or " +
+                    "streaming stick) and not the glasses. Move the phone closer to the glasses and away from those " +
+                    "devices, turn the phone's Wi-Fi off and on, then sync again."
+            }
             glassesWifiUp -> {
                 val name = peerName?.takeIf { it.isNotBlank() }?.let { " as \"$it\"" }.orEmpty()
                 "The glasses started Wi-Fi Direct$name, but this phone did not find them. Turn the phone's Wi-Fi " +

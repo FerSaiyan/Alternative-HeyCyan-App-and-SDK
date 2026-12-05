@@ -20,6 +20,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -33,7 +34,9 @@ class GlassesCustomizationViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
-    private val glasses = GlassesFirmwareInfo(CustomizationFamily.HEYCYAN, "W610", "AC707N", "2.0.1", "V821_HW1", "1.2.3")
+    private val glasses = GlassesFirmwareInfo(
+        CustomizationFamily.HEYCYAN, "W610", "AC707N", "2.0.1", "V821_HW1", "1.2.3", unitMac = "A4:C1:38:0B:5E:7F",
+    )
 
     /** One `PUT /jobs/{id}/assets/{slot}` the relay received. */
     private data class AssetPut(val path: String, val contentType: String, val headers: Map<String, String>, val size: Int)
@@ -44,6 +47,7 @@ class GlassesCustomizationViewModelTest {
         val bodies = mutableMapOf<String, String>()
         val puts = mutableListOf<AssetPut>()
         var createStatus = 201
+        var createError = """{"error":"subscription_required","message":"Upgrade","currentPlan":"cheap"}"""
         var glasses: GlassesFirmwareInfo? = null
         var jobStatus = "draft"
         var apiDeployed = true
@@ -64,7 +68,7 @@ class GlassesCustomizationViewModelTest {
                 method == "POST" && path == "/api/customization/jobs" -> if (createStatus == 201) {
                     HttpResult(201, """{"job":${job()}}""")
                 } else {
-                    HttpResult(createStatus, """{"error":"subscription_required","message":"Upgrade","currentPlan":"cheap"}""")
+                    HttpResult(createStatus, createError)
                 }
                 path.endsWith("/submit") -> {
                     jobStatus = submitStatus
@@ -96,7 +100,13 @@ class GlassesCustomizationViewModelTest {
             }
         }
 
-        override suspend fun installFirmware(ref: String, glasses: GlassesFirmwareInfo, progress: (String) -> Unit) = "Installed"
+        var wifiFileRequired = false
+        val installs = mutableListOf<Pair<String, String?>>()
+        override suspend fun installFirmware(ref: String, glasses: GlassesFirmwareInfo, progress: (String) -> Unit, wifiRef: String?): String {
+            installs += ref to wifiRef
+            if (wifiFileRequired && wifiRef == null) throw WifiFirmwareFileNeeded()
+            return "Installed"
+        }
 
         companion object {
             const val CONFIG = """{"enabled":true,"eligible":true,"ineligible_reason":null,"consent_version":"2026-11-17",
@@ -153,15 +163,22 @@ class GlassesCustomizationViewModelTest {
         assertEquals(1_000L, vm.state.value.samples.first().durationMs) // 300 ms trimmed from each take
         vm.onTonePicked("power_on", "content://tone")
         vm.setDisableLed(true)
+        vm.setAccessibilityAttested(true)
+        vm.setAttestedCountry("Brazil")
         vm.setConsent(true)
         vm.submit()
 
         val created = Json.parseToJsonElement(platform.bodies.getValue("POST /api/customization/jobs")).jsonObject
         assertEquals("heycyan", created["device_family"]!!.jsonPrimitive.content)
+        assertEquals("A4:C1:38:0B:5E:7F", created["unitMac"]!!.jsonPrimitive.content)
         assertEquals("2.0.1", created["ble_firmware_version"]!!.jsonPrimitive.content)
         assertEquals("8", created["wake_sample_count"]!!.jsonPrimitive.content)
         assertEquals("true", created["options"]!!.jsonObject["disable_led_flash"]!!.jsonPrimitive.content)
         assertEquals("2026-11-17", created["consent"]!!.jsonObject["version"]!!.jsonPrimitive.content)
+        val accessibility = created["accessibility"]!!.jsonObject
+        assertEquals("true", accessibility["attestation"]!!.jsonPrimitive.content)
+        assertEquals("Brazil", accessibility["attested_country"]!!.jsonPrimitive.content)
+        assertEquals(CustomizationJson.ACCESSIBILITY_CONSENT_VERSION, accessibility["consent_version"]!!.jsonPrimitive.content)
         // Each asset goes straight to the relay: PUT /jobs/{id}/assets/{slot}, raw bytes, sha + duration headers.
         val base = "/api/customization/jobs/job123456789/assets/"
         assertEquals((1..8).map { base + "wake_0$it" } + (base + "power_on"), platform.puts.map { it.path })
@@ -180,6 +197,103 @@ class GlassesCustomizationViewModelTest {
     }
 
     @Test
+    fun lightAndSoundOptionsNeedTheAccessibilityDeclarationAndWaitForAPerson() = runTest(dispatcher) {
+        val platform = FakePlatform().apply {
+            glasses = this@GlassesCustomizationViewModelTest.glasses
+            submitStatus = "awaiting_accessibility_verification"
+        }
+        val vm = GlassesCustomizationViewModel(platform, dispatcher)
+        vm.toggleExpanded()
+        vm.setDisableLed(true)
+        vm.setConsent(true)
+        assertTrue(vm.state.value.capturesCue)
+        assertFalse(vm.state.value.canSubmit, "the declaration is required while the light or sound option is on")
+        vm.submit()
+        assertTrue(platform.calls.none { it.startsWith("POST ") }, "nothing may be sent without the declaration: ${platform.calls}")
+
+        vm.setAccessibilityAttested(true)
+        vm.setAttestedCountry("Brazil")
+        vm.submit()
+        val after = vm.state.value
+        assertFalse(after.accessibilityAttested, "the declaration is per request")
+        val job = after.jobs.single()
+        assertEquals("Waiting for accessibility check", job.statusLabel)
+        assertEquals("job123456789", job.requestCode)
+        assertTrue(job.active)
+        val expected = "Email proof of your visual impairment to suporte_tech@cyanbridgelabs.com with your request code job123456789. " +
+            "A person checks it before anything is built."
+        assertEquals(expected, job.message)
+        assertEquals("Sent. Request code: job123456789. $expected", after.progress)
+
+        // The user types or picks the country; without one nothing is sent.
+        val noCountry = FakePlatform().apply { glasses = this@GlassesCustomizationViewModelTest.glasses }
+        val vm2 = GlassesCustomizationViewModel(noCountry, dispatcher)
+        vm2.toggleExpanded()
+        vm2.setDisableLed(true)
+        vm2.setAccessibilityAttested(true)
+        vm2.setConsent(true)
+        assertFalse(vm2.state.value.canSubmit)
+        vm2.submit()
+        assertTrue(noCountry.calls.none { it.startsWith("POST ") })
+        assertEquals(listOf("Brazil", "Brunei"), CountryNames.matching("br"))
+        assertEquals(emptyList(), CountryNames.matching("brazil"))
+    }
+
+    @Test
+    fun aBundleWithoutItsWifiFileAsksForTheSeparateSwuAndInstallsBoth() = runTest(dispatcher) {
+        val effects = mutableListOf<ScreenEffect>()
+        val platform = FakePlatform().apply { glasses = this@GlassesCustomizationViewModelTest.glasses; wifiFileRequired = true }
+        val vm = GlassesCustomizationViewModel(platform, dispatcher)
+        backgroundScope.launch(dispatcher) { vm.effectFlow.toList(effects) }
+
+        vm.onFirmwarePicked("content://bundle.zip")
+        assertEquals(GlassesCustomizationViewModel.WIFI_FILE_NEEDED, vm.state.value.installStatus)
+        effects.filterIsInstance<ScreenDialog>().single().positive!!.onClick!!.invoke()
+        assertTrue(PickCustomWifiFirmware in effects)
+
+        vm.onWifiFirmwarePicked("content://led.swu")
+        assertEquals(listOf("content://bundle.zip" to null, "content://bundle.zip" to "content://led.swu"), platform.installs)
+        assertEquals("Installed", vm.state.value.installStatus)
+    }
+
+    @Test
+    fun withoutTheUnitMacNothingIsSentAndTheCardSaysWhy() = runTest(dispatcher) {
+        val platform = FakePlatform().apply { glasses = this@GlassesCustomizationViewModelTest.glasses.copy(unitMac = null) }
+        val vm = GlassesCustomizationViewModel(platform, dispatcher)
+
+        vm.toggleExpanded()
+        assertEquals(CustomizationPhase.READY, vm.state.value.phase)
+        vm.setDisableLed(true)
+        vm.setAccessibilityAttested(true)
+        vm.setAttestedCountry("Brazil")
+        vm.setConsent(true)
+        vm.submit()
+
+        assertTrue(platform.calls.none { it.startsWith("POST ") }, "no job may be created: ${platform.calls}")
+        assertEquals(GlassesCustomizationViewModel.UNIT_MAC_MISSING, vm.state.value.progress)
+        assertFalse(vm.state.value.busy)
+    }
+
+    @Test
+    fun aRefusedUnitMacFromTheServerIsExplained() = runTest(dispatcher) {
+        val platform = FakePlatform().apply {
+            glasses = this@GlassesCustomizationViewModelTest.glasses
+            createStatus = 400
+            createError = """{"error":"unit_mac_invalid","message":"unitMac must be a Bluetooth address","field":"unitMac"}"""
+        }
+        val vm = GlassesCustomizationViewModel(platform, dispatcher)
+
+        vm.toggleExpanded()
+        vm.setDisableLed(true)
+        vm.setAccessibilityAttested(true)
+        vm.setAttestedCountry("Brazil")
+        vm.setConsent(true)
+        vm.submit()
+
+        assertEquals(GlassesCustomizationViewModel.UNIT_MAC_MISSING, vm.state.value.progress)
+    }
+
+    @Test
     fun subscriptionRequiredFromTheServerLocksTheCardAndOffersTheUpgrade() = runTest(dispatcher) {
         val effects = mutableListOf<ScreenEffect>()
         val platform = FakePlatform().apply {
@@ -190,6 +304,8 @@ class GlassesCustomizationViewModelTest {
         backgroundScope.launch(dispatcher) { vm.effectFlow.toList(effects) }
         vm.toggleExpanded()
         vm.setDisableLed(true)
+        vm.setAccessibilityAttested(true)
+        vm.setAttestedCountry("Brazil")
         vm.setConsent(true)
         vm.submit()
 
@@ -226,11 +342,14 @@ class GlassesCustomizationViewModelTest {
         )
 
         vm.setDisableLed(true)
+        vm.setAccessibilityAttested(true)
+        vm.setAttestedCountry("Brazil")
         vm.setConsent(true)
         vm.submit()
         val after = vm.state.value
         assertTrue(after.progress!!.contains("we will review it and email you"), after.progress)
-        assertEquals("Waiting for firmware review", after.jobs.single().statusLabel)
+        assertEquals("Waiting for firmware version review", after.jobs.single().statusLabel)
+        assertEquals("job123456789", after.jobs.single().requestCode)
         assertTrue(after.jobs.single().active)
 
         platform.config = FakePlatform.CONFIG.replace("\"supported\":true,\"review_required\":false", "\"supported\":false,\"review_required\":false")

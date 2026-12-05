@@ -50,9 +50,11 @@ token: <auth-token>
 
 Request body includes `appId`, `uid`, `hardwareVersion`, `romVersion`, `os`, `mac`, `country`, `dev`.
 
-### Querying for firmware
+### Account token
 
 Pass your own account token; none is published here.
+
+### Querying for firmware
 
 ```bash
 # BT firmware (.bin) — returns encrypted container for JieLi processor

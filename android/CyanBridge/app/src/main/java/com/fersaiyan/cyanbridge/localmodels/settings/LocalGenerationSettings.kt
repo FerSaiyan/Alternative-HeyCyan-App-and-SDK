@@ -122,7 +122,12 @@ data class LocalGenerationSettings(
                 templateOverrideId = null,
                 experimentalStructuredJson = false,
                 // NPU-compiled packages run only on the NPU.
-                computeBackend = if (entry?.npuOnly == true) LocalComputeBackend.NPU_EXPERIMENTAL else LocalComputeBackend.GPU,
+                computeBackend = when {
+                    entry?.npuOnly == true -> LocalComputeBackend.NPU_EXPERIMENTAL
+                    // llama.cpp's Vulkan GPU path is experimental and opt-in; GGUF models start on the CPU.
+                    defaultRuntime == LocalModelRuntime.LLAMA_CPP -> LocalComputeBackend.CPU
+                    else -> LocalComputeBackend.GPU
+                },
                 cpuThreads = defaultCpuThreads(),
                 gpuLayers = -1,
                 modelRuntime = defaultRuntime,

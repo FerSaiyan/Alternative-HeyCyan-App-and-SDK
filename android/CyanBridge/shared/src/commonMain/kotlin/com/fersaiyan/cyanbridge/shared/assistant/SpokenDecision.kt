@@ -36,6 +36,9 @@ object SpokenDecisionParser {
     // …", "[search] …\nanswer> The capital …").
     private val BARE_TAG = Regex("""(?m)^[ \t]*(?:answer|camera|search|phone|live|ignore)[ \t]*[\]>:][ \t]*""", RegexOption.IGNORE_CASE)
     private val TAG_WORDS = listOf("answer", "camera", "search", "phone", "live", "ignore")
+    // A reply that is nothing but a request for Live, without the brackets (GGUF Gemma 4 E2B on the AVD, 2026-12-04:
+    // "live"). Only the whole reply counts, so an answer that merely mentions "live" stays an answer.
+    private val BARE_LIVE_REPLY = Regex("""^[\s\[(<"'*]*(?:start\s+)?(?:gemini\s+)?live(?:\s+mode)?[\s\]).>!"'*]*$""", RegexOption.IGNORE_CASE)
 
     /** The route once the leading tag is complete, or null while it may still be streaming in. */
     fun routeOf(prefix: String): SpokenRoute? =
@@ -74,6 +77,8 @@ object SpokenDecisionParser {
                 ?.takeUnless { photoAttached && it == SpokenRoute.CAMERA }
             return if (late != null && late != SpokenRoute.ANSWER && !late.hasPayload) {
                 SpokenDecision(late, "", tagged = true)
+            } else if (BARE_LIVE_REPLY.matches(reply)) {
+                SpokenDecision(SpokenRoute.LIVE, "", tagged = false)
             } else {
                 SpokenDecision(SpokenRoute.ANSWER, clean(reply), tagged = false)
             }
@@ -85,12 +90,57 @@ object SpokenDecisionParser {
             SpokenRoute.SEARCH, SpokenRoute.PHONE -> rest.trimStart().lineSequence().firstOrNull().orEmpty()
                 .let { line -> ANY_TAG.find(line)?.let { line.substring(0, it.range.first) } ?: line }
                 .let(::clean)
+                .let { line -> if (route == SpokenRoute.SEARCH) searchQuery(line) else gluedSentenceCut(line) }
             else -> ""
         }
         // "Open Gemini Live" is a request for Live, which the model sometimes files as a phone task.
         if (route == SpokenRoute.PHONE && GEMINI_LIVE.containsMatchIn(payload)) return SpokenDecision(SpokenRoute.LIVE, "", tagged = true)
         return SpokenDecision(route, payload, tagged = true)
     }
+
+    /**
+     * The payload line cut where more text was glued onto it without a line break (the relay model on follow-up
+     * turns, 2026-12-02: "US federal minimum wage 2026The current US federal minimum wage is $7.25 per hour",
+     * "current US Secretary of State 2026Office of the Secretary of State current holder"): a lowercase letter or digit
+     * directly followed by a capitalised sentence-starting word and more text, or a digit directly followed by a
+     * capitalised word. Other capitals inside a word ("iPhone", "McDonald's", "YouTube", "LinkedIn") are kept, and a
+     * cut must leave at least two words.
+     */
+    fun gluedSentenceCut(line: String): String {
+        val cut = sequenceOf(GLUED_SENTENCE, GLUED_AFTER_DIGIT)
+            .flatMap { it.findAll(line) }
+            .map { it.range.first + 1 }
+            .filter { at -> line.substring(0, at).trim().split(WHITESPACE).size >= 2 }
+            .minOrNull() ?: return line
+        return line.substring(0, cut).trimEnd()
+    }
+
+    /** A `[search]` payload: [gluedSentenceCut], then at most [MAX_QUERY_WORDS] words and [MAX_QUERY_CHARS] characters. */
+    fun searchQuery(line: String): String {
+        val words = gluedSentenceCut(line).split(Regex("\\s+")).filter { it.isNotEmpty() }.take(MAX_QUERY_WORDS)
+        val query = StringBuilder()
+        for (word in words) {
+            if (query.length + word.length + 1 > MAX_QUERY_CHARS) break
+            if (query.isNotEmpty()) query.append(' ')
+            query.append(word)
+        }
+        return query.toString()
+    }
+
+    private const val MAX_QUERY_WORDS = 12
+    private const val MAX_QUERY_CHARS = 120
+    private val SENTENCE_STARTERS = listOf(
+        // English, then Portuguese and Spanish: words that begin an answer sentence. Short ambiguous ones ("A",
+        // "I", "In", "O", "As") are left out: "LinkedIn", "iOS".
+        "The", "This", "That", "These", "Those", "It", "Its", "It's", "There", "They", "He", "She", "We", "You", "Yes",
+        "Os", "Em", "Esse", "Essa", "Este", "Esta", "Isso", "Hoje", "Ele", "Ela", "Eles", "Elas", "Sim",
+        "El", "La", "Los", "Las", "Hay", "Es", "Esto",
+    )
+    private val WHITESPACE = Regex("\\s+")
+    private val GLUED_AFTER_DIGIT = Regex("\\p{N}\\p{Lu}\\p{Ll}{2,}")
+    private val GLUED_SENTENCE = Regex(
+        "[\\p{Ll}\\p{N}](?:${SENTENCE_STARTERS.joinToString("|") { Regex.escape(it) }})\\s+\\S+\\s+\\S+",
+    )
 
     /** Removes stray tags anywhere in the text (an answer must never speak "[camera]"). */
     fun clean(text: String): String = removeTags(text).trim()

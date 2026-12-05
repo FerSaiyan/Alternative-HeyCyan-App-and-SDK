@@ -7,6 +7,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import com.fersaiyan.cyanbridge.BuildConfig
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
+import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueLivePreviewManager
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueLivePreviewPolicy
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueState
@@ -200,6 +201,8 @@ internal class DeviceConnectionCoordinator(
                 com.fersaiyan.cyanbridge.glasses.GlassesWifiChipInfo.clear()
                 com.fersaiyan.cyanbridge.glasses.HeyCyanClassicBond.cancel("glasses disconnected")
                 com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateTrigger.onHeyCyanDisconnected()
+                com.fersaiyan.cyanbridge.ota.customFirmwareHost?.get()?.onHeyCyanDisconnected()
+                com.fersaiyan.cyanbridge.ui.AutoPairManager.onHeyCyanDisconnected()
             }
             wifiChipLinkUp = false
             wifiChipReadJob?.cancel()
@@ -210,10 +213,11 @@ internal class DeviceConnectionCoordinator(
         // HeyCyan post-update command gate: if the unit reports device-auth/bind required,
         // activate it with the device's own offline handshake + front-button bind so sync works without
         // the official app. A unit that advertises no requirement is left untouched (NOT_REQUIRED).
+        // Once that settles, a qualifying unit may be offered CyanBridge's Bluetooth firmware.
         com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateTrigger.onHeyCyanConnected(
             activity,
             activity.lifecycleScope,
-        )
+        ) { result -> com.fersaiyan.cyanbridge.ota.customFirmwareHost?.get()?.onHeyCyanAuthorizationSettled(result) }
         // Calls/media audio need a Classic bond, which the BLE link does not create (HeyCyanClassicBond).
         com.fersaiyan.cyanbridge.glasses.HeyCyanClassicBond.onHeyCyanConnected(
             activity,
@@ -243,7 +247,12 @@ internal class DeviceConnectionCoordinator(
 
     fun updateDeviceClassText() {
         val profile = DeviceProfileStore.loadLastSelected(activity)
-        val classLabel = profile?.selectedClass?.displayName() ?: "Unknown"
+        val classLabel = when {
+            profile == null -> "Unknown"
+            profile.selectedClass == DeviceClass.HEY_CYAN && DeviceProfileStore.isAqcMode(activity, profile.macAddress) ->
+                "AQC (HeyCyan protocol)"
+            else -> profile.selectedClass.displayName()
+        }
         binding.tvDeviceClass.text = "Class: $classLabel"
         updateDashboardState { state -> state.copy(deviceClassLabel = classLabel) }
 

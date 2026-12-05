@@ -175,6 +175,26 @@ internal object GeminiLiveProtocol {
         return JSONObject().put("clientContent", content).toString()
     }
 
+    /**
+     * A per-turn glasses still placed in the conversation in order, with a label, while the user's
+     * spoken turn is still open (`turnComplete` false): realtime video frames are a separate stream,
+     * so Gemini could answer about an older frame.
+     */
+    fun buildClientImageNote(mimeType: String, bytes: ByteArray, text: String): String {
+        val parts = JSONArray()
+            .put(JSONObject().put("text", text.take(500)))
+            .put(
+                JSONObject().put(
+                    "inlineData",
+                    JSONObject().put("mimeType", mimeType).put("data", Base64.encodeToString(bytes, Base64.NO_WRAP)),
+                ),
+            )
+        val content = JSONObject()
+            .put("turns", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
+            .put("turnComplete", false)
+        return JSONObject().put("clientContent", content).toString()
+    }
+
     /** The result of one [GeminiLiveServerEvent.ToolCall]. */
     fun buildToolResponse(id: String, name: String, response: JSONObject): String {
         val functionResponse = JSONObject().put("id", id).put("name", name).put("response", response)
@@ -213,7 +233,8 @@ internal object GeminiLiveProtocol {
         requestImageTurns: Boolean = false,
         languageTag: () -> String,
     ): Request {
-        val liveUrl = if (config.freeTier || config.economy) {
+        // Only the old Free/Economy proxy takes CyanBridge query parameters; direct Google URLs stay as issued.
+        val liveUrl = if (config.viaProxy) {
             config.websocketUrl.replaceFirst("wss://", "https://").toHttpUrl().newBuilder()
                 .addQueryParameter("vision_session_id", visionReportId)
                 .apply { if (requestImageTurns) addQueryParameter(PROXY_CAPABILITIES_QUERY, "image") }

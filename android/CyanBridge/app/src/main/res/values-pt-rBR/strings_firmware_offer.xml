@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_offer_title">Atualize seus óculos</string>
+    <string name="fw_offer_body">Experimental: este recurso é novo e pode ter riscos, incluindo deixar os óculos precisando de recuperação. Atualize seus óculos uma vez para não precisar mais desvinculá-los no app HeyCyan nem verificá-los de novo sempre que reiniciarem. Leva alguns minutos. Mantenha os óculos carregados e perto do celular.</string>
+    <string name="fw_offer_update">Atualizar agora</string>
+    <string name="fw_offer_not_now">Agora não</string>
+    <string name="fw_offer_downloading">Baixando a atualização</string>
+    <string name="fw_offer_started">Atualizando seus óculos. Mantenha-os perto do celular.</string>
+    <string name="fw_offer_busy">Seus óculos estão ocupados. Tente de novo daqui a pouco.</string>
+    <string name="fw_offer_done_title">Óculos atualizados</string>
+    <string name="fw_offer_done_body">Seus óculos estão atualizados.</string>
+    <string name="fw_offer_failed_title">Atualização não concluída</string>
+    <string name="fw_offer_failed_body">A atualização não terminou. Mantenha os óculos carregados e perto do celular e conecte-os de novo para tentar outra vez.</string>
+    <string name="fw_offer_ok">OK</string>
+</resources>

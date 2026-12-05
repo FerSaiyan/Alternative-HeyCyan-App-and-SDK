@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.plugins.walkingaid
 
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.DepthResult
+import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.DetectedObject
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.DetectionResult
 import org.json.JSONArray
 import org.json.JSONObject
@@ -13,6 +14,12 @@ data class WarningDecision(
     val frameAgeMs: Long,
     val isStale: Boolean,
     val trackId: Long? = null,
+    /** What to say, for localized speech: "approaching" / "obstacle" (with [label], [position]) or "ground". */
+    val kind: String? = null,
+    val label: String? = null,
+    val position: String? = null,
+    /** Horizontal centre of the warned object's box (0..1), for clock directions. */
+    val centerX: Float? = null,
 )
 
 object WalkingAidWarningEngine {
@@ -20,10 +27,17 @@ object WalkingAidWarningEngine {
     private const val DEFAULT_COOLDOWN_MS = 6000L
     private const val URGENT_COOLDOWN_MS = 2500L
 
+    /**
+     * Fixed obstacles that block the path (YOLOX walking detector classes). They do not move: when their box grows
+     * because the wearer walks towards them, the warning names them ("Pole ahead.", "Stairs ahead.") instead of saying
+     * they approach.
+     */
+    internal val PATH_OBSTACLE_CLASSES = setOf("pole", "bollard", "traffic cone", "road barrier", "stairs", "manhole")
+
     private val CRITICAL_NAVIGATION_CLASSES = setOf(
         "bicycle", "motorcycle", "car", "bus", "truck", "dog", "bench",
         "person", "traffic light", "fire hydrant", "stop sign", "chair"
-    )
+    ) + PATH_OBSTACLE_CLASSES
 
     private val temporalSceneBuffer = ArrayDeque<JSONObject>(15)
 
@@ -45,6 +59,8 @@ object WalkingAidWarningEngine {
         var candidateAlert: String? = null
         var candidateKey = ""
         var warningTrackId: Long? = null
+        var alertKind: String? = null
+        var alertObject: DetectedObject? = null
 
         // 1. Check approaching center hazards (Priority 1: Immediate collision risk)
         for (obj in detection.objects.takeUnless { isStale }.orEmpty()) {
@@ -54,7 +70,14 @@ object WalkingAidWarningEngine {
             if (isCritical && obj.position == "center" && obj.approaching) {
                 candidateKey = alertKey("approaching", obj)
                 if (canTrigger(candidateKey, nowMs, URGENT_COOLDOWN_MS)) {
-                    candidateAlert = "Warning: approaching ${obj.label} straight ahead!"
+                    val fixed = obj.label in PATH_OBSTACLE_CLASSES
+                    candidateAlert = if (fixed) {
+                        "${obj.label.replaceFirstChar { it.titlecase() }} directly ahead."
+                    } else {
+                        "Warning: approaching ${obj.label} straight ahead!"
+                    }
+                    alertKind = if (fixed) "obstacle" else "approaching"
+                    alertObject = obj
                     warningTrackId = obj.trackId
                     recordAlert(candidateKey, nowMs)
                     break
@@ -84,6 +107,8 @@ object WalkingAidWarningEngine {
                             else -> "directly ahead"
                         }
                         candidateAlert = "${obj.label.replaceFirstChar { it.titlecase() }} $posText."
+                        alertKind = "obstacle"
+                        alertObject = obj
                         warningTrackId = obj.trackId
                         recordAlert(candidateKey, nowMs)
                         break
@@ -97,6 +122,7 @@ object WalkingAidWarningEngine {
             candidateKey = "ground_discontinuity"
             if (canTrigger(candidateKey, nowMs, DEFAULT_COOLDOWN_MS)) {
                 candidateAlert = "Caution: ground level change or curb ahead."
+                alertKind = "ground"
                 recordAlert(candidateKey, nowMs)
             }
         }
@@ -123,6 +149,10 @@ object WalkingAidWarningEngine {
             frameAgeMs = frameAgeMs,
             isStale = isStale,
             trackId = warningTrackId,
+            kind = alertKind?.takeIf { candidateAlert != null },
+            label = alertObject?.label,
+            position = alertObject?.position,
+            centerX = alertObject?.boundingBox?.centerX(),
         )
     }
 

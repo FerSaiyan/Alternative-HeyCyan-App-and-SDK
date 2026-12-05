@@ -21,8 +21,14 @@ import com.fersaiyan.cyanbridge.shared.assistant.AssistantQuestionRouting
 import com.fersaiyan.cyanbridge.shared.settings.AgentProviderType
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.lifecycle.lifecycleScope
 
-/** The Gemini Live detour of glasses questions: Pro users whose questions model is Live. */
+/**
+ * Gemini Live from glasses questions: the decision model's [live] route, Pro users whose questions model is Live, and
+ * the dashboard's Start Gemini Live button ([startNow]).
+ */
 internal class GeminiLiveQuestions(
     private val env: QuestionEnvironment,
     private val speaker: AssistantSpeaker,
@@ -31,6 +37,12 @@ internal class GeminiLiveQuestions(
 ) {
     fun shouldUseForQuestions(providerType: AgentProviderType): Boolean {
         if (providerType != AgentProviderType.PRO_SUBSCRIPTION) return false
+        // Owner, 2026-12-03: questions stay on the Non-live route while Walking Aid runs. Live would open its own
+        // glasses stream next to Walking Aid's and listen continuously over its narration.
+        if (com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidService.isRunning()) {
+            Log.i("GeminiLive", "shouldUseGeminiLiveQuestions result=false (Walking Aid is running)")
+            return false
+        }
         val context = env.context
         val isProActive = ProSubscriptionPrefs.isActiveLocally(context)
         val questionsModel = ProSubscriptionAiPrefs.getQuestionsModel(context)
@@ -49,6 +61,31 @@ internal class GeminiLiveQuestions(
         } ?: return false
         return shouldUseForQuestions(provider)
     }
+
+    /**
+     * The dashboard's "Start Gemini Live now": a session with no first question, in the user's usual Live mode (the
+     * free relay without a paid plan, the plan's Economy/Private mode with one).
+     */
+    fun startNow() {
+        val context = env.host?.activity ?: env.appContext
+        val baseImagePrompt = ImageQuestionPromptResolver.baseQuestion(
+            settings = ImageQuestionPreferences.get(context),
+            userQuestion = null,
+        )
+        val useRelay = !hasPaidPlan(context)
+        Log.i("GeminiLive", "Live started from the dashboard useRelay=$useRelay")
+        GeminiLivePermissionGateActivity.launch(
+            context = context,
+            language = languageTag(),
+            imagePrompt = baseImagePrompt,
+            initialPrompt = null,
+            useRelay = useRelay,
+        )
+    }
+
+    private fun hasPaidPlan(context: android.content.Context): Boolean =
+        ProSubscriptionPrefs.isActiveLocally(context) &&
+            ProSubscriptionPrefs.getPlan(context).lowercase() in setOf("cheap", "standard", "max")
 
     fun launch(
         prompt: String,
@@ -82,8 +119,7 @@ internal class GeminiLiveQuestions(
             val screen = env.host
             val launchContext = screen?.activity ?: env.appContext
             try {
-                val isPro = ProSubscriptionPrefs.isActiveLocally(launchContext) &&
-                    ProSubscriptionPrefs.getPlan(launchContext).lowercase() in setOf("cheap", "standard", "max")
+                val isPro = hasPaidPlan(launchContext)
                 GeminiLivePermissionGateActivity.launch(
                     context = launchContext,
                     language = languageTag,
@@ -103,12 +139,21 @@ internal class GeminiLiveQuestions(
                 // IllegalArgumentException used to be reported as "Could not start Gemini Live".
                 if (screen != null) {
                     runCatching {
-                        Snackbar
+                        val stopBar = Snackbar
                             .make(screen.activity.findViewById(android.R.id.content), "Gemini Live: microphone may be active", Snackbar.LENGTH_INDEFINITE)
                             .setAction("Stop Live") {
                                 GeminiLiveForegroundService.stop(launchContext)
                             }
-                            .show()
+                        stopBar.show()
+                        // Live also ends by itself (goodbye via end_session, idle timeout, time cap,
+                        // errors); the stop action must not outlive the session.
+                        screen.activity.lifecycleScope.launch {
+                            val started = withTimeoutOrNull(LIVE_START_WAIT_MS) {
+                                GeminiLiveForegroundService.running.first { it }
+                            }
+                            if (started != null) GeminiLiveForegroundService.running.first { !it }
+                            stopBar.dismiss()
+                        }
                     }.onFailure { Log.w("GeminiLive", "Live stop snackbar unavailable", it) }
                 }
             } catch (error: Exception) {
@@ -148,5 +193,10 @@ internal class GeminiLiveQuestions(
                 onDone = { env.runOnUiThread(launch) },
             )
         }
+    }
+
+    private companion object {
+        /** A Live start that never reports running (failed, or still at the permission gate) drops the stop action. */
+        const val LIVE_START_WAIT_MS = 60_000L
     }
 }

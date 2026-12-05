@@ -7,12 +7,12 @@ import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.google.ai.edge.litert.CompiledModel
 import org.tensorflow.lite.Interpreter
 import org.tensorflow.lite.DataType
 import org.tensorflow.lite.Tensor
-import org.tensorflow.lite.gpu.CompatibilityList
-import org.tensorflow.lite.gpu.GpuDelegate
-import org.tensorflow.lite.nnapi.NnApiDelegate
+import com.fersaiyan.cyanbridge.localmodels.engine.GpuFloatModel
+import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtGpu
 import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtNpuModel
 import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtNpuModelFactory
 import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtNpuSupport
@@ -21,12 +21,12 @@ import com.fersaiyan.cyanbridge.localmodels.engine.NpuArtifacts
 import com.fersaiyan.cyanbridge.localmodels.engine.NpuFloatRunner
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalComputeBackend
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalModelSettingsRepository
+import com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidYoloxModels
 import java.io.File
 import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -35,6 +35,8 @@ class LiteRtVisionBackend(
     private val context: Context,
     private val computeBackend: LocalComputeBackend? = null,
     private val loadDepth: Boolean = true,
+    /** Tests: run this detector file (e.g. "yolo11n_float16.tflite") instead of the preferred installed one. */
+    private val detectorFileName: String? = null,
 ) : VisionBackend {
 
     private var detectorInterpreter: Interpreter? = null
@@ -45,10 +47,18 @@ class LiteRtVisionBackend(
     // Per-SoC YOLO11n build from cyanbridge-npu-models (its own tensor layout, decoded by decodeCatalogNpuOutputs).
     @Volatile
     private var npuRunner: NpuFloatRunner? = null
-    private var depthInterpreter: Interpreter? = null
+    // Depth Anything V2 (NPU -> GPU -> CPU), opened on first use so YOLO never waits for it.
+    private val depthEstimator: WalkingAidDepthEstimator? = if (loadDepth) WalkingAidDepthEstimator(context, computeBackend) else null
 
-    private var gpuDelegate: GpuDelegate? = null
-    private var nnApiDelegate: NnApiDelegate? = null
+    // Detector on the GPU (LiteRT 2.x CompiledModel). detectorInterpreter stays loaded on CPU for tensor metadata
+    // and as the fallback, as with the NPU detector.
+    @Volatile
+    private var gpuDetector: GpuFloatModel? = null
+    // The detector file in use, so an NPU that fails mid-session can hand over to the GPU.
+    private var detectorModelFile: File? = null
+    // The YOLOX walking detector (WalkingAidYoloxModels, the default since 2026-12-04): 416 letterbox input, decoded
+    // boxes + 40 class scores. Otherwise YOLO11n (installs that only have it) or YOLO-World.
+    private var isYolox = false
 
     private var activeAcceleratorInfo: AcceleratorInfo = AcceleratorInfo(
         type = AcceleratorType.XNNPACK_CPU,
@@ -59,39 +69,39 @@ class LiteRtVisionBackend(
 
     var detectorInitError: String? = null
         private set
-    var depthInitError: String? = null
-        private set
+    val depthInitError: String?
+        get() = depthEstimator?.initError
 
     val isDetectorModelLoaded: Boolean
         get() = detectorInterpreter != null
 
     val isDepthModelLoaded: Boolean
-        get() = depthInterpreter != null
+        get() = depthEstimator?.accelerator != null
 
     private var modelWidth = 640
     private var modelHeight = 640
-    private var depthWidth = 518
-    private var depthHeight = 518
     private var detectorInputNchw = false
     private var detectorInputType = DataType.FLOAT32
     private var detectorInputScale = 1f
     private var detectorInputZeroPoint = 0
-    private var depthInputNchw = false
 
     init {
         initDetector()
-        if (loadDepth) initDepthModel()
     }
 
     private fun initDetector() {
         try {
             val isYoloWorld = com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidPreferences.getYoloModelType(context) == com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidPreferences.MODEL_TYPE_YOLO_WORLD
-            val modelFile = if (isYoloWorld) {
+            val modelFile = if (detectorFileName != null) {
+                locateModel(detectorFileName)
+            } else if (isYoloWorld) {
                 locateModel("yolo_world.tflite")
                     ?: locateModel("yolo_world_v2_s.tflite")
                     ?: locateModel("yoloworld.tflite")
             } else {
-                locateModel("yolo11n_float16.tflite") ?: locateModel("yolov11n.tflite")
+                // The YOLOX walking detector when it is installed; installs that only have YOLO11n keep using it.
+                locateModel(WalkingAidYoloxModels.CPU_GPU.localName)
+                    ?: locateModel("yolo11n_float16.tflite") ?: locateModel("yolov11n.tflite")
             }
             if (modelFile == null) {
                 detectorInitError = "YOLO TFLite model file missing or empty"
@@ -99,6 +109,13 @@ class LiteRtVisionBackend(
                 return
             }
 
+            detectorModelFile = modelFile
+            isYolox = WalkingAidYoloxModels.isDetectorFile(modelFile.name)
+            if (isYolox) {
+                // Known before the CPU interpreter is read: the NPU and GPU builds are checked against this size.
+                modelWidth = WalkingAidYoloxModels.INPUT_SIZE
+                modelHeight = WalkingAidYoloxModels.INPUT_SIZE
+            }
             val modelBuffer = loadModelFile(modelFile)
             val options = Interpreter.Options()
 
@@ -126,31 +143,16 @@ class LiteRtVisionBackend(
                     details = "Qualcomm NPU via LiteRT CompiledModel ($aotName)"
                     Log.i(TAG, details)
                 } ?: run {
-                    try {
-                        val nnApi = NnApiDelegate(
-                            NnApiDelegate.Options().apply {
-                                setUseNnapiCpu(false)
-                                setAllowFp16(true)
-                            }
-                        )
-                        options.addDelegate(nnApi)
-                        detectorInterpreter = Interpreter(modelBuffer, options)
-                        nnApiDelegate = nnApi
-                        accelType = AcceleratorType.NPU_ON_DEVICE
-                        details = "Snapdragon NPU / NNAPI Delegate initialized successfully"
-                        Log.i(TAG, details)
-                    } catch (e: Exception) {
-                        Log.w(TAG, "NPU / NNAPI delegation failed, falling back to GPU: ${e.message}")
-                        options.delegates.clear()
-                        tryGpuDelegate(modelBuffer, options)?.let { (acc, det, ops) ->
-                            accelType = acc
-                            details = det
-                            delegatedOps = ops
-                        }
+                    // NNAPI is gone from LiteRT 2.x: without an NPU build for this phone, the GPU is next.
+                    Log.i(TAG, "No NPU detector for this phone, falling back to GPU")
+                    tryGpuDetector(modelFile)?.let { (acc, det, ops) ->
+                        accelType = acc
+                        details = det
+                        delegatedOps = ops
                     }
                 }
                 LocalComputeBackend.GPU -> {
-                    tryGpuDelegate(modelBuffer, options)?.let { (acc, det, ops) ->
+                    tryGpuDetector(modelFile)?.let { (acc, det, ops) ->
                         accelType = acc
                         details = det
                         delegatedOps = ops
@@ -165,7 +167,7 @@ class LiteRtVisionBackend(
                 options.setUseXNNPACK(true)
                 options.setNumThreads(4)
                 detectorInterpreter = Interpreter(modelBuffer, options)
-                if (npuDetector == null && npuRunner == null) {
+                if (npuDetector == null && npuRunner == null && gpuDetector == null) {
                     accelType = AcceleratorType.XNNPACK_CPU
                     details = "LiteRT XNNPACK CPU engine initialized (4 threads)"
                     Log.i(TAG, details)
@@ -184,6 +186,19 @@ class LiteRtVisionBackend(
                 detectorInputType = tensor.dataType()
                 detectorInputScale = tensor.quantizationParams().scale.takeIf { it > 0f } ?: 1f
                 detectorInputZeroPoint = tensor.quantizationParams().zeroPoint
+            }
+            gpuDetector?.let { gpu ->
+                val interpreter = detectorInterpreter ?: return@let
+                runCatching { cpuBeatsGpu(gpu, interpreter) }
+                    .onFailure { Log.w(TAG, "Detector speed check failed; keeping the GPU: ${it.message}") }
+                    .getOrNull()?.let { reason ->
+                        Log.i(TAG, reason)
+                        gpu.close()
+                        gpuDetector = null
+                        accelType = AcceleratorType.XNNPACK_CPU
+                        details = "LiteRT XNNPACK CPU engine initialized (4 threads); $reason"
+                        delegatedOps = 0
+                    }
             }
             val tensorSummary = detectorInterpreter?.let { interpreter ->
                 val input = interpreter.getInputTensor(0)
@@ -226,14 +241,21 @@ class LiteRtVisionBackend(
             return null
         }
         return runCatching { LiteRtNpuModelFactory.open(context, aotFile.absolutePath) to aotName }
-            .onFailure { Log.w(TAG, "NPU detector failed to load; using NNAPI/GPU/CPU: ${it.message}", it) }
+            .onFailure { Log.w(TAG, "NPU detector failed to load; using GPU/CPU: ${it.message}", it) }
             .getOrNull()
     }
 
-    /** The installed per-SoC YOLO11n build for this phone (WalkingAidModelInstaller fetches it with YOLO11n). */
+    /**
+     * The installed per-SoC build of the detector for this phone (WalkingAidModelInstaller fetches it with the
+     * detector): YOLOX from WalkingAidYoloxModels, YOLO11n from the generated NPU list.
+     */
     private fun catalogNpuFile(modelFile: File): Pair<NpuArtifacts.Artifact, File>? {
-        if (!LiteRtNpuModelFactory.AVAILABLE || !modelFile.name.startsWith("yolo11n")) return null
-        val artifact = NpuArtifacts.forDevice(context, NpuArtifacts.Model.YOLO11N) ?: return null
+        if (!LiteRtNpuModelFactory.AVAILABLE) return null
+        val artifact = when {
+            WalkingAidYoloxModels.isDetectorFile(modelFile.name) -> WalkingAidYoloxModels.npuArtifact(context)
+            modelFile.name.startsWith("yolo11n") -> NpuArtifacts.forDevice(context, NpuArtifacts.Model.YOLO11N)
+            else -> null
+        } ?: return null
         val file = File(context.filesDir, artifact.localName)
         return if (NpuArtifactDownloader.isInstalled(file, artifact)) artifact to file else null
     }
@@ -251,20 +273,23 @@ class LiteRtVisionBackend(
             return null
         }
         return runCatching { NpuFloatRunner.open(context, artifact, file.absolutePath) }
-            .onFailure { Log.w(TAG, "NPU detector failed to load; using NNAPI/GPU/CPU: ${it.message}", it) }
+            .onFailure { Log.w(TAG, "NPU detector failed to load; using GPU/CPU: ${it.message}", it) }
             .getOrNull()
     }
 
     /** RGB in [0, 1], NHWC, from the resized frame's pixels (the layout every catalog YOLO11n build takes). */
-    private fun runCatalogNpuDetector(runner: NpuFloatRunner, pixels: IntArray): DetectorOutput {
+    private fun catalogInput(pixels: IntArray): FloatArray {
         val input = FloatArray(pixels.size * 3)
         for ((i, pixel) in pixels.withIndex()) {
             input[i * 3] = ((pixel shr 16) and 0xFF) / 255f
             input[i * 3 + 1] = ((pixel shr 8) and 0xFF) / 255f
             input[i * 3 + 2] = (pixel and 0xFF) / 255f
         }
-        return decodeCatalogNpuOutputs(runner.run(input))
+        return input
     }
+
+    private fun runCatalogNpuDetector(runner: NpuFloatRunner, pixels: IntArray): DetectorOutput =
+        decodeCatalogNpuOutputs(runner.run(catalogInput(pixels)))
 
     /**
      * Catalog YOLO11n builds output corner boxes [1, N, 4] in input pixels plus either (max score [1, N], class
@@ -305,6 +330,7 @@ class LiteRtVisionBackend(
             boxesAreCorners = true,
             classIndices = classIdx,
             confidenceScores = scores,
+            boxesInPixels = true,
         )
     }
 
@@ -315,59 +341,86 @@ class LiteRtVisionBackend(
         return locateModel("${modelFile.nameWithoutExtension}_$tag.tflite")
     }
 
-    private fun tryGpuDelegate(
-        modelBuffer: ByteBuffer,
-        options: Interpreter.Options,
-    ): Triple<AcceleratorType, String, Int>? {
-        val compatList = CompatibilityList()
-        if (compatList.isDelegateSupportedOnThisDevice) {
-            try {
-                val gpu = GpuDelegate()
-                options.addDelegate(gpu)
-                detectorInterpreter = Interpreter(modelBuffer, options)
-                gpuDelegate = gpu
-                val details = "LiteRT GPU Delegate initialized successfully"
-                Log.i(TAG, details)
-                return Triple(AcceleratorType.GPU_DELEGATE, details, 0)
-            } catch (gpuEx: Exception) {
-                Log.w(TAG, "LiteRT GPU delegate failed, falling back to CPU: ${gpuEx.message}")
-                options.delegates.clear()
+    /**
+     * The detector on the GPU: its GPU companion (WalkingAidModelCatalog.gpuCompanions, the float YOLO11n graph with
+     * fp16 weights, the same outputs as the catalog NPU builds) through [LiteRtGpu]: OpenCL on Snapdragon, OpenGL
+     * elsewhere, program cache, and a check against the same file on the CPU before frames depend on it. The CPU
+     * model itself is never tried on the GPU: its UINT8 I/O came back as zeros or wrong values on every phone
+     * (Device Run 2026-11-25/27).
+     */
+    private fun tryGpuDetector(modelFile: File): Triple<AcceleratorType, String, Int>? {
+        val gpuFile = com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidModelInstaller.gpuCompanionFile(context, modelFile)
+            ?: run {
+                Log.i(TAG, "No GPU build installed for ${modelFile.name}; using the CPU")
+                return null
             }
+        val probe = FloatArray(modelWidth * modelHeight * 3) { i ->
+            val pixel = i / 3
+            val x = pixel % modelWidth
+            val y = pixel / modelWidth
+            ((x * 7 + y * 13 + (i % 3) * 61 + ((x / 32 + y / 32) % 2) * 96) and 0xFF) / 255f
         }
-        return null
+        val gpu = runCatching { LiteRtGpu.open(context, gpuFile, GPU_PRECISION, listOf(probe)) }
+            .onFailure { Log.w(TAG, "LiteRT GPU failed, falling back to CPU: ${it.message}", it) }
+            .getOrNull() ?: return null
+        gpuDetector = gpu
+        Log.i(TAG, gpu.description)
+        return Triple(AcceleratorType.GPU_DELEGATE, gpu.description, 0)
     }
 
-    private fun initDepthModel() {
-        try {
-            val depthFile = locateModel("depth_anything_3_small.tflite")
-                ?: locateModel("depth_anything_v2_small.tflite")
-                ?: run {
-                    depthInitError = "Depth Anything TFLite model file missing or empty"
-                    return
-                }
-            val buffer = loadModelFile(depthFile)
-            val options = Interpreter.Options().apply {
-                setUseXNNPACK(true)
-                setNumThreads(3)
+    private fun runGpuDetector(gpu: GpuFloatModel, pixels: IntArray): DetectorOutput =
+        decodeCatalogNpuOutputs(gpu.run(catalogInput(pixels)))
+
+    /** The CPU model's input buffer (its layout, type and quantization) from the resized frame's pixels. */
+    private fun cpuInput(interpreter: Interpreter, pixels: IntArray): ByteBuffer {
+        val buffer = ByteBuffer.allocateDirect(interpreter.getInputTensor(0).numBytes()).order(ByteOrder.nativeOrder())
+        if (detectorInputNchw) {
+            for (channel in 0..2) for (pixel in pixels) putDetectorInputValue(buffer, pixelChannel(pixel, channel))
+        } else {
+            for (pixel in pixels) {
+                putDetectorInputValue(buffer, pixelChannel(pixel, 0))
+                putDetectorInputValue(buffer, pixelChannel(pixel, 1))
+                putDetectorInputValue(buffer, pixelChannel(pixel, 2))
             }
-            depthInterpreter = Interpreter(buffer, options)
-            depthInterpreter?.getInputTensor(0)?.shape()?.let { shape ->
-                if (shape.size == 4) {
-                    depthInputNchw = shape[1] == 3
-                    if (!depthInputNchw && shape[1] > 10 && shape[2] > 10) {
-                        depthHeight = shape[1]
-                        depthWidth = shape[2]
-                    } else if (depthInputNchw && shape[2] > 10 && shape[3] > 10) {
-                        depthHeight = shape[2]
-                        depthWidth = shape[3]
-                    }
-                }
-            }
-            Log.i(TAG, "Relative depth model (${depthWidth}x${depthHeight}) initialized via LiteRT")
-        } catch (e: Exception) {
-            depthInitError = "Failed initializing Depth Anything model: ${e.message}"
-            Log.e(TAG, "Failed initializing Depth model: ${e.message}", e)
         }
+        buffer.rewind()
+        return buffer
+    }
+
+    /**
+     * Keeps the GPU only where it beats the CPU model, decoding included: on the Pixel 10 the GPU path took 93 ms per
+     * frame against 45 ms for the CPU int8 model, while Snapdragon / MediaTek / Exynos GPUs were faster (Device Run
+     * 2026-11-27). Times two runs of each after a warm-up on a patterned frame. Returns the reason when the CPU wins.
+     */
+    private fun cpuBeatsGpu(gpu: GpuFloatModel, interpreter: Interpreter): String? {
+        val pixels = IntArray(modelWidth * modelHeight) { i ->
+            val x = i % modelWidth
+            val y = i / modelWidth
+            val v = (x * 7 + y * 13 + ((x / 32 + y / 32) % 2) * 96) and 0xFF
+            (0xFF shl 24) or (v shl 16) or (((v + 61) and 0xFF) shl 8) or ((v + 122) and 0xFF)
+        }
+        fun best(block: () -> Unit): Long {
+            block()
+            return (0 until 2).minOf {
+                val t = SystemClock.elapsedRealtimeNanos()
+                block()
+                SystemClock.elapsedRealtimeNanos() - t
+            } / 1_000_000
+        }
+        val gpuMs = best { if (isYolox) gpu.run(catalogInput(pixels)) else runGpuDetector(gpu, pixels) }
+        val cpuMs = best { if (isYolox) runRaw(interpreter, cpuInput(interpreter, pixels)) else runDetector(interpreter, cpuInput(interpreter, pixels)) }
+        Log.i(TAG, "Detector speed check: GPU $gpuMs ms, CPU $cpuMs ms per frame")
+        return if (gpuMs > cpuMs) "CPU faster than the GPU here ($cpuMs vs $gpuMs ms per frame)" else null
+    }
+
+    private fun disableGpuDetector(error: Throwable) {
+        Log.w(TAG, "GPU detector failed; continuing on CPU: ${error.message}", error)
+        gpuDetector?.close()
+        gpuDetector = null
+        activeAcceleratorInfo = activeAcceleratorInfo.copy(
+            type = AcceleratorType.XNNPACK_CPU,
+            details = "GPU failed (${error.message}); LiteRT XNNPACK CPU",
+        )
     }
 
     private fun locateModel(fileName: String): File? {
@@ -401,41 +454,30 @@ class LiteRtVisionBackend(
 
         val t0 = SystemClock.elapsedRealtime()
         val acqTime = max(0L, System.currentTimeMillis() - frame.timestampMs)
+        if (isYolox) return@withContext detectYolox(frame, interp, t0, acqTime)
 
-        // Preprocessing: Resize & normalize to float [0..1]
+        // Preprocessing: resize; each path builds its own input from the pixels (the CPU model's buffer only when a
+        // path needs it: building it costs a per-value loop over 1.2 M values).
         val resized = Bitmap.createScaledBitmap(frame.bitmap, modelWidth, modelHeight, true)
-        val inputBuffer = ByteBuffer.allocateDirect(interp.getInputTensor(0).numBytes()).apply {
-            order(ByteOrder.nativeOrder())
-        }
         val pixels = IntArray(modelWidth * modelHeight)
         resized.getPixels(pixels, 0, modelWidth, 0, 0, modelWidth, modelHeight)
-        if (detectorInputNchw) {
-            for (channel in 0..2) {
-                for (pixel in pixels) {
-                    putDetectorInputValue(inputBuffer, pixelChannel(pixel, channel))
-                }
-            }
-        } else {
-            for (pixel in pixels) {
-                putDetectorInputValue(inputBuffer, pixelChannel(pixel, 0))
-                putDetectorInputValue(inputBuffer, pixelChannel(pixel, 1))
-                putDetectorInputValue(inputBuffer, pixelChannel(pixel, 2))
-            }
-        }
         val t1 = SystemClock.elapsedRealtime()
         val prepTime = t1 - t0
 
-        inputBuffer.rewind()
         val output = try {
             npuRunner?.let { runner ->
                 runCatching { runCatalogNpuDetector(runner, pixels) }
                     .onFailure { disableNpuDetector(it) }
                     .getOrNull()
             } ?: npuDetector?.let { npu ->
-                runCatching { runNpuDetector(npu, interp, inputBuffer) }
+                runCatching { runNpuDetector(npu, interp, cpuInput(interp, pixels)) }
                     .onFailure { disableNpuDetector(it) }
                     .getOrNull()
-            } ?: runDetector(interp, inputBuffer.apply { rewind() })
+            } ?: gpuDetector?.let { gpu ->
+                runCatching { runGpuDetector(gpu, pixels) }
+                    .onFailure { disableGpuDetector(it) }
+                    .getOrNull()
+            } ?: runDetector(interp, cpuInput(interp, pixels))
         } catch (error: Exception) {
             val message = "YOLO detector output is unsupported: ${error.message ?: error.javaClass.simpleName}"
             Log.e(TAG, message, error)
@@ -454,6 +496,8 @@ class LiteRtVisionBackend(
         val rawCandidates = mutableListOf<DetectedObject>()
         val numBoxes = output.boxCount
         val numChannels = output.channelCount
+        // Pixel or normalised coordinates: decided once for the whole output (DetectorBoxes).
+        val boxesInPixels = output.boxesInPixels ?: DetectorBoxes.inPixels(output.values, numBoxes)
 
         for (i in 0 until numBoxes) {
             val directClassIndices = output.classIndices
@@ -495,10 +539,10 @@ class LiteRtVisionBackend(
                     val rawRight = if (output.boxesAreCorners) third else first + third / 2f
                     val rawBottom = if (output.boxesAreCorners) fourth else second + fourth / 2f
                     listOf(
-                        normalizeCoordinate(rawLeft, modelWidth),
-                        normalizeCoordinate(rawTop, modelHeight),
-                        normalizeCoordinate(rawRight, modelWidth),
-                        normalizeCoordinate(rawBottom, modelHeight),
+                        DetectorBoxes.normalize(rawLeft, modelWidth, boxesInPixels),
+                        DetectorBoxes.normalize(rawTop, modelHeight, boxesInPixels),
+                        DetectorBoxes.normalize(rawRight, modelWidth, boxesInPixels),
+                        DetectorBoxes.normalize(rawBottom, modelHeight, boxesInPixels),
                     )
                 }
                 val cx = (left + right) / 2f
@@ -536,6 +580,67 @@ class LiteRtVisionBackend(
         )
     }
 
+    /**
+     * YOLOX: letterbox (as trained), run on the NPU / GPU / CPU (each falls back to the next), argmax class, score
+     * threshold, per-class NMS ([YoloxDecoder]); boxes normalised to the frame.
+     */
+    private fun detectYolox(frame: VisionFrame, interp: Interpreter, t0: Long, acqTime: Long): DetectionResult {
+        val size = WalkingAidYoloxModels.INPUT_SIZE
+        val box = YoloxDecoder.letterbox(frame.bitmap.width, frame.bitmap.height, size)
+        val scaled = Bitmap.createScaledBitmap(frame.bitmap, box.contentWidth, box.contentHeight, true)
+        val pad = WalkingAidYoloxModels.PAD_VALUE
+        val pixels = IntArray(size * size) { (0xFF shl 24) or (pad shl 16) or (pad shl 8) or pad }
+        // Row stride = input width: the scaled frame lands in the top-left corner, the rest stays grey.
+        scaled.getPixels(pixels, 0, size, 0, 0, box.contentWidth, box.contentHeight)
+        if (scaled !== frame.bitmap) scaled.recycle()
+        val t1 = SystemClock.elapsedRealtime()
+        val outputs = try {
+            npuRunner?.let { runner ->
+                runCatching { runner.run(catalogInput(pixels)) }.onFailure { disableNpuDetector(it) }.getOrNull()
+            } ?: gpuDetector?.let { gpu ->
+                runCatching { gpu.run(catalogInput(pixels)) }.onFailure { disableGpuDetector(it) }.getOrNull()
+            } ?: runRaw(interp, cpuInput(interp, pixels))
+        } catch (error: Exception) {
+            val message = "YOLOX detector failed: ${error.message ?: error.javaClass.simpleName}"
+            Log.e(TAG, message, error)
+            return DetectionResult(objects = emptyList(), acquisitionTimeMs = acqTime, preprocessTimeMs = t1 - t0,
+                isError = true, errorMessage = message)
+        }
+        val t2 = SystemClock.elapsedRealtime()
+        val objects = YoloxDecoder.decode(
+            outputs, box, WalkingAidYoloxModels.CLASSES.size, CONFIDENCE_THRESHOLD, WalkingAidYoloxModels.NMS_IOU,
+        ).map { d ->
+            val cx = (d.left + d.right) / 2f
+            DetectedObject(
+                label = WalkingAidYoloxModels.label(d.classIndex),
+                confidence = d.score,
+                boundingBox = RectF(d.left, d.top, d.right, d.bottom),
+                position = when {
+                    cx < 0.33f -> "left"
+                    cx > 0.66f -> "right"
+                    else -> "center"
+                },
+            )
+        }
+        return DetectionResult(
+            objects = objects,
+            acquisitionTimeMs = acqTime,
+            preprocessTimeMs = t1 - t0,
+            inferenceTimeMs = t2 - t1,
+            postprocessTimeMs = SystemClock.elapsedRealtime() - t2,
+        )
+    }
+
+    /** The CPU model's outputs as floats, in output order (dequantized when quantized). */
+    private fun runRaw(interpreter: Interpreter, input: ByteBuffer): List<FloatArray> {
+        val outputTensors = (0 until interpreter.outputTensorCount).map(interpreter::getOutputTensor)
+        val outputBuffers = outputTensors.mapIndexed { index, tensor ->
+            index to ByteBuffer.allocateDirect(tensor.numBytes()).order(ByteOrder.nativeOrder())
+        }.toMap()
+        interpreter.runForMultipleInputsOutputs(arrayOf(input), outputBuffers)
+        return outputTensors.mapIndexed { index, tensor -> readTensorValues(outputBuffers.getValue(index), tensor) }
+    }
+
     private data class DetectorOutput(
         val channelCount: Int,
         val boxCount: Int,
@@ -544,6 +649,8 @@ class LiteRtVisionBackend(
         val classIndices: FloatArray? = null,
         val confidenceScores: FloatArray? = null,
         val boxesUseYoloWorldDistances: Boolean = false,
+        /** Null: decide from the values (DetectorBoxes.inPixels). */
+        val boxesInPixels: Boolean? = null,
     )
 
     private fun decodeYoloWorldBox(
@@ -567,11 +674,6 @@ class LiteRtVisionBackend(
             ((anchorX + rightDistance * stride) / modelWidth).coerceIn(0f, 1f),
             ((anchorY + bottomDistance * stride) / modelHeight).coerceIn(0f, 1f),
         )
-    }
-
-    private fun normalizeCoordinate(value: Float, dimension: Int): Float {
-        val normalized = if (abs(value) > 1.5f) value / dimension.toFloat() else value
-        return normalized.coerceIn(0f, 1f)
     }
 
     private fun pixelChannel(pixel: Int, channel: Int): Float = when (channel) {
@@ -624,16 +726,23 @@ class LiteRtVisionBackend(
         return decodeDetectorOutputs(outputTensors, outputBuffers)
     }
 
+    /** An NPU that fails mid-session hands over to the GPU (checked against the CPU first), else to the CPU. */
     private fun disableNpuDetector(error: Throwable) {
-        Log.w(TAG, "NPU detector failed; continuing on CPU: ${error.message}", error)
+        Log.w(TAG, "NPU detector failed; trying the GPU: ${error.message}", error)
         npuDetector?.close()
         npuDetector = null
         npuRunner?.close()
         npuRunner = null
-        activeAcceleratorInfo = activeAcceleratorInfo.copy(
-            type = AcceleratorType.XNNPACK_CPU,
-            details = "NPU failed (${error.message}); LiteRT XNNPACK CPU",
-        )
+        val gpu = detectorModelFile
+            ?.let { file -> runCatching { tryGpuDetector(file) }.getOrNull() }
+        activeAcceleratorInfo = if (gpu != null) {
+            activeAcceleratorInfo.copy(type = gpu.first, details = "NPU failed (${error.message}); ${gpu.second}")
+        } else {
+            activeAcceleratorInfo.copy(
+                type = AcceleratorType.XNNPACK_CPU,
+                details = "NPU failed (${error.message}); LiteRT XNNPACK CPU",
+            )
+        }
     }
 
     private fun decodeDetectorOutputs(outputTensors: List<Tensor>, outputBuffers: List<ByteBuffer>): DetectorOutput {
@@ -788,28 +897,6 @@ class LiteRtVisionBackend(
         return values
     }
 
-    private fun readDepthMap(buffer: ByteBuffer, tensor: Tensor): Array<FloatArray> {
-        val shape = tensor.shape()
-        val height: Int
-        val width: Int
-        when {
-            shape.contentEquals(intArrayOf(1, depthHeight, depthWidth)) -> {
-                height = shape[1]
-                width = shape[2]
-            }
-            shape.contentEquals(intArrayOf(1, 1, depthHeight, depthWidth)) -> {
-                height = shape[2]
-                width = shape[3]
-            }
-            else -> throw IllegalStateException("Unsupported depth output shape: ${shape.contentToString()}")
-        }
-        val values = readTensorValues(buffer, tensor)
-        require(values.size == height * width) {
-            "Unsupported depth output size: ${values.size}"
-        }
-        return Array(height) { y -> FloatArray(width) { x -> values[y * width + x] } }
-    }
-
     private fun nonMaxSuppression(boxes: List<DetectedObject>, iouThreshold: Float): List<DetectedObject> {
         if (boxes.isEmpty()) return emptyList()
         val sorted = boxes.sortedByDescending { it.confidence }.toMutableList()
@@ -838,149 +925,36 @@ class LiteRtVisionBackend(
         return interArea / (areaA + areaB - interArea)
     }
 
-    override suspend fun estimateDepth(frame: VisionFrame): DepthResult? = withContext(Dispatchers.Default) {
-        val interp = depthInterpreter
-        val t0 = SystemClock.elapsedRealtime()
-
-        if (interp == null) {
-            // Heuristic fallback when Depth TFLite model is not loaded:
-            // Analyze bottom-third pixel variance / horizontal gradients to detect sharp contrast lines (curbs/steps/drops)
-            val groundBmp = Bitmap.createBitmap(
-                frame.bitmap,
-                0,
-                (frame.bitmap.height * 0.65f).toInt().coerceIn(0, frame.bitmap.height - 1),
-                frame.bitmap.width,
-                (frame.bitmap.height * 0.35f).toInt().coerceAtLeast(1)
-            )
-            val scaledGround = Bitmap.createScaledBitmap(groundBmp, 128, 64, true)
-            val pixels = IntArray(128 * 64)
-            scaledGround.getPixels(pixels, 0, 128, 0, 0, 128, 64)
-
-            var maxGrad = 0f
-            var prevRowAvg = 0f
-            for (y in 0 until 64) {
-                var rowSum = 0f
-                for (x in 0 until 128) {
-                    val p = pixels[y * 128 + x]
-                    val lum = (((p shr 16) and 0xFF) * 0.299f) + (((p shr 8) and 0xFF) * 0.587f) + ((p and 0xFF) * 0.114f)
-                    rowSum += lum
-                }
-                val rowAvg = rowSum / 128f
-                if (y > 0) {
-                    val diff = kotlin.math.abs(rowAvg - prevRowAvg)
-                    if (diff > maxGrad) maxGrad = diff
-                }
-                prevRowAvg = rowAvg
-            }
-
-            val discontinuity = maxGrad > 38f
-            val t1 = SystemClock.elapsedRealtime()
-            return@withContext DepthResult(
-                relativeDepthSummary = if (discontinuity) "Potential ground discontinuity/step detected ahead" else "Ground floor trajectory uniform",
-                groundDiscontinuityDetected = discontinuity,
-                closestRegion = "center",
-                inferenceTimeMs = t1 - t0,
-            )
-        }
-
-        // 1. Preprocess bitmap for Depth Anything (depthWidth x depthHeight)
-        val resized = Bitmap.createScaledBitmap(frame.bitmap, depthWidth, depthHeight, true)
-        val inputBuffer = ByteBuffer.allocateDirect(interp.getInputTensor(0).numBytes()).apply {
-            order(ByteOrder.nativeOrder())
-        }
-        val pixels = IntArray(depthWidth * depthHeight)
-        resized.getPixels(pixels, 0, depthWidth, 0, 0, depthWidth, depthHeight)
-
-        // Standard ImageNet normalization; the DA3 LiteRT export uses NCHW.
-        val mean = floatArrayOf(0.485f, 0.456f, 0.406f)
-        val std = floatArrayOf(0.229f, 0.224f, 0.225f)
-        if (depthInputNchw) {
-            for (channel in 0..2) {
-                for (pixel in pixels) {
-                    inputBuffer.putFloat((pixelChannel(pixel, channel) - mean[channel]) / std[channel])
-                }
-            }
-        } else {
-            for (pixel in pixels) {
-                for (channel in 0..2) {
-                    inputBuffer.putFloat((pixelChannel(pixel, channel) - mean[channel]) / std[channel])
-                }
-            }
-        }
-
-        val outputTensor = interp.getOutputTensor(0)
-        val outputBuffer = ByteBuffer.allocateDirect(outputTensor.numBytes()).order(ByteOrder.nativeOrder())
-        inputBuffer.rewind()
-        interp.run(inputBuffer, outputBuffer)
-
-        val t1 = SystemClock.elapsedRealtime()
-        val depthMap = readDepthMap(outputBuffer, outputTensor)
-
-        // 2. Postprocess Depth Map: calculate relative depth per region
-        val colWidth = depthWidth / 3
-        var minLeftDepth = Float.MAX_VALUE
-        var minCenterDepth = Float.MAX_VALUE
-        var minRightDepth = Float.MAX_VALUE
-
-        val groundStartY = (depthHeight * 0.60f).toInt()
-        var groundSum = 0f
-        var groundCount = 0
-        var groundMin = Float.MAX_VALUE
-        var groundMax = -Float.MAX_VALUE
-
-        for (y in groundStartY until depthHeight) {
-            for (x in 0 until depthWidth) {
-                val d = depthMap[y][x]
-                if (d < groundMin) groundMin = d
-                if (d > groundMax) groundMax = d
-                groundSum += d
-                groundCount++
-
-                when {
-                    x < colWidth -> if (d < minLeftDepth) minLeftDepth = d
-                    x < 2 * colWidth -> if (d < minCenterDepth) minCenterDepth = d
-                    else -> if (d < minRightDepth) minRightDepth = d
-                }
-            }
-        }
-
-        val closestRegion = when {
-            minLeftDepth <= minCenterDepth && minLeftDepth <= minRightDepth -> "left"
-            minRightDepth <= minCenterDepth && minRightDepth <= minLeftDepth -> "right"
-            else -> "center"
-        }
-
-        // Ground discontinuity detection: sudden variance/drop in lower-center ground region relative depth
-        val groundSpread = groundMax - groundMin
-        val groundDiscontinuity = groundSpread > 0.35f || (groundCount > 0 && (groundMax - (groundSum / groundCount)) > 0.25f)
-
-        DepthResult(
-            relativeDepthSummary = "Relative depth map analyzed: closest surface in $closestRegion region (discontinuity: ${if (groundDiscontinuity) "YES" else "NONE"})",
-            groundDiscontinuityDetected = groundDiscontinuity,
-            closestRegion = closestRegion,
-            inferenceTimeMs = t1 - t0,
-        )
-    }
+    /**
+     * Depth Anything V2 + the ground check ([WalkingAidDepthEstimator]); null without a depth model. The old
+     * no-model fallback (a row-mean luminance jump) is gone: it fired on painted lines, shadows and tile seams.
+     */
+    override suspend fun estimateDepth(frame: VisionFrame, objects: List<DetectedObject>): DepthResult? =
+        withContext(Dispatchers.Default) { depthEstimator?.estimate(frame, objects) }
 
     override fun acceleratorInfo(): AcceleratorInfo = activeAcceleratorInfo
+
+    override fun depthAccelerator(): DepthAccelerator? = depthEstimator?.accelerator
 
     override fun close() {
         npuDetector?.close()
         npuDetector = null
         npuRunner?.close()
         npuRunner = null
+        gpuDetector?.close()
+        gpuDetector = null
         detectorInterpreter?.close()
-        depthInterpreter?.close()
-        gpuDelegate?.close()
-        nnApiDelegate?.close()
         detectorInterpreter = null
-        depthInterpreter = null
+        depthEstimator?.close()
     }
 
     companion object {
         private const val TAG = "LiteRtVisionBackend"
         private const val CONFIDENCE_THRESHOLD = 0.35f
         private const val IOU_THRESHOLD = 0.45f
+        // FP16: same detections as FP16_WITH_FP32_ACCUM and FP32 on 20 COCO images (S25, S24U; WalkingAidGpuBackendTest
+        // wg_gpu_precisions, 2026-11-27) and the fastest of the three.
+        private val GPU_PRECISION = CompiledModel.GpuOptions.Precision.FP16
         private const val YOLO_WORLD_CANDIDATE_COUNT = 8_400
 
         private val COCO_CLASSES = arrayOf(

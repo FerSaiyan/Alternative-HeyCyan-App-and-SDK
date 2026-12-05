@@ -72,34 +72,12 @@ interface MemoryChunkDao {
     @RawQuery(observedEntities = [MemoryChunk::class])
     suspend fun searchChunksRaw(query: RoomRawQuery): List<MemoryChunk>
 
-    suspend fun search(query: String, limit: Int = 20): List<MemoryChunk> {
-        val sql = """
-            SELECT mc.*
-            FROM memory_chunks mc
-            JOIN memory_chunks_fts ON mc.id = memory_chunks_fts.rowid
-            WHERE memory_chunks_fts MATCH ?
-            ORDER BY bm25(memory_chunks_fts)
-            LIMIT ?
-        """.trimIndent()
+    /** Full-text search ([com.fersaiyan.cyanbridge.data.local.MemoryFts]: FTS5, or FTS4 on Android). */
+    suspend fun search(query: String, limit: Int = 20): List<MemoryChunk> =
+        searchChunksRaw(searchQuery(com.fersaiyan.cyanbridge.data.local.MemoryFts.searchSql(snippet = false), query, limit))
 
-        return searchChunksRaw(searchQuery(sql, query, limit))
-    }
-
-    suspend fun searchWithSnippet(query: String, limit: Int = 20): List<SearchHit> {
-        val sql = """
-            SELECT 
-                mc.*, 
-                snippet(memory_chunks_fts, 0, '[', ']', '…', 12) AS snippet,
-                bm25(memory_chunks_fts) AS rank
-            FROM memory_chunks mc
-            JOIN memory_chunks_fts ON mc.id = memory_chunks_fts.rowid
-            WHERE memory_chunks_fts MATCH ?
-            ORDER BY rank
-            LIMIT ?
-        """.trimIndent()
-
-        return searchHitsRaw(searchQuery(sql, query, limit))
-    }
+    suspend fun searchWithSnippet(query: String, limit: Int = 20): List<SearchHit> =
+        searchHitsRaw(searchQuery(com.fersaiyan.cyanbridge.data.local.MemoryFts.searchSql(snippet = true), query, limit))
 }
 
 /** Binds the FTS match expression and row limit (positional `?` 1 and 2). */

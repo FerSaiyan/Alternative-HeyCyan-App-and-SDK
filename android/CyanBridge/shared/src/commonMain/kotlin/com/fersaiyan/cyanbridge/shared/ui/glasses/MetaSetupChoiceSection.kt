@@ -71,9 +71,11 @@ fun MetaSetupChoiceSection(
     onRequestAccess: () -> Unit,
     modifier: Modifier = Modifier,
     onChoiceChanged: (MetaSetupChoice) -> Unit = {},
+    /** The platform's recorded path: it can change while the phase stays REGISTERED (written once Meta AI returns). */
+    recordedPath: MetaRegistrationPath? = null,
 ) {
     val viewModel = rememberScreenViewModel("meta_setup_choice") { MetaSetupChoiceViewModel(PrefsMetaRegistrationStore()) }
-    LaunchedEffect(phase) { viewModel.refresh() }
+    LaunchedEffect(phase, recordedPath) { viewModel.refresh() }
     val presentation = metaSetupChoicePresentation(phase, viewModel.choice, viewModel.recordedPath, appIdConfigured)
 
     if (!presentation.showChoices) {

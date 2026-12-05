@@ -18,6 +18,7 @@ import com.fersaiyan.cyanbridge.BuildConfig
 import com.fersaiyan.cyanbridge.glasses.GlassesSession
 import com.fersaiyan.cyanbridge.glasses.GlassesSessionCoordinator
 import com.fersaiyan.cyanbridge.glasses.GlassesSessionLease
+import com.fersaiyan.cyanbridge.shared.devices.BleDeviceClassifier
 import com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationEvent
 import com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationPath
 import com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationTracker
@@ -26,8 +27,10 @@ import com.fersaiyan.cyanbridge.shared.glasses.PrefsMetaRegistrationStore
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import com.meta.wearable.dat.camera.Camera
 import com.meta.wearable.dat.camera.Stream
-import com.meta.wearable.dat.camera.addStream
+import com.meta.wearable.dat.camera.addCamera
+import com.meta.wearable.dat.camera.removeCamera
 import com.meta.wearable.dat.camera.types.PhotoData
 import com.meta.wearable.dat.camera.types.StreamConfiguration
 import com.meta.wearable.dat.camera.types.StreamError
@@ -42,6 +45,7 @@ import com.meta.wearable.dat.core.session.DeviceSessionState as DatDeviceSession
 import com.meta.wearable.dat.core.types.Device
 import com.meta.wearable.dat.core.types.DeviceCompatibility
 import com.meta.wearable.dat.core.types.DeviceIdentifier
+import com.meta.wearable.dat.core.types.DeviceSessionError
 import com.meta.wearable.dat.core.types.Permission
 import com.meta.wearable.dat.core.types.PermissionStatus
 import com.meta.wearable.dat.core.types.LinkState
@@ -59,6 +63,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -86,6 +91,17 @@ class MetaRaybanManager private constructor(context: Context) {
         private const val TAG = "MetaRaybanManager"
         private const val MAX_DIAGNOSTIC_EVENTS = 80
         private const val META_DAT_SERVICE_UUID = "8b0d2687-42a4-44cb-9436-fba3b9b96de2"
+        /**
+         * DAT left in REGISTERING this long after Meta AI's screen closed means Meta AI returned without a result
+         * (log_mx18ud6b: back after ~4 s, then stuck with Register disabled). Register is offered again after it.
+         */
+        internal const val REGISTRATION_STALL_MS = 20_000L
+        /** Session errors that only warn (DAT 1.1.0): the session keeps running. */
+        private val NON_BLOCKING_SESSION_ERRORS = setOf(DeviceSessionError.DWA_OUT_OF_STU_RANGE)
+        /** Stream errors that report a pause by the glasses (folded, hot, low battery, power limit); it can resume. */
+        private val STREAM_PAUSE_ERRORS = setOf(
+            StreamError.HINGE_CLOSED, StreamError.THERMAL_HOT, StreamError.BATTERY_LOW, StreamError.PEAK_POWER_LIMIT,
+        )
         private val META_AI_PACKAGES = listOf("com.facebook.stella", "com.facebook.stella_debug")
 
         @Volatile
@@ -111,6 +127,7 @@ class MetaRaybanManager private constructor(context: Context) {
     private var metaCameraLease: GlassesSessionLease? = null
     private var sessionStateJob: Job? = null
     private var sessionErrorJob: Job? = null
+    private var camera: Camera? = null
     private var stream: Stream? = null
     private var streamStateJob: Job? = null
     private var streamErrorJob: Job? = null
@@ -135,8 +152,34 @@ class MetaRaybanManager private constructor(context: Context) {
 
     private val _metaAccessState = MutableStateFlow(MetaAccessState.UNKNOWN)
     val metaAccessState: StateFlow<MetaAccessState> = _metaAccessState.asStateFlow()
-    /** Meta AI turned down the last Register (FAILED_TO_REGISTER/UNKNOWN); cleared by the next attempt. */
+    /** Meta AI turned down the last Register (FAILED_TO_REGISTER/UNAUTHORIZED/UNKNOWN); cleared by the next attempt. */
     private var registrationRejected = false
+
+    private var registrationStallJob: Job? = null
+    /** The screen that started registration paused (Meta AI's screen opened); see closeTrackerWhenActivityReturns. */
+    private var registrationActivityLeft = false
+    private val _registrationStalled = MutableStateFlow(false)
+    /** Meta AI returned without finishing registration; DAT is still REGISTERING ([REGISTRATION_STALL_MS]). */
+    val registrationStalled: StateFlow<Boolean> = _registrationStalled.asStateFlow()
+
+    /** An update the glasses asked for (firmware or the glasses' DAT app); Meta AI installs both. */
+    enum class GlassesUpdate { FIRMWARE, GLASSES_APP }
+    @Volatile var pendingGlassesUpdate: GlassesUpdate? = null
+        private set
+
+    /**
+     * Debug builds only: the Meta AI app and Bluetooth bonds the setup screen would see on a phone, for runs on
+     * Meta's MockDeviceKit (emulators have neither). Set by the debug MetaDatSimulator.
+     */
+    data class SimulatedEnvironment(val metaAiInstalled: Boolean, val bondedMetaGlasses: Int)
+    @Volatile private var simulatedEnvironment: SimulatedEnvironment? = null
+
+    fun setSimulatedEnvironment(environment: SimulatedEnvironment?) {
+        check(environment == null || BuildConfig.DEBUG) { "Meta simulation is only available in debug builds" }
+        simulatedEnvironment = environment
+        recordInfo("simulation", "Simulated environment: ${environment ?: "off"}")
+        updateMetaAccessState()
+    }
 
     /**
      * Hybrid registration: the registered app id serves Developer-Mode users and invited
@@ -272,6 +315,16 @@ class MetaRaybanManager private constructor(context: Context) {
                 if (previousState != nextState) {
                     recordInfo("registrationState", "$previousState -> $nextState")
                 }
+                if (nextState == RegistrationState.REGISTERING) {
+                    if (!registrationTracker.isRegistrationUiOpen) scheduleRegistrationStallCheck()
+                } else {
+                    clearRegistrationStall()
+                }
+                // Registered without Meta AI's screen ever opening (DAT 1.x can answer in place; MockDeviceKit always
+                // does): the dev-mode value is final, so close the tracker or the path is never recorded.
+                if (nextState == RegistrationState.REGISTERED && registrationTracker.isRegistrationUiOpen && !registrationActivityLeft) {
+                    registrationTracker.registrationUiClosed()
+                }
                 trackRegistrationPhase(nextState)
                 updateMetaAccessState()
             }
@@ -279,9 +332,15 @@ class MetaRaybanManager private constructor(context: Context) {
         registrationErrorJob = scope.launch {
             Wearables.registrationErrorStream.collect { error ->
                 if (_debugMockEnabled.value) return@collect
-                // The only point where Meta AI can refuse access (no invite, Developer Mode off).
-                registrationRejected = error == RegistrationError.FAILED_TO_REGISTER || error == RegistrationError.UNKNOWN
-                reportFailure("registration", error.getLocalizedDescription(context))
+                // The only point where Meta AI can refuse access (no invite, Developer Mode off). UNAUTHORIZED
+                // (DAT 1.1.0) comes without opening Meta AI when the app may not register for this account.
+                // A refusal ends the attempt even if Meta AI's screen never opened (UNAUTHORIZED comes in place).
+                if (!registrationActivityLeft) registrationTracker.registrationUiClosed()
+                registrationRejected = error == RegistrationError.FAILED_TO_REGISTER ||
+                    error == RegistrationError.UNAUTHORIZED || error == RegistrationError.UNKNOWN
+                // DAT's descriptions already start with "registration:"; keep one prefix.
+                val description = error.getLocalizedDescription(context).replaceFirst(Regex("^registration:\\s*", RegexOption.IGNORE_CASE), "")
+                reportFailure("registration", description)
             }
         }
         devicesJob = scope.launch {
@@ -358,6 +417,17 @@ class MetaRaybanManager private constructor(context: Context) {
         _selectedDeviceIsDisplayCapable.value = selected?.isDisplayCapable() == true
         if (selected?.linkState != LinkState.CONNECTED) _cameraPermissionGranted.value = false
         _selectedDeviceLinkState.value = selected?.linkState
+        // The glasses say they need newer firmware before any session: tell the user now (DAT 1.1.0 reports it in the
+        // device metadata; MockDeviceKit's firmware requirement too) instead of only when the camera starts.
+        if (selected?.linkState == LinkState.CONNECTED && selected.compatibility == DeviceCompatibility.DEVICE_UPDATE_REQUIRED) {
+            if (pendingGlassesUpdate != GlassesUpdate.FIRMWARE || _lastError.value?.contains("firmware update") != true) {
+                pendingGlassesUpdate = GlassesUpdate.FIRMWARE
+                reportFailure("compatibility", "The Meta wearable requires a firmware update")
+            }
+        } else if (pendingGlassesUpdate == GlassesUpdate.FIRMWARE && selected?.compatibility == DeviceCompatibility.COMPATIBLE) {
+            pendingGlassesUpdate = null
+            if (_lastError.value?.contains("firmware update") == true) clearError()
+        }
         if (previousName != _selectedDeviceName.value || previousDisplayCapability != _selectedDeviceIsDisplayCapable.value ||
             previousLinkState != _selectedDeviceLinkState.value) {
             recordInfo(
@@ -376,13 +446,19 @@ class MetaRaybanManager private constructor(context: Context) {
         if (!requireInitialized()) return
         if (_debugMockEnabled.value) return
         val current = runCatching { Wearables.registrationState.value.toManagerState() }.getOrDefault(_registrationState.value)
-        if (!registrationTracker.beginRegistration(current.toMetaRegistrationPhase())) {
+        // A stalled REGISTERING is not a registration in progress: Meta AI already returned.
+        val phase = if (_registrationStalled.value) com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationPhase.NOT_REGISTERED
+        else current.toMetaRegistrationPhase()
+        if (!registrationTracker.beginRegistration(phase)) {
             recordInfo("registration", "Not starting registration while $current")
             return
         }
+        if (_registrationStalled.value) recordInfo("registration", "Registering again after a stalled registration")
+        clearRegistrationStall()
         registrationRejected = false
         clearError()
         recordInfo("registration", "Launching Meta registration UI; setupChoice=${registrationStore.choice}")
+        registrationActivityLeft = false
         closeTrackerWhenActivityReturns(activity)
         Wearables.startRegistration(activity)
     }
@@ -414,7 +490,7 @@ class MetaRaybanManager private constructor(context: Context) {
             private var left = false
             override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
                 when (event) {
-                    Lifecycle.Event.ON_PAUSE -> left = true
+                    Lifecycle.Event.ON_PAUSE -> { left = true; registrationActivityLeft = true }
                     Lifecycle.Event.ON_RESUME -> if (left) finish(source)
                     Lifecycle.Event.ON_DESTROY -> finish(source)
                     else -> Unit
@@ -425,10 +501,46 @@ class MetaRaybanManager private constructor(context: Context) {
                 source.lifecycle.removeObserver(this)
                 registrationTracker.registrationUiClosed()
                 if (_isInitialized.value && !_debugMockEnabled.value) {
-                    trackRegistrationPhase(Wearables.registrationState.value.toManagerState())
+                    val state = Wearables.registrationState.value.toManagerState()
+                    trackRegistrationPhase(state)
+                    if (state == RegistrationState.REGISTERING) scheduleRegistrationStallCheck()
                 }
             }
         })
+    }
+
+    private fun scheduleRegistrationStallCheck() {
+        if (registrationStallJob?.isActive == true) return
+        registrationStallJob = scope.launch {
+            delay(REGISTRATION_STALL_MS)
+            val state = runCatching { Wearables.registrationState.value.toManagerState() }.getOrNull()
+            if (state == RegistrationState.REGISTERING && !registrationTracker.isRegistrationUiOpen && !_debugMockEnabled.value) {
+                markRegistrationStalled("still REGISTERING after ${REGISTRATION_STALL_MS / 1000} s")
+            }
+        }
+    }
+
+    private fun markRegistrationStalled(detail: String) {
+        _registrationStalled.value = true
+        reportFailure("registration", "Meta AI returned without finishing registration ($detail)")
+    }
+
+    /**
+     * Debug builds only: what the stall watchdog does when it fires. MockDeviceKit always answers a registration at
+     * once, so a stuck Meta AI cannot be produced there.
+     */
+    fun simulateRegistrationStallForDebug() {
+        check(BuildConfig.DEBUG) { "Debug builds only" }
+        markRegistrationStalled("simulated")
+    }
+
+    private fun clearRegistrationStall() {
+        registrationStallJob?.cancel()
+        registrationStallJob = null
+        if (_registrationStalled.value) {
+            _registrationStalled.value = false
+            if (_lastError.value?.startsWith("registration: Meta AI returned without finishing") == true) clearError()
+        }
     }
 
     private fun trackRegistrationPhase(state: RegistrationState) {
@@ -481,8 +593,37 @@ class MetaRaybanManager private constructor(context: Context) {
         }
         if (_isInitialized.value) {
             _registrationState.value = Wearables.registrationState.value.toManagerState()
+            // Re-read Meta AI's path for a settled registration: DAT can report REGISTERED before its dev-mode value
+            // settles (seen with MockDeviceKit), and nothing else would read it again.
+            if (_registrationState.value == RegistrationState.REGISTERED && !registrationTracker.isRegistrationUiOpen) {
+                trackRegistrationPhase(RegistrationState.REGISTERED)
+            }
             updateMetaAccessState()
         }
+    }
+
+    /**
+     * A registration Meta AI started (the user linked CyanBridge from Meta AI, DAT 1.0+): continue it here.
+     * Returns true when DAT recognised the intent.
+     */
+    fun handleMetaAiRegistrationRequest(activity: Activity, intent: android.content.Intent): Boolean {
+        if (_debugMockEnabled.value) return false
+        if (!_isInitialized.value) initialize()
+        if (!_isInitialized.value) return false
+        var handled = false
+        runCatching {
+            Wearables.handleIntent(intent) { request ->
+                recordInfo("registrationRequest", "Meta AI started a registration (protocol ${request.protocolVersion}); continuing")
+                request.continueRegistration(activity).onFailure { error, _ ->
+                    reportFailure("registrationRequest", error.description)
+                }
+            }.fold(
+                onSuccess = { handled = it },
+                onFailure = { error, _ -> recordWarning("registrationRequest", "Not a Meta AI registration request: ${error.description}") },
+            )
+        }.onFailure { recordWarning("registrationRequest", "handleIntent failed: ${it.message}") }
+        if (handled) refreshRegistrationState()
+        return handled
     }
 
     /** DAT consumes the callback itself; this only tells the Activity to refresh its UI. */
@@ -572,6 +713,7 @@ class MetaRaybanManager private constructor(context: Context) {
         }
         when (selectedDeviceId?.let { devicesMetadata[it]?.compatibility }) {
             DeviceCompatibility.DEVICE_UPDATE_REQUIRED -> {
+                pendingGlassesUpdate = GlassesUpdate.FIRMWARE
                 onError(reportFailure("startSession", "The Meta wearable requires a firmware update"))
                 return
             }
@@ -614,7 +756,7 @@ class MetaRaybanManager private constructor(context: Context) {
             onFailure = { error, _ ->
                 releaseMetaCameraLease()
                 _deviceSessionState.value = DeviceSessionState.IDLE
-                onError(reportFailure("createSession", error.description))
+                onError(reportFailure("createSession", sessionErrorMessage(error)))
             },
         )
     }
@@ -627,6 +769,8 @@ class MetaRaybanManager private constructor(context: Context) {
         sessionStateJob?.cancel()
         sessionErrorJob?.cancel()
         var started = false
+        // A session error already told the user why (e.g. "Update in Meta AI"); the stop it causes must not replace it.
+        var errorReported = false
         sessionStateJob = scope.launch {
             currentSession.state.collect { state ->
                 val nextState = state.toManagerState()
@@ -648,7 +792,7 @@ class MetaRaybanManager private constructor(context: Context) {
                         session = null
                         releaseMetaCameraLease()
                         _deviceSessionState.value = DeviceSessionState.IDLE
-                        if (!started) onError(reportFailure("session", "Meta session stopped before starting. Reconnect the glasses in Meta AI and try again."))
+                        if (!started && !errorReported) onError(reportFailure("session", "Meta session stopped before starting. Reconnect the glasses in Meta AI and try again."))
                     }
                     else -> Unit
                 }
@@ -656,11 +800,47 @@ class MetaRaybanManager private constructor(context: Context) {
         }
         sessionErrorJob = scope.launch {
             currentSession.errors.collect { error ->
-                val message = error.description
-                onError(reportFailure("session", message))
+                if (error in NON_BLOCKING_SESSION_ERRORS) {
+                    recordWarning("session", "Non-blocking DAT session warning ${error.name}: ${error.description}")
+                    return@collect
+                }
+                errorReported = true
+                onError(reportFailure("session", sessionErrorMessage(error)))
                 currentSession.stop()
             }
         }
+    }
+
+    /** DAT's description plus what CyanBridge can offer; update errors also arm [openGlassesUpdate]. */
+    private fun sessionErrorMessage(error: DeviceSessionError): String = when (error) {
+        DeviceSessionError.DAT_APP_ON_THE_GLASSES_UPDATE_REQUIRED -> {
+            pendingGlassesUpdate = GlassesUpdate.GLASSES_APP
+            "The glasses app needs an update in Meta AI (DAT_APP_ON_THE_GLASSES_UPDATE_REQUIRED)"
+        }
+        DeviceSessionError.NOT_REGISTERED -> "Meta AI registration is required (NOT_REGISTERED)"
+        DeviceSessionError.INSUFFICIENT_SDK_VERSION ->
+            "The installed glasses firmware requires a newer Meta DAT SDK (sdk update, INSUFFICIENT_SDK_VERSION)"
+        else -> "${error.description} (${error.name})"
+    }
+
+    /**
+     * Opens Meta AI's update page for [pendingGlassesUpdate] (DAT 1.1.0 navigation). Returns an error message, or
+     * null when Meta AI opened.
+     */
+    fun openGlassesUpdate(activity: Activity): String? {
+        if (!requireInitialized()) return "Meta Wearables DAT is not initialized"
+        val update = pendingGlassesUpdate ?: GlassesUpdate.FIRMWARE
+        recordInfo("glassesUpdate", "Opening Meta AI for $update")
+        val result = when (update) {
+            GlassesUpdate.FIRMWARE -> Wearables.openFirmwareUpdate(activity)
+            GlassesUpdate.GLASSES_APP -> Wearables.openDATGlassesAppUpdate(activity)
+        }
+        var failure: String? = null
+        result.fold(
+            onSuccess = { pendingGlassesUpdate = null },
+            onFailure = { error, _ -> failure = reportFailure("glassesUpdate", error.description) },
+        )
+        return failure
     }
 
     fun stopSession() {
@@ -713,15 +893,18 @@ class MetaRaybanManager private constructor(context: Context) {
         }
 
         clearError()
-        recordInfo("startStreaming", "Adding DAT stream quality=MEDIUM frameRate=24")
+        recordInfo("startStreaming", "Adding DAT camera quality=MEDIUM frameRate=24")
         streamFrameHandler = onFrame
         streamStartedHandler = onSuccess
         _streamState.value = StreamState.STARTING
 
-        currentSession.addStream(
+        // DAT 0.9+: the camera capability owns the hardware; its stream carries frames and photos.
+        currentSession.addCamera(
             StreamConfiguration(videoQuality = VideoQuality.MEDIUM, frameRate = 24),
         ).fold(
-            onSuccess = { newStream ->
+            onSuccess = { newCamera ->
+                camera = newCamera
+                val newStream = newCamera.stream
                 stream = newStream
                 observeStream(newStream, onError)
                 newStream.start().onFailure { error, _ ->
@@ -730,7 +913,7 @@ class MetaRaybanManager private constructor(context: Context) {
             },
             onFailure = { error, _ ->
                 _streamState.value = StreamState.STOPPED
-                onError(reportFailure("addStream", error.description))
+                onError(reportFailure("addCamera", sessionErrorMessage(error)))
             },
         )
     }
@@ -771,6 +954,8 @@ class MetaRaybanManager private constructor(context: Context) {
                 val message = error.getLocalizedDescription(context)
                 if (error == StreamError.STREAM_ERROR) {
                     recordWarning("stream", "Non-terminal DAT stream error: $message")
+                } else if (error in STREAM_PAUSE_ERRORS) {
+                    recordWarning("stream", "Glasses paused the stream (${error.name}): $message")
                 } else {
                     handleStreamFailure(message, onError)
                 }
@@ -814,6 +999,11 @@ class MetaRaybanManager private constructor(context: Context) {
         streamFrameHandler = null
         stream?.stop()
         stream = null
+        camera?.let { attached ->
+            attached.stop()
+            session?.removeCamera()
+        }
+        camera = null
         _isStreaming.value = false
         _streamState.value = StreamState.STOPPED
     }
@@ -886,31 +1076,25 @@ class MetaRaybanManager private constructor(context: Context) {
         }
 
         scope.launch {
+            // DatResult.fold is not inline since DAT 0.9 (Java-visible type): persist outside its lambdas.
+            var captured: PhotoData? = null
             currentStream.capturePhoto().fold(
-                onSuccess = { data ->
-                    runCatching { persistPhoto(data) }
-                        .onSuccess { photo ->
-                            _lastCapturedPhoto.value = photo
-                            recordInfo(
-                                "capturePhoto",
-                                "Captured photo mime=${photo.mimeType}, bytes=${photo.bytes.size}, uri=${photo.uri}",
-                            )
-                            onSuccess(photo)
-                        }
-                        .onFailure { error ->
-                            onError(
-                                reportFailure(
-                                    "persistPhoto",
-                                    error.message ?: "Unable to save captured photo",
-                                    error,
-                                ),
-                            )
-                        }
-                },
-                onFailure = { error, _ ->
-                    onError(reportFailure("capturePhoto", error.description))
-                },
+                onSuccess = { data -> captured = data },
+                onFailure = { error, _ -> onError(reportFailure("capturePhoto", error.description)) },
             )
+            val data = captured ?: return@launch
+            runCatching { persistPhoto(data) }
+                .onSuccess { photo ->
+                    _lastCapturedPhoto.value = photo
+                    recordInfo(
+                        "capturePhoto",
+                        "Captured photo mime=${photo.mimeType}, bytes=${photo.bytes.size}, uri=${photo.uri}",
+                    )
+                    onSuccess(photo)
+                }
+                .onFailure { error ->
+                    onError(reportFailure("persistPhoto", error.message ?: "Unable to save captured photo", error))
+                }
         }
     }
 
@@ -1198,9 +1382,14 @@ class MetaRaybanManager private constructor(context: Context) {
             appendLine("bluetoothEnabled=${readiness.bluetoothEnabled}")
             appendLine("bondedDeviceCount=${readiness.bondedDeviceCount ?: "(unavailable)"}")
             appendLine("bondedMetaDeviceCount=${readiness.bondedMetaDeviceCount ?: "(unavailable)"}")
+            appendLine("bondedMetaByNameOnly=${readiness.bondedMetaByNameOnly}")
+            appendLine("datSdkVersion=${BuildConfig.META_DAT_SDK_VERSION}")
+            appendLine("simulatedEnvironment=${simulatedEnvironment ?: "off"}")
             appendLine("registration=${_registrationState.value}")
             appendLine("metaAccessState=${_metaAccessState.value}")
             appendLine("registrationRejected=$registrationRejected")
+            appendLine("registrationStalled=${_registrationStalled.value}")
+            appendLine("pendingGlassesUpdate=${pendingGlassesUpdate ?: "(none)"}")
             appendLine("availableDeviceCount=${_availableDeviceCount.value}")
             appendLine("selectedDeviceId=${selectedDeviceId ?: "(none)"}")
             appendLine("selectedDeviceName=${_selectedDeviceName.value ?: "(unknown)"}")
@@ -1227,9 +1416,9 @@ class MetaRaybanManager private constructor(context: Context) {
         runCatching { context.packageManager.getPackageInfo(packageName, 0) }.isSuccess
     }
 
-    fun isMetaAiInstalled(): Boolean = installedMetaAiPackageName() != null
+    fun isMetaAiInstalled(): Boolean = simulatedEnvironment?.metaAiInstalled ?: (installedMetaAiPackageName() != null)
 
-    /** Whether a bonded device advertises the Meta glasses service; null without Bluetooth access. */
+    /** Whether a bonded device is Meta glasses (service UUID or default name); null without Bluetooth access. */
     fun metaGlassesBondedToPhone(): Boolean? = datReadiness().bondedMetaDeviceCount?.let { it > 0 }
 
     private fun registrationGuidance(readiness: MetaDatReadiness): String? {
@@ -1241,10 +1430,22 @@ class MetaRaybanManager private constructor(context: Context) {
             availableDeviceCount = _availableDeviceCount.value,
             readiness = readiness,
             registrationRejected = registrationRejected,
+            registrationStalled = _registrationStalled.value,
         )
     }
 
     private fun datReadiness(): MetaDatReadiness {
+        simulatedEnvironment?.let { simulated ->
+            return MetaDatReadiness(
+                metaAiInstalled = simulated.metaAiInstalled,
+                bluetoothPermissionGranted = true,
+                bluetoothEnabled = true,
+                bondedDeviceCount = simulated.bondedMetaGlasses,
+                bondedMetaDeviceCount = simulated.bondedMetaGlasses,
+                developerConfiguration = BuildConfig.META_DAT_DEVELOPER_CONFIGURATION,
+                developerModeChosen = runCatching { registrationStore.choice == MetaSetupChoice.DEVELOPER_MODE }.getOrDefault(false),
+            )
+        }
         val bluetoothPermissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) ==
             PackageManager.PERMISSION_GRANTED
@@ -1254,12 +1455,18 @@ class MetaRaybanManager private constructor(context: Context) {
         } else {
             null
         }
+        // DAT's own check is the Meta glasses service in the bond's cached SDP list; that cache can miss it
+        // (log_mx5h9t7v: 34 bonds, none counted), so default glasses names count too.
+        var byNameOnly = 0
         val bondedMetaDevices = bondedDevices?.count { device ->
-            runCatching {
+            val byUuid = runCatching {
                 device.uuids?.any { parcelUuid ->
                     parcelUuid.uuid.toString().equals(META_DAT_SERVICE_UUID, ignoreCase = true)
                 } == true
             }.getOrDefault(false)
+            val byName = !byUuid && runCatching { BleDeviceClassifier.isMetaGlassesName(device.name) }.getOrDefault(false)
+            if (byName) byNameOnly++
+            byUuid || byName
         }
         return MetaDatReadiness(
             metaAiInstalled = isMetaAiInstalled(),
@@ -1267,6 +1474,7 @@ class MetaRaybanManager private constructor(context: Context) {
             bluetoothEnabled = runCatching { adapter?.isEnabled == true }.getOrDefault(false),
             bondedDeviceCount = bondedDevices?.size,
             bondedMetaDeviceCount = bondedMetaDevices,
+            bondedMetaByNameOnly = byNameOnly,
             developerConfiguration = BuildConfig.META_DAT_DEVELOPER_CONFIGURATION,
             developerModeChosen = runCatching { registrationStore.choice == MetaSetupChoice.DEVELOPER_MODE }.getOrDefault(false),
         )
@@ -1317,6 +1525,7 @@ class MetaRaybanManager private constructor(context: Context) {
             readiness = datReadiness(),
             lastError = _lastError.value,
             registrationRejected = registrationRejected,
+            registrationStalled = _registrationStalled.value,
         )
         val previousState = _metaAccessState.value
         if (previousState == nextState) return
@@ -1339,6 +1548,7 @@ class MetaRaybanManager private constructor(context: Context) {
         registrationJob?.cancel()
         registrationErrorJob?.cancel()
         devicesJob?.cancel()
+        registrationStallJob?.cancel()
         deviceMetadataJobs.values.forEach(Job::cancel)
         deviceMetadataJobs.clear()
         releaseMetaCameraLease()

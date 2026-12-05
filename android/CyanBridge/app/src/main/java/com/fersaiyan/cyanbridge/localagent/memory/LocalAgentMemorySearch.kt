@@ -54,11 +54,13 @@ object LocalAgentMemorySearch {
                 // provider is selected, so private Obsidian/ChatGPT/Claude material is
                 // never silently forwarded to an external AI service.
                 val imported = if (importedAllowed) {
-                    ImportedKnowledgeIndex.relevantBlock(
-                        context = context,
-                        query = queryText,
-                        maxChars = importedBudget,
-                    )
+                    runCatching {
+                        ImportedKnowledgeIndex.relevantBlock(
+                            context = context,
+                            query = queryText,
+                            maxChars = importedBudget,
+                        )
+                    }.getOrDefault("")
                 } else {
                     ""
                 }

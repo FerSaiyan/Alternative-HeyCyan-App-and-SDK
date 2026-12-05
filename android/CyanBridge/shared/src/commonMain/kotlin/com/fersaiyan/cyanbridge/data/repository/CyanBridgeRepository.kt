@@ -59,6 +59,8 @@ class CyanBridgeRepository(private val db: AppDatabase) {
 
     suspend fun insertCaptureSession(session: CaptureSession): Long = db.captureSessionDao().insert(session)
 
+    suspend fun getCaptureSessionById(captureSessionId: Long): CaptureSession? = db.captureSessionDao().getById(captureSessionId)
+
     suspend fun getCaptureSessionByAudioPath(audioPath: String): CaptureSession? =
         db.captureSessionDao().getByAudioPath(audioPath)
 

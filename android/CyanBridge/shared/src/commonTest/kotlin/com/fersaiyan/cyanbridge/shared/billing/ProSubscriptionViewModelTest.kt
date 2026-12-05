@@ -132,7 +132,23 @@ class ProSubscriptionSettingsViewModelTest {
     }
 
     @Test
-    fun onlyAudioModelsAreOfferedAndTheLiveEntryPicksTheLiveMode() = runTest(dispatcher) {
+    fun memoryForCloudIsOffByDefaultAndSaved() = runTest(dispatcher) {
+        val vm = ProSubscriptionSettingsViewModel(platform, settings, dispatcher)
+        vm.visible = true
+        assertTrue(vm.start())
+        assertFalse(vm.state.value.ui.memoryForCloud)
+
+        vm.setMemoryForCloud(true)
+        assertTrue(settings.memoryForCloud)
+        assertTrue(vm.state.value.ui.memoryForCloud)
+
+        vm.setMemoryForCloud(false)
+        assertFalse(settings.memoryForCloud)
+        assertFalse(vm.state.value.ui.memoryForCloud)
+    }
+
+    @Test
+    fun olderServersOfferOnlyAudioModelsAndLiveIsNeverAModel() = runTest(dispatcher) {
         platform.catalog = ProModelCatalog(
             models = listOf(
                 ProModelOption("openrouter/free", "Cheap models router (1x)", supportsVision = true, supportsAudio = true),
@@ -141,12 +157,11 @@ class ProSubscriptionSettingsViewModelTest {
                 ProModelOption("deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash (1x)", supportsVision = false),
                 ProModelOption("xiaomi/mimo-v2.6-flash", "MiMo V2.6 Flash (1x)", supportsVision = true, supportsAudio = true),
             ),
-            liveModes = listOf(ProLiveMode("economy", "Economy · 7×", "", 7), ProLiveMode("private", "Private · 36×", "", 36)),
+            liveModes = listOf(ProLiveMode("economy", "Economy · 7×", "", 7), ProLiveMode("private", "Private · 9×", "", 9)),
         )
-        // As an older build saved them: the old Live id plus the Live-mode flag, and a text-only model.
-        settings.questionsModel = "google/gemini-3.1-flash-live-preview"
-        settings.liveEconomy = false
+        // A text-only model an older build saved stays the current choice.
         settings.requestsModel = "google/gemma-4-26b-a4b-it"
+        settings.liveEconomy = false
         val vm = ProSubscriptionSettingsViewModel(platform, settings, dispatcher)
         vm.visible = true
         assertTrue(vm.start())
@@ -157,26 +172,47 @@ class ProSubscriptionSettingsViewModelTest {
             ui.modelOptions,
         )
         assertEquals("Gemma 4 26B Vision (1x)", ui.requestsModel)
-        assertEquals(
-            listOf(
-                "Cheap models router (1x) · Vision",
-                "Gemini 3.8 Live · Economy (7x)",
-                "Gemini 3.8 Live · Private (36x)",
-                "MiMo V2.6 Flash (1x) · Vision",
+        assertEquals(listOf("Economy · 7×", "Private · 9×"), ui.liveModeOptions)
+        assertEquals("Private · 9×", ui.liveMode)
+        assertEquals("", ui.modelPickerNote)
+
+        vm.selectLiveMode("Economy · 7×")
+        assertTrue(settings.liveEconomy)
+        assertEquals("Economy · 7×", vm.state.value.ui.liveMode)
+        // The Live mode does not touch the Non-live model.
+        assertEquals("google/gemma-4-26b-a4b-it", settings.requestsModel)
+    }
+
+    @Test
+    fun serversWithThePickerNoteOfferEveryNonLiveModel() = runTest(dispatcher) {
+        platform.catalog = ProModelCatalog(
+            models = listOf(
+                ProModelOption("openrouter/free", "Cheap models router (1x)", supportsVision = true, supportsAudio = true),
+                ProModelOption("~google/gemini-flash-latest", "Gemini 3.8 Flash (6x)", supportsVision = true, supportsAudio = true),
+                ProModelOption("~deepseek/deepseek-flash-latest", "DeepSeek V4 Flash (1x) (slower)", supportsVision = true),
+                ProModelOption("google/gemini-3.8-live", "Gemini 3.8 Live (36x)", supportsVision = true, supportsAudio = true),
             ),
-            ui.questionsModelOptions,
+            liveModes = emptyList(),
+            modelPickerNote = "Models marked (slower) can't hear audio directly.",
         )
-        assertEquals("Gemini 3.8 Live · Private (36x)", ui.questionsModel)
-        assertEquals("google/gemini-3.1-flash-live-preview", settings.questionsModel)
+        settings.requestsModel = "auto"
+        val vm = ProSubscriptionSettingsViewModel(platform, settings, dispatcher)
+        vm.visible = true
+        assertTrue(vm.start())
 
-        vm.selectQuestionsModel("Gemini 3.8 Live · Economy (7x)")
-        assertEquals("google/gemini-3.8-live", settings.questionsModel)
-        assertTrue(settings.liveEconomy)
-        assertTrue(vm.state.value.liveEconomy)
+        val ui = vm.state.value.ui
+        assertEquals(
+            listOf("Cheap models router (1x) · Vision", "Gemini 3.8 Flash (6x) · Vision", "DeepSeek V4 Flash (1x) · Vision (slower)"),
+            ui.modelOptions,
+        )
+        // "auto" is the cheap router, the first entry.
+        assertEquals("Cheap models router (1x) · Vision", ui.requestsModel)
+        assertEquals("Models marked (slower) can't hear audio directly.", ui.modelPickerNote)
+        // No server Live modes: the built-in ones stay.
+        assertEquals(listOf("Economy", "Private"), ui.liveModeOptions)
 
-        vm.selectQuestionsModel("MiMo V2.6 Flash (1x) · Vision")
-        assertEquals("xiaomi/mimo-v2.6-flash", settings.questionsModel)
-        assertTrue(settings.liveEconomy)
+        vm.selectRequestsModel("DeepSeek V4 Flash (1x) · Vision (slower)")
+        assertEquals("~deepseek/deepseek-flash-latest", settings.requestsModel)
     }
 }
 
@@ -184,10 +220,9 @@ private class FakeSettingsStore : ProSettingsStore {
     override fun loadToggles() = ProSettingsToggles(true, true, true, true, 1, 0)
     override fun saveToggles(toggles: ProSettingsToggles) = Unit
     override var requestsModel = "openrouter/free"
-    override var questionsModel = "auto"
-    override var tasksModel = "auto"
     override var systemPrompt = ""
     override fun resetSystemPrompt() = Unit
+    override var memoryForCloud = false
     override var liveEconomy = false
     override fun defaultLiveModes() = listOf(ProLiveMode("economy", "Economy", ""), ProLiveMode("private", "Private", ""))
 }

@@ -138,6 +138,10 @@ internal class DashboardController(
         binding.btnTestHijackImage.performClick()
     }
 
+    override fun startGeminiLive() {
+        com.fersaiyan.cyanbridge.ai.questions.GlassesQuestions.get(activity).startLiveNow()
+    }
+
     override fun openExternalImageAutomationDiagnostics() {
         activity.startActivity(AppRoute.EXTERNAL_ASSISTANT_SETUP.intent(activity))
     }

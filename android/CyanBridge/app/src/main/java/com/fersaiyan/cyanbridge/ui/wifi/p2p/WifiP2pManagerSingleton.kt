@@ -234,8 +234,17 @@ class WifiP2pManagerSingleton private constructor(private val context: Context) 
         })
     }
 
+    /** Group-owner intent of the current connect; kept for the internal retry (null = Android decides). */
+    @Volatile
+    private var connectGroupOwnerIntent: Int? = null
+
+    /**
+     * [groupOwnerIntent] 0..15 asks Android to prefer the glasses (0) or the phone (15) as the Wi-Fi Direct
+     * group owner; null leaves it to Android, as the vendor app does.
+     */
     @SuppressLint("MissingPermission")
-    fun connectToDevice(device: WifiP2pDevice) {
+    fun connectToDevice(device: WifiP2pDevice, groupOwnerIntent: Int? = null) {
+        connectGroupOwnerIntent = groupOwnerIntent
         if (!p2pOperationsEnabled) {
             Log.d(TAG, "Ignoring P2P connect while operations are stopped")
             return
@@ -267,11 +276,12 @@ class WifiP2pManagerSingleton private constructor(private val context: Context) 
             deviceAddress = device.deviceAddress
             // Match the vendor app: WPS PBC.
             wps.setup = 0
+            groupOwnerIntent?.let { this.groupOwnerIntent = it }
         }
 
         connectionState.setConnecting(true)
         connectInFlightSinceMs = SystemClock.elapsedRealtime()
-        Log.d(TAG, "Already connecting device: ${device.deviceName}---${device.deviceAddress}")
+        Log.d(TAG, "Already connecting device: ${device.deviceName}---${device.deviceAddress} groupOwnerIntent=${groupOwnerIntent ?: "auto"}")
 
         wifiP2pManager.connect(wifiP2pChannel, config, object : WifiP2pManager.ActionListener {
             override fun onSuccess() {
@@ -558,7 +568,7 @@ class WifiP2pManagerSingleton private constructor(private val context: Context) 
             if (retryState.shouldRetryConnect()) {
                 wifiP2pDevice?.let { device ->
                     Log.d(TAG, "Internal connection retry connection once")
-                    connectToDevice(device)
+                    connectToDevice(device, connectGroupOwnerIntent)
                 }
             } else {
                 Log.d(TAG, "Do not reconnect, wait for external timeout")

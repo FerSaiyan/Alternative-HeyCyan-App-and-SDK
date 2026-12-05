@@ -27,6 +27,21 @@ class GeminiLiveImageTurnsTest {
     }
 
     @Test
+    fun `direct sessions use the single turn at once until refused`() {
+        val rejection = GeminiLiveImageTurns.Rejection()
+        val turns = GeminiLiveImageTurns(rejection)
+        turns.onConnecting(direct = true)
+        assertTrue(turns.useSingleTurn(500, hasPrompt = true))
+        assertFalse(turns.useSingleTurn(GeminiLiveImageTurns.DIRECT_MAX_IMAGE_BYTES + 1, hasPrompt = true))
+        assertFalse(turns.useSingleTurn(500, hasPrompt = false))
+
+        turns.onSingleTurnSent()
+        assertTrue("Google invalid argument", turns.onSocketClosed(1007, "Request contains an invalid argument."))
+        turns.onConnecting(direct = true)
+        assertFalse(turns.useSingleTurn(500, hasPrompt = true))
+    }
+
+    @Test
     fun `a refused single turn switches back to the wait path for the process`() {
         val rejection = GeminiLiveImageTurns.Rejection()
         val turns = GeminiLiveImageTurns(rejection)

@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,9 +20,10 @@ class GeminiLiveVisionPreferencesTest {
     }
 
     @Test
-    fun `default keeps only the initial image`() {
-        assertEquals(0, GeminiLiveVisionPreferences.imageDelaySeconds(context))
-        assertNull(GeminiLiveVisionPreferences.automaticRefreshIntervalMs(context))
+    fun `default is a refreshing mode, never only the first image`() {
+        val mode = GeminiLiveVisionPreferences.imageDelaySeconds(context)
+        assertEquals(true, mode in GeminiLiveVisionPreferences.delayOptionsSeconds)
+        assertEquals(0L, GeminiLiveVisionPreferences.automaticRefreshIntervalMs(context))
     }
 
     @Test
@@ -42,8 +42,8 @@ class GeminiLiveVisionPreferencesTest {
     }
 
     @Test
-    fun `unsupported cadence falls back to only first`() {
-        assertEquals(0, GeminiLiveVisionPreferences.setImageDelaySeconds(context, 7))
-        assertEquals(0, GeminiLiveVisionPreferences.imageDelaySeconds(context))
+    fun `unsupported cadence and the retired only-first value fall back to live video`() {
+        assertEquals(3, GeminiLiveVisionPreferences.setImageDelaySeconds(context, 7))
+        assertEquals(3, GeminiLiveVisionPreferences.setImageDelaySeconds(context, 0))
     }
 }

@@ -49,6 +49,9 @@ internal interface QuestionEnvironment {
     val scope: CoroutineScope
 
     fun runOnUiThread(block: () -> Unit)
+
+    /** A question is starting: prepare the Pro relay now (see RelayPrepare). */
+    fun warmRelayForQuestion() = Unit
 }
 
 /** A glasses family's own photo transport for image questions (HeyCyan's SDK path is [ImageQuestionCapture]). */
@@ -77,8 +80,11 @@ internal interface QuestionPhotoRequests {
 
     fun finishForegroundWork()
 
-    /** Opens the spoken-question window while the photo transfers. */
-    fun startAskWindow(offerSpokenQuestion: Boolean)
+    /**
+     * Opens the spoken-question window, normally while the photo transfers. [settleMs] waits for the
+     * photo command and shutter sound first; 0 once the photo is already in.
+     */
+    fun startAskWindow(offerSpokenQuestion: Boolean, settleMs: Long = 500L)
 
     fun clearPendingQuestion(sourceTag: String)
 

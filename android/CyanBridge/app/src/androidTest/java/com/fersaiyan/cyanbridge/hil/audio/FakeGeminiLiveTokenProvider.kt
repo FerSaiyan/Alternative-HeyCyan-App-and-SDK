@@ -2,6 +2,7 @@ package com.fersaiyan.cyanbridge.hil.audio
 
 import com.fersaiyan.cyanbridge.ai.live.GeminiLiveTokenProvider
 import com.fersaiyan.cyanbridge.ai.live.LiveTokenConfig
+import com.fersaiyan.cyanbridge.ai.live.LiveTokenRenewal
 
 class FakeGeminiLiveTokenProvider(
     private val token: String = "fake-token",
@@ -15,7 +16,12 @@ class FakeGeminiLiveTokenProvider(
     var requestCount = 0
         private set
 
-    override suspend fun requestToken(language: String, imagePrompt: String, tools: List<String>): LiveTokenConfig {
+    override suspend fun requestToken(
+        language: String,
+        imagePrompt: String,
+        tools: List<String>,
+        renewal: LiveTokenRenewal?,
+    ): LiveTokenConfig {
         lastLanguage = language
         lastImagePrompt = imagePrompt
         requestCount++

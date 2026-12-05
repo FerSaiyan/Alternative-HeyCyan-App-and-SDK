@@ -37,6 +37,9 @@ import androidx.compose.ui.window.DialogProperties
 import com.fersaiyan.cyanbridge.ui.appearance.AppearancePreferences
 import com.fersaiyan.cyanbridge.ui.appearance.rememberAppearanceSettings
 import com.fersaiyan.cyanbridge.ui.theme.CyanBridgeTheme
+import com.fersaiyan.cyanbridge.shared.ui.components.DialogActionRole
+import com.fersaiyan.cyanbridge.shared.ui.components.DialogActionSpec
+import com.fersaiyan.cyanbridge.shared.ui.components.DialogActions
 
 /**
  * Material 3 Expressive dialogs for Activity and coordinator code.
@@ -48,8 +51,11 @@ import com.fersaiyan.cyanbridge.ui.theme.CyanBridgeTheme
  */
 object ExpressiveDialogs {
     /** Closes a shown dialog (no-op once closed). */
-    class Handle internal constructor(private val close: () -> Unit) {
+    class Handle internal constructor(private val close: () -> Unit, private val open: () -> Boolean = { true }) {
         fun dismiss() = close()
+
+        /** False once the dialog was closed by a button, back, or [dismiss]. */
+        val isOpen: Boolean get() = open()
     }
 
     /**
@@ -87,7 +93,7 @@ object ExpressiveDialogs {
             CyanBridgeTheme(appearance) { content(close) }
         }
         root.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        return Handle(close)
+        return Handle(close) { !closed }
     }
 
     /** Title and message (or a custom [body]) with up to three buttons; replaces the View builder's setMessage. */
@@ -270,30 +276,23 @@ fun ExpressiveAlert(
                 }
             }
         },
-        confirmButton = { confirm?.let { DialogButton(it, close) } },
-        dismissButton = if (dismiss == null && neutral == null) null else {
-            {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    neutral?.let { DialogButton(it, close) }
-                    dismiss?.let { DialogButton(it, close) }
-                }
-            }
+        // One button area (row when two short actions fit, else a stack): Material's confirm + dismiss-row flow
+        // split three actions into a row of one and a row of two.
+        confirmButton = {
+            DialogActions(
+                listOfNotNull(
+                    confirm?.toSpec(DialogActionRole.PRIMARY, close),
+                    neutral?.toSpec(DialogActionRole.SECONDARY, close),
+                    dismiss?.toSpec(DialogActionRole.DISMISS, close),
+                ),
+            )
         },
     )
 }
 
-@Composable
-private fun DialogButton(action: ExpressiveDialogs.Action, close: () -> Unit) {
-    TextButton(
-        onClick = {
-            if (action.dismissOnClick) close()
-            action.onClick()
-        },
-        modifier = Modifier.heightIn(min = 48.dp),
-        shapes = ButtonDefaults.shapes(),
-    ) {
-        Text(action.label)
-    }
+private fun ExpressiveDialogs.Action.toSpec(role: DialogActionRole, close: () -> Unit) = DialogActionSpec(label, role) {
+    if (dismissOnClick) close()
+    onClick()
 }
 
 /** Radio list used by [ExpressiveDialogs.singleChoice] and by dialogs that embed a choice in a larger body. */

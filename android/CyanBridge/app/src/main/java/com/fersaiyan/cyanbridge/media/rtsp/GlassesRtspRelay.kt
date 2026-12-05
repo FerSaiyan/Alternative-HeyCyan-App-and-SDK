@@ -30,12 +30,31 @@ internal class GlassesRtspRelay(
     private val listenPort: Int = PORT,
     // EyeVue requires a zero-based PLAY range. HeyCyan uses ordinary live PLAY.
     private val upstreamPlayRange: String? = "npt=0.000-",
+    /**
+     * Set up only the video track at the glasses. Their audio track is never requested, so the
+     * camera chip does less work and the stream carries less data; voice comes from the
+     * Bluetooth microphone instead.
+     */
+    private val videoOnly: Boolean = false,
+    /**
+     * Ask the glasses for RTP over UDP instead of interleaved on the RTSP TCP connection. Over TCP
+     * a slow moment builds a backlog that is replayed late; over UDP late packets are simply lost.
+     * If the glasses refuse it, the next handshake uses TCP.
+     */
+    private val preferUdp: Boolean = false,
+    /**
+     * A relative track control (`a=control:track0`) without a Content-Base is appended to the stream
+     * URL (`.../h264/track0`), as VLC and ffmpeg do; TuneBuds' server answers 404 to the RFC 3986
+     * resolution (`/track0`). Off: resolve against the URL like a web link.
+     */
+    private val appendTrackControl: Boolean = false,
 ) {
     companion object {
         const val PORT = 8554
         const val URL = "rtsp://127.0.0.1:8554/live/"
         private const val PORT_RELEASE_WAIT_MS = 1_500L
         private const val PORT_RETRY_MS = 50L
+        private const val MAX_EARLY_PACKETS = 256
     }
 
     private val active = AtomicBoolean(false)
@@ -52,6 +71,11 @@ internal class GlassesRtspRelay(
     private var keepaliveMethod = "OPTIONS"
     private var keepalive: Thread? = null
     @Volatile private var lastVideoPacketAt = 0L
+    /** Debug builds: interleaved packets per channel (0/1 video RTP/RTCP, 2/3 audio). */
+    private val channelCounts = java.util.concurrent.ConcurrentHashMap<Int, Int>()
+    /** UDP receive sockets per upstream track (RTP, RTCP); swapped atomically, closed on teardown. */
+    @Volatile private var upstreamUdp: List<Pair<RtspTrack, Pair<DatagramSocket, DatagramSocket>>> = emptyList()
+    @Volatile private var udpRefused = false
     private val loopback = InetAddress.getByName("127.0.0.1")
     private val upstreamUrl: String get() = "rtsp://$upstreamHost" +
         (if (upstreamPort == 554) "" else ":$upstreamPort") + streamPath
@@ -136,6 +160,7 @@ internal class GlassesRtspRelay(
         upstream = null
         description = null
         upstreamSession = null
+        closeUpstreamUdp()
     }
 
     private fun ensureUpstream(): RtspDescription = synchronized(upstreamLock) {
@@ -151,19 +176,59 @@ internal class GlassesRtspRelay(
             val options = exchange(socket, "OPTIONS", upstreamUrl)
             val describe = exchange(socket, "DESCRIBE", upstreamUrl, listOf("Accept: application/sdp"))
             // exchange already read the body. Never read it a second time.
-            val parsed = RtspDescription.from(describe, upstreamUrl)
-            log("SDP received ${describe.body.size} bytes, ${parsed.tracks.size} tracks")
-            var session: String? = null
-            parsed.tracks.forEach { track ->
-                val headers = mutableListOf("Transport: RTP/AVP/TCP;unicast;interleaved=${track.rtpChannel}-${track.rtcpChannel}")
-                session?.let { headers.add("Session: $it") }
-                val response = exchange(socket, "SETUP", track.controlUrl, headers)
-                session = response.header("Session")?.substringBefore(';') ?: session
-                val transport = response.header("Transport").orEmpty()
-                if (!transport.contains("interleaved=${track.rtpChannel}-${track.rtcpChannel}")) {
-                    throw IOException("Unexpected glasses transport: $transport")
-                }
+            val full = RtspDescription.from(describe, upstreamUrl, appendTrackControl)
+            val parsed = if (videoOnly) full.videoOnly() else full
+            log("SDP received ${describe.body.size} bytes, ${full.tracks.size} tracks" +
+                if (parsed.tracks.size != full.tracks.size) "; setting up video only" else "")
+            if (com.fersaiyan.cyanbridge.BuildConfig.DEBUG) {
+                log("DESCRIBE headers: ${describe.lines.drop(1).joinToString(" | ")}")
+                log("SDP: ${String(describe.body, Charsets.US_ASCII).replace("\r", "").replace("\n", " | ")}")
+                parsed.tracks.forEach { log("track ${it.mediaType} SETUP url=${it.controlUrl}") }
             }
+            var session: String? = null
+            val useUdp = preferUdp && !udpRefused
+            val udpSockets = mutableListOf<Pair<RtspTrack, Pair<DatagramSocket, DatagramSocket>>>()
+            try {
+                parsed.tracks.forEach { track ->
+                    val sockets = if (useUdp) upstreamUdpPair().also { udpSockets += track to it } else null
+                    val requested = if (sockets != null) {
+                        "RTP/AVP;unicast;client_port=${sockets.first.localPort}-${sockets.second.localPort}"
+                    } else {
+                        "RTP/AVP/TCP;unicast;interleaved=${track.rtpChannel}-${track.rtcpChannel}"
+                    }
+                    val headers = mutableListOf("Transport: $requested")
+                    session?.let { headers.add("Session: $it") }
+                    val response = try {
+                        exchange(socket, "SETUP", track.controlUrl, headers)
+                    } catch (error: IOException) {
+                        if (sockets != null) {
+                            udpRefused = true
+                            log("glasses refused UDP transport (${error.message}); the next attempt uses TCP")
+                        }
+                        throw error
+                    }
+                    session = response.header("Session")?.substringBefore(';') ?: session
+                    val transport = response.header("Transport").orEmpty()
+                    val accepted = if (sockets != null) {
+                        !transport.contains("TCP", ignoreCase = true) && transport.contains("client_port", ignoreCase = true)
+                    } else {
+                        transport.contains("interleaved=${track.rtpChannel}-${track.rtcpChannel}")
+                    }
+                    if (!accepted) {
+                        if (sockets != null) {
+                            udpRefused = true
+                            log("glasses answered UDP SETUP with '$transport'; the next attempt uses TCP")
+                        }
+                        throw IOException("Unexpected glasses transport: $transport")
+                    }
+                    log(if (sockets != null) "glasses ${track.mediaType} over UDP: $transport" else "glasses ${track.mediaType} transport: $transport")
+                }
+            } catch (error: Exception) {
+                udpSockets.forEach { (_, pair) -> pair.first.close(); pair.second.close() }
+                throw error
+            }
+            closeUpstreamUdp()
+            upstreamUdp = udpSockets
             val sessionId = session ?: throw IOException("Missing glasses RTSP Session")
             if (!active.get()) throw IOException("Relay stopped")
             upstreamSession = sessionId
@@ -177,6 +242,7 @@ internal class GlassesRtspRelay(
         } catch (error: Exception) {
             runCatching { socket.close() }
             if (upstream === socket) upstream = null
+            closeUpstreamUdp()
             log("glasses handshake failed: ${error.message}")
             throw error
         }
@@ -186,9 +252,21 @@ internal class GlassesRtspRelay(
         val parsed = ensureUpstream()
         val socket = upstream ?: throw IOException("Glasses disconnected")
         val session = upstreamSession ?: throw IOException("Missing glasses Session")
+        // Media the glasses send before their PLAY reply (EyeVue sends RTCP first).
+        val early = mutableListOf<Pair<Int, ByteArray>>()
         if (!streaming) {
-            exchange(socket, "PLAY", parsed.aggregateUrl,
-                listOf("Session: $session") + listOfNotNull(upstreamPlayRange?.let { "Range: $it" }))
+            try {
+                exchange(socket, "PLAY", parsed.aggregateUrl,
+                    listOf("Session: $session") + listOfNotNull(upstreamPlayRange?.let { "Range: $it" })) { channel, payload ->
+                    if (early.size < MAX_EARLY_PACKETS) early += channel to payload
+                }
+            } catch (error: Exception) {
+                // The glasses may already be streaming on this socket. Re-sending PLAY on it
+                // only reads media as a reply, so the next viewer must start a fresh handshake.
+                log("glasses PLAY failed (${error.message}); resetting the glasses session")
+                resetUpstream(socket)
+                throw error
+            }
         }
         // Serialize the complete PLAY response before any RTP, including the
         // very first keyframe already buffered in the upstream socket.
@@ -199,7 +277,22 @@ internal class GlassesRtspRelay(
             lastVideoPacketAt = System.nanoTime()
             val input = socket.getInputStream()
             val videoChannel = parsed.tracks.firstOrNull { it.mediaType == "video" }?.rtpChannel
-            worker("upstream") { pumpUpstream(socket, input, videoChannel) }
+            val udp = upstreamUdp
+            val arrival = RtpArrivalStats(if (udp.isEmpty()) "TCP" else "UDP", log)
+            if (early.isNotEmpty()) {
+                early.forEach { (channel, payload) -> onUpstreamMedia(channel, payload, videoChannel, arrival) }
+                log("forwarded ${early.size} packet(s) the glasses sent before the PLAY reply")
+            }
+            if (udp.isNotEmpty()) {
+                // The TCP connection now only carries RTSP keepalive replies; stalls are caught by
+                // the video watchdog below, not by a read timeout.
+                runCatching { socket.soTimeout = 0 }
+                udp.forEach { (track, pair) ->
+                    worker("udp-rtp") { receiveUpstreamUdp(pair.first, track.rtpChannel, socket, videoChannel, arrival) }
+                    worker("udp-rtcp") { receiveUpstreamUdp(pair.second, track.rtcpChannel, socket, videoChannel, arrival) }
+                }
+            }
+            worker("upstream") { pumpUpstream(socket, input, videoChannel, arrival) }
             val ping = keepaliveMethod
             keepalive = worker("keepalive") {
                 try {
@@ -232,14 +325,103 @@ internal class GlassesRtspRelay(
         socket.getOutputStream().apply { write(message.bytes()); flush() }
     }
 
-    private fun exchange(socket: Socket, method: String, url: String, headers: List<String> = emptyList()): RtspMessage {
+    private fun exchange(
+        socket: Socket,
+        method: String,
+        url: String,
+        headers: List<String> = emptyList(),
+        interleaved: ((channel: Int, payload: ByteArray) -> Unit)? = null,
+    ): RtspMessage {
         sendUpstream(socket, request(method, url, headers))
-        val response = readRtspMessage(socket.getInputStream()) ?: throw IOException("Glasses disconnected")
-        log("glasses $method: ${response.firstLine}")
-        return response.requireOk()
+        val input = socket.getInputStream()
+        var skipped = 0
+        while (true) {
+            val response = readRtspMessageSkippingInterleaved(input) { channel, payload ->
+                skipped++
+                interleaved?.invoke(channel, payload)
+            } ?: throw IOException("Glasses disconnected")
+            if (!response.firstLine.startsWith("RTSP/")) {
+                // A request from the glasses (keepalive, ANNOUNCE) is not our reply.
+                sendUpstream(socket, RtspMessage(listOf("RTSP/1.0 200 OK", "CSeq: ${response.header("CSeq") ?: "0"}")))
+                continue
+            }
+            log("glasses $method: ${response.firstLine}" + if (skipped > 0) " (after $skipped interleaved packet(s))" else "")
+            return response.requireOk()
+        }
     }
 
-    private fun pumpUpstream(socket: Socket, input: java.io.InputStream, videoChannel: Int?) {
+    /** Drops a glasses session whose control channel is no longer usable. Caller holds [upstreamLock]. */
+    private fun resetUpstream(socket: Socket) {
+        val session = upstreamSession
+        val aggregate = description?.aggregateUrl
+        if (session != null && aggregate != null) {
+            runCatching { sendUpstream(socket, request("TEARDOWN", aggregate, listOf("Session: $session"))) }
+        }
+        runCatching { socket.close() }
+        if (upstream === socket) {
+            upstream = null
+            description = null
+            upstreamSession = null
+            streaming = false
+            closeUpstreamUdp()
+        }
+    }
+
+    private fun closeUpstreamUdp() {
+        val sockets = upstreamUdp
+        upstreamUdp = emptyList()
+        sockets.forEach { (_, pair) -> pair.first.close(); pair.second.close() }
+    }
+
+    /** One media packet from the glasses (TCP interleaved or UDP), fanned out to every viewer. */
+    private fun onUpstreamMedia(channel: Int, payload: ByteArray, videoChannel: Int?, arrival: RtpArrivalStats?) {
+        if (channel == videoChannel) {
+            lastVideoPacketAt = System.nanoTime()
+            arrival?.onPacket(payload)
+        }
+        clients.forEach { it.media(channel, payload) }
+    }
+
+    private fun receiveUpstreamUdp(
+        datagrams: DatagramSocket,
+        channel: Int,
+        control: Socket,
+        videoChannel: Int?,
+        arrival: RtpArrivalStats,
+    ) {
+        val buffer = ByteArray(65_535)
+        val packet = DatagramPacket(buffer, buffer.size)
+        var first = true
+        try {
+            while (active.get() && upstream === control && !datagrams.isClosed) {
+                packet.length = buffer.size
+                datagrams.receive(packet)
+                if (first) {
+                    log("first upstream UDP packet channel=$channel bytes=${packet.length} from ${packet.address?.hostAddress}")
+                    first = false
+                }
+                onUpstreamMedia(channel, buffer.copyOf(packet.length), videoChannel, arrival)
+            }
+        } catch (_: IOException) {
+            // Closed with the session.
+        }
+    }
+
+    /** An even/odd UDP port pair on every interface (the glasses send to the phone's Wi-Fi Direct address). */
+    private fun upstreamUdpPair(): Pair<DatagramSocket, DatagramSocket> {
+        repeat(64) {
+            val rtp = DatagramSocket(InetSocketAddress(0))
+            if (rtp.localPort % 2 != 0 || rtp.localPort == 65535) { rtp.close(); return@repeat }
+            try {
+                val rtcp = DatagramSocket(InetSocketAddress(rtp.localPort + 1))
+                runCatching { rtp.receiveBufferSize = 1 shl 20 }
+                return rtp to rtcp
+            } catch (_: IOException) { rtp.close() }
+        }
+        throw IOException("Unable to allocate UDP ports for the glasses stream")
+    }
+
+    private fun pumpUpstream(socket: Socket, input: java.io.InputStream, videoChannel: Int?, arrival: RtpArrivalStats?) {
         val seen = mutableSetOf<Int>()
         try {
             while (active.get() && upstream === socket) {
@@ -250,9 +432,12 @@ internal class GlassesRtspRelay(
                     val channel = header[0].toInt() and 255
                     val size = ((header[1].toInt() and 255) shl 8) or (header[2].toInt() and 255)
                     val payload = readRtspBytes(input, size)
-                    if (channel == videoChannel) lastVideoPacketAt = System.nanoTime()
-                    clients.forEach { it.media(channel, payload) }
+                    onUpstreamMedia(channel, payload, videoChannel, arrival)
                     if (seen.add(channel)) log("first upstream packet channel=$channel bytes=$size")
+                    if (com.fersaiyan.cyanbridge.BuildConfig.DEBUG) {
+                        val n = channelCounts.merge(channel, 1, Int::plus) ?: 1
+                        if (n == 50 || n % 1000 == 0) log("upstream channel=$channel packets=$n (last $size bytes)")
+                    }
                 } else {
                     val message = readRtspMessage(input, first) ?: break
                     if (!message.firstLine.startsWith("RTSP/")) {
@@ -271,6 +456,7 @@ internal class GlassesRtspRelay(
                     upstreamSession = null
                     streaming = false
                     upstream = null
+                    closeUpstreamUdp()
                     keepalive?.interrupt()
                     clients.forEach { it.close() }
                 }

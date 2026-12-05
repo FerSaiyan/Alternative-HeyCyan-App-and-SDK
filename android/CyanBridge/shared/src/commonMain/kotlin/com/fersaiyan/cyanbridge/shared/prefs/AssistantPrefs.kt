@@ -78,6 +78,8 @@ object AssistantPrefs {
         val answerOnlyMyVoice = boolean("answer_only_my_voice", true)
         /** App versionCode in which the NPU voice model failed to load here (that build uses the CPU model); -1 none. */
         val speakerNpuBrokenBuild = int("speaker_npu_broken_build", -1)
+        /** App versionCode in which the GPU voice model failed to load here (that build uses the CPU model); -1 none. */
+        val speakerGpuBrokenBuild = int("speaker_gpu_broken_build", -1)
     }
 
     val files: List<PrefsFile> = listOf(

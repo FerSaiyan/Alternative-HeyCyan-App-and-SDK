@@ -216,7 +216,7 @@ internal class GlassesP2pNetwork(
                 val primary = vpnHardenedRoute(AdaptiveHttpRoute.P2P_NETWORK, connectTimeoutMs, readTimeoutMs)
                 return httpGetViaAdaptiveRoute(url, customDownloadRoutes(primary), connectTimeoutMs, readTimeoutMs, onStream)
             }
-            GlassesSyncFlow.OFFICIAL_HEYCYAN -> Unit
+            GlassesSyncFlow.OFFICIAL_HEYCYAN, GlassesSyncFlow.HOTSPOT -> Unit
         }
         if (downloadFlowMode() == GlassesSyncFlow.OFFICIAL_HEYCYAN) {
             return try {

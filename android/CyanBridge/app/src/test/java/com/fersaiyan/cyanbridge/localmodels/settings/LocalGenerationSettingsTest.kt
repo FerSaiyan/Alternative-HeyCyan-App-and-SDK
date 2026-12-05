@@ -33,4 +33,11 @@ class LocalGenerationSettingsTest {
         val gpu = LocalGenerationSettings.defaultsFor(LocalModelCatalogRepository.findById("gemma4-e2b-it-litert"))
         assertEquals(LocalComputeBackend.GPU, gpu.computeBackend)
     }
+
+    @Test
+    fun ggufModelsDefaultToTheCpuBecauseLlamaGpuIsOptIn() {
+        val gguf = LocalGenerationSettings.defaultsFor(LocalModelCatalogRepository.findById("qwen3.5-0.8b-q4"))
+        assertEquals(LocalModelRuntime.LLAMA_CPP, gguf.modelRuntime)
+        assertEquals(LocalComputeBackend.CPU, gguf.computeBackend)
+    }
 }

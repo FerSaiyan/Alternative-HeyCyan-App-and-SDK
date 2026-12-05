@@ -7,8 +7,11 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.util.Log
+import com.fersaiyan.cyanbridge.localmodels.engine.GpuFloatModel
+import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtGpu
 import com.fersaiyan.cyanbridge.localmodels.engine.NpuArtifacts
 import com.fersaiyan.cyanbridge.localmodels.engine.NpuFloatRunner
+import com.google.ai.edge.litert.CompiledModel
 import org.tensorflow.lite.Interpreter
 import java.io.Closeable
 import java.io.File
@@ -21,7 +24,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** One float-in / float-out network: the NPU build for this phone, or the CPU model. */
+/** One float-in / float-out network: the NPU build for this phone, the CPU/GPU model on the GPU, or on the CPU. */
 interface OcrNet : Closeable {
     val label: String
     fun run(input: FloatArray): FloatArray
@@ -31,6 +34,54 @@ internal class NpuOcrNet(private val runner: NpuFloatRunner) : OcrNet {
     override val label = "${runner.artifact.vendor?.label} NPU (${runner.artifact.localName})"
     override fun run(input: FloatArray): FloatArray = runner.run(input).single()
     override fun close() = runner.close()
+}
+
+/** The CPU/GPU file on the GPU ([LiteRtGpu]: OpenCL on Snapdragon, OpenGL elsewhere, program cache). */
+internal class GpuOcrNet(private val model: GpuFloatModel) : OcrNet {
+    override val label = "GPU (${model.description})"
+    override fun run(input: FloatArray): FloatArray = model.run(input).single()
+    override fun close() = model.close()
+}
+
+/**
+ * The first net that opens, with later candidates as fallbacks: a net that throws while reading is closed and the next
+ * one is opened (NPU -> GPU -> CPU). Candidates carry their output class count, and only those with the first net's
+ * count are kept (a Tensor phone's tiny NPU recognizer has another dictionary than the CPU/GPU small one).
+ */
+internal class FallbackOcrNet private constructor(
+    private var current: OcrNet,
+    private val rest: ArrayDeque<() -> OcrNet?>,
+) : OcrNet {
+    override val label: String get() = current.label
+
+    override fun run(input: FloatArray): FloatArray {
+        while (true) {
+            try {
+                return current.run(input)
+            } catch (error: Exception) {
+                val next = generateSequence { rest.removeFirstOrNull() }
+                    .firstNotNullOfOrNull { factory -> runCatching(factory).getOrNull() } ?: throw error
+                Log.w("PpOcrEngine", "${current.label} failed (${error.message}); reading with ${next.label}", error)
+                runCatching { current.close() }
+                current = next
+            }
+        }
+    }
+
+    override fun close() = current.close()
+
+    companion object {
+        /** The net and its class count, or null when no candidate opens. */
+        fun open(candidates: List<Pair<Int, () -> OcrNet?>>): Pair<FallbackOcrNet, Int>? {
+            for ((index, candidate) in candidates.withIndex()) {
+                val (classes, factory) = candidate
+                val net = runCatching(factory).getOrNull() ?: continue
+                val rest = candidates.drop(index + 1).filter { it.first == classes }.map { it.second }
+                return FallbackOcrNet(net, ArrayDeque(rest)) to classes
+            }
+            return null
+        }
+    }
 }
 
 class CpuOcrNet(file: File, outputElements: Int, threads: Int = 4) : OcrNet {
@@ -72,7 +123,8 @@ class PpOcrEngine(
     private val detWidth: Int = 512,
     private val recWidth: Int = 320,
 ) : Closeable {
-    data class Line(val text: String, val confidence: Float)
+    /** A recognized line; [box] is where it sits in the crop (null for single-line reads). */
+    data class Line(val text: String, val confidence: Float, val box: Rect? = null)
 
     private val plateMask = OcrText.plateClassMask(chars)
     val description: String get() = "det ${det.label}, rec ${rec.label}"
@@ -91,7 +143,7 @@ class PpOcrEngine(
             )
             if (rect.width() < 4 || rect.height() < 4) return@mapNotNull null
             val line = Bitmap.createBitmap(crop, rect.left, rect.top, rect.width(), rect.height())
-            recognize(line, plate).takeIf { it.text.isNotBlank() }
+            recognize(line, plate).takeIf { it.text.isNotBlank() }?.copy(box = rect)
         }
     }
 
@@ -175,6 +227,17 @@ class PpOcrEngine(
             if (recognizerClasses == chars.size + 1) chars += " "
             if (recognizerClasses != chars.size) Log.w(TAG, "Dictionary has ${chars.size} classes, recognizer $recognizerClasses")
             return chars
+        }
+
+        /**
+         * The CPU/GPU [file] on the GPU when it compiles and matches its CPU run on a patterned input, else null.
+         * FP16: the detector map matched the CPU at cosine 0.9998 and the recognizer exactly (GpuSweepTest 2026-11-27).
+         */
+        internal fun gpuNet(context: Context, file: File, inputElements: Int): OcrNet? {
+            val probe = FloatArray(inputElements) { i -> (((i * 37 + (i / 97) * 11) and 0xFF) / 127.5f) - 1f }
+            return runCatching { LiteRtGpu.open(context, file, CompiledModel.GpuOptions.Precision.FP16, listOf(probe)) }
+                .onFailure { Log.w(TAG, "GPU ${file.name} failed; using the CPU model", it) }
+                .getOrNull()?.let(::GpuOcrNet)
         }
 
         /** NPU net for [artifact] when its file is installed and loads, else null. */

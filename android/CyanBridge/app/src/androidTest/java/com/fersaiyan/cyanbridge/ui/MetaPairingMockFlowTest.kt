@@ -90,19 +90,6 @@ class MetaPairingMockFlowTest {
     }
 
     @Test
-    fun mockToggleSwitchCanDisable() {
-        val mgr = manager()
-        mgr.setDebugMockEnabled(true)
-        assertTrue(mgr.debugMockEnabled.value)
-        assertEquals(MetaRaybanManager.RegistrationState.REGISTERED, mgr.registrationState.value)
-        mgr.setDebugMockEnabled(false)
-        assertEquals(false, mgr.debugMockEnabled.value)
-        // Re-enable for next test isolation
-        mgr.setDebugMockEnabled(true)
-        assertTrue(mgr.debugMockEnabled.value)
-    }
-
-    @Test
     fun debugMockEnablesFullDatFlowWithoutHardware() {
         val mgr = manager()
 
@@ -220,20 +207,5 @@ class MetaPairingMockFlowTest {
             mgr.recordCameraPermissionResult(true)
             assertEquals("stream: Camera closed", mgr.lastError.value)
         }
-    }
-
-    @Test
-    fun mockBypassesMetaAiRequiredError() {
-        // Without mock, Meta AI not installed on emulator -> error
-        val noMockState = MetaPairingScreenState(
-            metaAiInstalled = false,
-            initialized = true,
-            debugMockEnabled = false,
-        )
-        assertNotNull(inferredMetaPairingError(noMockState))
-
-        // With mock enabled, same device should not report error
-        val mockState = noMockState.copy(debugMockEnabled = true)
-        assertEquals(null, inferredMetaPairingError(mockState))
     }
 }

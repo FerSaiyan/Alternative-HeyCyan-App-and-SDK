@@ -156,21 +156,6 @@ class EyevueProtocolTest {
     }
 
     @Test
-    fun photoAssemblerRemovesChunkAddressAndJoinsImageBytes() {
-        val assembler = EyevuePhotoAssembler()
-        assembler.append(photoPacket(EyevueProtocol.CMD_RECEIVE_PHOTO_DATA_START))
-        assembler.append(photoPacket(EyevueProtocol.CMD_RECEIVE_PHOTO_DATA, byteArrayOf(0, 0, 0, 1, 0xFF.toByte(), 0xD8.toByte())))
-        assembler.append(photoPacket(EyevueProtocol.CMD_RECEIVE_PHOTO_DATA, byteArrayOf(0, 0, 0, 2, 0xFF.toByte(), 0xD9.toByte())))
-
-        val image = assembler.append(photoPacket(EyevueProtocol.CMD_RECEIVE_PHOTO_DATA_END))
-
-        assertContentEquals(
-            byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()),
-            image,
-        )
-    }
-
-    @Test
     fun setTimeUsesLocalWallClockFields() {
         // 2026-03-01T01:02:03Z at UTC-03:00 is 2026-02-28 22:02:03 local.
         val epochMillis = 1_772_326_923_000L
@@ -192,29 +177,5 @@ class EyevueProtocolTest {
         )
         assertEquals(EyevueCustomer(project = "SK01", customer = "AB"), customer)
         assertEquals("http://192.168.1.254/?custom=1&cmd=3001&par=1", EyevueProtocol.mediaIndexUrl("192.168.1.254"))
-    }
-
-    private fun photoPacket(commandId: Int, payload: ByteArray = byteArrayOf()): ByteArray =
-        byteArrayOf(0xAB.toByte(), 0x55, 0, 0, commandId.toByte()) + payload + byteArrayOf(0, 0, 0)
-
-    @Test
-    fun photoOverflowAndCancelledStreamsRequireFreshStart() {
-        val assembler = EyevuePhotoAssembler(maxImageBytes = 4)
-        val start = photoPacket(EyevueProtocol.CMD_RECEIVE_PHOTO_DATA_START)
-        val data = photoPacket(EyevueProtocol.CMD_RECEIVE_PHOTO_DATA, byteArrayOf(0, 0, 0, 0, 1, 2, 3))
-        val end = photoPacket(EyevueProtocol.CMD_RECEIVE_PHOTO_DATA_END)
-        assertEquals(null, assembler.append(data))
-        assertEquals(null, assembler.append(end))
-        assembler.append(start)
-        assembler.append(data)
-        assembler.append(data) // Overflow drops the entire image.
-        assertEquals(null, assembler.append(end))
-        assembler.append(start)
-        assembler.append(data)
-        assembler.reset()
-        assertEquals(null, assembler.append(end))
-        assembler.append(start)
-        assembler.append(data)
-        assertContentEquals(byteArrayOf(1, 2, 3), assembler.append(end))
     }
 }

@@ -16,6 +16,21 @@ object AppPrefs {
         val batteryGuideRemindAfter = long("battery_opt_guide_remind_after", 0L)
 
         /**
+         * Android, 2.6.0 "local first": the one-time upgrade step ran (reader: agent/LocalFirstMigration). A saved
+         * Pro choice without an active plan, which meant free Gemini Live for every question, becomes Local.
+         */
+        val localFirstMigrationDone = boolean("local_first_migration_done", false)
+
+        /** The "say Start live" tip was shown once (reader: shared/ui/live/LiveVoiceTip). */
+        val liveVoiceTipShown = boolean("live_voice_tip_shown", false)
+
+        /**
+         * The "no local model downloaded" dialog was shown (reader: shared/localmodels/NoLocalModelNotice); reset when a
+         * model is installed, so it shows again if all models are deleted later.
+         */
+        val noLocalModelDialogShown = boolean("no_local_model_dialog_shown", false)
+
+        /**
          * Settings → Media sync: the HeyCyan sync flow to use without asking. Null (the default,
          * and any unknown stored name) shows the flow picker on every Sync tap. Read lazily at
          * sync time; nothing migrates or rewrites it.
@@ -61,7 +76,7 @@ object AppPrefs {
 
     /** Settings of the shared settings screen (reader: ui/SharedDestinationScreen). */
     object SharedSettings : PrefsFile("cyanbridge_shared_settings") {
-        val providerType = string("provider_type", AgentProviderType.PRO_SUBSCRIPTION.name)
+        val providerType = string("provider_type", AgentProviderType.LOCAL_AGENT.name)
         val memoryMode = string("memory_mode", MemoryPrivacyMode.PRIVATE_LOCAL.name)
         val syncExplicit = boolean("sync_explicit", true)
         val syncDaily = boolean("sync_daily", true)
@@ -99,11 +114,84 @@ object AppPrefs {
          */
         val offlineNativeAuthEnabled = boolean("offline_native_auth_enabled", false)
         val classOverride = optionalStringFamily("override_*")
+
+        /**
+         * Manual off switch for the HeyCyan server-ticket gate unlock (glasses command-gate unlock via
+         * the vendor's own signing server; reader: glasses/offlineauth/server). Default on, but the
+         * path is additionally gated by [HeyCyanServerAuthConfig.isProvisioned]: it stays inert until
+         * HeyCyan allowlists CyanBridge's app id and credentials are supplied at build time.
+         */
+        val serverTicketAuthEnabled = boolean("server_ticket_auth_enabled", true)
+
+        /** Per-device cached server-signed ticket, keyed by normalized MAC (family "server_ticket_<mac>"). */
+        val serverAuthTicket = optionalStringFamily("server_ticket_*")
+
+        /**
+         * Per-install token minted on first use for the HeyCyan server-ticket bootstrap (getGlassesKey).
+         * Empty until a provisioned build mints one; makes each install a distinct identity to the
+         * vendor's per-token rate/anti-abuse accounting instead of a shared constant.
+         */
+        val serverAuthDeviceToken = string("server_auth_device_token", "")
+
+        /**
+         * AQC mode per device, keyed by normalized MAC: HeyCyan-protocol glasses with AQC firmware
+         * (Prism Pro app), which sync over their own hotspot. Set by the AQC pairing choice or when
+         * the firmware version starts with "AQC".
+         */
+        val aqcMode = booleanFamily("aqc_mode_*", false)
+
+        /**
+         * Per device, keyed by normalized MAC: the last media sync that worked went over the glasses'
+         * hotspot, so the next one starts there instead of Wi-Fi Direct. Cleared by a Wi-Fi Direct success.
+         */
+        val hotspotPreferred = booleanFamily("hotspot_preferred_*", false)
+
+        /**
+         * "Not now" on the glasses firmware update offer: when to ask again, per device and installed
+         * build (`*` = normalized MAC + "_" + firmware version; reader: ota/CyanBridgeLineUpdate).
+         */
+        val firmwareOfferSnoozedUntil = longFamily("fw_offer_snooze_*", 0L)
+
+        /**
+         * Device-local bookkeeping for the firmware-update reconnect census (reader/writer:
+         * ota/CyanBridgeLineUpdate, encoded by shared devices/firmware/FirmwareCensus). After a
+         * completed Bluetooth update, holds the unit's MAC + expected target/base build so the next
+         * connect can tell whether the glasses came back on the new build. Never sent to analytics;
+         * only non-identifying base/target version strings are. Cleared after it is recorded or expires.
+         */
+        val firmwareUpdateAwaitingReconnect = string("fw_update_awaiting_reconnect", "")
     }
 
     object VersionCheck : PrefsFile("version_check") {
         val lastCheckTime = long("last_version_check_time", 0L)
         val remindedVersion = string("reminded_version", "")
+    }
+
+    /** Cached vendor glasses scan-name catalogue from the website (hints only; see GlassesNameHints). */
+    object GlassesCatalog : PrefsFile("glasses_catalog") {
+        val lastFetch = long("last_fetch", 0L)
+        val etag = string("etag", "")
+        val payload = string("payload", "")
+    }
+
+    /**
+     * Anonymous glasses usage census delivery state (reader: analytics/AnalyticsClient; see
+     * docs/GLASSES_CENSUS.md on the website). Only written when [Analytics.sharingEnabled] is on.
+     * Holds the last uploaded snapshot's UTC day + content hash (so an unchanged snapshot is sent at
+     * most daily, like the heartbeat) and a batched JSON map of pending media-sync outcome counts.
+     * No MAC address, name, or firmware string is stored here.
+     */
+    object GlassesCensus : PrefsFile("glasses_census") {
+        val lastSnapshotDay = string("last_snapshot_day", "")
+        val lastSnapshotHash = string("last_snapshot_hash", "")
+        val pendingSyncCounts = string("pending_sync_counts", "{}")
+
+        /**
+         * Batched JSON map of pending firmware-update census counts, keyed by
+         * `family|base|target|phase|outcome` (see shared devices/firmware/FirmwareCensus). Same
+         * mechanism as [pendingSyncCounts]. Only non-identifying version strings; no MAC or name.
+         */
+        val pendingFirmwareCounts = string("pending_firmware_counts", "{}")
     }
 
     /** Relay used for firmware patches; unset means the default relay. */
@@ -157,7 +245,7 @@ object AppPrefs {
 
     val files: List<PrefsFile> = listOf(
         Main, IosOnboarding, Appearance, ChatAppearance, SharedChatAppearance, NoteTags, SharedSettings,
-        Analytics, DeviceProfile, VersionCheck, RelayServer, MetaPermissionRequests, SettingsSections,
+        Analytics, DeviceProfile, VersionCheck, GlassesCatalog, GlassesCensus, RelayServer, MetaPermissionRequests, SettingsSections,
         LocalModelsSections, MetaRegistration, Accessibility, MentraSdkDevice,
     )
 }

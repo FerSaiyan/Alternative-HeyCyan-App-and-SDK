@@ -25,6 +25,13 @@ internal object NpuArtifacts {
         OCR_REC("ppocrv6-small-rec"),
         /** Recognizer dictionary (CPU files only; its output spec holds the class count it belongs to). */
         OCR_DICT("ppocrv6-dict"),
+        /** Parakeet-TDT v3 speech-to-text encoder / single-step decoder (ai/transcription/parakeet/ParakeetModels). */
+        PARAKEET_ENCODER("parakeet-tdt-0.6b-v3-encoder-5s"),
+        PARAKEET_DECODER("parakeet-tdt-0.6b-v3-decoder-split"),
+        /** Walking Aid depth: Depth Anything V2 Small 252x336 (plugins/walkingaid/WalkingAidDepthModels). */
+        DEPTH_DA2S("depth-anything-v2-small-252x336"),
+        /** Walking Aid detector: YOLOX-S 40-class walking taxonomy (plugins/walkingaid/WalkingAidYoloxModels). */
+        YOLOX_WALKING("yolox-s-walking-416"),
     }
 
     data class Artifact(

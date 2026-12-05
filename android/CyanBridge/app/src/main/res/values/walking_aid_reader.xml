@@ -13,4 +13,15 @@
     <string name="walking_aid_bus_read">Bus sign: %1$s, %2$s.</string>
     <string name="walking_aid_reader_downloading">Downloading the sign and plate reader.</string>
     <string name="walking_aid_goal_question_setting">Ask what I need when it starts (ride and bus help)</string>
+    <!-- Ride details from the ride app's notification and its access (2026-12). -->
+    <string name="walking_aid_ride_match_described">Your ride is here: %1$s, plate %2$s, %3$s.</string>
+    <string name="walking_aid_ride_found_described">Your ride: %1$s, plate %2$s.</string>
+    <string name="walking_aid_ride_access_spoken">I can\'t read your ride app\'s notifications. Allow notification access in Walking Aid settings, or tell me the plate.</string>
+    <string name="walking_aid_ride_access_title">Read ride app notifications?</string>
+    <string name="walking_aid_ride_access_message">To find your Uber or 99 car, Walking Aid reads its plate, model and colour from the ride app\'s notification. This happens on your phone only; nothing is saved or sent.</string>
+    <string name="walking_aid_ride_access_allow">Allow</string>
+    <string name="walking_aid_ride_access_later">Not now</string>
+    <string name="walking_aid_ride_access_row">Ride app notifications (Uber, 99)</string>
+    <string name="walking_aid_ride_access_on">Allowed: your ride\'s plate, model and colour come from its notification.</string>
+    <string name="walking_aid_ride_access_off">Not allowed: say the plate when asked.</string>
 </resources>

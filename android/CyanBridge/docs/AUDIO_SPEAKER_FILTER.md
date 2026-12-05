@@ -186,6 +186,22 @@ EmbeddingGemma 2 LiteRT figures for text plus 10 s of audio, not measured here: 
 | **ECAPA-TDNN** (recommended) | Exported here with `litert-torch` 0.9.4: `ecapa_spkrec_voxceleb_2s.tflite`, input `float32[1, 32000]` (2 s, 16 kHz, [-1, 1]), output `float32[1, 192]`. The STFT is a fixed conv1d DFT, followed by SpeechBrain's own Filterbank and sentence mean normalisation, so no DSP is needed in Kotlin. Host parity against SpeechBrain on 200 real items: min cosine 0.9999998. It also loads on `ai-edge-litert==1.4.0` (min parity 0.99999995), which suggests the app's existing `com.google.ai.edge.litert:litert:1.4.2` Interpreter can run it. | **Exists; host-verified.** Device not yet run. The probe test below is written but has not been built or run. |
 | WeSpeaker ResNet34-LM | ONNX from the model repo. The app has no ONNX Runtime. A LiteRT conversion (ONNX→TF via `onnx2tf`, or the PyTorch checkpoint via `litert-torch`, with the Kaldi fbank in-graph or in Kotlin) was **not attempted**. | Candidate upgrade. |
 
+### GPU model (2026-11-27, in the app)
+
+Phones without a WeSpeaker NPU build (or whose NPU build failed to load) use the GPU model before the int8 CPU model
+(`SpeakerModels.preferred`: NPU -> GPU -> CPU; a model that fails to load is skipped for that app build).
+
+- Files (cyanbridge-npu-models @ `eb5ccf30`, `gpu/`): `wespeaker_frontend_2s_slim.tflite` (1.1 MB, PCM
+  `[1, 32000]` -> CMN'd fbank `[1, 198, 80]`, CPU Interpreter) and `wespeaker_body_fbank198_fp16w.tflite` (13.4 MB,
+  fbank -> `[1, 256]`, GPU through `LiteRtGpu`). Both are cut from the WeSpeaker v3 graph (the cpu_gpu source of the
+  NPU builds); front end + body reproduce it with max diff 0.0. The filterbank stays on the CPU: the GPU's fp16
+  filterbank drifts (up to 0.24).
+- Embeddings are the NPU builds' (same v3 graph), so the GPU model shares their template id
+  (`wespeaker-resnet34-lm-2s-npu`) and thresholds (0.20 / 0.44): NPU <-> GPU keeps the template.
+- Device Run, release build, 7 windows of speech from the test assets, against the full v3 graph on the CPU:
+  min cosine 0.9994-0.9998; per 2 s window (front end included) S25 9 ms, S24 Exynos 36 ms, Tab S10+ 41 ms,
+  Pixel 10 70 ms vs 174-287 ms for the fp32 graph on the CPU (`SpeakerGpuEmbedderTest`).
+
 ### On-device probe (written, not built or run)
 
 `app/src/androidTest/java/com/fersaiyan/cyanbridge/hil/AudioSpeakerLiteRtProbeTest.kt` uses

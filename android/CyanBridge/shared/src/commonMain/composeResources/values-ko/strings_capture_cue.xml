@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Capture-cue options (recording light / camera sound off): accessibility only, checked by a person. -->
+    <string name="capture_cue_note">접근성 목적으로 사용하는 시각장애인 및 저시력 사용자 전용입니다. 무엇이든 만들기 전에 담당자가 모든 요청을 확인합니다. 요청을 보낸 후 시각장애 증빙 자료를 요청 코드와 함께 suporte_tech@cyanbridgelabs.com(으)로 이메일로 보내 주세요. 안경을 사용하는 곳에서 이것이 합법인지 확인할 책임은 사용자에게 있습니다.</string>
+    <string name="capture_cue_attest">저는 시각장애인이거나 저시력이며 이 기능이 필요합니다. 안경을 사용할 곳에서 이를 끄는 것은 합법입니다.</string>
+    <string name="capture_cue_country">안경을 사용할 국가</string>
+</resources>

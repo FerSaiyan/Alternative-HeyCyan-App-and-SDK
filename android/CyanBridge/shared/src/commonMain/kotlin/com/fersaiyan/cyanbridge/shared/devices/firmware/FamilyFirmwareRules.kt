@@ -102,7 +102,7 @@ object FamilyFirmwareRules {
     }
 
     /**
-     * Checks [candidate] against the connected [glasses]: the available integrity metadata, the
+     * Checks [candidate] against the connected [glasses]: the container's own integrity, the
      * family and model it was built for, and the base version a bundle names.
      */
     fun check(candidate: FirmwareCandidate, glasses: FamilyGlassesFirmware): FirmwareCheck {
@@ -134,31 +134,23 @@ object FamilyFirmwareRules {
         if (!candidate.fileName.endsWith(".ufw", ignoreCase = true)) {
             return FirmwareCheck.Refused("EyeVue firmware is a .ufw file (or the .zip from the CyanBridge email).")
         }
+        val inspection = EyevueUfw.inspect(candidate.image)
+        val known = knownEyevueImages.firstOrNull { it.sha256.equals(candidate.sha256, ignoreCase = true) }
+        val fileModel = inspection.modelCode ?: known?.modelCode
         val glassesModel = glasses.modelCode?.let(::normalizeModel)
-        if (glassesModel.isNullOrEmpty()) {
+        if (glassesModel == null) {
             return FirmwareCheck.Refused("The glasses did not report their model. Reconnect them and try again.")
         }
-        val known = knownEyevueImages.firstOrNull { it.sha256.equals(candidate.sha256, ignoreCase = true) }
-        if (known != null) {
-            if (candidate.image.size.toLong() != known.size) {
-                return FirmwareCheck.Refused("The firmware file size does not match the verified image.")
-            }
-            if (normalizeModel(known.modelCode) != glassesModel) {
-                return FirmwareCheck.Refused("This firmware is for EyeVue model ${known.modelCode}, but these glasses are $glassesModel.")
-            }
-        } else {
-            // Bundle loading checks the manifest's SHA-256; check() matches its base version.
-            if (candidate.origin != FirmwareOrigin.BUNDLE || candidate.baseFirmwareVersion.isNullOrBlank()) {
+        when {
+            fileModel != null && normalizeModel(fileModel) != glassesModel ->
+                return FirmwareCheck.Refused("This firmware is for EyeVue model $fileModel, but these glasses are $glassesModel.")
+            // A custom bundle was built for this customer's glasses from their own base firmware.
+            fileModel == null && candidate.origin != FirmwareOrigin.BUNDLE ->
                 return FirmwareCheck.Refused(
-                    "CyanBridge cannot confirm which EyeVue model this file is for. Install the .zip from the CyanBridge firmware email instead.",
+                    "CyanBridge cannot confirm which EyeVue model this file is for, so it will not install it on $glassesModel.",
                 )
-            }
-            val raw = candidate.image
-            if (raw.size < 0x2440 || raw.copyOfRange(raw.size - 16, raw.size - 11).decodeToString() != "JLUFW") {
-                return FirmwareCheck.Refused("The EyeVue firmware file is incomplete.")
-            }
         }
-        val target = known?.version ?: candidate.targetVersion
+        val target = candidate.targetVersion ?: known?.version
         return FirmwareCheck.Accepted(target, notNewer = isNotNewer(target, glasses.firmwareVersion))
     }
 

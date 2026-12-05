@@ -139,6 +139,16 @@ object VoiceProfile {
      * [filterActive]. Logs numbers only and appends them to the private calibration log.
      */
     suspend fun check(context: Context, pcm: ShortArray, flow: String, spec: SpeakerModelSpec = activeSpec(context)): SpeakerCheck {
+        val first = checkWith(context, pcm, flow, spec)
+        if (first.reason != "model_missing") return first
+        // The preferred model could not run here (a GPU or NPU build that fails to load is marked broken while this
+        // check runs): check with the model that replaces it now instead of letting the question through unchecked.
+        // Without this the first question after such a failure, e.g. Walking Aid's goal answer, skipped the filter.
+        val fallback = activeSpec(context)
+        return if (fallback.id != spec.id || fallback.fileName != spec.fileName) checkWith(context, pcm, flow, fallback) else first
+    }
+
+    private suspend fun checkWith(context: Context, pcm: ShortArray, flow: String, spec: SpeakerModelSpec): SpeakerCheck {
         val result = try {
             when {
                 withContext(Dispatchers.IO) { SpeakerModelStore.resolve(context, spec) } == null ->
@@ -226,9 +236,24 @@ object VoiceProfile {
                             ) { "No NPU build of ${spec.id} for this phone" }
                             NpuSpeakerEmbedder(spec, context, artifact, file)
                         } catch (error: Throwable) {
-                            // Stay on the CPU model from now on (this app build); fetch it if needed.
-                            Log.w(TAG, "NPU speaker model failed to load; using ${SpeakerModels.DEFAULT.id}: ${error.message}")
+                            // Skip the NPU from now on (this app build): the GPU model next (same template), else the
+                            // CPU model; fetch it if needed.
                             SpeakerModels.markNpuBroken(context)
+                            val next = SpeakerModels.preferred(context)
+                            Log.w(TAG, "NPU speaker model failed to load; using ${next.displayName}: ${error.message}")
+                            SpeakerModelDownloads.start(context, next)
+                            return@withLock null
+                        }.also { embedder = it }
+                    } else if (spec.gpu) {
+                        try {
+                            val frontEnd = checkNotNull(spec.frontEnd?.let { SpeakerModelStore.resolve(context, it) }) {
+                                "${spec.id} front end is not installed"
+                            }
+                            GpuSpeakerEmbedder(spec, context, file, frontEnd)
+                        } catch (error: Throwable) {
+                            // Stay on the CPU model from now on (this app build); fetch it if needed.
+                            Log.w(TAG, "GPU speaker model failed to load; using ${SpeakerModels.DEFAULT.id}: ${error.message}")
+                            SpeakerModels.markGpuBroken(context)
                             SpeakerModelDownloads.start(context, SpeakerModels.DEFAULT)
                             return@withLock null
                         }.also { embedder = it }

@@ -116,6 +116,7 @@ internal class OtaBleReadiness {
         }
         MyApplication.getInstance().hardwareVersion = deviceInfo.hardwareVersion.orEmpty()
         MyApplication.getInstance().firmwareVersion = deviceInfo.firmwareVersion.orEmpty()
+        com.fersaiyan.cyanbridge.devices.DeviceProfileStore.onHeyCyanFirmwareVersion(MyApplication.getInstance(), deviceInfo.firmwareVersion)
         Log.i(
             "Ota",
             "Fresh $stage readiness passed: ble=${deviceInfo.hardwareVersion}/${deviceInfo.firmwareVersion}, " +

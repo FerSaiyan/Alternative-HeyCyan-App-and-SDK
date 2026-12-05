@@ -6,6 +6,7 @@ import com.fersaiyan.cyanbridge.BuildConfig
 import com.fersaiyan.cyanbridge.ai.router.AiProviderPrefs
 import com.fersaiyan.cyanbridge.analytics.InstallationIdentity
 import com.fersaiyan.cyanbridge.shared.billing.BillingProvider
+import com.fersaiyan.cyanbridge.ui.localization.AppLanguagePreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -42,9 +43,11 @@ object ProSubscriptionRelayClient {
             }
     }
 
+    /** [modelPickerNote]: the server's localized note for below the model pickers (null from older servers). */
     data class ModelCatalog(
         val models: List<ModelOption>,
         val liveModes: List<LiveModeOption>,
+        val modelPickerNote: String? = null,
     )
 
     data class QuotaInfo(
@@ -95,10 +98,12 @@ object ProSubscriptionRelayClient {
         val candidates = listOf("/models", "/v1/models")
         val seen = linkedMapOf<String, ModelOption>()
         val seenLiveModes = linkedMapOf<String, LiveModeOption>()
+        var pickerNote: String? = null
 
         for (path in candidates) {
             val parsed = runCatching {
                 val json = requestGetJson(context, endpoint(context, path))
+                if (pickerNote == null) pickerNote = parseModelPickerNote(json)
                 parseModels(json) to parseLiveModes(json)
             }.getOrDefault(emptyList<ModelOption>() to emptyList())
             parsed.first.forEach { option ->
@@ -122,8 +127,13 @@ object ProSubscriptionRelayClient {
         ModelCatalog(
             models = seen.values.toList(),
             liveModes = resolveLiveModes(seenLiveModes.values.toList()),
+            modelPickerNote = pickerNote,
         )
     }
+
+    /** `model_picker_note` of /models (localized by Accept-Language); null when absent or blank. */
+    internal fun parseModelPickerNote(payload: JSONObject): String? =
+        payload.optString("model_picker_note").trim().takeIf { it.isNotEmpty() && it != "null" }
 
     fun fetchAvailableModels(context: Context): Result<List<ModelOption>> =
         fetchModelCatalog(context).map(ModelCatalog::models)
@@ -139,7 +149,7 @@ object ProSubscriptionRelayClient {
             id = "private",
             label = "Gemini Live Private",
             description = "Conversations are not used to train Google's models under its paid API terms. Standard Pro Live usage pricing applies.",
-            quotaMultiplier = 36,
+            quotaMultiplier = 9,
         ),
     )
 
@@ -563,6 +573,7 @@ object ProSubscriptionRelayClient {
         conn.readTimeout = READ_TIMEOUT_MS
         conn.setRequestProperty("Accept", "application/json")
         addAuthHeader(context, conn)
+        addLanguageHeader(context, conn)
 
         val code = conn.responseCode
         val stream = if (code in 200..299) conn.inputStream else conn.errorStream
@@ -596,6 +607,15 @@ object ProSubscriptionRelayClient {
             throw IllegalStateException("HTTP $code: $response")
         }
         return JSONObject(response.ifBlank { "{}" })
+    }
+
+    /** The app language, so the relay localizes its texts (e.g. /models' `model_picker_note`). */
+    private fun addLanguageHeader(context: Context, conn: HttpURLConnection) {
+        val tag = runCatching { AppLanguagePreferences.selected(context).languageTag }.getOrDefault("")
+            .ifBlank { java.util.Locale.getDefault().toLanguageTag() }
+        if (tag.isNotBlank()) conn.setRequestProperty("Accept-Language", tag)
+        // Catalog v2: the cheap models router is listed as cyanbridge/cheap (older apps get openrouter/free).
+        conn.setRequestProperty("X-CyanBridge-Catalog", "2")
     }
 
     private fun addAuthHeader(context: Context, conn: HttpURLConnection) {

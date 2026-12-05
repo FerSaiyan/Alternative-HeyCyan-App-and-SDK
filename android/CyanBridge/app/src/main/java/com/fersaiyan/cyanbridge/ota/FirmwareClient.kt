@@ -69,6 +69,26 @@ data class InstalledFirmwareVersions(
 
 internal fun isSha256Hex(value: String): Boolean = value.matches(Regex("[a-fA-F0-9]{64}"))
 
+/** A bare file name from the server: no path separators, nothing that resolves elsewhere. */
+internal fun isSafeFirmwareFilename(filename: String): Boolean =
+    filename.isNotBlank() &&
+        !filename.contains('/') &&
+        !filename.contains('\\') &&
+        File(filename).name == filename
+
+internal fun firmwareSha256Hex(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    FileInputStream(file).use { input ->
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        while (true) {
+            val read = input.read(buffer)
+            if (read <= 0) break
+            digest.update(buffer, 0, read)
+        }
+    }
+    return digest.digest().joinToString(separator = "") { byte -> "%02x".format(byte.toInt() and 0xff) }
+}
+
 /** Only this explicit relay contract may open the user-facing patch request flow. */
 internal const val FIRMWARE_PATCH_UNAVAILABLE_STATUS = 409
 internal const val FIRMWARE_PATCH_UNAVAILABLE_ERROR = "firmware_patch_unavailable"
@@ -112,6 +132,26 @@ internal fun firmwareRelayBaseUrl(context: Context): String =
         .takeUnless { it.isNullOrBlank() }
         ?: "https://cyanbridgelabs.com"
 
+/** The account's LED firmware accessibility request: none, pending, approved or declined. */
+data class LedAccessibilityVerification(
+    val status: String,
+    val reference: String?,
+    val supportEmail: String,
+    val declineReason: String?,
+    val message: String = "",
+) {
+    companion object {
+        fun fromJson(json: JSONObject) = LedAccessibilityVerification(
+            status = json.optString("status").ifBlank { "none" },
+            reference = json.optString("reference").takeIf { it.isNotBlank() && it != "null" },
+            supportEmail = json.optString("support_email").takeIf { it.isNotBlank() && it != "null" }
+                ?: com.fersaiyan.cyanbridge.shared.customization.CustomizationJson.SUPPORT_EMAIL,
+            declineReason = json.optString("decline_reason").takeIf { it.isNotBlank() && it != "null" },
+            message = json.optString("message"),
+        )
+    }
+}
+
 /**
  * Result of a firmware catalog lookup + download.
  */
@@ -125,6 +165,12 @@ sealed class FirmwareResult {
     ) : FirmwareResult()
 
     data class DebugAccessRequired(val message: String) : FirmwareResult()
+
+    /**
+     * The LED firmware (recording light off) is an accessibility accommodation: a person must approve the
+     * account first (`GET/POST /api/firmware/accessibility-verification`). [status]: none, pending or declined.
+     */
+    data class AccessibilityVerificationRequired(val verification: LedAccessibilityVerification) : FirmwareResult()
 
     data class Error(val message: String) : FirmwareResult()
 }
@@ -353,6 +399,11 @@ class FirmwareClient(
                         FirmwareResult.SubscriptionRequired(message, "expired", listOf("standard", "max"))
                     }
 
+                    "accessibility_verification_required" -> {
+                        Log.w(TAG, "  LED firmware needs the accessibility check (status=${json.optString("status")})")
+                        FirmwareResult.AccessibilityVerificationRequired(LedAccessibilityVerification.fromJson(json))
+                    }
+
                     "debug_firmware_access_required" -> {
                         Log.w(TAG, "  Debug firmware entitlement is missing")
                         FirmwareResult.DebugAccessRequired(message)
@@ -415,37 +466,6 @@ class FirmwareClient(
         }
     }
 
-    /**
-     * The HeyCyan Wi-Fi `.swu` a custom-firmware bundle names but does not carry (Pro customization):
-     * channel `led` resolves through the same exact-base LED path as the Patched LED OTA, `pure` finds
-     * the stock artifact in the pure catalog by its sha256. Either way the file must match
-     * [expectedSha256] and [expectedSizeBytes] from the bundle manifest.
-     */
-    fun fetchCustomizationWifiFirmware(
-        channel: String,
-        deviceVersions: InstalledFirmwareVersions,
-        expectedSha256: String,
-        expectedSizeBytes: Long,
-        outputDir: File,
-    ): FirmwareResult {
-        if (!isSha256Hex(expectedSha256) || expectedSizeBytes !in 1L..MAX_SERVER_FIRMWARE_SIZE_BYTES) {
-            return FirmwareResult.Error("The bundle's Wi-Fi firmware reference is invalid")
-        }
-        return when (channel) {
-            "led" -> when (val result = fetchAndDownload(deviceVersions, outputDir, OtaTarget.V821_WIFI, OtaFirmwareSource.STEALTH_CATALOG)) {
-                is FirmwareResult.Ready ->
-                    if (result.file.length() == expectedSizeBytes && sha256Hex(result.file).equals(expectedSha256, ignoreCase = true)) {
-                        result
-                    } else {
-                        result.file.delete()
-                        FirmwareResult.Error("The catalog's LED Wi-Fi firmware is not the one this build was tested with")
-                    }
-                else -> result
-            }
-            "pure" -> fetchPureArtifact(OtaTarget.V821_WIFI, expectedSha256, expectedSizeBytes, outputDir)
-            else -> FirmwareResult.Error("Unknown firmware channel: $channel")
-        }
-    }
 
     private fun fetchPureArtifact(
         target: OtaTarget,
@@ -509,7 +529,8 @@ class FirmwareClient(
         }
     }
 
-    private fun downloadFirmware(
+    /** HTTPS download into [outputDir]; returns the file only when its size and SHA-256 match. */
+    internal fun downloadFirmware(
         downloadUrl: String,
         filename: String,
         outputDir: File,
@@ -619,7 +640,7 @@ class FirmwareClient(
                 Log.e(TAG, "Firmware size mismatch: expected $expectedSizeBytes, got $totalRead")
                 return null
             }
-            val actualSha256 = sha256Hex(stagedFile)
+            val actualSha256 = firmwareSha256Hex(stagedFile)
             if (!actualSha256.equals(expectedSha256, ignoreCase = true)) {
                 Log.e(TAG, "Firmware SHA-256 mismatch; discarding staged download")
                 return null
@@ -664,13 +685,6 @@ class FirmwareClient(
         return builder.build().toString()
     }
 
-    private fun isSafeFirmwareFilename(filename: String): Boolean =
-        filename.isNotBlank() &&
-            !filename.contains('/') &&
-            !filename.contains('\\') &&
-            File(filename).name == filename
-
-
     private fun OtaTarget.serverTargetParameter(): String = when (this) {
         OtaTarget.V821_WIFI -> "v821"
         OtaTarget.JIELI_BLE -> "jieli"
@@ -693,19 +707,6 @@ class FirmwareClient(
             response.optString("ble_firmware_version", ""),
             deviceVersions.bleFirmwareVersion,
         )
-
-    private fun sha256Hex(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        FileInputStream(file).use { input ->
-            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-            while (true) {
-                val read = input.read(buffer)
-                if (read <= 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        return digest.digest().joinToString(separator = "") { byte -> "%02x".format(byte.toInt() and 0xff) }
-    }
 
     private data class HttpResponse(val statusCode: Int, val body: String)
 

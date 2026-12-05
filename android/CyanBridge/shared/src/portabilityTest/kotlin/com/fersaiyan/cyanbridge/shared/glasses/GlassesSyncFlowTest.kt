@@ -6,15 +6,18 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The Sync picker and Settings → Media sync offer three flows, labelled in every locale. */
+/** The Sync picker and Settings → Media sync offer four flows, labelled in every locale. */
 class GlassesSyncFlowTest {
     @Test
-    fun threeFlowsOnlyAdaptiveIsExperimentalAndUnknownStoredNamesAsk() {
+    fun fourFlowsAdaptiveAndHotspotAreExperimentalAndUnknownStoredNamesAsk() {
         assertEquals(
-            listOf(GlassesSyncFlow.OFFICIAL_HEYCYAN, GlassesSyncFlow.CUSTOM, GlassesSyncFlow.ADAPTIVE),
+            listOf(GlassesSyncFlow.OFFICIAL_HEYCYAN, GlassesSyncFlow.CUSTOM, GlassesSyncFlow.ADAPTIVE, GlassesSyncFlow.HOTSPOT),
             GlassesSyncFlow.entries,
         )
-        assertEquals(listOf(GlassesSyncFlow.ADAPTIVE), GlassesSyncFlow.entries.filter { it.experimental })
+        assertEquals(
+            listOf(GlassesSyncFlow.ADAPTIVE, GlassesSyncFlow.HOTSPOT),
+            GlassesSyncFlow.entries.filter { it.experimental },
+        )
         // Log and support-report labels stay comparable with v2.3.0.
         assertEquals("Custom flow", GlassesSyncFlow.CUSTOM.label)
         assertEquals("Adaptive flow", GlassesSyncFlow.ADAPTIVE.label)
@@ -32,6 +35,7 @@ class GlassesSyncFlowTest {
                 GlassesSyncFlow.OFFICIAL_HEYCYAN -> "official"
                 GlassesSyncFlow.CUSTOM -> "custom"
                 GlassesSyncFlow.ADAPTIVE -> "adaptive"
+                GlassesSyncFlow.HOTSPOT -> "hotspot"
             }
             listOf("sync_flow_${key}_title", "sync_flow_${key}_description")
         } + listOf(

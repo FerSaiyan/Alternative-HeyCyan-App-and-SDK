@@ -88,6 +88,39 @@ class SharedAppDatabaseTest {
         assertTrue(dao.search("umbrella").isEmpty())
     }
 
+    /** Android's framework SQLite has no FTS5: [MemoryFts.ensure] falls back to FTS4 and the DAO searches keep working. */
+    @Test
+    fun withoutFts5TheIndexIsFts4AndSearchStillWorks() = runBlocking {
+        val file = File(dir, "fts4-db")
+        val dao = open(file).memoryChunkDao()
+        val umbrella = dao.insert(MemoryChunk(source = "note", tsMs = 1, text = "blue umbrella by the door", createdAt = 1, updatedAt = 1))
+        try {
+            withConnection(file) { c ->
+                listOf("memory_chunks_ai", "memory_chunks_ad", "memory_chunks_au").forEach { c.execSQL("DROP TRIGGER $it") }
+                c.execSQL("DROP TABLE memory_chunks_fts")
+                MemoryFts.ensure(existingSql = { null }) { sql ->
+                    if ("fts5" in sql) error("no such module: fts5") // as on Android
+                    c.execSQL(sql)
+                }
+                assertTrue(c.textQuery("SELECT sql FROM sqlite_master WHERE name = 'memory_chunks_fts'").contains("fts4"))
+            }
+            assertEquals(MemoryFts.Module.FTS4, MemoryFts.module)
+            // Rows written before the index existed are found (rebuild), and new rows, updates and deletes stay in sync.
+            assertEquals(listOf(umbrella), dao.search("umbrella*").map { it.id })
+            val car = dao.insert(MemoryChunk(source = "note", tsMs = 2, text = "red car budget", createdAt = 2, updatedAt = 2))
+            val hits = dao.searchWithSnippet("umbrella* OR car*", 10)
+            assertEquals(setOf(umbrella, car), hits.map { it.id }.toSet())
+            assertTrue(hits.first { it.id == car }.snippet.contains("[car]"))
+            dao.insert(MemoryChunk(id = car, source = "note", tsMs = 3, text = "green bicycle", createdAt = 2, updatedAt = 3))
+            assertTrue(dao.search("car*").isEmpty())
+            assertEquals(listOf(car), dao.search("bicycle*").map { it.id })
+            dao.deleteBySource("note")
+            assertTrue(dao.search("umbrella* OR bicycle*").isEmpty())
+        } finally {
+            MemoryFts.module = MemoryFts.Module.FTS5
+        }
+    }
+
     @Test
     fun deleteCaptureSessionRemovesItsTranscriptionInOneTransaction() = runBlocking {
         val repository = CyanBridgeRepository(open(File(dir, "repo-db")))

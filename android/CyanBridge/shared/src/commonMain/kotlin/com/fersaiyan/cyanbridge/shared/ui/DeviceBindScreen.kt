@@ -1,5 +1,8 @@
 package com.fersaiyan.cyanbridge.shared.ui
 
+import com.fersaiyan.cyanbridge.shared.ui.ascii.RadarScene
+import com.fersaiyan.cyanbridge.shared.ui.ascii.AsciiGround
+import com.fersaiyan.cyanbridge.shared.ui.ascii.AsciiAnimation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -53,8 +56,8 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * User-facing pairing groups the closely-related consumer camera-glasses protocols.
- * HEY_CYAN is the UI sentinel for HeyCyan / EyeVue / TuneBuds / MoYoung. Tapping it
- * opens a second manual picker with the four concrete protocols; no automatic probing
+ * HEY_CYAN is the UI sentinel for HeyCyan / AQC / EyeVue / TuneBuds / MoYoung. Tapping it
+ * opens a second manual picker with the five concrete protocols; no automatic probing
  * is performed. The concrete choice is persisted as the selected class.
  */
 private val pairingChoices = listOf(
@@ -85,11 +88,14 @@ fun DeviceBindScreen(
     onSelectedClassChange: (DeviceClass) -> Unit,
     onConfirmConnection: () -> Unit,
     onConfirmManualProtocol: (DeviceClass) -> Unit = {},
+    /** AQC: HeyCyan protocol with hotspot media sync. Hosts without it connect AQC as HeyCyan. */
+    onConfirmAqcProtocol: () -> Unit = { onConfirmManualProtocol(DeviceClass.HEY_CYAN) },
     onDismissConnection: () -> Unit,
     onBack: () -> Unit,
 ) {
     var showManualProtocolPicker by remember { mutableStateOf(false) }
     var manualSelection by remember { mutableStateOf(DeviceClass.HEY_CYAN) }
+    var manualAqc by remember { mutableStateOf(false) }
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
@@ -164,15 +170,20 @@ fun DeviceBindScreen(
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         shape = MaterialTheme.shapes.extraLarge,
                     ) {
-                        Text(
-                            text = if (isScanning) {
-                                stringResource(Res.string.device_bind_looking)
-                            } else {
-                                stringResource(Res.string.device_bind_empty)
-                            },
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
-                        )
+                        Column {
+                            if (isScanning) {
+                                AsciiAnimation(RadarScene, Modifier.fillMaxWidth().padding(top = 16.dp, start = 12.dp, end = 12.dp), ground = AsciiGround.SecondaryContainer)
+                            }
+                            Text(
+                                text = if (isScanning) {
+                                    stringResource(Res.string.device_bind_looking)
+                                } else {
+                                    stringResource(Res.string.device_bind_empty)
+                                },
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
+                            )
+                        }
                     }
                 }
             } else {
@@ -279,6 +290,7 @@ fun DeviceBindScreen(
                                     -> hint
                                     else -> DeviceClass.HEY_CYAN
                                 }
+                                manualAqc = false
                                 showManualProtocolPicker = true
                             } else {
                                 onConfirmConnection()
@@ -323,13 +335,30 @@ fun DeviceBindScreen(
                         )
                         consumerProtocolChoices.forEach { type ->
                             FilterChip(
-                                selected = manualSelection == type,
-                                onClick = { manualSelection = type },
+                                selected = manualSelection == type && !manualAqc,
+                                onClick = {
+                                    manualSelection = type
+                                    manualAqc = false
+                                },
                                 label = { Text(localizedDeviceClass(type)) },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp),
                             )
+                            if (type == DeviceClass.HEY_CYAN) {
+                                // AQC (Prism Pro app) speaks the HeyCyan protocol; only media sync differs.
+                                FilterChip(
+                                    selected = manualAqc,
+                                    onClick = {
+                                        manualSelection = DeviceClass.HEY_CYAN
+                                        manualAqc = true
+                                    },
+                                    label = { Text(stringResource(Res.string.device_class_aqc)) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp),
+                                )
+                            }
                         }
                     }
                 },
@@ -337,7 +366,7 @@ fun DeviceBindScreen(
                     FilledTonalButton(
                         onClick = {
                             showManualProtocolPicker = false
-                            onConfirmManualProtocol(manualSelection)
+                            if (manualAqc) onConfirmAqcProtocol() else onConfirmManualProtocol(manualSelection)
                         },
                         modifier = Modifier.heightIn(min = 48.dp),
                         shapes = ButtonDefaults.shapes(),

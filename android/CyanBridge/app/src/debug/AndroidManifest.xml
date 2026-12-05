@@ -13,6 +13,12 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:label="CyanBridge HIL Tasker Import" />
+        <!-- Debug-only: the real dashboard with sample state (connected, Wi-Fi P2P sync) for the ASCII-animation walkthrough. -->
+        <activity
+            android:name=".showcase.AsciiShowcaseActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="CyanBridge ASCII Showcase" />
         <!-- Debug-only: arm/disarm the glasses BLE->TCP sim bridge over adb. -->
         <receiver
             android:name=".glassessim.GlassesSimBridgeReceiver"
@@ -29,5 +35,9 @@
                 <action android:name="com.fersaiyan.cyanbridge.debug.GEMINI_LIVE" />
             </intent-filter>
         </receiver>
+        <!-- Debug-only: drive Meta's MockDeviceKit (simulated Meta glasses + registration) over adb. -->
+        <receiver
+            android:name=".metasim.MetaDatSimReceiver"
+            android:exported="true" />
     </application>
 </manifest>

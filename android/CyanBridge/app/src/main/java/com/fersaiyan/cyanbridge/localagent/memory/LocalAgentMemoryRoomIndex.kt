@@ -71,11 +71,17 @@ object LocalAgentMemoryRoomIndex {
         }
     }
 
+    private val FTS_STOPWORDS = setOf(
+        "the", "and", "for", "with", "that", "this", "from", "what", "when", "where", "which", "how", "who", "why",
+        "about", "have", "has", "was", "were", "did", "does", "are", "you", "your", "can", "could", "would", "should",
+        "not", "but", "there", "their", "they", "them", "then", "than", "into", "onto", "our", "his", "her",
+    )
+
     /**
      * A simple keyword-to-FTS query normalizer.
      *
-     * For most plain text queries, we AND tokens and add prefix matching.
-     * Example: "open ai" -> "open* AND ai*".
+     * Meaningful words (3+ letters, no stopwords) become prefixes joined with OR; callers re-rank the hits.
+     * Example: "what about OpenAI pricing?" -> "openai* OR pricing*".
      */
     fun toFtsQuery(raw: String): String {
         val tokens = raw
@@ -87,14 +93,13 @@ object LocalAgentMemoryRoomIndex {
 
         if (tokens.isEmpty()) return ""
 
-        return tokens.joinToString(" AND ") { t ->
-            val cleaned = t.replace("\"", "").replace("'", "")
-            if (cleaned.endsWith("*") || cleaned.contains(":") || cleaned.equals("AND", true) || cleaned.equals("OR", true)) {
-                cleaned
-            } else {
-                "$cleaned*"
-            }
-        }
+        // Meaningful words as prefixes joined with OR (callers re-rank by token overlap); letters and digits only, so the
+        // expression is valid for both FTS5 and FTS4 (MemoryFts).
+        return tokens
+            .flatMap { it.lowercase().split(Regex("[^\\p{L}\\p{N}]+")) }
+            .filter { it.length >= 3 && it !in FTS_STOPWORDS }
+            .distinct()
+            .joinToString(" OR ") { "$it*" }
     }
 
     suspend fun searchScreenCaptures(

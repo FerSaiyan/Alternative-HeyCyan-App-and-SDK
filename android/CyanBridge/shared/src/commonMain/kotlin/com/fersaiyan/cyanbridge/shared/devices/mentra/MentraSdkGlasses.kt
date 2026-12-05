@@ -49,11 +49,16 @@ enum class MentraSdkModel(
         /** True for the Mentra SDK families with a display. */
         fun isDisplayGlasses(deviceClass: DeviceClass?): Boolean = forClass(deviceClass)?.hasDisplay == true
 
-        private val evenArmName = Regex("""^Even (G1|G2)_(\d+)_([LR])_""")
+        // A G1 arm always advertises the "Even " prefix; a G2 arm may omit it. The Mentra SDK's G2
+        // scanner only needs "G2" plus the _L_/_R_ arm marker (it takes the serial from the
+        // advertisement), so match "G2_<id>_L_…" with or without the prefix. Group 1 is "G1" only on
+        // the prefixed G1 branch; group 2 is "G2"; group 3 the pair id; group 4 the L/R arm.
+        private val evenArmName = Regex("""^(?:Even (G1)|(?:Even )?(G2))_(\d+)_([LR])_""")
 
         /**
          * The display model a BLE name belongs to, by the SDK scanners' own name rules: "Even G1_<id>_L_…"
-         * and "…_R_…" arms, "Even G2_<id>_L_…", "Nex1-…" or "MENTRA_DISPLAY_…", and NIMO's "nimo…".
+         * and "…_R_…" arms, "G2_<id>_L_…" (with or without the "Even " prefix), "Nex1-…" or
+         * "MENTRA_DISPLAY_…", and NIMO's "nimo…" (but not the "…_ble" ANCS side channel).
          * Never AR99: it is only recognized by its advertised project ID ([Ar99Advertisement]).
          */
         fun forAdvertisedName(advertisedName: String?): MentraSdkModel? {
@@ -61,7 +66,9 @@ enum class MentraSdkModel(
             if (name.isEmpty()) return null
             evenArmName.find(name)?.let { return if (it.groupValues[1] == "G1") G1 else G2 }
             if (name.startsWith("Nex1-") || name.startsWith("MENTRA_DISPLAY_")) return DISPLAY
-            if (name.lowercase().startsWith("nimo")) return NIMO
+            // The iOS ANCS peripheral advertises "nimo…_ble" but never hosts the data channel; skip it.
+            val lower = name.lowercase()
+            if (lower.startsWith("nimo") && !lower.endsWith("_ble")) return NIMO
             return null
         }
 
@@ -70,7 +77,7 @@ enum class MentraSdkModel(
          * shows only the left arm.
          */
         fun isSecondaryArm(advertisedName: String?): Boolean =
-            evenArmName.find(advertisedName?.trim().orEmpty())?.groupValues?.get(3) == "R"
+            evenArmName.find(advertisedName?.trim().orEmpty())?.groupValues?.get(4) == "R"
 
         /**
          * The name the SDK's scanner gives these glasses, when the BLE name tells it: the pair number
@@ -81,7 +88,7 @@ enum class MentraSdkModel(
         fun sdkNameFor(model: MentraSdkModel, advertisedName: String?): String? {
             val name = advertisedName?.trim().orEmpty().ifEmpty { return null }
             return when (model) {
-                G1 -> evenArmName.find(name)?.groupValues?.get(2)
+                G1 -> evenArmName.find(name)?.groupValues?.get(3)
                 DISPLAY, LIVE -> name
                 G2, NIMO, AR99 -> null
             }

@@ -9,7 +9,7 @@ class SpokenQuestionInstructionTest {
         val text = ImageQuestionDefaults.spokenQuestionInstruction("pt-BR")
         assertTrue(text.startsWith("You are the voice assistant in the user's smart glasses."))
         assertTrue("in the language they spoke (if unsure, in Portuguese)" in text)
-        assertTrue("Never repeat, quote or transcribe their words." in text)
+        assertTrue("Never repeat their words." in text)
         assertFalse("attached audio" in text)
     }
 

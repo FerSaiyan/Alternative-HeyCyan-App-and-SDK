@@ -15,7 +15,7 @@ cd "$repo_root/android/CyanBridge"
   --tests com.fersaiyan.cyanbridge.ui.MetaPairingScreenStateTest \
   --tests com.fersaiyan.cyanbridge.devices.metarayban.MetaDatRegistrationSupportTest
 
-# Pass both classes through one property; repeated Gradle properties overwrite each other.
+# Pass all classes through one property; repeated Gradle properties overwrite each other.
 # Retry once because hosted Android emulators can occasionally drop an instrumentation process
 # while remaining online. A deterministic test failure still fails on the second attempt.
 instrumentation_args=(
@@ -23,7 +23,7 @@ instrumentation_args=(
   --stacktrace
   -PtestAbi=x86_64
   :app:connectedDebugAndroidTest
-  -Pandroid.testInstrumentationRunnerArguments.class=com.fersaiyan.cyanbridge.ui.MetaPairingMockFlowTest,com.fersaiyan.cyanbridge.ui.MetaPairingScreenTest,com.fersaiyan.cyanbridge.devices.metarayban.MetaDatSdkMockTest
+  -Pandroid.testInstrumentationRunnerArguments.class=com.fersaiyan.cyanbridge.ui.MetaPairingMockFlowTest,com.fersaiyan.cyanbridge.ui.MetaPairingScreenTest,com.fersaiyan.cyanbridge.devices.metarayban.MetaDatSdkMockTest,com.fersaiyan.cyanbridge.devices.metarayban.MetaDatLifecycleTest
 )
 if ! ./gradlew "${instrumentation_args[@]}"; then
   echo "Mock DAT instrumentation failed; retrying once on the same emulator" >&2

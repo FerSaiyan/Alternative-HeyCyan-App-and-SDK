@@ -35,22 +35,17 @@ class MediaInferenceRoutingTest {
     }
 
     @Test
-    fun explicitProSelectionKeepsFreeGeminiLiveRoute() {
-        assertEquals(
-            AgentProviderType.PRO_SUBSCRIPTION,
-            MediaInferenceRouting.resolve(
-                preferred = AgentProviderType.PRO_SUBSCRIPTION,
-                localMediaAvailable = false,
-                proAvailable = false,
-            ),
-        )
-        assertEquals(
-            AgentProviderType.PRO_SUBSCRIPTION,
-            MediaInferenceRouting.resolve(
-                preferred = AgentProviderType.PRO_SUBSCRIPTION,
-                localMediaAvailable = true,
-                proAvailable = false,
-            ),
-        )
+    fun proAnswersOnlyWithAnActivePlan() {
+        listOf(true, false).forEach { localMedia ->
+            assertEquals(
+                AgentProviderType.PRO_SUBSCRIPTION,
+                MediaInferenceRouting.resolve(AgentProviderType.PRO_SUBSCRIPTION, localMedia, proAvailable = true),
+            )
+            // No automatic free Gemini Live without a plan: the question answers locally.
+            assertEquals(
+                AgentProviderType.LOCAL_AGENT,
+                MediaInferenceRouting.resolve(AgentProviderType.PRO_SUBSCRIPTION, localMedia, proAvailable = false),
+            )
+        }
     }
 }

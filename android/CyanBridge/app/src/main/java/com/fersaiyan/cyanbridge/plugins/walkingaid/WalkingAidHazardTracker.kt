@@ -49,6 +49,8 @@ class WalkingAidHazardTracker(
         var observationCount: Int = 1,
         var missedFrames: Int = 0,
         var state: HazardMotionState = HazardMotionState.NEW,
+        /** Recent (capture time, log box scale) samples: growth is measured over >= MIN_RATE_BASELINE_MS. */
+        val scaleHistory: ArrayDeque<Pair<Long, Float>> = ArrayDeque(),
     )
 
     private val tracks = linkedMapOf<Long, Track>()
@@ -122,7 +124,7 @@ class WalkingAidHazardTracker(
             label = detection.label,
             box = RectF(detection.boundingBox),
             lastSeenAtMs = capturedAtMs,
-        )
+        ).also { it.scaleHistory.addLast(capturedAtMs to logScale(detection.boundingBox)) }
         return detection.copy(
             trackId = id,
             approaching = false,
@@ -140,23 +142,28 @@ class WalkingAidHazardTracker(
         val elapsedSeconds = ((capturedAtMs - track.lastSeenAtMs).coerceAtLeast(1L) / 1000f)
             .coerceAtMost(MAX_MOTION_INTERVAL_SECONDS)
         val previousBox = RectF(track.box)
-        val cameraAdjustedPrevious = offset(
-            previousBox,
-            cameraMotion.deltaXNormalized * cameraMotion.confidence,
-            cameraMotion.deltaYNormalized * cameraMotion.confidence,
-        )
+        val cameraAdjustedPrevious = offset(previousBox, shiftX(cameraMotion), shiftY(cameraMotion))
         val measuredVelocityX = (centerX(detection.boundingBox) - centerX(cameraAdjustedPrevious)) / elapsedSeconds
         val measuredVelocityY = (centerY(detection.boundingBox) - centerY(cameraAdjustedPrevious)) / elapsedSeconds
-        track.velocityXPerSecond = blend(track.velocityXPerSecond, measuredVelocityX, VELOCITY_ALPHA)
-        track.velocityYPerSecond = blend(track.velocityYPerSecond, measuredVelocityY, VELOCITY_ALPHA)
+        val velocityAlpha = perSecondAlpha(elapsedSeconds, VELOCITY_TAU_SECONDS)
+        track.velocityXPerSecond = blend(track.velocityXPerSecond, measuredVelocityX, velocityAlpha)
+        track.velocityYPerSecond = blend(track.velocityYPerSecond, measuredVelocityY, velocityAlpha)
 
-        val previousScale = sqrt(area(previousBox).coerceAtLeast(MIN_BOX_AREA))
-        val currentScale = sqrt(area(detection.boundingBox).coerceAtLeast(MIN_BOX_AREA))
-        val measuredGrowthRate = ln(currentScale / previousScale) / elapsedSeconds
+        // Growth over a baseline of at least MIN_RATE_BASELINE_MS (the newest sample that old, else the oldest kept):
+        // at 2 frames/s that is the previous frame, as before; at 20 frames/s box jitter is no longer divided by 50 ms.
+        val currentLogScale = logScale(detection.boundingBox)
+        val reference = track.scaleHistory.lastOrNull { capturedAtMs - it.first >= MIN_RATE_BASELINE_MS }
+            ?: track.scaleHistory.first()
+        val baselineSeconds = ((capturedAtMs - reference.first).coerceAtLeast(1L) / 1000f)
+        val measuredGrowthRate = (currentLogScale - reference.second) / baselineSeconds
         track.logScaleRatePerSecond = if (track.observationCount <= 1) {
             measuredGrowthRate
         } else {
-            blend(track.logScaleRatePerSecond, measuredGrowthRate, SCALE_RATE_ALPHA)
+            blend(track.logScaleRatePerSecond, measuredGrowthRate, perSecondAlpha(elapsedSeconds, SCALE_RATE_TAU_SECONDS))
+        }
+        track.scaleHistory.addLast(capturedAtMs to currentLogScale)
+        while (track.scaleHistory.size > 1 && capturedAtMs - track.scaleHistory.first().first > SCALE_HISTORY_MS) {
+            track.scaleHistory.removeFirst()
         }
 
         track.state = when {
@@ -191,12 +198,19 @@ class WalkingAidHazardTracker(
             .coerceIn(MIN_PREDICTED_SCALE, MAX_PREDICTED_SCALE)
         val width = track.box.width() * scale
         val height = track.box.height() * scale
-        val cx = centerX(track.box) + track.velocityXPerSecond * elapsedSeconds +
-            cameraMotion.deltaXNormalized * cameraMotion.confidence
-        val cy = centerY(track.box) + track.velocityYPerSecond * elapsedSeconds +
-            cameraMotion.deltaYNormalized * cameraMotion.confidence
+        val cx = centerX(track.box) + track.velocityXPerSecond * elapsedSeconds + shiftX(cameraMotion)
+        val cy = centerY(track.box) + track.velocityYPerSecond * elapsedSeconds + shiftY(cameraMotion)
         return RectF(cx - width / 2f, cy - height / 2f, cx + width / 2f, cy + height / 2f)
     }
+
+    /**
+     * The whole measured camera shift. Confidence only gates it (the estimator already returns NONE below its
+     * threshold): scaling by confidence (typically 0.3-0.5) compensated about half of a correctly measured shift.
+     */
+    private fun shiftX(motion: CameraMotionEstimate): Float = if (motion.confidence > 0f) motion.deltaXNormalized else 0f
+    private fun shiftY(motion: CameraMotionEstimate): Float = if (motion.confidence > 0f) motion.deltaYNormalized else 0f
+
+    private fun logScale(box: RectF): Float = ln(sqrt(area(box).coerceAtLeast(MIN_BOX_AREA)))
 
     private fun offset(box: RectF, dx: Float, dy: Float): RectF =
         RectF(box.left + dx, box.top + dy, box.right + dx, box.bottom + dy)
@@ -218,13 +232,19 @@ class WalkingAidHazardTracker(
     private fun centerY(box: RectF): Float = (box.top + box.bottom) / 2f
     private fun area(box: RectF): Float = box.width().coerceAtLeast(0f) * box.height().coerceAtLeast(0f)
     private fun blend(previous: Float, measured: Float, alpha: Float): Float = previous * (1f - alpha) + measured * alpha
+    private fun perSecondAlpha(elapsedSeconds: Float, tauSeconds: Float): Float = 1f - exp(-elapsedSeconds / tauSeconds)
+
 
     companion object {
         private const val MIN_ASSOCIATION_IOU = 0.08f
         private const val MAX_CENTER_DISTANCE = 0.30f
         private const val MAX_MOTION_INTERVAL_SECONDS = 10f
-        private const val VELOCITY_ALPHA = 0.55f
-        private const val SCALE_RATE_ALPHA = 0.65f
+        // Smoothing per second, not per update: alpha = 1 - exp(-dt / tau). The time constants give the old per-update
+        // alphas (velocity 0.55, growth 0.65) at 2 frames/s, the rate the approach heuristic was validated at.
+        private const val VELOCITY_TAU_SECONDS = 0.626f
+        private const val SCALE_RATE_TAU_SECONDS = 0.476f
+        private const val MIN_RATE_BASELINE_MS = 450L
+        private const val SCALE_HISTORY_MS = 2_000L
         private const val MIN_PREDICTED_SCALE = 0.5f
         private const val MAX_PREDICTED_SCALE = 2f
         private const val MIN_BOX_AREA = 0.0001f

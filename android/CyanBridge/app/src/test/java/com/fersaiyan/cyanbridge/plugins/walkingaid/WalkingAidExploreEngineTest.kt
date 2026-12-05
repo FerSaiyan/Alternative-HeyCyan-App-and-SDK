@@ -20,10 +20,11 @@ class WalkingAidExploreEngineTest {
         engine.update(scene, 1_000, 1_000)
         assertNull(engine.nextAnnouncement(1_000))
         engine.update(scene, 1_700, 1_700)
+        // People outrank furniture.
         val first = requireNotNull(engine.nextAnnouncement(1_700))
-        assertEquals(ExploreObjectGroup("chair", "center", 1), first.group)
+        assertEquals(ExploreObjectGroup("person", "center", 2), first.group)
         engine.complete(first)
-        assertEquals(ExploreObjectGroup("person", "center", 2), engine.nextAnnouncement(1_700)?.group)
+        assertEquals(ExploreObjectGroup("chair", "center", 1), engine.nextAnnouncement(1_700)?.group)
     }
 
     @Test
@@ -61,14 +62,100 @@ class WalkingAidExploreEngineTest {
     }
 
     @Test
-    fun sustainedDisappearanceAllowsAnnouncementOnReturn() {
-        confirm(scene("person"))
+    fun anObjectReturningToTheSamePlaceIsRememberedButNotAfterTheMemoryWindow() {
+        val engine = WalkingAidExploreEngine(memoryMs = 5_000L)
+        engine.update(scene("person"), 1_000, 1_000)
+        engine.update(scene("person"), 1_700, 1_700)
         engine.complete(requireNotNull(engine.nextAnnouncement(1_700)))
         engine.update(scene(), 2_000, 2_000)
         engine.update(scene(), 2_700, 2_700)
         engine.update(scene("person"), 3_000, 3_000)
         engine.update(scene("person"), 3_700, 3_700)
+        assertNull("the same person came back within the memory window", engine.nextAnnouncement(3_700))
+        // Gone longer than the memory, and back after the 20 s in which the same words are not repeated.
+        engine.update(scene(), 4_000, 4_000)
+        engine.update(scene(), 29_500, 29_500)
+        engine.update(scene("person"), 30_000, 30_000)
+        engine.update(scene("person"), 30_700, 30_700)
+        assertNotNull(engine.nextAnnouncement(30_700))
+    }
+
+    @Test
+    fun headTurnShiftsDescribedObjectsWithoutRepeatingAndAnnouncesWhatCameIntoView() {
+        val turn = CameraMotionEstimate(deltaXNormalized = -0.15f, confidence = 0.5f)
+        engine.update(objects(obj("person", 0.5f)), 1_000, 1_000)
+        engine.update(objects(obj("person", 0.5f)), 1_700, 1_700)
+        engine.complete(requireNotNull(engine.nextAnnouncement(1_700)))
+        // The head turns right: the person slides left, a car enters on the right.
+        engine.update(objects(obj("person", 0.35f)), 1_900, 1_900, turn)
+        engine.update(objects(obj("person", 0.2f, trackId = 7), obj("car", 0.85f)), 2_100, 2_100, turn.copy(deltaXNormalized = -0.15f))
+        engine.update(objects(obj("person", 0.2f, trackId = 8), obj("car", 0.85f)), 2_800, 2_800, CameraMotionEstimate.NONE)
+        val next = requireNotNull(engine.nextAnnouncement(2_800))
+        assertEquals(ExploreObjectGroup("car", "right", 1), next.group)
+        engine.complete(next)
+        assertNull("the person was already described", engine.nextAnnouncement(2_800))
+        // Turning back: the person returns to the centre, still known.
+        val back = CameraMotionEstimate(deltaXNormalized = 0.15f, confidence = 0.5f)
+        engine.update(objects(obj("person", 0.35f, trackId = 9)), 3_000, 3_000, back)
+        engine.update(objects(obj("person", 0.5f, trackId = 10)), 3_200, 3_200, back)
+        engine.update(objects(obj("person", 0.5f, trackId = 10)), 3_900, 3_900)
+        assertNull(engine.nextAnnouncement(3_900))
+    }
+
+    @Test
+    fun afterAFastHeadTurnTheMotionEstimateMissedNoMoreOfAKindThanSeenIsNew() {
+        // Slow detection: the estimate saturates and even points the wrong way while the head turns back.
+        val wrong = CameraMotionEstimate(deltaXNormalized = -0.29f, confidence = 0.4f)
+        val cars = objects(obj("car", 0.2f), obj("car", 0.5f), obj("car", 0.8f))
+        engine.update(cars, 1_000, 1_000)
+        engine.update(cars, 1_700, 1_700)
+        engine.complete(requireNotNull(engine.nextAnnouncement(1_700)))
+        while (engine.nextAnnouncement(1_700)?.also(engine::complete) != null) Unit
+        // The same three cars, now at other positions and with new track ids, during the turn.
+        val shifted = objects(obj("car", 0.1f, trackId = 40), obj("car", 0.45f, trackId = 41), obj("car", 0.9f, trackId = 42))
+        engine.update(shifted, 2_000, 2_000, wrong)
+        engine.update(shifted, 2_700, 2_700, wrong)
+        assertNull("the same number of cars after a head turn is not news", engine.nextAnnouncement(2_700))
+        // A fourth car is.
+        val more = objects(obj("car", 0.1f, trackId = 40), obj("car", 0.3f, trackId = 43), obj("car", 0.45f, trackId = 41), obj("car", 0.9f, trackId = 42))
+        engine.update(more, 3_000, 3_000, wrong)
+        engine.update(more, 3_700, 3_700, wrong)
         assertNotNull(engine.nextAnnouncement(3_700))
+    }
+
+    @Test
+    fun aSecondOfAKindIsATotalAndTheSameWordsAreNotRepeatedSoon() {
+        engine.update(objects(obj("person", 0.5f)), 1_000, 1_000)
+        engine.update(objects(obj("person", 0.5f)), 1_700, 1_700)
+        engine.complete(requireNotNull(engine.nextAnnouncement(1_700)))
+        // Another person comes into view on the left: "2 people around you", not a second "person ...".
+        val two = objects(obj("person", 0.5f), obj("person", 0.15f))
+        engine.update(two, 2_000, 2_000)
+        engine.update(two, 2_700, 2_700)
+        val next = requireNotNull(engine.nextAnnouncement(2_700))
+        assertEquals(ExploreObjectGroup("person", "around", 2), next.group)
+        engine.complete(next)
+        // A flickering third box that leaves and the same two people again: the same words are not said again soon.
+        engine.update(objects(obj("person", 0.5f), obj("person", 0.85f)), 3_000, 3_000)
+        engine.update(objects(obj("person", 0.5f), obj("person", 0.85f)), 9_700, 9_700)
+        val again = engine.nextAnnouncement(9_700)
+        assertTrue("repeated ${again?.group}", again == null || again.group != ExploreObjectGroup("person", "around", 2))
+    }
+
+    @Test
+    fun wornAccessoriesAndTinyObjectsAreNotNarratedAndImportantThingsComeFirst() {
+        val detections = objects(
+            obj("person", 0.5f),
+            DetectedObject("tie", 0.9f, RectF(0.47f, 0.4f, 0.53f, 0.6f), "center", trackId = 2),
+            DetectedObject("cup", 0.9f, RectF(0.1f, 0.5f, 0.15f, 0.55f), "left", trackId = 3),
+            DetectedObject("chair", 0.9f, RectF(0.3f, 0.3f, 0.7f, 0.95f), "center", trackId = 4),
+            DetectedObject("car", 0.9f, RectF(0.8f, 0.5f, 0.95f, 0.6f), "right", trackId = 5),
+        )
+        engine.update(detections, 1_000, 1_000)
+        engine.update(detections, 1_700, 1_700)
+        val spoken = generateSequence { engine.nextAnnouncement(1_700)?.also(engine::complete) }.map { it.group.label }.toList()
+        // A person ahead, then a (smaller) car, then furniture, although the chair is the biggest box.
+        assertEquals(listOf("person", "car", "chair"), spoken)
     }
 
     @Test
@@ -103,19 +190,13 @@ class WalkingAidExploreEngineTest {
     }
 
     @Test
-    fun completionSurvivesUnrelatedSceneChangesButNotRemovalAndReturn() {
+    fun completionSurvivesUnrelatedSceneChanges() {
         confirm(scene("person"))
         val person = requireNotNull(engine.nextAnnouncement(1_700))
         engine.update(scene("person", "chair"), 2_000, 2_000)
         engine.update(scene("person", "chair"), 2_700, 2_700)
         engine.complete(person)
         assertEquals("chair", engine.nextAnnouncement(2_700)?.group?.label)
-        engine.update(scene(), 3_000, 3_000)
-        engine.update(scene(), 3_700, 3_700)
-        engine.update(scene("person"), 4_000, 4_000)
-        engine.update(scene("person"), 4_700, 4_700)
-        engine.complete(person)
-        assertNotNull(engine.nextAnnouncement(4_700))
     }
 
     @Test
@@ -127,10 +208,33 @@ class WalkingAidExploreEngineTest {
         assertNull(engine.nextAnnouncement(1_800))
     }
 
+    @Test
+    fun twoSlotSentencePairsAheadWithASideGroupAndIsHeardOnlyWhenComplete() {
+        val detections = objects(obj("person", 0.5f, 1), obj("car", 0.85f, 2), obj("chair", 0.45f, 3))
+        engine.update(detections, 1_000, 1_000)
+        engine.update(detections, 1_700, 1_700)
+        // The most important group, paired with the best group in another direction (not the chair); ahead first.
+        val pair = engine.nextAnnouncements(1_700, max = 2)
+        assertEquals(listOf(ExploreObjectGroup("person", "center", 1), ExploreObjectGroup("car", "right", 1)), pair.map { it.group })
+        assertEquals(0.85f, pair[1].centerX!!, 0.001f)
+        // Interrupted: neither group is heard, the same pair is offered again.
+        assertEquals(pair, engine.nextAnnouncements(1_800, max = 2))
+        pair.forEach(engine::complete)
+        // One group per sentence keeps the old order; nothing in another direction is left to pair with.
+        assertEquals(listOf(ExploreObjectGroup("chair", "center", 1)), engine.nextAnnouncements(1_800, max = 2).map { it.group })
+    }
+
     private fun confirm(detection: DetectionResult) {
         engine.update(detection, 1_000, 1_000)
         engine.update(detection, 1_700, 1_700)
     }
+
+    private fun objects(vararg objects: DetectedObject) = DetectionResult(objects = objects.toList())
+
+    private fun obj(label: String, centerX: Float, trackId: Long? = null) = DetectedObject(
+        label, 0.9f, RectF(centerX - 0.08f, 0.3f, centerX + 0.08f, 0.8f),
+        when { centerX < 0.33f -> "left"; centerX > 0.67f -> "right"; else -> "center" }, trackId = trackId,
+    )
 
     private fun scene(vararg labels: String) = DetectionResult(objects = labels.mapIndexed { index, label ->
         DetectedObject(label, 0.9f, RectF(0.3f, 0.2f, 0.7f, 0.8f), "center", trackId = index.toLong())

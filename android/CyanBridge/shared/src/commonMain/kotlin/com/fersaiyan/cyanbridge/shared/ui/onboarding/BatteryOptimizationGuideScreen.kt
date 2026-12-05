@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.ui.onboarding
 
+import com.fersaiyan.cyanbridge.shared.ui.ascii.BatteryScene
+import com.fersaiyan.cyanbridge.shared.ui.ascii.AsciiHeroPanel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -48,10 +50,7 @@ fun BatteryOptimizationGuideScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Spacer(Modifier.height(10.dp))
-                Box(Modifier.size(78.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                    contentAlignment = Alignment.Center) {
-                    Icon(AppIcon.Battery.imageVector(), null, Modifier.size(42.dp), tint = MaterialTheme.colorScheme.primary)
-                }
+                AsciiHeroPanel(BatteryScene)
                 Spacer(Modifier.height(20.dp))
                 Text(stringResource(Res.string.onboarding_battery_headline),
                     style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)

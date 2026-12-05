@@ -18,6 +18,9 @@ internal object OcrModelStore {
     private const val TAG = "OcrModelStore"
     private const val DIR = "ocr"
 
+    /** Tests: open the reader without this phone's NPU builds (GPU, then CPU). */
+    @androidx.annotation.VisibleForTesting @Volatile var skipNpu = false
+
     /** CPU/GPU detector, recognizer and dictionaries ([NpuArtifacts.Artifact] reused for its download fields). */
     internal val cpuFiles: List<NpuArtifacts.Artifact> get() = NpuArtifactList.cpuOcr
 
@@ -52,19 +55,36 @@ internal object OcrModelStore {
         }
     }
 
-    /** The reader for this phone (NPU where installed, else CPU), or null until [install] has run. */
+    /**
+     * The reader for this phone, or null until [install] has run. Each net is the first of NPU (where installed),
+     * GPU, CPU that opens, with the later ones as runtime fallbacks ([FallbackOcrNet]).
+     */
     fun open(context: Context): PpOcrEngine? {
         if (!isInstalled(context)) return null
         val cpuDet = cpuFiles.first { it.model == NpuArtifacts.Model.OCR_DET }
         val cpuRec = cpuFiles.first { it.model == NpuArtifacts.Model.OCR_REC }
         val npuDet = NpuArtifacts.forDevice(context, NpuArtifacts.Model.OCR_DET)
+            ?.takeIf { !skipNpu && NpuArtifactDownloader.isInstalled(file(context, it), it) }
         val npuRec = NpuArtifacts.forDevice(context, NpuArtifacts.Model.OCR_REC)
-        val det = PpOcrEngine.npuNet(context, npuDet, npuDet?.let { file(context, it) }?.takeIf { NpuArtifactDownloader.isInstalled(it, npuDet) })
-            ?: CpuOcrNet(file(context, cpuDet), cpuDet.outputs.single().elements)
-        val recArtifact = npuRec?.takeIf { NpuArtifactDownloader.isInstalled(file(context, it), it) }
-        val rec = PpOcrEngine.npuNet(context, recArtifact, recArtifact?.let { file(context, it) })
-            ?: CpuOcrNet(file(context, cpuRec), cpuRec.outputs.single().elements)
-        val classes = ((if (rec is NpuOcrNet) recArtifact else cpuRec)!!.outputs.single().shape.last())
+            ?.takeIf { !skipNpu && NpuArtifactDownloader.isInstalled(file(context, it), it) }
+        val detMap = cpuDet.outputs.single().elements
+        val cpuClasses = cpuRec.outputs.single().shape.last()
+        fun cpuOrGpu(artifact: NpuArtifacts.Artifact, classes: Int) = listOf<Pair<Int, () -> OcrNet?>>(
+            classes to { PpOcrEngine.gpuNet(context, file(context, artifact), artifact.inputs.single().elements) },
+            classes to { CpuOcrNet(file(context, artifact), artifact.outputs.single().elements) },
+        )
+        val det = FallbackOcrNet.open(
+            listOfNotNull<Pair<Int, () -> OcrNet?>>(npuDet?.let { a -> detMap to { PpOcrEngine.npuNet(context, a, file(context, a)) } }) +
+                cpuOrGpu(cpuDet, detMap),
+        )?.first ?: return null
+        val (rec, classes) = FallbackOcrNet.open(
+            listOfNotNull<Pair<Int, () -> OcrNet?>>(
+                npuRec?.let { a -> a.outputs.single().shape.last() to { PpOcrEngine.npuNet(context, a, file(context, a)) } },
+            ) + cpuOrGpu(cpuRec, cpuClasses),
+        ) ?: run {
+            det.close()
+            return null
+        }
         val dictionary = cpuFiles.firstOrNull { it.model == NpuArtifacts.Model.OCR_DICT && it.outputs.single().shape.last() == classes }
             ?: run {
                 Log.w(TAG, "No dictionary for a $classes-class recognizer")

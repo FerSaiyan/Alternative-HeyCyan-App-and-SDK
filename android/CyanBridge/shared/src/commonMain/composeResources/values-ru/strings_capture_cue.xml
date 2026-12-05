@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Capture-cue options (recording light / camera sound off): accessibility only, checked by a person. -->
+    <string name="capture_cue_note">Только для незрячих и слабовидящих людей, которым это нужно для доступности. Каждый запрос проверяет человек, прежде чем что-либо будет создано. После отправки пришлите на suporte_tech@cyanbridgelabs.com подтверждение нарушения зрения с кодом запроса. Вы отвечаете за то, чтобы это было законно там, где вы пользуетесь очками.</string>
+    <string name="capture_cue_attest">Я незрячий или слабовидящий, и мне это нужно. Отключать это законно там, где я буду пользоваться очками.</string>
+    <string name="capture_cue_country">Страна, где вы будете пользоваться очками</string>
+</resources>

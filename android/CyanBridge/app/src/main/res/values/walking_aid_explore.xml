@@ -95,5 +95,47 @@
     <plurals name="walking_aid_object_teddy_bear"><item quantity="one">teddy bear</item><item quantity="other">teddy bears</item></plurals>
     <plurals name="walking_aid_object_hair_drier"><item quantity="one">hair dryer</item><item quantity="other">hair dryers</item></plurals>
     <plurals name="walking_aid_object_toothbrush"><item quantity="one">toothbrush</item><item quantity="other">toothbrushes</item></plurals>
+    <plurals name="walking_aid_object_traffic_sign"><item quantity="one">traffic sign</item><item quantity="other">traffic signs</item></plurals>
+    <plurals name="walking_aid_object_stairs"><item quantity="one">stairs</item><item quantity="other">flights of stairs</item></plurals>
+    <plurals name="walking_aid_object_door"><item quantity="one">door</item><item quantity="other">doors</item></plurals>
+    <plurals name="walking_aid_object_pole"><item quantity="one">pole</item><item quantity="other">poles</item></plurals>
+    <plurals name="walking_aid_object_bollard"><item quantity="one">bollard</item><item quantity="other">bollards</item></plurals>
+    <plurals name="walking_aid_object_tree"><item quantity="one">tree</item><item quantity="other">trees</item></plurals>
+    <plurals name="walking_aid_object_trash_can"><item quantity="one">trash can</item><item quantity="other">trash cans</item></plurals>
+    <plurals name="walking_aid_object_traffic_cone"><item quantity="one">traffic cone</item><item quantity="other">traffic cones</item></plurals>
+    <plurals name="walking_aid_object_road_barrier"><item quantity="one">barrier</item><item quantity="other">barriers</item></plurals>
+    <plurals name="walking_aid_object_guard_rail"><item quantity="one">guardrail</item><item quantity="other">guardrails</item></plurals>
+    <plurals name="walking_aid_object_manhole"><item quantity="one">manhole</item><item quantity="other">manholes</item></plurals>
+    <plurals name="walking_aid_object_crosswalk"><item quantity="one">crosswalk</item><item quantity="other">crosswalks</item></plurals>
+    <plurals name="walking_aid_object_tactile_paving"><item quantity="one">tactile paving</item><item quantity="other">strips of tactile paving</item></plurals>
+    <plurals name="walking_aid_object_electrical_box"><item quantity="one">electrical box</item><item quantity="other">electrical boxes</item></plurals>
+    <plurals name="walking_aid_object_bicycle_rack"><item quantity="one">bike rack</item><item quantity="other">bike racks</item></plurals>
+    <plurals name="walking_aid_object_street_light"><item quantity="one">street light</item><item quantity="other">street lights</item></plurals>
+    <plurals name="walking_aid_object_bus_stop"><item quantity="one">bus stop</item><item quantity="other">bus stops</item></plurals>
+    <plurals name="walking_aid_object_table"><item quantity="one">table</item><item quantity="other">tables</item></plurals>
+    <plurals name="walking_aid_object_elevator"><item quantity="one">elevator</item><item quantity="other">elevators</item></plurals>
+    <plurals name="walking_aid_object_escalator"><item quantity="one">escalator</item><item quantity="other">escalators</item></plurals>
+    <plurals name="walking_aid_object_handrail"><item quantity="one">handrail</item><item quantity="other">handrails</item></plurals>
+    <string name="walking_aid_detector_upgrade_title">Better walking detector</string>
+    <string name="walking_aid_detector_upgrade_message">A new detector (%1$d MB) recognises stairs, poles, bollards, crosswalks, doors and 30 more things on the way, and is more accurate. Download it now?</string>
     <plurals name="walking_aid_object_unknown"><item quantity="one">object</item><item quantity="other">objects</item></plurals>
+    <string name="walking_aid_warning_approaching">Warning: %1$s approaching, %2$s!</string>
+    <string name="walking_aid_warning_ground">Caution: step or curb ahead.</string>
+    <string name="walking_aid_safety_notice">Safety notice: check your path carefully.</string>
+    <string name="walking_aid_position_around">around you</string>
+
+    <!-- Directions as clock hours (12 = ahead, 1-3 right, 9-11 left). -->
+    <plurals name="walking_aid_position_clock">
+        <item quantity="one">at %d o\'clock</item>
+        <item quantity="other">at %d o\'clock</item>
+    </plurals>
+    <string name="walking_aid_fast_narration">Fast narration</string>
+    <string name="walking_aid_fast_narration_description">Shorter pauses, and two things in one sentence.</string>
+    <string name="walking_aid_directions">Directions</string>
+    <string name="walking_aid_directions_sides">Left / right</string>
+    <string name="walking_aid_directions_clock">Clock</string>
+    <string name="walking_aid_phone_vibration">Vibrate the phone for urgent warnings</string>
+    <string name="walking_aid_depth_upgrade_title">Faster depth model</string>
+    <string name="walking_aid_depth_upgrade_message">A new depth model (%1$d MB) makes curb and step warnings work during live video and is much faster on this phone. Download it now?</string>
+    <string name="walking_aid_depth_upgrade_download">Download</string>
 </resources>

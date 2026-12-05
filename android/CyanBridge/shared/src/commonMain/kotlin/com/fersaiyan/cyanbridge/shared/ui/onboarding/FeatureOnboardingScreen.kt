@@ -1,5 +1,10 @@
 package com.fersaiyan.cyanbridge.shared.ui.onboarding
 
+import com.fersaiyan.cyanbridge.shared.ui.ascii.PadlockScene
+import com.fersaiyan.cyanbridge.shared.ui.ascii.AsciiScene
+import com.fersaiyan.cyanbridge.shared.ui.ascii.AsciiHeroPanel
+import com.fersaiyan.cyanbridge.shared.ui.ascii.AsciiGround
+import com.fersaiyan.cyanbridge.shared.ui.ascii.AsciiAnimation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -47,6 +52,8 @@ fun FeatureOnboardingScreen(
     permissionCards: List<OnboardingPermissionCard> = emptyList(),
     showFindGlassesButton: Boolean = false,
     icon: AppIcon? = null,
+    /** An ASCII scene for this step's hero slot; null keeps the icon circle. */
+    hero: AsciiScene? = null,
     onRequestGlassesConnectionPermission: () -> Unit, onRequestStoragePermission: () -> Unit,
     onFindGlasses: () -> Unit = {},
     onOpenSourceRepository: () -> Unit, onChoiceSelected: (String) -> Unit = {},
@@ -56,6 +63,7 @@ fun FeatureOnboardingScreen(
     if (showBluetoothSkipWarning) {
         AlertDialog(
             onDismissRequest = onDismissBluetoothSkip,
+            icon = { AsciiAnimation(PadlockScene, Modifier.width(132.dp), ground = AsciiGround.SurfaceContainerHigh) },
             title = { Text(bluetoothSkipWarningTitle, fontWeight = FontWeight.Bold) },
             text = { Text(bluetoothSkipWarningBody) },
             confirmButton = { TextButton(onConfirmBluetoothSkip, shapes = ButtonDefaults.shapes()) { Text(bluetoothSkipConfirmLabel) } },
@@ -84,7 +92,7 @@ fun FeatureOnboardingScreen(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(Modifier.size(72.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                if (hero != null) AsciiHeroPanel(hero) else Box(Modifier.size(72.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
                     contentAlignment = Alignment.Center) {
                     Icon(
                         (icon ?: if (choices.isNotEmpty()) AppIcon.Model else AppIcon.Glasses).imageVector(), null,

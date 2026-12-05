@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Capture-cue options (recording light / camera sound off): accessibility only, checked by a person. -->
+    <string name="capture_cue_note">Solo per persone cieche o ipovedenti che lo usano per accessibilità. Una persona controlla ogni richiesta prima di creare qualsiasi cosa. Dopo l'invio, manda per e-mail una prova della tua disabilità visiva a suporte_tech@cyanbridgelabs.com con il codice della richiesta. Sei responsabile di verificare che sia legale dove usi gli occhiali.</string>
+    <string name="capture_cue_attest">Sono cieco o ipovedente e ne ho bisogno. Disattivarli è legale dove userò gli occhiali.</string>
+    <string name="capture_cue_country">Paese in cui userai gli occhiali</string>
+</resources>

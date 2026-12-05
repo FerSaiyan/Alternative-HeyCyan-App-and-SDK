@@ -1,6 +1,9 @@
 package com.fersaiyan.cyanbridge.ui
 
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.isDialog
@@ -13,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import com.fersaiyan.cyanbridge.devices.metarayban.MetaRaybanManager
 import com.fersaiyan.cyanbridge.devices.metarayban.MetaAccessState
 import com.fersaiyan.cyanbridge.ui.theme.CyanBridgeTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -67,24 +71,6 @@ class MetaPairingScreenTest {
         }
         composeRule.onNodeWithText("Continue").performClick()
         composeRule.onNodeWithText("Allow permissions in Android settings").assertIsDisplayed()
-    }
-
-    @Test
-    fun logDisconnectedErrorOpensMetaAiInsteadOfRequestingAnotherPermission() {
-        var opened = false
-        composeRule.setContent {
-            CyanBridgeTheme {
-                MetaPairingScreen(
-                    MetaPairingScreenState(lastError = "cameraPermission: All discovered devices are powered off or disconnected"),
-                    {}, { opened = true }, {}, {}, {},
-                )
-            }
-        }
-        composeRule.onNodeWithText("Continue").performClick()
-        composeRule.onNodeWithText("Reconnect your Meta glasses").assertIsDisplayed()
-        // Select the dialog button rather than the card's Open Meta AI button.
-        composeRule.onNode(hasText("Open Meta AI") and hasAnyAncestor(isDialog())).performClick()
-        composeRule.runOnIdle { assertTrue(opened) }
     }
 
     @Test
@@ -144,107 +130,48 @@ class MetaPairingScreenTest {
         composeRule.runOnIdle { assertTrue(clicked) }
     }
 
+    /** Each kind of failure opens its dialog, and the dialog's button reaches the matching screen action. */
     @Test
-    fun missingMetaAiShowsInstallDialogAfterNotice() {
-        var installClicked = false
+    fun issueDialogsLeadToTheirActions() {
+        val state = mutableStateOf(MetaPairingScreenState())
+        val calls = mutableListOf<String>()
         composeRule.setContent {
             CyanBridgeTheme {
                 MetaPairingScreen(
-                    state = MetaPairingScreenState(metaAiInstalled = false),
-                    onBack = {},
-                    onOpenMetaAi = { installClicked = true },
-                    onPrimaryAction = {},
-                    onRetryPairing = {},
-                    onSendDiagnostics = {},
+                    state.value, onBack = {}, onOpenMetaAi = { calls += "metaAi" }, onPrimaryAction = { calls += "primary" },
+                    onRetryPairing = { calls += "retry" }, onSendDiagnostics = { calls += "logs" },
+                    onRequestAccess = { calls += "access" }, onUpdateGlasses = { calls += "update" },
                 )
             }
         }
-
         composeRule.onNodeWithText("Continue").performClick()
-        composeRule.onNodeWithText("Meta AI is required").assertIsDisplayed()
-        composeRule.onNodeWithText("Send logs").assertDoesNotExist()
-        composeRule.onNodeWithText("Install Meta AI").performClick()
-        composeRule.runOnIdle { assertTrue(installClicked) }
-    }
-
-    @Test
-    fun registeredWithoutDatDeviceShowsActionableDialog() {
-        var diagnosticsClicked = false
-        composeRule.setContent {
-            CyanBridgeTheme {
-                MetaPairingScreen(
-                    state = MetaPairingScreenState(
-                        androidCameraGranted = true,
-                        nearbyDevicesGranted = true,
-                        initialized = true,
-                        registrationState = MetaRaybanManager.RegistrationState.REGISTERED,
-                        availableDeviceCount = 0,
-                        guidance = "Registration is complete, but DAT has not exposed a device yet.",
-                    ),
-                    onBack = {},
-                    onOpenMetaAi = {},
-                    onPrimaryAction = {},
-                    onRetryPairing = {},
-                    onSendDiagnostics = { diagnosticsClicked = true },
-                )
-            }
+        val ready = MetaPairingScreenState(androidCameraGranted = true, nearbyDevicesGranted = true, initialized = true)
+        data class Row(val state: MetaPairingScreenState, val title: String, val button: String, val call: String, val logs: Boolean = true)
+        listOf(
+            // A log's disconnected glasses: Meta AI, not another permission request.
+            Row(MetaPairingScreenState(lastError = "cameraPermission: All discovered devices are powered off or disconnected"),
+                "Reconnect your Meta glasses", "Open Meta AI", "metaAi"),
+            // A setup step, not a failure: no Send logs.
+            Row(MetaPairingScreenState(metaAiInstalled = false), "Meta AI is required", "Install Meta AI", "metaAi", logs = false),
+            Row(ready.copy(registrationState = MetaRaybanManager.RegistrationState.REGISTERED,
+                guidance = "Registration is complete, but DAT has not exposed a device yet."), "No Meta glasses paired", "Send logs", "logs"),
+            Row(MetaPairingScreenState(lastError = "registration: opaque sdk failure 42"), "We could not finish Meta pairing", "Try again", "retry"),
+            Row(ready.copy(metaAccessState = MetaAccessState.NEEDS_META_INVITE), "Meta access required", "Request access", "access"),
+            Row(ready.copy(registrationState = MetaRaybanManager.RegistrationState.REGISTERED, availableDeviceCount = 1,
+                lastError = "startSession: The Meta wearable requires a firmware update"), "Glasses update required", "Update in Meta AI", "update"),
+            Row(ready.copy(registrationState = MetaRaybanManager.RegistrationState.REGISTERING, registrationStalled = true,
+                lastError = "registration: Meta AI returned without finishing registration (still REGISTERING after 20 s)"),
+                "Meta AI didn't finish registering CyanBridge", "Register again", "retry"),
+        ).forEach { row ->
+            composeRule.runOnIdle { calls.clear(); state.value = row.state }
+            composeRule.onNode(hasText(row.title) and hasAnyAncestor(isDialog())).assertIsDisplayed()
+            if (!row.logs) composeRule.onNode(hasText("Send logs") and hasAnyAncestor(isDialog())).assertDoesNotExist()
+            // The screen behind the dialog can show the same label.
+            composeRule.onNode(hasText(row.button) and hasAnyAncestor(isDialog())).performClick()
+            composeRule.runOnIdle { assertEquals(row.title, listOf(row.call), calls) }
         }
-
-        composeRule.onNodeWithText("Continue").performClick()
-        composeRule.onNodeWithText("No Meta glasses paired").assertIsDisplayed()
-        composeRule.onNodeWithText("Send logs").performClick()
-        composeRule.runOnIdle { assertTrue(diagnosticsClicked) }
-    }
-
-    @Test
-    fun unknownFailureShowsRetryDialogAfterNotice() {
-        var retryClicked = false
-        composeRule.setContent {
-            CyanBridgeTheme {
-                MetaPairingScreen(
-                    state = MetaPairingScreenState(
-                        lastError = "registration: opaque sdk failure 42",
-                    ),
-                    onBack = {},
-                    onOpenMetaAi = {},
-                    onPrimaryAction = {},
-                    onRetryPairing = { retryClicked = true },
-                    onSendDiagnostics = {},
-                )
-            }
-        }
-
-        composeRule.onNodeWithText("Continue").performClick()
-        composeRule.onNodeWithText("We could not finish Meta pairing").assertIsDisplayed()
-        composeRule.onNodeWithText("Try again").performClick()
-        composeRule.runOnIdle { assertTrue(retryClicked) }
-    }
-
-    @Test
-    fun releaseChannelGateOpensAccessRequest() {
-        var requestAccessClicked = false
-        composeRule.setContent {
-            CyanBridgeTheme {
-                MetaPairingScreen(
-                    state = MetaPairingScreenState(
-                        androidCameraGranted = true,
-                        nearbyDevicesGranted = true,
-                        initialized = true,
-                        metaAccessState = MetaAccessState.NEEDS_META_INVITE,
-                    ),
-                    onBack = {},
-                    onOpenMetaAi = {},
-                    onPrimaryAction = {},
-                    onRetryPairing = {},
-                    onSendDiagnostics = {},
-                    onRequestAccess = { requestAccessClicked = true },
-                )
-            }
-        }
-
-        composeRule.onNodeWithText("Continue").performClick()
-        composeRule.onNodeWithText("Meta access required").assertIsDisplayed()
-        composeRule.onNodeWithText("Request access").performClick()
-        composeRule.runOnIdle { assertTrue(requestAccessClicked) }
+        // Stalled REGISTERING: the main button is usable again.
+        composeRule.onNodeWithTag("meta_pairing_screen").performScrollToNode(hasTestTag("meta_pairing_primary_action"))
+        composeRule.onNodeWithTag("meta_pairing_primary_action").assertIsEnabled().assert(hasText("Register again"))
     }
 }

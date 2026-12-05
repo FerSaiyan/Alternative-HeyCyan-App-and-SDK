@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Capture-cue options (recording light / camera sound off): accessibility only, checked by a person. -->
+    <string name="capture_cue_note">Réservé aux personnes aveugles ou malvoyantes qui en ont besoin pour l'accessibilité. Une personne vérifie chaque demande avant toute création. Après l'envoi, envoyez par e-mail une preuve de votre déficience visuelle à suporte_tech@cyanbridgelabs.com avec votre code de demande. Vous devez vous assurer que c'est légal là où vous utilisez les lunettes.</string>
+    <string name="capture_cue_attest">Je suis aveugle ou malvoyant et j'en ai besoin. Les désactiver est légal là où j'utiliserai les lunettes.</string>
+    <string name="capture_cue_country">Pays où vous utiliserez les lunettes</string>
+</resources>

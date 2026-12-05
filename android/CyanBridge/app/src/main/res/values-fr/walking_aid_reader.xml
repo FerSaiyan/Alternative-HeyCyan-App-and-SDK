@@ -13,4 +13,14 @@
     <string name="walking_aid_bus_read">Panneau du bus : %1$s, %2$s.</string>
     <string name="walking_aid_reader_downloading">Téléchargement du lecteur de panneaux et de plaques.</string>
     <string name="walking_aid_goal_question_setting">Demander ce dont j\'ai besoin au démarrage (aide VTC et bus)</string>
+    <string name="walking_aid_ride_match_described">Votre course est là : %1$s, plaque %2$s, %3$s.</string>
+    <string name="walking_aid_ride_found_described">Votre course : %1$s, plaque %2$s.</string>
+    <string name="walking_aid_ride_access_spoken">Je ne peux pas lire les notifications de votre appli de VTC. Autorisez l\'accès aux notifications dans les réglages de Walking Aid, ou dites-moi la plaque.</string>
+    <string name="walking_aid_ride_access_title">Lire les notifications des applis de VTC ?</string>
+    <string name="walking_aid_ride_access_message">Pour trouver votre voiture Uber ou 99, Walking Aid lit la plaque, le modèle et la couleur dans la notification de l\'appli. Tout se passe sur votre téléphone ; rien n\'est enregistré ni envoyé.</string>
+    <string name="walking_aid_ride_access_allow">Autoriser</string>
+    <string name="walking_aid_ride_access_later">Plus tard</string>
+    <string name="walking_aid_ride_access_row">Notifications des applis de VTC (Uber, 99)</string>
+    <string name="walking_aid_ride_access_on">Autorisé : plaque, modèle et couleur viennent de la notification.</string>
+    <string name="walking_aid_ride_access_off">Non autorisé : dites la plaque quand je la demande.</string>
 </resources>

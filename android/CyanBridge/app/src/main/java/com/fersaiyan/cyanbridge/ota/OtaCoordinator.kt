@@ -11,14 +11,21 @@ import androidx.lifecycle.lifecycleScope
 import com.fersaiyan.cyanbridge.BuildConfig
 import com.fersaiyan.cyanbridge.agent.ProSubscriptionDestination
 import com.fersaiyan.cyanbridge.agent.ProSubscriptionServerPrefs
+import com.fersaiyan.cyanbridge.audio.AudioSessionCoordinator
 import com.fersaiyan.cyanbridge.glasses.GlassesDeviceInfoReader
 import com.fersaiyan.cyanbridge.glasses.GlassesSession
+import com.fersaiyan.cyanbridge.glasses.GlassesSessionCoordinator
 import com.fersaiyan.cyanbridge.glasses.GlassesSessionLease
+import com.fersaiyan.cyanbridge.glasses.offlineauth.OfflineUnlockResult
 import com.fersaiyan.cyanbridge.media.autocapture.AutoAudioCaptureService
+import com.fersaiyan.cyanbridge.shared.audio.AudioSessionKind
+import com.fersaiyan.cyanbridge.shared.audio.AudioSessionState
 import com.fersaiyan.cyanbridge.shared.glasses.FirmwarePatchRequestUiState
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardUiState
 import com.fersaiyan.cyanbridge.shared.glasses.OtaFirmwareSource
 import com.fersaiyan.cyanbridge.shared.glasses.OtaSectionUiState
+import com.fersaiyan.cyanbridge.shared.prefs.MediaPrefs
+import com.fersaiyan.cyanbridge.shared.prefs.get
 import com.fersaiyan.cyanbridge.ui.debug.DebugLogSupport
 import com.fersaiyan.cyanbridge.ui.dialog.ExpressiveDialogs
 import com.fersaiyan.cyanbridge.ui.hasBluetooth
@@ -67,6 +74,7 @@ internal class OtaCoordinator(
         customFirmwareHost = java.lang.ref.WeakReference(this)
     }
     private val bleReadiness = OtaBleReadiness()
+    private val cyanBridgeLine = CyanBridgeLineUpdate(activity, this)
     var otaPreparationJob: Job? = null
     private var pendingPersonalFirmwareTarget: OtaTarget? = null
     private var stagedPersonalWifiFirmware: File? = null
@@ -342,11 +350,13 @@ internal class OtaCoordinator(
 
     /**
      * Installs a customer's custom HeyCyan firmware (from the Pro customization card) through the
-     * same combined OTA as personal files. Returns null when the OTA started, else why not.
+     * same combined OTA as personal files; [wifiFile] null = Bluetooth only (the build leaves the Wi-Fi chip as it is).
+     * Returns null when the OTA started, else why not.
      */
-    fun startCustomFirmware(wifiFile: File, bleFile: File): String? {
+    fun startCustomFirmware(wifiFile: File?, bleFile: File): String? {
         if (host.rejectHeyCyanOnlyFeature("HeyCyan OTA")) return "Select your HeyCyan glasses first."
-        if (!hasBluetooth(activity) || !hasWifiP2pPermission(activity)) {
+        // Wi-Fi Direct carries only the .swu stage; a Bluetooth-only build needs Bluetooth alone.
+        if (!hasBluetooth(activity) || (wifiFile != null && !hasWifiP2pPermission(activity))) {
             return "Allow Bluetooth and Wi-Fi Direct access (start a firmware update from the Glasses dashboard once), then try again."
         }
         if (otaManager.isActive || otaPreparationJob?.isActive == true || otaSessionLease != null) {
@@ -357,6 +367,76 @@ internal class OtaCoordinator(
         otaSessionLease = otaLease
         startCombinedOtaWithLease(wifiFile, bleFile, OtaFirmwareSource.PERSONAL_FILE, otaLease)
         return null
+    }
+
+    /** The connect-time HeyCyan authorization finished; a qualifying unit may be offered an update. */
+    fun onHeyCyanAuthorizationSettled(result: OfflineUnlockResult) =
+        cyanBridgeLine.onAuthorizationSettled(result)
+
+    fun onHeyCyanDisconnected() = cyanBridgeLine.onDisconnected()
+
+    /** True while an update, media sync, live preview, recording, voice question or Live session uses the glasses. */
+    internal fun isGlassesBusy(): Boolean =
+        otaManager.isActive || otaPreparationJob?.isActive == true || otaSessionLease != null ||
+            GlassesSessionCoordinator.currentSession() != null ||
+            AutoAudioCaptureService.isRunning() ||
+            MediaPrefs.GlassesMedia.videoRecording[activity] ||
+            AudioSessionCoordinator.snapshot().any {
+                it.kind in BUSY_AUDIO_KINDS && it.state != AudioSessionState.ENDED
+            }
+
+    /**
+     * Runs [download] while holding the OTA lease (the dashboard shows [downloadingLabel] and can
+     * cancel), then installs the image Bluetooth-only. [onFinished] gets the final state (COMPLETE or
+     * FAILED; nothing after a cancel). Returns false when the update could not start.
+     */
+    internal fun startBluetoothOnlyUpdate(
+        downloadingLabel: String,
+        download: suspend () -> File?,
+        onFinished: (OtaState) -> Unit,
+    ): Boolean {
+        if (!hasBluetooth(activity) || isGlassesBusy()) return false
+        val otaLease = host.acquireExclusiveGlassesSession(GlassesSession.OTA) ?: return false
+        otaSessionLease = otaLease
+        otaPreparationJob = activity.lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                withContext(Dispatchers.Main) {
+                    dashboardState = dashboardState.copy(
+                        ota = dashboardState.ota.copy(
+                            stateLabel = downloadingLabel,
+                            detail = "",
+                            progress = null,
+                            canStart = false,
+                            canCancel = true,
+                        ),
+                    )
+                }
+                val file = download()
+                withContext(Dispatchers.Main) {
+                    if (file == null) {
+                        onFinished(OtaState.FAILED)
+                    } else {
+                        startCombinedOtaWithLease(null, file, OtaFirmwareSource.PERSONAL_FILE, otaLease) { state ->
+                            file.delete()
+                            onFinished(state)
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("Ota", "Bluetooth-only update preparation failed", e)
+                withContext(Dispatchers.Main) { onFinished(OtaState.FAILED) }
+            } finally {
+                if (!otaManager.isActive) {
+                    withContext(Dispatchers.Main) {
+                        host.releaseExclusiveGlassesSession(otaLease)
+                        resetOtaDashboardToIdle()
+                    }
+                }
+            }
+        }
+        return true
     }
 
     /** Result of the personal firmware document picker registered by the activity. */
@@ -539,10 +619,11 @@ internal class OtaCoordinator(
     }
 
     private fun startCombinedOtaWithLease(
-        wifiFile: File,
+        wifiFile: File?,
         bleFile: File,
         source: OtaFirmwareSource,
         otaLease: GlassesSessionLease,
+        onFinished: ((OtaState) -> Unit)? = null,
     ) {
         if (AutoAudioCaptureService.isRunning()) {
             Toast.makeText(activity, "Stop auto audio capture before starting a firmware update.", Toast.LENGTH_LONG).show()
@@ -552,7 +633,7 @@ internal class OtaCoordinator(
         }
         Log.i(
             "Ota",
-            "Starting combined ${source.name} OTA: wifi=${wifiFile.name} (${wifiFile.length()} bytes), " +
+            "Starting combined ${source.name} OTA: wifi=${wifiFile?.let { "${it.name} (${it.length()} bytes)" } ?: "unchanged"}, " +
                 "ble=${bleFile.name} (${bleFile.length()} bytes)",
         )
         otaExpectedDeviceAddress = runCatching { DeviceManager.getInstance().deviceAddress }
@@ -564,9 +645,12 @@ internal class OtaCoordinator(
             bleFirmwareFile = bleFile,
             awaitFreshBleReadiness = bleReadiness::awaitFreshBleReadiness,
         ) {
+            // Read before the manager resets a cancelled session's state.
+            val finalState = otaManager.uiState.value.state
             host.releaseExclusiveGlassesSession(otaLease)
             otaExpectedDeviceAddress = null
             activity.runOnUiThread {
+                onFinished?.invoke(finalState)
                 dashboardState = dashboardState.copy(
                     ota = dashboardState.ota.copy(
                         canStart = true,
@@ -752,6 +836,14 @@ internal class OtaCoordinator(
                     )
                 }
 
+                is FirmwareResult.AccessibilityVerificationRequired -> ExpressiveDialogs.alert(
+                    activity = activity,
+                    title = "Recording light firmware",
+                    message = "This firmware is only for blind and low-vision users. Request it from Glasses customization in the " +
+                        "Pro settings; after a person approves it, the firmware is emailed to you.",
+                    confirm = ExpressiveDialogs.Action("OK"),
+                )
+
                 is FirmwareResult.DebugAccessRequired -> {
                     ExpressiveDialogs.alert(
                         activity = activity,
@@ -844,6 +936,11 @@ internal class OtaCoordinator(
 
     companion object {
         private const val PULL_OTA_TEST_LEASE_MS = 10_000L
+        private val BUSY_AUDIO_KINDS = setOf(
+            AudioSessionKind.VOICE_COMMAND,
+            AudioSessionKind.CONVERSATION,
+            AudioSessionKind.RECORDING,
+        )
 
         // Edit this URL before using the pull-mode OTA test button.
         // In the official app, the phone runs an HTTP server on its own
@@ -880,6 +977,9 @@ internal fun OtaTarget.toOtaTargetSelection(): com.fersaiyan.cyanbridge.shared.g
     OtaTarget.JIELI_BLE -> com.fersaiyan.cyanbridge.shared.glasses.OtaTargetSelection.JIELI_BLE
 }
 
-/** The live coordinator, for [startCustomFirmware] calls from the Pro customization card. */
+/**
+ * The live coordinator, for [startCustomFirmware] calls from the Pro customization card and the
+ * HeyCyan connection hooks.
+ */
 @Volatile
 internal var customFirmwareHost: java.lang.ref.WeakReference<OtaCoordinator>? = null

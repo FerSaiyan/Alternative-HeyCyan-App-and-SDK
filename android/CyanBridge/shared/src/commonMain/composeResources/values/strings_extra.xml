@@ -50,7 +50,7 @@
     <string name="settings_unlock_premium">Unlock premium features and help fund new smartglasses support.</string>
     <string name="settings_manage_subscription">Manage subscription</string>
     <string name="settings_view_plans">View plans</string>
-    <string name="settings_provider_description">Choose the provider used by the Local / Pro / Tasker mode on the Glasses screen.</string>
+    <string name="settings_provider_description">Choose who answers your glasses questions: Tasker, the AI model on this phone (say &quot;Start live&quot; for free Gemini Live), or Pro.</string>
     <string name="settings_configure_local_models">Configure local models</string>
     <string name="settings_delete_passive_ocr">Delete passive OCR capture</string>
     <string name="settings_vault_status">Vault is %1$s.</string>
@@ -175,6 +175,7 @@
     <string name="device_class_eye_vue">Eyevue</string>
     <string name="device_class_tunebuds">TuneBuds / AB Mate</string>
     <string name="device_class_moyoung_w620">MoYoung W620</string>
+    <string name="device_class_aqc">AQC / Prism Pro</string>
     <string name="device_class_meta_rayban">Meta Ray-Ban</string>
     <string name="device_class_meizu_myvu">Meizu MYVU / Star Air</string>
     <string name="device_class_generic_audio">Earbuds / Audio-only glasses</string>
@@ -224,18 +225,20 @@
 
     <!-- Pro subscription -->
     <string name="pro_subscription_title">Pro subscription</string>
-    <string name="pro_intro">Use CyanBridge completely free with local models. Pro is optional for cloud AI and cloud sync.</string>
+    <string name="pro_intro">Use CyanBridge completely free with local models. Pro is optional: cloud AI, custom glasses sounds and wake words.</string>
     <string name="pro_choose_plan">Choose a plan</string>
     <string name="pro_free_trial">Free trial - 30 days</string>
     <string name="pro_google_play_price">Google Play: %1$s</string>
     <string name="pro_google_play_checkout_price">Google Play price shown at checkout</string>
     <string name="pro_choose_checkout_compare">Choose checkout to compare options</string>
-    <string name="pro_benefit_support">Fund ongoing device support</string>
-    <string name="pro_benefit_support_description">Subscriptions help fund bug fixes and compatibility for more glasses.</string>
-    <string name="pro_benefit_plugins">Support plugin developers</string>
-    <string name="pro_benefit_plugins_description">Help sustain community workflows and automation plugins.</string>
-    <string name="pro_benefit_cloud">Encrypted cloud options</string>
-    <string name="pro_benefit_cloud_description">Optional cross-device cloud sync remains separate from local-first workflows.</string>
+    <string name="pro_benefit_support">Fund device support</string>
+    <string name="pro_benefit_support_description">Helps pay for fixes and support for more glasses.</string>
+    <string name="pro_benefit_cloud_ai">Cloud AI for your questions</string>
+    <string name="pro_benefit_cloud_ai_description">Ask your glasses anything and get answers from cloud models. Local models stay free.</string>
+    <string name="pro_benefit_customization">Custom glasses sounds and wake word</string>
+    <string name="pro_benefit_customization_description">Replace your glasses' sounds and pick your own wake word, in your language. Standard and Max.</string>
+    <string name="pro_benefit_accessibility">Accessibility options</string>
+    <string name="pro_benefit_accessibility_description">For blind and low-vision users: turn off the recording light or camera sound after a check by a person. Standard and Max.</string>
     <string name="pro_benefit_priority">Priority support</string>
     <string name="pro_benefit_priority_description">Get priority access to support channels and early feature access.</string>
     <string name="pro_checkout_choices">Checkout choices</string>
@@ -276,9 +279,6 @@
     <string name="pro_account">Account</string>
     <string name="pro_refresh_account">Refresh account</string>
     <string name="pro_model_routing">AI model routing</string>
-    <string name="pro_requests">Chats</string>
-    <string name="pro_questions">Photo &amp; voice questions</string>
-    <string name="pro_tasks">Background tasks</string>
     <string name="pro_system_prompt">Assistant instructions</string>
     <string name="pro_reset_system_prompt">Reset assistant instructions</string>
     <string name="pro_refresh_models">Refresh models</string>
@@ -303,8 +303,11 @@
     <string name="pro_gemini_live_description">Direct Google Gemini Live connection. Requires an active paid Pro plan and network access. Live audio and deliberate still images are sent to Google.</string>
     <string name="pro_open_gemini_live">Open Gemini Live preview</string>
     <string name="pro_plan_localized_terms">Localized price and renewal terms are shown in checkout.</string>
+    <string name="pro_live_mode_choice">Live mode</string>
+    <string name="pro_non_live_model">Non-live model</string>
+    <string name="pro_model_picker_note">Models marked (slower) can't hear audio directly, so your speech is turned into text first.</string>
+    <string name="pro_two_choice_scope">Live mode is used only for continuous Gemini Live conversations. Chats, glasses photo and voice questions, transcription, tasks and summaries use the Non-live model.</string>
     <string name="pro_select_model">Select model</string>
-    <string name="pro_model_title">%1$s model</string>
     <string name="pro_close">Close</string>
     <string name="pro_cancel_question">Cancel subscription?</string>
     <string name="pro_cancel_trial_question">Are you sure you want to end your free trial now?</string>
@@ -379,6 +382,15 @@
     <string name="dashboard_phone_assistant">Phone Assistant</string>
     <string name="dashboard_custom_provider">Local / Pro / Tasker</string>
     <string name="dashboard_test_voice">Test voice</string>
+    <string name="dashboard_start_gemini_live">Start Gemini Live now</string>
+    <string name="live_tip_title">Gemini Live when you want it</string>
+    <string name="live_tip_body">The AI model on this phone answers your glasses questions. To talk with Gemini Live, just say &quot;Start live&quot; or &quot;Begin live mode&quot; to your glasses and the assistant starts it for you. You can also tap Start Gemini Live now on the Glasses screen.</string>
+    <string name="live_tip_ok">Got it</string>
+    <string name="no_local_model_title">No local model downloaded</string>
+    <string name="no_local_model_body">Local Models is selected, but no model is downloaded yet. Download one (about %1$s GB) to answer questions on your phone, or start Gemini Live from the dashboard.</string>
+    <string name="no_local_model_download">Download recommended model</string>
+    <string name="no_local_model_start_live">Start Gemini Live</string>
+    <string name="no_local_model_later">Later</string>
     <string name="dashboard_live_image_delay">Gemini Live image refresh</string>
     <string name="dashboard_live_image_delay_description">Only first: the opening image. Every speech turn: a new photo when you start speaking. Live video: the glasses stream video and Gemini gets the newest frame when you start speaking (no photo delay).</string>
     <string name="dashboard_live_image_only_first">Only first</string>
@@ -453,12 +465,15 @@
     <string name="provider_tasker">Tasker</string>
     <string name="provider_local">Local</string>
     <string name="provider_pro">Pro</string>
+    <string name="provider_local_free_live">Local Models (Free Gemini Live)</string>
     <string name="sync_flow_official_title">HeyCyan app flow</string>
     <string name="sync_flow_official_description">Vendor-like strict BLE + P2P sync</string>
     <string name="sync_flow_custom_title">Custom flow</string>
     <string name="sync_flow_custom_description">CyanBridge resolver: the glasses-reported IP first, then the usual Wi-Fi Direct addresses</string>
     <string name="sync_flow_adaptive_title">Adaptive flow</string>
     <string name="sync_flow_adaptive_description">Checkpoint recovery that learns the reliable route for this phone and glasses; if the reported IP does not answer, it scans the Wi-Fi Direct network and remembers the address</string>
+    <string name="sync_flow_hotspot_title">Hotspot flow</string>
+    <string name="sync_flow_hotspot_description">The phone joins the glasses' own Wi-Fi hotspot instead of Wi-Fi Direct; the default for AQC glasses</string>
     <string name="sync_flow_experimental">Experimental</string>
     <string name="settings_media_sync">Media sync</string>
     <string name="settings_media_sync_description">Glasses Wi-Fi sync flow: %1$s</string>
@@ -493,11 +508,6 @@
     <string name="plugin_category_operations">Operations</string>
     <string name="plugin_category_language">Language</string>
     <string name="plugin_category_other">Other</string>
-    <string name="pro_live_economy">Gemini Live Economy · 7×</string>
-    <string name="pro_live_private">Gemini Live Private · 36×</string>
-    <string name="pro_live_economy_description">Lower-cost conversations. Usage costs 7 quota tokens per Gemini token. Google may use conversations to improve its models.</string>
-    <string name="pro_live_private_description">Conversations are not used to train Google’s models under its paid API terms. Standard Pro Live usage pricing applies.</string>
-    <string name="pro_live_mode_scope">Pick the Economy or Private Live entry as the photo &amp; voice questions model above. Applies to new Live sessions from voice, images, or this screen.</string>
     <string name="native_walking_aid_title">Walking Aid</string>
     <string name="native_walking_aid_description">Takes a glasses photo every few seconds and speaks obstacle warnings. Uses the CyanBridge relay AI on iOS.</string>
     <string name="native_meeting_spark_notes_title">Meeting Spark Notes</string>
@@ -549,4 +559,6 @@
     <string name="voice_enroll_phrase_1">Hey CyanBridge, what am I looking at right now?</string>
     <string name="voice_enroll_phrase_2">Read the sign in front of me and tell me what it says.</string>
     <string name="voice_enroll_phrase_3">Remind me to buy fresh bread and coffee on the way home.</string>
+    <string name="pro_memory_for_cloud">Use my memory with cloud models</string>
+    <string name="pro_memory_for_cloud_note">Off: your user facts, today's notes and memory search results stay on this phone. On: they are sent with your questions and chats to cloud models (Pro and Tasker's Gemini) so answers can use them. The local model always uses them.</string>
 </resources>

@@ -1,149 +1,96 @@
 package com.fersaiyan.cyanbridge.devices.metarayban
 
-import org.junit.Assert.assertTrue
+import com.fersaiyan.cyanbridge.devices.metarayban.MetaRaybanManager.RegistrationState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MetaDatRegistrationSupportTest {
-    /** 2.3.0 reports: Meta AI installed, no bonded Meta glasses, DAT UNAVAILABLE, told to request an invite. */
+    private val refused = "registration: Registration process failed for an unspecified reason"
+    private val stall = "registration: Meta AI returned without finishing registration (still REGISTERING after 20 s)"
+
+    /** Only a Register that Meta AI refused outside Developer Mode is an invite problem (support reports 2.3.0+). */
     @Test
-    fun unavailableBeforeRegistrationIsSetupNotAnInvite() {
-        for (bonded in listOf(0, 1)) {
-            val accessState = resolveMetaAccessState(
-                initialized = true,
-                registrationState = MetaRaybanManager.RegistrationState.UNAVAILABLE,
-                readiness = readiness(bondedMetaDeviceCount = bonded, developerConfiguration = false),
-                lastError = null,
-            )
-            assertEquals(MetaAccessState.NEEDS_SETUP, accessState)
+    fun accessStates() {
+        data class Case(
+            val label: String,
+            val state: RegistrationState,
+            val readiness: MetaDatReadiness,
+            val lastError: String? = null,
+            val rejected: Boolean = false,
+            val stalled: Boolean = false,
+            val expected: MetaAccessState,
+        )
+        listOf(
+            Case("UNAVAILABLE before Register, no bond", RegistrationState.UNAVAILABLE, readiness(0, developer = false), expected = MetaAccessState.NEEDS_SETUP),
+            Case("UNAVAILABLE before Register, bonded", RegistrationState.UNAVAILABLE, readiness(1, developer = false), expected = MetaAccessState.NEEDS_SETUP),
+            Case("Bluetooth off", RegistrationState.UNAVAILABLE, readiness(1, developer = false, bluetoothEnabled = false), expected = MetaAccessState.NEEDS_SETUP),
+            Case("refused, invite path", RegistrationState.AVAILABLE, readiness(1, developer = false), refused, rejected = true, expected = MetaAccessState.NEEDS_META_INVITE),
+            Case("refused, Developer Mode chosen", RegistrationState.AVAILABLE, readiness(1, developer = false, chosen = true), refused, rejected = true, expected = MetaAccessState.FAILED),
+            Case("explicit SDK error", RegistrationState.UNAVAILABLE, readiness(1, developer = false), "registration: SDK failure 42", expected = MetaAccessState.FAILED),
+            Case("stream error while registered", RegistrationState.REGISTERED, readiness(1), "cameraPermission: All discovered devices are powered off or disconnected", expected = MetaAccessState.READY),
+            Case("Meta AI still open", RegistrationState.REGISTERING, readiness(1), expected = MetaAccessState.READY),
+            Case("stalled REGISTERING", RegistrationState.REGISTERING, readiness(1), stall, stalled = true, expected = MetaAccessState.FAILED),
+        ).forEach { case ->
+            val actual = resolveMetaAccessState(true, case.state, case.readiness, case.lastError, case.rejected, case.stalled)
+            assertEquals(case.label, case.expected, actual)
         }
     }
 
     @Test
-    fun rejectedRegistrationOutsideDeveloperModeNeedsMetaInvite() {
-        val accessState = resolveMetaAccessState(
-            initialized = true,
-            registrationState = MetaRaybanManager.RegistrationState.AVAILABLE,
-            readiness = readiness(bondedMetaDeviceCount = 1, developerConfiguration = false),
-            lastError = "registration: Registration process failed for an unspecified reason",
-            registrationRejected = true,
+    fun setupGuidance() {
+        data class Case(
+            val label: String,
+            val state: RegistrationState,
+            val readiness: MetaDatReadiness,
+            val devices: Int = 0,
+            val rejected: Boolean = false,
+            val stalled: Boolean = false,
+            /** Null: no guidance. */
+            val contains: String?,
+            val absent: String? = null,
         )
-
-        assertEquals(MetaAccessState.NEEDS_META_INVITE, accessState)
-    }
-
-    @Test
-    fun developerModeChoiceIsNotSentToTheInviteForm() {
-        val accessState = resolveMetaAccessState(
-            initialized = true,
-            registrationState = MetaRaybanManager.RegistrationState.AVAILABLE,
-            readiness = readiness(bondedMetaDeviceCount = 1, developerConfiguration = false).copy(developerModeChosen = true),
-            lastError = "registration: Registration process failed for an unspecified reason",
-            registrationRejected = true,
-        )
-
-        assertEquals(MetaAccessState.FAILED, accessState)
-    }
-
-    @Test
-    fun explicitSdkErrorIsNotMisclassifiedAsReleaseChannelGating() {
-        val accessState = resolveMetaAccessState(
-            initialized = true,
-            registrationState = MetaRaybanManager.RegistrationState.UNAVAILABLE,
-            readiness = readiness(bondedMetaDeviceCount = 1, developerConfiguration = false),
-            lastError = "registration: SDK failure 42",
-        )
-
-        assertEquals(MetaAccessState.FAILED, accessState)
-    }
-
-    @Test
-    fun bluetoothOffIsSetupNotReleaseChannelGating() {
-        val accessState = resolveMetaAccessState(
-            initialized = true,
-            registrationState = MetaRaybanManager.RegistrationState.UNAVAILABLE,
-            readiness = readiness(
-                bondedMetaDeviceCount = 1,
-                developerConfiguration = false,
-                bluetoothEnabled = false,
-            ),
-            lastError = null,
-        )
-
-        assertEquals(MetaAccessState.NEEDS_SETUP, accessState)
-    }
-
-    /** 2.3.0 reports: registered glasses whose stream failed were logged as meta_access_failed. */
-    @Test
-    fun cameraOrStreamErrorWhileRegisteredKeepsAccessReady() {
-        val accessState = resolveMetaAccessState(
-            initialized = true,
-            registrationState = MetaRaybanManager.RegistrationState.REGISTERED,
-            readiness = readiness(bondedMetaDeviceCount = 1),
-            lastError = "cameraPermission: All discovered devices are powered off or disconnected",
-        )
-
-        assertEquals(MetaAccessState.READY, accessState)
-    }
-
-    @Test
-    fun unavailableWithoutBondedGlassesAsksToPairInMetaAiOnBothPaths() {
-        for (developer in listOf(true, false)) {
-            val guidance = metaDatSetupGuidance(
-                registrationState = MetaRaybanManager.RegistrationState.UNAVAILABLE,
-                availableDeviceCount = 0,
-                readiness = readiness(bondedMetaDeviceCount = 0, developerConfiguration = developer),
-            ).orEmpty()
-
-            assertTrue(guidance.contains("No Meta glasses are paired with this phone"))
-            assertFalse(guidance.contains("not currently enabled"))
+        val pairInMetaAi = "No Meta glasses are paired with this phone"
+        val datBlind = "Meta DAT does not see the paired glasses yet"
+        val beta = "https://cyanbridgelabs.com/beta"
+        listOf(
+            Case("no bond, invite build", RegistrationState.UNAVAILABLE, readiness(0, developer = false), contains = pairInMetaAi),
+            Case("no bond, developer build", RegistrationState.UNAVAILABLE, readiness(0), contains = pairInMetaAi),
+            // log_mx5h9t7v: the bond's cached service list lacked the Meta service; only the name matched.
+            Case("bonded by name only", RegistrationState.UNAVAILABLE, readiness(1, byNameOnly = 1), contains = "seem paired"),
+            Case("one bond seen by service", RegistrationState.UNAVAILABLE, readiness(2, byNameOnly = 1), contains = datBlind),
+            Case("refused, invite path", RegistrationState.AVAILABLE, readiness(1, developer = false), rejected = true, contains = beta),
+            Case("refused, Developer Mode chosen", RegistrationState.AVAILABLE, readiness(1, developer = false, chosen = true),
+                rejected = true, contains = "Developer Mode is on", absent = beta),
+            Case("registered, no device", RegistrationState.REGISTERED, readiness(1), contains = "powered, unfolded, and connected there"),
+            Case("registered with a device", RegistrationState.REGISTERED, readiness(1), devices = 1, contains = null),
+            // log_mx18ud6b: Meta AI came back after ~4 s and DAT stayed REGISTERING.
+            Case("stalled REGISTERING", RegistrationState.REGISTERING, readiness(1), stalled = true, contains = "tap Register again"),
+        ).forEach { case ->
+            val guidance = metaDatSetupGuidance(case.state, case.devices, case.readiness, case.rejected, case.stalled)
+            if (case.contains == null) assertNull(case.label, guidance)
+            else assertTrue("${case.label}: $guidance", guidance.orEmpty().contains(case.contains))
+            case.absent?.let { assertFalse(case.label, guidance.orEmpty().contains(it)) }
+            assertFalse(case.label, guidance.orEmpty().contains("not currently enabled"))
         }
-    }
-
-    @Test
-    fun rejectedRegistrationGuidanceFollowsTheSetupChoice() {
-        val invite = metaDatSetupGuidance(
-            registrationState = MetaRaybanManager.RegistrationState.AVAILABLE,
-            availableDeviceCount = 0,
-            readiness = readiness(bondedMetaDeviceCount = 1, developerConfiguration = false),
-            registrationRejected = true,
-        ).orEmpty()
-        val developer = metaDatSetupGuidance(
-            registrationState = MetaRaybanManager.RegistrationState.AVAILABLE,
-            availableDeviceCount = 0,
-            readiness = readiness(bondedMetaDeviceCount = 1, developerConfiguration = false).copy(developerModeChosen = true),
-            registrationRejected = true,
-        ).orEmpty()
-
-        assertTrue(invite.contains("https://cyanbridgelabs.com/beta"))
-        assertTrue(developer.contains("Developer Mode is on"))
-        assertFalse(developer.contains("https://cyanbridgelabs.com/beta"))
-    }
-
-    @Test
-    fun registeredWithoutDiscoveredDeviceExplainsPowerAndMetaAiRequirements() {
-        val guidance = metaDatSetupGuidance(
-            registrationState = MetaRaybanManager.RegistrationState.REGISTERED,
-            availableDeviceCount = 0,
-            readiness = readiness(bondedMetaDeviceCount = 1),
-        )
-
-        assertTrue(guidance.orEmpty().contains("powered"))
-        assertTrue(guidance.orEmpty().contains("unfolded"))
-        assertTrue(guidance.orEmpty().contains("Meta AI"))
     }
 
     private fun readiness(
-        bondedMetaDeviceCount: Int,
-        developerConfiguration: Boolean = true,
+        bonded: Int,
+        developer: Boolean = true,
         bluetoothEnabled: Boolean = true,
+        chosen: Boolean = false,
+        byNameOnly: Int = 0,
     ) = MetaDatReadiness(
         metaAiInstalled = true,
         bluetoothPermissionGranted = true,
         bluetoothEnabled = bluetoothEnabled,
-        bondedDeviceCount = bondedMetaDeviceCount,
-        bondedMetaDeviceCount = bondedMetaDeviceCount,
-        developerConfiguration = developerConfiguration,
+        bondedDeviceCount = bonded,
+        bondedMetaDeviceCount = bonded,
+        developerConfiguration = developer,
+        developerModeChosen = chosen,
+        bondedMetaByNameOnly = byNameOnly,
     )
 }

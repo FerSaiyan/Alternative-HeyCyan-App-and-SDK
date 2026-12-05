@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.ui.onboarding
 
+import com.fersaiyan.cyanbridge.shared.ui.ascii.ParrotWelcomeScene
+import com.fersaiyan.cyanbridge.shared.ui.ascii.AsciiAnimation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -82,10 +84,8 @@ fun WelcomeScreen(
                 }
             }
             Spacer(Modifier.height(28.dp))
-            Box(
-                Modifier.size(116.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) { Icon(AppIcon.Glasses.imageVector(), null, Modifier.size(70.dp), tint = MaterialTheme.colorScheme.primary) }
+            // The CyanBridge parrot in halftone dots: decodes in, blinks, puts its shades on (decorative).
+            AsciiAnimation(ParrotWelcomeScene, Modifier.widthIn(max = 260.dp).fillMaxWidth(0.78f))
             Spacer(Modifier.height(24.dp))
             Text(stringResource(Res.string.onboarding_welcome_title), style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)

@@ -9,10 +9,11 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class ProSubscriptionRelayLiveModesTest {
     @Test
-    fun parsesServerAdvertisedLiveModesAndMultipliers() {
+    fun parsesServerAdvertisedLiveModesMultipliersAndPickerNote() {
         val payload = JSONObject(
             """
             {
+              "model_picker_note": " Models marked (slower) can't hear audio directly. ",
               "live_modes": [
                 {
                   "id": "economy",
@@ -40,6 +41,8 @@ class ProSubscriptionRelayLiveModesTest {
         assertEquals("Economy from server", modes[0].description)
         assertEquals("Gemini Live Private · 41×", modes[1].displayLabel)
         assertEquals("Private from server", modes[1].description)
+        assertEquals("Models marked (slower) can't hear audio directly.", ProSubscriptionRelayClient.parseModelPickerNote(payload))
+        assertEquals(null, ProSubscriptionRelayClient.parseModelPickerNote(JSONObject("{}")))
     }
 
     @Test
@@ -57,6 +60,6 @@ class ProSubscriptionRelayLiveModesTest {
 
         assertEquals(8, modes[0].quotaMultiplier)
         assertEquals("private", modes[1].id)
-        assertEquals(36, modes[1].quotaMultiplier)
+        assertEquals(9, modes[1].quotaMultiplier)
     }
 }

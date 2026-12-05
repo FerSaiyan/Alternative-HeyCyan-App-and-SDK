@@ -8,6 +8,7 @@ import android.os.Looper
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.fersaiyan.cyanbridge.agent.LocalAgentPrefs
+import com.fersaiyan.cyanbridge.agent.ProSubscriptionAiPrefs
 import com.fersaiyan.cyanbridge.agent.ProSubscriptionRelayClient
 import com.fersaiyan.cyanbridge.ai.router.AiAssistantRouter
 import com.fersaiyan.cyanbridge.chat.ChatStore
@@ -95,12 +96,17 @@ internal class AndroidChatThreadBackend(private val context: Context) : ChatThre
     override fun relayUnavailableHint(text: String): String? = ProSubscriptionRelayClient.relayUnavailableHintFromText(text)
 
     private suspend fun buildChatMessages(chatId: String, lastUserPrompt: String): List<Map<String, String>> {
+        // A cloud chat carries the user's memory only when Settings ▸ Pro allows it (off by default).
+        val memoryAllowed = modelInfo().usesLocalModels || ProSubscriptionAiPrefs.isMemoryForCloudEnabled(context)
         val selectedModel = selectedLocalModel()
         val budgets = contextBudgets(
             isDailyReview = false,
             selectedModel = selectedModel,
             contextSize = selectedModel?.let { LocalModelSettingsRepository.getForModel(context, it.id).contextSize } ?: 4096,
         )
+        if (!memoryAllowed) {
+            return trimHistoryForContext(ChatStore.listMessages(chatId).map(::relayMessage), budgets.historyTokens)
+        }
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(System.currentTimeMillis()))
         val relevantMemory = LocalAgentMemorySearch.buildRelevantMemoryBlock(
             context = context,

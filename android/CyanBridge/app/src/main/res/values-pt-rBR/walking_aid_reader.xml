@@ -13,4 +13,14 @@
     <string name="walking_aid_bus_read">Letreiro do ônibus: %1$s, %2$s.</string>
     <string name="walking_aid_reader_downloading">Baixando o leitor de letreiros e placas.</string>
     <string name="walking_aid_goal_question_setting">Perguntar do que preciso ao iniciar (ajuda com carro e ônibus)</string>
+    <string name="walking_aid_ride_match_described">Sua corrida chegou: %1$s, placa %2$s, %3$s.</string>
+    <string name="walking_aid_ride_found_described">Sua corrida: %1$s, placa %2$s.</string>
+    <string name="walking_aid_ride_access_spoken">Não consigo ler as notificações do app de corrida. Permita o acesso às notificações nas configurações do Walking Aid, ou me diga a placa.</string>
+    <string name="walking_aid_ride_access_title">Ler notificações de apps de corrida?</string>
+    <string name="walking_aid_ride_access_message">Para encontrar seu carro do Uber ou 99, o Walking Aid lê a placa, o modelo e a cor na notificação do app de corrida. Isso acontece só no seu celular; nada é salvo ou enviado.</string>
+    <string name="walking_aid_ride_access_allow">Permitir</string>
+    <string name="walking_aid_ride_access_later">Agora não</string>
+    <string name="walking_aid_ride_access_row">Notificações de apps de corrida (Uber, 99)</string>
+    <string name="walking_aid_ride_access_on">Permitido: placa, modelo e cor da corrida vêm da notificação.</string>
+    <string name="walking_aid_ride_access_off">Não permitido: diga a placa quando eu perguntar.</string>
 </resources>

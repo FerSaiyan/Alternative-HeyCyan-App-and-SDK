@@ -3,6 +3,7 @@ package com.fersaiyan.cyanbridge.shared.assistant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -24,9 +25,22 @@ class SpokenQuestionFlowTest {
         var photo: String? = "photo.jpg"
         var phoneAgent = true
         var streams = false
+        /** When set, the later answer calls write this reply as tokens (3 chars every 50 ms) before returning. */
+        var recordingReply: String? = null
+        var sessionReply: String? = null
+        var recordingTokens: String? = null
+
+        suspend fun write(tokens: String, onToken: (String) -> Unit) {
+            tokens.chunked(3).forEach {
+                delay(50)
+                onToken(it)
+            }
+            delay(50)
+            log += "call returns"
+        }
 
         val microphone = object : SpokenQuestionMicrophone {
-            override suspend fun recordQuestion(onsetTimeoutMs: Long) =
+            override suspend fun recordQuestion(onsetTimeoutMs: Long, followUp: Boolean) =
                 heard.removeFirstOrNull() ?: CapturedQuestion(null, heardSpeech = false)
             override fun deleteRecording(audioPath: String) { log += "delete $audioPath" }
         }
@@ -51,10 +65,23 @@ class SpokenQuestionFlowTest {
                 return reply
             }
             override fun stopGeneration() { log += "stop generation" }
-            override suspend fun answerRecording(audioPath: String, images: List<String>, extraInstruction: String?) =
-                "From the recording $images".also { log += "answer recording $images $extraInstruction" }
-            override suspend fun answerInSession(text: String, images: List<String>, note: String?) =
-                "[answer] In session.".also { log += "answer in session '$text' $images $note" }
+            override suspend fun answerRecording(
+                audioPath: String,
+                images: List<String>,
+                extraInstruction: String?,
+                onToken: (String) -> Unit,
+            ): String {
+                log += "answer recording $images $extraInstruction"
+                val reply = recordingReply ?: return "From the recording $images"
+                write(recordingTokens ?: reply, onToken)
+                return reply
+            }
+            override suspend fun answerInSession(text: String, images: List<String>, note: String?, onToken: (String) -> Unit): String {
+                log += "answer in session '$text' $images $note"
+                val reply = sessionReply ?: return "[answer] In session."
+                write(reply, onToken)
+                return reply
+            }
             override fun sessionTokens(): Int? = 42
         }
         val actions = object : SpokenQuestionActions {
@@ -73,9 +100,13 @@ class SpokenQuestionFlowTest {
             override fun say(text: String) { log += "say $text" }
             override fun sayQuestionFailed() { log += "say failed" }
             override suspend fun speakAnswer(text: String) { log += "speak $text" }
-            override fun answerStream(): SpokenAnswerStream? = if (!streams) null else object : SpokenAnswerStream {
+            override fun answerStream(afterCue: Boolean): SpokenAnswerStream? = if (!streams) null else object : SpokenAnswerStream {
                 val parts = mutableListOf<String>()
-                override fun append(text: String) { parts += text }
+                init { if (recordingReply != null || sessionReply != null) log += "stream afterCue=$afterCue" }
+                override fun append(text: String) {
+                    if (parts.isEmpty() && (recordingReply != null || sessionReply != null)) log += "stream speaks"
+                    parts += text
+                }
                 override suspend fun finish(answer: String) { log += "streamed ${parts.size > 1} ${parts.joinToString("")} = $answer" }
                 override fun cancel() { log += "stream cancelled" }
             }
@@ -286,6 +317,98 @@ class SpokenQuestionFlowTest {
         }
         with(search) { flow().runWithPhoto("q1.wav", CompletableDeferred("p.jpg")) }
         assertTrue("answer recording [p.jpg] web:null/[Route 24]/null" in search.log)
+    }
+
+    @Test
+    fun laterAnswersSpeakWhileTheyAreWrittenAfterTheCue() = runTest {
+        // [camera] without a conversation: the cue, the photo, then the recording's answer speaks before the call ends.
+        val camera = Fakes(keepsConversation = false).apply {
+            streams = true
+            heard += question("q1.wav")
+            decisions += "[camera]"
+            recordingReply = "Those are yellow socks."
+        }
+        with(camera) { flow().run() }
+        assertEquals(
+            listOf("decide q1.wav continue=null note=null", "stop generation", "cue LOOKING", "answer recording [photo.jpg] null",
+                "stream afterCue=true", "stream speaks", "call returns",
+                "streamed true Those are yellow socks. = Those are yellow socks.", "delete photo photo.jpg", "delete q1.wav"),
+            camera.log,
+        )
+        assertEquals("You told them: Those are yellow socks.", SpokenConversation.pendingNote)
+
+        // [search] in a conversation: the web cue, then the answer in the conversation, its tag never spoken.
+        SpokenConversation.reset()
+        val search = Fakes(keepsConversation = true).apply {
+            streams = true
+            heard += question("q1.wav")
+            decisions += "[search] next holiday in Brazil\n"
+            web = WebSearchOutcome("GOOGLE", true, null, null, listOf("Christmas"), failure = null, offline = false, blocked = false, elapsedMs = 5)
+            sessionReply = "[answer] Christmas, on December 25."
+        }
+        with(search) { flow().run() }
+        val log = search.log
+        assertTrue(log.indexOf("cue CHECKING_WEB") < log.indexOf("stream afterCue=true"), log.toString())
+        assertTrue(log.indexOf("stream speaks") in 0 until log.indexOf("call returns"), log.toString())
+        assertTrue("streamed true Christmas, on December 25. = Christmas, on December 25." in log, log.toString())
+        assertTrue(log.none { it.startsWith("speak") || "[answer]" in it.substringAfter("streamed") }, log.toString())
+
+        // The photo button's coming photo: answered in the conversation as it is written (no cue).
+        SpokenConversation.reset()
+        val coming = Fakes(keepsConversation = true).apply {
+            streams = true
+            decisions += "[answer] They look whi"
+            sessionReply = "[answer] They are white sneakers."
+        }
+        val photo = CompletableDeferred<String?>()
+        val question = launch { with(coming) { flow().runWithPhoto("q1.wav", photo) } }
+        testScheduler.runCurrent()
+        photo.complete("button.jpg")
+        question.join()
+        val photoLog = coming.log
+        assertTrue("stream afterCue=false" in photoLog, photoLog.toString())
+        assertTrue(photoLog.indexOf("stream speaks") in 0 until photoLog.indexOf("call returns"), photoLog.toString())
+        assertTrue("streamed true They are white sneakers. = They are white sneakers." in photoLog, photoLog.toString())
+        assertTrue(photoLog.none { it.startsWith("speak") }, photoLog.toString())
+    }
+
+    @Test
+    fun aBareTagOrAFailedLaterAnswerSpeaksNothingOfIt() = runTest {
+        // The conversation asks for the camera again: nothing streamed, the recording answers instead.
+        val bare = Fakes(keepsConversation = true).apply {
+            streams = true
+            heard += question("q1.wav")
+            decisions += "[camera]"
+            sessionReply = "[camera]"
+        }
+        with(bare) { flow().run() }
+        assertTrue(bare.log.none { it.startsWith("stream") }, bare.log.toString())
+        assertTrue("speak From the recording [photo.jpg]" in bare.log, bare.log.toString())
+
+        // A failure after some words: the stream is stopped and the failure sentence is said, nothing read out.
+        SpokenConversation.reset()
+        val failed = Fakes(keepsConversation = false).apply {
+            streams = true
+            heard += question("q1.wav")
+            decisions += "[camera]"
+            recordingTokens = "Those are"
+            recordingReply = "${SpokenQuestionFlow.MODEL_ERROR_PREFIX}: out of memory"
+        }
+        with(failed) { flow().run() }
+        assertTrue("stream cancelled" in failed.log && "say failed" in failed.log, failed.log.toString())
+        assertTrue(failed.log.none { it.startsWith("speak") || it.startsWith("streamed") }, failed.log.toString())
+
+        // An error written as tokens is never spoken, not even its first words.
+        SpokenConversation.reset()
+        val errorTokens = Fakes(keepsConversation = false).apply {
+            streams = true
+            heard += question("q1.wav")
+            decisions += "[camera]"
+            recordingReply = "${SpokenQuestionFlow.MODEL_ERROR_PREFIX}: out of memory"
+        }
+        with(errorTokens) { flow().run() }
+        assertTrue(errorTokens.log.none { it.startsWith("stream") || it.startsWith("speak") }, errorTokens.log.toString())
+        assertTrue("say failed" in errorTokens.log)
     }
 
     private companion object {

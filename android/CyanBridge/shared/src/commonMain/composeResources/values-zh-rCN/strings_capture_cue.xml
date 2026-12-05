@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Capture-cue options (recording light / camera sound off): accessibility only, checked by a person. -->
+    <string name="capture_cue_note">仅限因无障碍需要而使用的盲人和低视力用户。在制作任何内容之前，每个请求都会由专人审核。提交后，请将视力障碍证明连同请求代码发送至 suporte_tech@cyanbridgelabs.com。您有责任确认在使用眼镜的地方这样做是合法的。</string>
+    <string name="capture_cue_attest">我是盲人或低视力者，需要此功能。在我将使用眼镜的地方关闭这些提示是合法的。</string>
+    <string name="capture_cue_country">您将使用眼镜的国家/地区</string>
+</resources>

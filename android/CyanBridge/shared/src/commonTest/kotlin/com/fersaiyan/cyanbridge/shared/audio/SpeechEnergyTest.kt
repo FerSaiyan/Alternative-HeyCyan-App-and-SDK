@@ -41,7 +41,8 @@ class SpeechEnergyTest {
         val endpoint = QuestionEndpoint()
         repeat(4) { assertEquals(QuestionEndpoint.Decision.CONTINUE, endpoint.advance(true, 20, (it + 1) * 20L)) }
         assertTrue(endpoint.heardSpeech)
-        repeat(89) { assertEquals(QuestionEndpoint.Decision.CONTINUE, endpoint.advance(false, 20, 1_000L + it)) }
+        // 1 s of silence ends the question: 49 silent 20 ms frames continue, the 50th completes.
+        repeat(49) { assertEquals(QuestionEndpoint.Decision.CONTINUE, endpoint.advance(false, 20, 1_000L + it)) }
         assertEquals(QuestionEndpoint.Decision.COMPLETE, endpoint.advance(false, 20, 2_000))
 
         val silent = QuestionEndpoint()

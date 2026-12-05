@@ -17,6 +17,18 @@ data class HttpRequest(
  */
 fun interface HttpTransport {
     suspend fun execute(request: HttpRequest): HttpResponse
+
+    /**
+     * Like [execute], but a successful `text/event-stream` reply goes to [onLine] line by line and
+     * comes back with an empty body; any other reply comes back whole. This default buffers the
+     * reply first; Android's transport reads the lines as they arrive.
+     */
+    suspend fun executeStreaming(request: HttpRequest, onLine: suspend (String) -> Unit): HttpResponse {
+        val response = execute(request)
+        if (!response.isSuccessful || !com.fersaiyan.cyanbridge.shared.ai.RelayEventStream.isEventStream(response)) return response
+        response.body.lines().forEach { onLine(it) }
+        return response.copy(body = "")
+    }
 }
 
 /** [HttpTransport] over [PlatformHttpClient]; timeouts are the client's own. */

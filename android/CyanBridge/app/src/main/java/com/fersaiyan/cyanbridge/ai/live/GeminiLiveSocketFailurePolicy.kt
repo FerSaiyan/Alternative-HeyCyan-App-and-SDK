@@ -29,6 +29,8 @@ internal object GeminiLiveSocketFailurePolicy {
         responseBody: String,
         failureMessage: String?,
     ): Outcome {
+        // Only the old proxy answers the handshake itself; a direct Google handshake falls through.
+        if (!config.viaProxy) return Outcome.Retryable
         if (httpCode == 429 && config.freeTier && responseBody.contains("live_free_daily_limit")) {
             val detail = runCatching {
                 JSONObject(responseBody.ifBlank { "{}" }).optString("message", "")

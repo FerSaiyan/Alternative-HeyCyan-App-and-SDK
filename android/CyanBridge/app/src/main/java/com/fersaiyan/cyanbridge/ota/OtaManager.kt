@@ -138,9 +138,12 @@ class OtaManager(
 
     val isAwaitingFreshBleReadiness: Boolean get() = awaitingFreshBleReadiness
 
-    /** Start the official combined order: Wi-Fi SWU, then BLE/JieLi BIN. */
+    /**
+     * Start the official combined order: Wi-Fi SWU, then BLE/JieLi BIN. With no [wifiFirmwareFile] (a custom build that
+     * changes nothing on the Wi-Fi chip) only the BLE stage runs and the glasses keep their installed Wi-Fi firmware.
+     */
     fun startCombinedOta(
-        wifiFirmwareFile: File,
+        wifiFirmwareFile: File?,
         bleFirmwareFile: File,
         awaitFreshBleReadiness: suspend (OtaReadinessStage) -> Boolean,
         onSessionFinished: () -> Unit,
@@ -155,7 +158,7 @@ class OtaManager(
         retainSessionAfterCleanup = false
         resetUiAfterCleanup = false
         this.onSessionFinished = onSessionFinished
-        val invalidPairMessage = validateFirmwarePair(wifiFirmwareFile, bleFirmwareFile)
+        val invalidPairMessage = if (wifiFirmwareFile == null) validateBleOnly(bleFirmwareFile) else validateFirmwarePair(wifiFirmwareFile, bleFirmwareFile)
         if (invalidPairMessage != null) {
             Log.e(TAG, invalidPairMessage)
             updateState(OtaState.FAILED, error = invalidPairMessage)
@@ -165,37 +168,40 @@ class OtaManager(
         acquireOtaWakeLock()
         otaJob = scope.launch {
             try {
-                val wifiSucceeded = runWifiOta(wifiFirmwareFile)
-                if (!wifiSucceeded) return@launch
+                if (wifiFirmwareFile != null) {
+                    val wifiSucceeded = runWifiOta(wifiFirmwareFile)
+                    if (!wifiSucceeded) return@launch
 
-                // Do not let a BLE reconnect or another command race the P2P teardown.
-                updateState(
-                    OtaState.TEARING_DOWN_P2P,
-                    "Stage 1/2 complete. Tearing down Wi-Fi Direct before BLE DFU...",
-                    progress = 50,
-                )
-                awaitingFreshBleReadiness = true
-                cleanupWifiTransportForNextStage()
-                ensureActive()
-
-                updateState(
-                    OtaState.WAITING_FOR_FRESH_BLE,
-                    "Stage 1/2 complete. Waiting for a fresh BLE/device-info read...",
-                    progress = 50,
-                )
-                if (!awaitFreshBleReadiness(OtaReadinessStage.AFTER_WIFI)) {
+                    // Do not let a BLE reconnect or another command race the P2P teardown.
                     updateState(
-                        OtaState.FAILED,
-                        error = "Could not establish a fresh BLE/device-info session after Wi-Fi OTA",
+                        OtaState.TEARING_DOWN_P2P,
+                        "Stage 1/2 complete. Tearing down Wi-Fi Direct before BLE DFU...",
+                        progress = 50,
                     )
-                    return@launch
+                    awaitingFreshBleReadiness = true
+                    cleanupWifiTransportForNextStage()
+                    ensureActive()
+
+                    updateState(
+                        OtaState.WAITING_FOR_FRESH_BLE,
+                        "Stage 1/2 complete. Waiting for a fresh BLE/device-info read...",
+                        progress = 50,
+                    )
+                    if (!awaitFreshBleReadiness(OtaReadinessStage.AFTER_WIFI)) {
+                        updateState(
+                            OtaState.FAILED,
+                            error = "Could not establish a fresh BLE/device-info session after Wi-Fi OTA",
+                        )
+                        return@launch
+                    }
+                    awaitingFreshBleReadiness = false
                 }
-                awaitingFreshBleReadiness = false
 
                 updateState(
                     OtaState.PREPARING_BLE_DFU,
-                    "Stage 2/2: preparing the BLE/JieLi firmware transfer...",
-                    progress = 50,
+                    if (wifiFirmwareFile != null) "Stage 2/2: preparing the BLE/JieLi firmware transfer..."
+                    else "Bluetooth-only update: preparing the BLE/JieLi firmware transfer (Wi-Fi firmware unchanged)...",
+                    progress = if (wifiFirmwareFile != null) 50 else 0,
                 )
                 val bleSucceeded = runBleDfu(bleFirmwareFile)
                 if (!bleSucceeded) return@launch
@@ -216,7 +222,11 @@ class OtaManager(
                     return@launch
                 }
                 awaitingFreshBleReadiness = false
-                updateState(OtaState.COMPLETE, "Combined OTA complete. Both firmware components are ready.")
+                updateState(
+                    OtaState.COMPLETE,
+                    if (wifiFirmwareFile != null) "Combined OTA complete. Both firmware components are ready."
+                    else "Bluetooth update complete. The Wi-Fi firmware was not changed.",
+                )
             } catch (error: CancellationException) {
                 Log.i(TAG, "========== COMBINED OTA FLOW CANCELLED ==========")
                 throw error
@@ -931,6 +941,14 @@ class OtaManager(
         } catch (e: Exception) {
             Log.e(TAG, "Failed to get local P2P IP: ${e.message}")
         }
+        return null
+    }
+
+    private fun validateBleOnly(bleFile: File): String? {
+        if (!bleFile.isFile || !bleFile.canRead() || bleFile.length() <= 0L) {
+            return "BLE OTA requires a readable, non-empty .bin file"
+        }
+        if (!bleFile.name.endsWith(".bin", ignoreCase = true)) return "A Bluetooth-only update requires one .bin BLE image"
         return null
     }
 

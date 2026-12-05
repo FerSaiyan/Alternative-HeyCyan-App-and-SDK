@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /** Pins the relay requests and replies the Android app has always sent and accepted. */
@@ -248,4 +249,84 @@ class RelayClientTest {
     }
 
     private fun quoted(text: String) = kotlinx.serialization.json.JsonPrimitive(text).toString()
+
+    @Test
+    fun streamedRepliesSpeakDeltasAndStillReturnTheWholeReply() = runTest {
+        val streaming = settings.copy(streamReplies = true)
+        val sse = HttpResponse(
+            200,
+            mapOf("content-type" to listOf("text/event-stream; charset=utf-8")),
+            ": ping\n\nevent: delta\ndata: {\"text\":\"Hello. \"}\n\nevent: delta\r\ndata: {\"text\":\"Bye.\"}\r\n\r\n" +
+                "event: done\ndata: {\"reply\":\"Hello. Bye.\",\"model\":\"google/gemini-3.5-flash-lite\"}\n\n",
+        )
+        // (reply, expected deltas): a streaming server, an older one answering JSON, and a done without reply.
+        val cases = listOf(
+            sse to listOf("Hello. ", "Bye."),
+            ok("""{"reply":"Plain JSON"}""") to emptyList(),
+            HttpResponse(200, emptyMap(), "event: delta\ndata: {\"text\":\"Only deltas\"}\n\nevent: done\ndata: {}\n") to listOf("Only deltas"),
+        )
+        for ((reply, expected) in cases) {
+            val transport = FakeTransport { reply }
+            val deltas = mutableListOf<String>()
+            val result = RelayClient(streaming, transport, sleep = {}).voiceQuery("Hi", onDelta = { deltas += it }).getOrThrow()
+            assertEquals(expected, deltas)
+            assertEquals(expected.joinToString("").ifEmpty { "Plain JSON" }, result)
+            assertEquals("text/event-stream", transport.requests.single().headers["Accept"])
+        }
+    }
+
+    @Test
+    fun streamErrorsAfterSpokenTextAreNotRetried() = runTest {
+        val streaming = settings.copy(streamReplies = true)
+        val transport = FakeTransport {
+            HttpResponse(
+                200,
+                mapOf("Content-Type" to listOf("text/event-stream")),
+                "event: delta\ndata: {\"text\":\"Part one.\"}\n\nevent: error\ndata: {\"error\":\"upstream_failed\",\"message\":\"Model failed\"}\n\n",
+            )
+        }
+        val failure = assertIs<RelayStreamException>(
+            RelayClient(streaming, transport, sleep = {}).chat(chatId = null, prompt = "Hi", messages = emptyList()).exceptionOrNull(),
+        )
+        assertEquals("Part one.", failure.partialText)
+        assertEquals("upstream_failed: Model failed", failure.message)
+        assertEquals(1, transport.requests.size)
+    }
+
+    @Test
+    fun aDoneEventsChainedTicketIsOfferedForTheNextReply() = runTest {
+        val offered = mutableListOf<RelayTicket>()
+        val streaming = object : RelaySettings by settings.copy(streamReplies = true) {
+            override fun offerReplyTicket(ticket: RelayTicket) {
+                offered += ticket
+            }
+        }
+        fun sse(done: String) = HttpResponse(200, mapOf("Content-Type" to listOf("text/event-stream")), "event: done\ndata: $done\n\n")
+        val cases = listOf(
+            """{"reply":"Hi","next_ticket":"t-2","next_ticket_expires_at_ms":1767225600000}""" to RelayTicket("t-2", 1_767_225_600_000L),
+            """{"reply":"Hi"}""" to null, // older server
+            """{"reply":"Hi","next_ticket":"t-3"}""" to null,
+            """{"reply":"Hi","next_ticket":null,"next_ticket_expires_at_ms":1767225600000}""" to null,
+        )
+        for ((done, expected) in cases) {
+            offered.clear()
+            RelayClient(streaming, FakeTransport { sse(done) }, sleep = {}).chat(chatId = null, prompt = "Hi", messages = emptyList()).getOrThrow()
+            assertEquals(listOfNotNull(expected), offered, done)
+        }
+    }
+
+    @Test
+    fun lineBreaksInStreamedDecisionsSurviveInDeltasAndReply() = runTest {
+        // The relay's SSE as seen on production for a [search] decision (JSON-escaped line breaks).
+        val sse = "event: delta\ndata: {\"text\":\"[search] current US federal minimum wage 2024\\n[heard] What\"}\n\n" +
+            "event: delta\ndata: {\"text\":\" is the minimum wage?\"}\n\n" +
+            "event: done\ndata: {\"reply\":\"[search] current US federal minimum wage 2024\\n[heard] What is the minimum wage?\"}\n\n"
+        val deltas = StringBuilder()
+        val reply = RelayClient(settings.copy(streamReplies = true), FakeTransport {
+            HttpResponse(200, mapOf("Content-Type" to listOf("text/event-stream")), sse)
+        }, sleep = {}).voiceQuery("Hi", onDelta = { deltas.append(it) }).getOrThrow()
+        val expected = "[search] current US federal minimum wage 2024\n[heard] What is the minimum wage?"
+        assertEquals(expected, deltas.toString())
+        assertEquals(expected, reply)
+    }
 }

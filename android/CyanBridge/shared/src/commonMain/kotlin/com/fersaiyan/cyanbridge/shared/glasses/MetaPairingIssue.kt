@@ -5,6 +5,8 @@ enum class MetaPairingIssueAction {
     OPEN_PAIRING,
     OPEN_META_AI,
     REQUEST_ACCESS,
+    /** Meta AI's firmware or glasses-app update page (DAT 1.1.0 openFirmwareUpdate / openDATGlassesAppUpdate). */
+    UPDATE_GLASSES,
 }
 
 /**
@@ -20,6 +22,7 @@ fun MetaPairingIssueAction.label(): String = when (this) {
     MetaPairingIssueAction.OPEN_PAIRING -> "Try again"
     MetaPairingIssueAction.OPEN_META_AI -> "Open Meta AI"
     MetaPairingIssueAction.REQUEST_ACCESS -> "Request access"
+    MetaPairingIssueAction.UPDATE_GLASSES -> "Update in Meta AI"
 }
 
 data class MetaPairingIssue(
@@ -62,6 +65,7 @@ private fun MetaPairingIssue.withNextSteps(
         when (action) {
             MetaPairingIssueAction.OPEN_META_AI -> add(MetaPairingIssueAction.OPEN_PAIRING)
             MetaPairingIssueAction.OPEN_PAIRING -> if (metaAiInstalled) add(MetaPairingIssueAction.OPEN_META_AI)
+            MetaPairingIssueAction.UPDATE_GLASSES -> add(MetaPairingIssueAction.OPEN_PAIRING)
             MetaPairingIssueAction.INSTALL_META_AI, MetaPairingIssueAction.REQUEST_ACCESS -> Unit
         }
         if (inviteMode && !registered) add(MetaPairingIssueAction.REQUEST_ACCESS)
@@ -96,7 +100,20 @@ private fun baseMetaPairingIssue(
         "firmware update" in normalized || "device_update_required" in normalized -> MetaPairingIssue(
             title = "Glasses update required",
             message = "Meta DAT reports that the glasses firmware must be updated. Update the glasses in Meta AI, reconnect them, and try again.",
-            primaryLabel = "Try again",
+            primaryLabel = "Update in Meta AI",
+            action = MetaPairingIssueAction.UPDATE_GLASSES,
+        )
+        "glasses app needs an update" in normalized || "dat_app_on_the_glasses_update_required" in normalized -> MetaPairingIssue(
+            title = "Glasses app update required",
+            message = "The app on your glasses that CyanBridge talks to is out of date. Update it in Meta AI, keep the glasses connected, and try again.",
+            primaryLabel = "Update in Meta AI",
+            action = MetaPairingIssueAction.UPDATE_GLASSES,
+        )
+        "returned without finishing registration" in normalized -> MetaPairingIssue(
+            title = "Meta AI didn't finish registering CyanBridge",
+            message = setupGuidance
+                ?: "Meta AI returned without finishing CyanBridge's registration. Open Meta AI, check that the glasses are connected there, then tap Register again.",
+            primaryLabel = "Register again",
             action = MetaPairingIssueAction.OPEN_PAIRING,
         )
         "sdk update" in normalized || "sdk_update_required" in normalized -> MetaPairingIssue(
@@ -141,6 +158,21 @@ private fun baseMetaPairingIssue(
             message = "CyanBridge is registered, but Meta DAT cannot reach the glasses yet. Power them on, unfold them, and confirm they are connected in Meta AI. Return here and try camera access again; re-registering CyanBridge is not needed.",
             primaryLabel = "Open Meta AI",
             action = MetaPairingIssueAction.OPEN_META_AI,
+        )
+        // Say which permission: the setup guidance describes another step (seen on the emulator E2E run).
+        "android permission denied" in normalized -> MetaPairingIssue(
+            title = "Permission needed",
+            message = "Android did not allow CyanBridge to use " +
+                error.substringAfter(':').trim().ifBlank { "a required permission" } +
+                ". Tap Try again and allow it. If Android no longer asks, allow it in CyanBridge's app settings.",
+            primaryLabel = "Try again",
+            action = MetaPairingIssueAction.OPEN_PAIRING,
+        )
+        "glasses camera permission was denied" in normalized -> MetaPairingIssue(
+            title = "Glasses camera not allowed",
+            message = "Meta AI did not allow camera access for the glasses. Tap Try again and approve camera access in Meta AI.",
+            primaryLabel = "Try again",
+            action = MetaPairingIssueAction.OPEN_PAIRING,
         )
         "permission" in normalized || "denied" in normalized -> MetaPairingIssue(
             title = "Permission needed",

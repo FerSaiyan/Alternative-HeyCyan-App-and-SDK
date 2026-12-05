@@ -42,6 +42,8 @@ data class CustomizationJobUi(
     val message: String,
     val active: Boolean,
     val baseNote: String? = null,
+    /** Shown (selectable) while a person must act on the request: the code the user quotes in e-mails. */
+    val requestCode: String? = null,
 )
 
 data class GlassesCustomizationUiState(
@@ -69,6 +71,10 @@ data class GlassesCustomizationUiState(
     val recordingHint: String = "",
     val consentChecked: Boolean = false,
     val consentVersion: String = "",
+    /** The capture-cue declaration (blind or low vision, lawful where used); required while [capturesCue]. */
+    val accessibilityAttested: Boolean = false,
+    /** The country the user typed or picked for that declaration (never read from the phone). */
+    val attestedCountry: String = "",
     val busy: Boolean = false,
     val progress: String? = null,
     val jobs: List<CustomizationJobUi> = emptyList(),
@@ -76,7 +82,11 @@ data class GlassesCustomizationUiState(
     val installStatus: String? = null,
 ) {
     val canRecord: Boolean get() = phase == CustomizationPhase.READY && wakeSupported && !recording && !busy && samples.size < sampleMax
-    val canSubmit: Boolean get() = phase == CustomizationPhase.READY && consentChecked && !busy && !recording
+    /** Recording light or camera sound off: an accessibility-only request that a person checks. */
+    val capturesCue: Boolean get() = disableLed || muteShutter
+    val canSubmit: Boolean get() =
+        phase == CustomizationPhase.READY && consentChecked &&
+            (!capturesCue || (accessibilityAttested && CountryNames.isValid(attestedCountry))) && !busy && !recording
 }
 
 interface GlassesCustomizationActions {
@@ -93,6 +103,8 @@ interface GlassesCustomizationActions {
     fun stopRecording()
     fun deleteSample(index: Int)
     fun setConsent(accepted: Boolean)
+    fun setAccessibilityAttested(accepted: Boolean)
+    fun setAttestedCountry(country: String)
     fun submit()
     fun cancelJob(id: String)
     fun installFirmware()
@@ -103,6 +115,9 @@ data class PickCustomizationTone(val slotId: String) : ScreenEffect
 
 /** Asks the host for the emailed firmware file; answer with [GlassesCustomizationViewModel.onFirmwarePicked]. */
 data object PickCustomFirmware : ScreenEffect
+
+/** Asks the host for the separately sent Wi-Fi `.swu`; answer with [GlassesCustomizationViewModel.onWifiFirmwarePicked]. */
+data object PickCustomWifiFirmware : ScreenEffect
 
 /** Opens the plan picker on Standard. */
 data object OpenCustomizationUpgrade : ScreenEffect
@@ -134,6 +149,8 @@ class GlassesCustomizationViewModel(
     private val takes = mutableListOf<ByteArray>()
     private var stopSignal: CompletableDeferred<Unit>? = null
     private var draftJobId: String? = null
+    /** The unit the draft [draftJobId] was created for; a draft is never reused for other glasses. */
+    private var draftJobUnitMac: String? = null
     private var loadJob: Job? = null
     private var pollJob: Job? = null
 
@@ -307,6 +324,10 @@ class GlassesCustomizationViewModel(
 
     override fun setConsent(accepted: Boolean) = _state.update { it.copy(consentChecked = accepted) }
 
+    override fun setAccessibilityAttested(accepted: Boolean) = _state.update { it.copy(accessibilityAttested = accepted) }
+
+    override fun setAttestedCountry(country: String) = _state.update { it.copy(attestedCountry = country) }
+
     // ── Wake-word samples ──
 
     override fun recordSample() {
@@ -399,9 +420,12 @@ class GlassesCustomizationViewModel(
         val found = glasses
         val cfg = config
         if (!s.canSubmit || found == null || cfg == null) {
-            if (!s.consentChecked) effects.toast("Accept the consent first.")
+            if (s.capturesCue && !CountryNames.isValid(s.attestedCountry)) effects.toast(COUNTRY_MISSING)
+            else if (s.capturesCue && !s.accessibilityAttested) effects.toast(ATTESTATION_MISSING)
+            else if (!s.consentChecked) effects.toast("Accept the consent first.")
             return
         }
+        val country = s.attestedCountry.trim()
         val phrase = s.wakePhrase.trim().replace(Regex("\\s+"), " ")
         val wantsWake = phrase.isNotEmpty()
         val problem = when {
@@ -416,6 +440,11 @@ class GlassesCustomizationViewModel(
             _state.update { it.copy(progress = problem) }
             return
         }
+        // The build is tied to this unit's classic Bluetooth address; without it nothing is sent.
+        if (found.unitMac == null) {
+            _state.update { it.copy(progress = UNIT_MAC_MISSING) }
+            return
+        }
         val request = CustomizationJobRequest(
             glasses = found,
             wakePhrase = phrase.takeIf { wantsWake },
@@ -425,6 +454,7 @@ class GlassesCustomizationViewModel(
             disableLedFlash = s.disableLed,
             muteShutter = s.muteShutter,
             consentVersion = cfg.consentVersion,
+            attestedCountry = country.takeIf { s.capturesCue },
         )
         _state.update { it.copy(busy = true, progress = "Creating the build request…") }
         viewModelScope.launch {
@@ -433,21 +463,25 @@ class GlassesCustomizationViewModel(
                 val uploads = withContext(io) { buildUploads(request, cfg) }
                 val job = createOrReuseJob(request)
                 draftJobId = job.id
+                draftJobUnitMac = request.glasses.unitMac
                 uploadAll(job.id, uploads)
                 progress("Submitting…")
                 val queued = submitWithRetry(job.id, uploads)
                 draftJobId = null
                 takes.clear()
                 toneRefs.clear()
-                val sent = "Sent (build ${queued.id.takeLast(8)})."
+                val sent = "Sent. Request code: ${queued.requestCode}."
                 _state.update { st ->
                     st.copy(
                         samples = emptyList(),
                         tones = st.tones.map { it.copy(fileName = null, error = null) },
                         consentChecked = false,
+                        accessibilityAttested = false,
                         disableLed = false,
                         muteShutter = false,
-                        progress = if (queued.status == "awaiting_base_firmware") {
+                        progress = if (queued.status == "awaiting_accessibility_verification") {
+                            "$sent ${accessibilityWaitMessage(queued)}"
+                        } else if (queued.status == "awaiting_base_firmware") {
                             "$sent We don't have your firmware version yet, so we will review it and email you, usually within a few days. " +
                                 "Your recordings are kept for at most ${cfg.reviewMaxDays} days while we review."
                         } else {
@@ -487,7 +521,8 @@ class GlassesCustomizationViewModel(
         draftJobId?.let { id ->
             val existing = runCatching { CustomizationJson.parseJobEnvelope(call("GET", "/api/customization/jobs/$id")) }.getOrNull()
             if (existing != null && existing.status in setOf("draft", "uploading") &&
-                existing.expectedAssets.map { it.kind to it.slot }.toSet() == expected
+                existing.expectedAssets.map { it.kind to it.slot }.toSet() == expected &&
+                draftJobUnitMac == request.glasses.unitMac
             ) {
                 return existing
             }
@@ -609,8 +644,26 @@ class GlassesCustomizationViewModel(
         )
     }
 
+    /** The bundle picked first, waiting for its Wi-Fi `.swu` (HeyCyan LED-off and other Wi-Fi changes). */
+    private var bundleAwaitingWifi: String? = null
+
     fun onFirmwarePicked(ref: String?) {
         if (ref == null) return
+        bundleAwaitingWifi = null
+        install(ref, null)
+    }
+
+    fun onWifiFirmwarePicked(ref: String?) {
+        val bundle = bundleAwaitingWifi ?: return
+        if (ref == null) {
+            _state.update { it.copy(installStatus = "Install not started: the Wi-Fi firmware file (.swu) is needed too.") }
+            return
+        }
+        bundleAwaitingWifi = null
+        install(bundle, ref)
+    }
+
+    private fun install(ref: String, wifiRef: String?) {
         viewModelScope.launch {
             val found = glasses ?: (withContext(io) { platform.detectGlasses() } as? GlassesDetection.Found)?.glasses?.also { glasses = it }
             if (found == null) {
@@ -620,11 +673,22 @@ class GlassesCustomizationViewModel(
             _state.update { it.copy(installing = true, installStatus = "Checking the firmware file…") }
             try {
                 val message = withContext(io) {
-                    platform.installFirmware(ref, found) { line -> _state.update { it.copy(installStatus = line) } }
+                    platform.installFirmware(ref, found, { line -> _state.update { it.copy(installStatus = line) } }, wifiRef)
                 }
                 _state.update { it.copy(installStatus = message) }
             } catch (error: CancellationException) {
                 throw error
+            } catch (error: WifiFirmwareFileNeeded) {
+                bundleAwaitingWifi = ref
+                _state.update { it.copy(installStatus = WIFI_FILE_NEEDED) }
+                effects.send(
+                    ScreenDialog(
+                        title = "Choose the Wi-Fi file",
+                        message = WIFI_FILE_NEEDED,
+                        positive = DialogButton("Choose file") { effects.send(PickCustomWifiFirmware) },
+                        negative = DialogButton("Not now"),
+                    ),
+                )
             } catch (error: Throwable) {
                 _state.update { it.copy(installStatus = "Install failed: ${error.message ?: "unknown error"}") }
             } finally {
@@ -675,6 +739,13 @@ class GlassesCustomizationViewModel(
                 draftJobId = null
                 progress("This build request can no longer take files. Send the customization again.")
             }
+            "unit_mac_required", "unit_mac_invalid" -> {
+                draftJobId = null
+                progress(UNIT_MAC_MISSING)
+            }
+            "accessibility_attestation_required" -> {
+                _state.update { it.copy(accessibilityAttested = false, progress = ATTESTATION_MISSING) }
+            }
             "rate_limited" -> progress("You reached today's limit of build requests. Try again tomorrow.")
             "missing_token", "invalid_token" -> progress("Sign in to your CyanBridge account first.")
             else -> progress("${error.message} (${error.code})")
@@ -685,6 +756,15 @@ class GlassesCustomizationViewModel(
     }
 
     companion object {
+        const val UNIT_MAC_MISSING =
+            "Could not read your glasses' Bluetooth address, so the build cannot be made for them. " +
+                "Keep the glasses connected, tap Check glasses again, then send."
+        const val ATTESTATION_MISSING =
+            "The light and sound options are only for blind and low-vision users. Tick the declaration under them, then send again."
+        const val COUNTRY_MISSING = "Type or choose the country where you'll use the glasses, under the light and sound options."
+        const val WIFI_FILE_NEEDED =
+            "This firmware also changes the Wi-Fi chip. Choose the Wi-Fi file (.swu) we sent you, by download link or as a " +
+                "separate attachment. It is checked against this build before anything is installed."
         const val TAKE_MAX_MS = 3_300L
         const val QUIET_DBFS = -45.0
         const val POLL_MS = 30_000L
@@ -705,7 +785,8 @@ class GlassesCustomizationViewModel(
             statusLabel = when (job.status) {
                 "draft" -> "Draft"
                 "uploading" -> "Uploading"
-                "awaiting_base_firmware" -> "Waiting for firmware review"
+                "awaiting_accessibility_verification" -> "Waiting for accessibility check"
+                "awaiting_base_firmware" -> "Waiting for firmware version review"
                 "declined" -> "Declined"
                 "queued" -> "Queued"
                 "building" -> "Building and testing"
@@ -716,19 +797,29 @@ class GlassesCustomizationViewModel(
                 "cancelled" -> "Cancelled"
                 else -> job.status
             },
-            message = job.statusMessage.ifBlank {
-                when (job.status) {
-                    "awaiting_base_firmware" -> "We are reviewing your firmware version and will email you."
-                    "declined" -> listOfNotNull(job.declineReason?.let { "Reason: ${it.trimEnd('.')}." }, "Your recordings were deleted.").joinToString(" ")
-                    else -> ""
+            message = when (job.status) {
+                // Own wording for the two states where a person must act: the user needs the code and the next step.
+                "awaiting_accessibility_verification" -> accessibilityWaitMessage(job)
+                "awaiting_base_firmware" ->
+                    "We don't have your exact firmware version yet. A person reviews it and approves your build, then we email you."
+                else -> job.statusMessage.ifBlank {
+                    when (job.status) {
+                        "declined" -> listOfNotNull(job.declineReason?.let { "Reason: ${it.trimEnd('.')}." }, "Your recordings were deleted.").joinToString(" ")
+                        else -> ""
+                    }
                 }
             },
             active = job.isActive,
+            requestCode = job.requestCode.takeIf { job.status == "awaiting_accessibility_verification" || job.status == "awaiting_base_firmware" },
             baseNote = job.baseBleFirmwareVersion?.takeIf { job.baseFirmwareStatus == "mapped" }?.let { base ->
                 val from = job.bleFirmwareVersion?.let { " (an update from your $it)" }.orEmpty()
                 "Built on firmware $base$from. Installing it updates your glasses to that version."
             },
         )
+
+        fun accessibilityWaitMessage(job: CustomizationJob) =
+            "Email proof of your visual impairment to ${job.supportEmail ?: CustomizationJson.SUPPORT_EMAIL} with your request code " +
+                "${job.requestCode}. A person checks it before anything is built."
 
         /** Percent-encodes a query value (versions are `[A-Za-z0-9._-]`, so this is mostly a guard). */
         fun encodeQuery(value: String): String = buildString {

@@ -1,5 +1,9 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.shared.ui.ascii.RadarScene
+import com.fersaiyan.cyanbridge.shared.ui.ascii.GpuScene
+import com.fersaiyan.cyanbridge.shared.ui.ascii.FeaturesScene
+import com.fersaiyan.cyanbridge.shared.ui.ascii.DoneScene
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -243,6 +247,13 @@ private fun IosOnboardingStep(flow: OnboardingFlowViewModel, screen: OnboardingS
         backLabel = stringResource(if (screen.index == 0) Res.string.onboarding_skip_all else Res.string.onboarding_back),
         nextLabel = stringResource(if (isLast) Res.string.onboarding_get_started else Res.string.onboarding_next),
         stepIndex = screen.index,
+        hero = when (step) {
+            OnboardingStep.GLASSES_CONNECTION -> RadarScene
+            OnboardingStep.LOCAL_MODEL -> GpuScene
+            OnboardingStep.VOICE_QUESTIONS -> null
+            OnboardingStep.OPTIONAL_FEATURES -> FeaturesScene
+            else -> DoneScene
+        },
         stepCount = screen.count,
         deviceCapabilitySummary = if (isModelStep) stringResource(Res.string.onboarding_device_ram, ramLabel) else null,
         lowMemoryWarningTitle = if (lowMemory) stringResource(Res.string.onboarding_ram_warning_title) else null,

@@ -8,22 +8,62 @@ import java.util.Locale
 
 /** Translates detector labels only at output; English class identities remain stable for tracking. */
 object WalkingAidSceneFormatter {
-    fun format(context: Context, group: ExploreObjectGroup): String {
-        val languageTag = ImageQuestionPreferences.get(context).appLanguageTag
-        val localized = context.createConfigurationContext(Configuration(context.resources.configuration).apply {
-            setLocale(Locale.forLanguageTag(languageTag))
-        })
+    /**
+     * "2 people on your left." [clockHour] (9..3), when given, replaces left / ahead / right ("person at 2 o'clock.");
+     * a total spread over several directions keeps "around you".
+     */
+    fun format(context: Context, group: ExploreObjectGroup, clockHour: Int? = null): String {
+        val localized = localized(context)
         val noun = localized.resources.getQuantityString(labelResource(group.label), group.count)
-        val position = localized.getString(when (group.position) {
-            "left" -> R.string.walking_aid_position_left
-            "right" -> R.string.walking_aid_position_right
-            else -> R.string.walking_aid_position_center
-        })
+        val position = if (group.position == "around") {
+            localized.getString(R.string.walking_aid_position_around)
+        } else {
+            position(localized, group.position, clockHour)
+        }
         return if (group.count == 1) {
             localized.getString(R.string.walking_aid_explore_single, noun, position)
         } else {
             localized.getString(R.string.walking_aid_explore_multiple, group.count, noun, position)
         }
+    }
+
+    /** Several sentences said as one utterance ("Person ahead. Car on your right."): each starts with a capital. */
+    fun utterance(context: Context, sentences: List<String>): String {
+        if (sentences.size <= 1) return sentences.firstOrNull().orEmpty()
+        val locale = Locale.forLanguageTag(ImageQuestionPreferences.get(context).appLanguageTag)
+        return sentences.joinToString(" ") { sentence -> sentence.replaceFirstChar { it.titlecase(locale) } }
+    }
+
+    /** A Walking-mode warning in the app language ("Warning: car approaching, ahead!"); [fallback] for unknown kinds. */
+    fun warning(context: Context, decision: WarningDecision, clockHour: Int? = null): String {
+        val localized = localized(context)
+        return when (decision.kind) {
+            "approaching" -> localized.getString(
+                R.string.walking_aid_warning_approaching,
+                localized.resources.getQuantityString(labelResource(decision.label.orEmpty()), 1),
+                position(localized, decision.position, clockHour),
+            )
+            "obstacle" -> format(context, ExploreObjectGroup(decision.label.orEmpty(), decision.position ?: "center", 1), clockHour)
+                .replaceFirstChar { it.titlecase(Locale.forLanguageTag(ImageQuestionPreferences.get(context).appLanguageTag)) }
+            "ground" -> localized.getString(R.string.walking_aid_warning_ground)
+            else -> decision.message
+        }
+    }
+
+    private fun localized(context: Context): Context = context.createConfigurationContext(
+        Configuration(context.resources.configuration).apply {
+            setLocale(Locale.forLanguageTag(ImageQuestionPreferences.get(context).appLanguageTag))
+        },
+    )
+
+    private fun position(localized: Context, position: String?, clockHour: Int? = null): String = if (clockHour != null) {
+        localized.resources.getQuantityString(R.plurals.walking_aid_position_clock, clockHour, clockHour)
+    } else {
+        localized.getString(when (position) {
+            "left" -> R.string.walking_aid_position_left
+            "right" -> R.string.walking_aid_position_right
+            else -> R.string.walking_aid_position_center
+        })
     }
 
     internal fun labelResource(label: String): Int = when (label) {
@@ -107,6 +147,28 @@ object WalkingAidSceneFormatter {
         "teddy bear" -> R.plurals.walking_aid_object_teddy_bear
         "hair drier" -> R.plurals.walking_aid_object_hair_drier
         "toothbrush" -> R.plurals.walking_aid_object_toothbrush
+        // The YOLOX walking detector's own classes (WalkingAidYoloxModels.LABELS).
+        "traffic sign" -> R.plurals.walking_aid_object_traffic_sign
+        "stairs" -> R.plurals.walking_aid_object_stairs
+        "door" -> R.plurals.walking_aid_object_door
+        "pole" -> R.plurals.walking_aid_object_pole
+        "bollard" -> R.plurals.walking_aid_object_bollard
+        "tree" -> R.plurals.walking_aid_object_tree
+        "trash can" -> R.plurals.walking_aid_object_trash_can
+        "traffic cone" -> R.plurals.walking_aid_object_traffic_cone
+        "road barrier" -> R.plurals.walking_aid_object_road_barrier
+        "guard rail" -> R.plurals.walking_aid_object_guard_rail
+        "manhole" -> R.plurals.walking_aid_object_manhole
+        "crosswalk" -> R.plurals.walking_aid_object_crosswalk
+        "tactile paving" -> R.plurals.walking_aid_object_tactile_paving
+        "electrical box" -> R.plurals.walking_aid_object_electrical_box
+        "bicycle rack" -> R.plurals.walking_aid_object_bicycle_rack
+        "street light" -> R.plurals.walking_aid_object_street_light
+        "bus stop" -> R.plurals.walking_aid_object_bus_stop
+        "table" -> R.plurals.walking_aid_object_table
+        "elevator" -> R.plurals.walking_aid_object_elevator
+        "escalator" -> R.plurals.walking_aid_object_escalator
+        "handrail" -> R.plurals.walking_aid_object_handrail
         else -> R.plurals.walking_aid_object_unknown
     }
 }

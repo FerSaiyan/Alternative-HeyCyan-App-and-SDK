@@ -1,27 +1,41 @@
 package com.fersaiyan.cyanbridge.customization
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.media.MediaRecorder
+import android.os.SystemClock
 import android.util.Log
+import androidx.core.content.ContextCompat
+import com.fersaiyan.cyanbridge.audio.AudioSessionCoordinator
+import com.fersaiyan.cyanbridge.audio.AudioSessionGrant
+import com.fersaiyan.cyanbridge.audio.PcmRecorder
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueManager
 import com.fersaiyan.cyanbridge.devices.memomind.MemoMindOpusDecoder
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager
 import com.fersaiyan.cyanbridge.shared.customization.GlassesMicCapture
 import com.fersaiyan.cyanbridge.shared.customization.GlassesMicFraming
-import com.fersaiyan.cyanbridge.shared.customization.OpusRepacketizer
+import com.fersaiyan.cyanbridge.shared.audio.AudioRoutePreference
+import com.fersaiyan.cyanbridge.shared.audio.AudioRouteWait
+import com.fersaiyan.cyanbridge.shared.audio.AudioSessionRequest
 import com.oudmon.ble.base.bluetooth.BleOperateManager
 import com.oudmon.ble.base.communication.ILargeDataResponse
 import com.oudmon.ble.base.communication.LargeDataHandler
 import com.oudmon.ble.base.communication.bigData.resp.AiChatResponse
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.TimeSource
 
@@ -145,14 +159,95 @@ internal class EyevueMicCapture(context: Context) : OpusMicCapture() {
     override suspend fun close() = manager.stopMicStream()
 }
 
-/** TuneBuds: request 0xB0 [02] opens Opus over notify 0xB2 (80-byte packets), 0xB0 [00] closes it. */
-internal class TuneBudsMicCapture(context: Context) : OpusMicCapture() {
-    private val manager = TuneBudsManager.getInstance(context)
+/**
+ * TuneBuds: the glasses' microphone reaches the phone as a Bluetooth headset (SCO), not over the
+ * command link, so samples are recorded on the communication route: a VoiceCapture session, the
+ * glasses' headset microphone, 16 kHz mono PCM16 in 20 ms blocks.
+ */
+internal class TuneBudsMicCapture(context: Context) : GlassesMicCapture {
+    private val appContext = context.applicationContext
+    private val manager = TuneBudsManager.getInstance(appContext)
 
-    override suspend fun open(onPackets: (List<ByteArray>) -> Unit): Boolean {
-        val repacketizer = OpusRepacketizer(GlassesMicFraming.TUNEBUDS_PACKET_BYTES)
-        return manager.startMicStream { bytes -> onPackets(synchronized(repacketizer) { repacketizer.append(bytes) }) }
+    override suspend fun record(maxMs: Long, stop: Deferred<Unit>, onPcm: (ByteArray) -> Unit): ByteArray {
+        if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            throw IOException("Allow microphone access for CyanBridge to record from the glasses")
+        }
+        val request = AudioSessionRequest.VoiceCapture(SESSION_OWNER, route = AudioRoutePreference.COMMUNICATION_BLUETOOTH_PREFERRED)
+        val session = when (val grant = AudioSessionCoordinator.open(appContext, request)) {
+            is AudioSessionGrant.Granted -> grant.handle
+            is AudioSessionGrant.Denied -> throw IOException("The microphone is busy (${grant.reason}); try again")
+        }
+        val pcm = ByteArrayOutputStream()
+        var recorder: PcmRecorder? = null
+        try {
+            if (!session.isActive) throw IOException("The microphone is busy; try again")
+            val glassesName = manager.state.value.deviceName
+            val route = session.connectRoute(ROUTE_WAIT, preferredDeviceName = glassesName)
+            Log.i(
+                TAG,
+                "TuneBuds sample route bluetooth=${route.bluetoothActive} candidates=${route.bluetoothCandidatesPresent} " +
+                    "input=${route.inputDevice?.productName} preferred=$glassesName",
+            )
+            if (!route.bluetoothActive) {
+                throw IOException("The glasses microphone is not available. Connect the TuneBuds as a Bluetooth headset (calls) and try again.")
+            }
+            val opened = try {
+                session.openRecorder(
+                    source = MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                    sampleRateHz = SAMPLE_RATE,
+                    bufferBytes = { minBuffer -> maxOf(minBuffer * 2, 2560) },
+                    preferredDevice = route.inputDevice,
+                    requirePreferredDevice = true,
+                )
+            } catch (failure: PcmRecorder.OpenException) {
+                throw IOException(
+                    if (failure.failure == PcmRecorder.Failure.PREFERRED_DEVICE_REJECTED) "Could not select the glasses microphone"
+                    else "The microphone could not start",
+                    failure,
+                )
+            }
+            recorder = opened
+            if (!opened.start()) throw IOException("The microphone could not start")
+            withContext(Dispatchers.IO) {
+                val block = ShortArray(SAMPLES_PER_BLOCK)
+                val started = SystemClock.elapsedRealtime()
+                var filled = 0
+                while (!stop.isCompleted && SystemClock.elapsedRealtime() - started < maxMs) {
+                    ensureActive()
+                    // Nonblocking reads keep the stop signal and cancellation responsive.
+                    val count = opened.read(block, filled, block.size - filled, blocking = false)
+                    if (count < 0) throw IOException("Microphone read failed ($count)")
+                    if (count == 0) {
+                        delay(POLL_MS)
+                        continue
+                    }
+                    filled += count
+                    if (filled < block.size) continue
+                    val bytes = ByteBuffer.allocate(filled * 2).order(ByteOrder.LITTLE_ENDIAN)
+                    repeat(filled) { bytes.putShort(block[it]) }
+                    filled = 0
+                    pcm.write(bytes.array())
+                    onPcm(bytes.array())
+                }
+            }
+        } finally {
+            withContext(NonCancellable) {
+                recorder?.let(session::closeRecorder)
+                session.close()
+            }
+            Log.i(TAG, "TuneBudsMicCapture: ${pcm.size()} PCM bytes")
+        }
+        return pcm.toByteArray()
     }
 
-    override suspend fun close() = manager.stopMicStream()
+    private companion object {
+        const val TAG = "GlassesMicCapture"
+        const val SESSION_OWNER = "TuneBudsMicCapture"
+        const val SAMPLE_RATE = 16_000
+        const val SAMPLES_PER_BLOCK = SAMPLE_RATE / 50
+        const val POLL_MS = 5L
+
+        /** Up to 3 s for the glasses' headset microphone, then 300 ms for the route to settle. */
+        val ROUTE_WAIT = AudioRouteWait(communicationDeviceTimeoutMs = 3_000, legacyScoTimeoutMs = 3_000, settleMs = 300)
+    }
 }

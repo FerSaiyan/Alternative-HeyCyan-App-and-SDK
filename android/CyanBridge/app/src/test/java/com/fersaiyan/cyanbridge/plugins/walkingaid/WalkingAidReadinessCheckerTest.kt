@@ -56,34 +56,14 @@ class WalkingAidReadinessCheckerTest {
     }
 
     @Test
-    fun checkReadiness_requiresProForCloud_whenNotProSubscribed() {
-        WalkingAidPreferences.setImageDescriptionSource(context, "cloud")
-        val readiness = WalkingAidReadinessChecker.checkReadiness(context)
-        assertFalse(readiness.isReady)
-        assertFalse(readiness.yoloReady)
-        assertTrue(readiness.requiresProForCloud)
-    }
-
-    @Test
-    fun checkReadiness_passesCloud_whenProSubscribed() {
-        val detector = File(context.filesDir, "yolo11n_float16.tflite")
-        detector.writeBytes(ByteArray(1024))
-        ProSubscriptionPrefs.setSubscribed(context, true)
-        ProSubscriptionPrefs.setExpiresAt(context, System.currentTimeMillis() + 86400000L)
+    fun checkReadiness_storedCloudChoiceNeedsNoPro() {
+        // A "cloud" choice saved by an older version is ignored: Walking Aid's vision is local only now.
+        File(context.filesDir, "yolo11n_float16.tflite").writeBytes(ByteArray(1024))
         WalkingAidPreferences.setImageDescriptionSource(context, "cloud")
         WalkingAidPreferences.setDepthSource(context, "cloud")
-        WalkingAidPreferences.setStateModelSource(context, "cloud")
-
-        try {
-            val readiness = WalkingAidReadinessChecker.checkReadiness(context)
-            assertTrue(readiness.isReady)
-            assertTrue(readiness.yoloReady)
-            assertTrue(readiness.depthReady)
-            assertTrue(readiness.llmReady)
-            assertFalse(readiness.requiresProForCloud)
-        } finally {
-            detector.delete()
-        }
+        val readiness = WalkingAidReadinessChecker.checkReadiness(context)
+        assertFalse(readiness.requiresProForCloud)
+        assertTrue(readiness.yoloReady)
     }
 
     @Test

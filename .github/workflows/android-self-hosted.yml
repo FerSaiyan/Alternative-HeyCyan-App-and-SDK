@@ -127,6 +127,14 @@ jobs:
           WALKING_AID_CI_CACHE_DIR: ${{ runner.temp }}/../cyanbridge-model-cache/walking-aid
         run: bash tools/hil/run_walking_aid_model_ci.sh '${{ steps.emulator.outputs.serial }}'
 
+      # Whole sessions with a recorded clip instead of the glasses stream, the production Pro relay for mid-session
+      # questions (CI Pro account; two questions per run) and the voice filter. Skips (exit 0) when the clips or the
+      # token are not on this runner. See docs/WALKING_AID_MODEL_TEST.md.
+      - name: Run Walking Aid end-to-end sessions on emulator
+        env:
+          CYANBRIDGE_HIL_PRO_API_TOKEN: ${{ secrets.CYANBRIDGE_HIL_PRO_API_TOKEN }}
+        run: bash tools/hil/run_walking_aid_e2e.sh '${{ steps.emulator.outputs.serial }}'
+
       - name: Stop the read-only CI emulator
         if: always()
         shell: bash
@@ -145,6 +153,19 @@ jobs:
         with:
           name: walking-aid-model-results-${{ github.sha }}
           path: build/hil/results/walking-aid-model-ci/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload Walking Aid end-to-end results
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: walking-aid-e2e-results-${{ github.sha }}
+          path: |
+            build/hil/results/walking-aid-e2e/*.jsonl
+            build/hil/results/walking-aid-e2e/report.md
+            build/hil/results/walking-aid-e2e/instrumentation.txt
           if-no-files-found: ignore
           retention-days: 7
 

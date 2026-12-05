@@ -37,6 +37,18 @@ sealed interface DownloadCheck {
 data class ModelInfo(val title: String, val message: String, val sourceUrl: String? = null)
 
 /**
+ * A model that comes as two files for this phone: [npuId] compiled for its NPU and [backupId], the GPU/CPU package of
+ * the same model. Offered when the user downloads either and neither is installed yet.
+ */
+data class ProcessorChoice(
+    val modelName: String,
+    val npuId: String,
+    val npuBytes: Long,
+    val backupId: String,
+    val backupBytes: Long,
+)
+
+/**
  * Storage, device checks, runtimes and settings behind the local models screen. The generation
  * draft keeps option fields as indices into the lists [describeGeneration] fills in.
  */
@@ -79,6 +91,18 @@ interface LocalModelsPlatform {
     /** Null for an unknown model. */
     fun checkDownload(catalogId: String, huggingFaceToken: String): DownloadCheck?
     fun startDownload(catalogId: String, token: String?)
+
+    /** The NPU/GPU choice to offer before downloading [catalogId], or null to download it as it is. */
+    fun processorChoice(catalogId: String): ProcessorChoice? = null
+
+    /** Why [catalogIds] cannot all be downloaded together (storage), if anything. */
+    fun checkCombinedDownload(catalogIds: List<String>): Refusal? = null
+
+    /** Downloads [catalogIds] one after the other; the last one ends up selected. */
+    fun startDownloads(catalogIds: List<String>, token: String?) = startDownload(catalogIds.first(), token)
+
+    /** Human-readable size, e.g. "2.41 GB". */
+    fun formatSize(bytes: Long): String = "${(bytes / 1_000_000L)} MB"
     fun cancelDownload()
 
     /** Copies the picked file into model storage; returns the result message or throws. Blocks. */
@@ -289,28 +313,59 @@ class LocalModelsConfigureViewModel(
     }
 
     private fun requestDownload(catalogId: String) {
-        when (val check = platform.checkDownload(catalogId, generation.huggingFaceToken) ?: return) {
-            is DownloadCheck.Blocked -> effects.toast(check.refusal.message, check.refusal.long)
-            is DownloadCheck.Allowed -> {
-                val start = {
-                    download = LocalModelDownloadUiState(isInFlight = true, message = "Starting ${check.displayName}…")
-                    publish()
-                    platform.startDownload(catalogId, check.token)
-                    effects.send(RequestDownloadNotifications)
-                }
-                if (check.warnings.isEmpty()) {
-                    start()
-                } else {
-                    effects.send(
-                        ScreenDialog(
-                            title = "Device warning",
-                            message = check.warnings.joinToString("\n"),
-                            negative = DialogButton("Cancel"),
-                            positive = DialogButton("Continue") { start() },
-                        ),
-                    )
-                }
+        val choice = platform.processorChoice(catalogId) ?: return downloadModels(listOf(catalogId))
+        val both = choice.npuBytes + choice.backupBytes
+        val options = listOf(
+            "NPU + GPU backup (recommended) · ${platform.formatSize(both)}\n" +
+                "Fastest. If the NPU build can't start on this phone, the GPU copy takes over." to
+                listOf(choice.backupId, choice.npuId),
+            "NPU only · ${platform.formatSize(choice.npuBytes)}\nFastest and smallest, but no fallback." to
+                listOf(choice.npuId),
+            "GPU only · ${platform.formatSize(choice.backupBytes)}\nSlower. Uses the CPU if the GPU can't start." to
+                listOf(choice.backupId),
+        )
+        effects.send(
+            ScreenDialog(
+                title = "This phone can run ${choice.modelName} on its NPU",
+                items = options.map { it.first },
+                onItem = { index -> options.getOrNull(index)?.let { downloadModels(it.second) } },
+                negative = DialogButton("Cancel"),
+            ),
+        )
+    }
+
+    /** Checks and downloads [catalogIds] in order (the backup first, so the NPU build ends up selected). */
+    private fun downloadModels(catalogIds: List<String>) {
+        val checks = catalogIds.map { platform.checkDownload(it, generation.huggingFaceToken) ?: return }
+        checks.filterIsInstance<DownloadCheck.Blocked>().firstOrNull()?.let {
+            effects.toast(it.refusal.message, it.refusal.long)
+            return
+        }
+        val allowed = checks.filterIsInstance<DownloadCheck.Allowed>()
+        if (catalogIds.size > 1) {
+            platform.checkCombinedDownload(catalogIds)?.let {
+                effects.toast(it.message, it.long)
+                return
             }
+        }
+        val start = {
+            download = LocalModelDownloadUiState(isInFlight = true, message = "Starting ${allowed.first().displayName}…")
+            publish()
+            platform.startDownloads(catalogIds, allowed.firstNotNullOfOrNull { it.token })
+            effects.send(RequestDownloadNotifications)
+        }
+        val warnings = allowed.flatMap { it.warnings }.distinct()
+        if (warnings.isEmpty()) {
+            start()
+        } else {
+            effects.send(
+                ScreenDialog(
+                    title = "Device warning",
+                    message = warnings.joinToString("\n"),
+                    negative = DialogButton("Cancel"),
+                    positive = DialogButton("Continue") { start() },
+                ),
+            )
         }
     }
 

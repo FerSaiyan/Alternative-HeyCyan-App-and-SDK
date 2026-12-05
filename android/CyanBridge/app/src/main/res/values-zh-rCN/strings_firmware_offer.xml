@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_offer_title">更新您的眼镜</string>
+    <string name="fw_offer_body">实验性功能：这是一个早期功能，可能存在风险，包括导致眼镜需要恢复。 只需更新一次眼镜，以后就不必在 HeyCyan 应用中解绑，也不用在每次重启后重新验证。更新需要几分钟。请让眼镜保持充电，并放在手机附近。</string>
+    <string name="fw_offer_update">立即更新</string>
+    <string name="fw_offer_not_now">以后再说</string>
+    <string name="fw_offer_downloading">正在下载更新</string>
+    <string name="fw_offer_started">正在更新眼镜。请把眼镜放在手机附近。</string>
+    <string name="fw_offer_busy">眼镜正忙，请稍后再试。</string>
+    <string name="fw_offer_done_title">眼镜已更新</string>
+    <string name="fw_offer_done_body">您的眼镜已是最新版本。</string>
+    <string name="fw_offer_failed_title">更新未完成</string>
+    <string name="fw_offer_failed_body">更新没有完成。请让眼镜保持充电并放在手机附近，然后重新连接再试一次。</string>
+    <string name="fw_offer_ok">确定</string>
+</resources>

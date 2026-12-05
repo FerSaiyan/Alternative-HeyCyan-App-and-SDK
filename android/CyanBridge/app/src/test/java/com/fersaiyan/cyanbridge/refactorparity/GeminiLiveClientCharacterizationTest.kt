@@ -8,7 +8,9 @@ import com.fersaiyan.cyanbridge.ai.live.GeminiLiveAudioIo
 import com.fersaiyan.cyanbridge.ai.live.GeminiLiveClient
 import com.fersaiyan.cyanbridge.ai.live.GeminiLiveSessionState
 import com.fersaiyan.cyanbridge.ai.live.GeminiLiveState
+import com.fersaiyan.cyanbridge.ai.live.GeminiLiveSessionPolicy
 import com.fersaiyan.cyanbridge.ai.live.LiveTokenConfig
+import com.fersaiyan.cyanbridge.ai.live.LiveTokenModes
 import com.fersaiyan.cyanbridge.ai.live.PcmResampler
 import okhttp3.Request
 import okhttp3.WebSocket
@@ -189,35 +191,49 @@ class GeminiLiveClientCharacterizationTest {
     }
 
     @Test
-    fun `free tier visual input is capped at ten images per session`() {
-        LiveInternals.makeLive(client, socket, config(freeTier = true))
-
-        val results = (1..11).map { client.sendVideoFrame(byteArrayOf(it.toByte())) }
-
-        assertEquals(List(10) { true } + false, results)
-        assertEquals(10, socket.sent.size)
+    fun `visual input is capped per session by the token, else 20 direct and 10 on the old proxy`() {
+        // (direct token, expected cap): no cap in the token response, and max_images_per_session.
+        val cases = listOf(
+            config(freeTier = true) to GeminiLiveSessionPolicy.DEFAULT_IMAGES_PER_SESSION,
+            config(freeTier = true).copy(maxImagesPerSession = 5) to 5,
+        )
+        for ((transport, cap) in cases) {
+            val live = GeminiLiveClient(context, listener)
+            val sent = RecordingWebSocket()
+            try {
+                LiveInternals.makeLive(live, sent, transport)
+                val results = (1..cap + 1).map { live.sendVideoFrame(byteArrayOf(it.toByte())) }
+                assertEquals("cap for ${transport.reservationId}/${transport.maxImagesPerSession}", List(cap) { true } + false, results)
+                assertEquals(cap, sent.sent.size)
+            } finally {
+                live.close()
+            }
+        }
+        assertEquals(20, GeminiLiveSessionPolicy.DEFAULT_IMAGES_PER_SESSION)
+        // The old Free/Economy WebSocket proxy closes after its tenth image.
+        val proxy = config(freeTier = true).copy(reservationId = LiveTokenModes.PROXY_RESERVATION)
+        assertEquals(10, GeminiLiveSessionPolicy.imageLimit(proxy))
         assertTrue("state:LISTENING:Live visual-input safety limit reached" in listener.events)
     }
 
     @Test
-    fun `glasses PCM is little endian, delayed sixteen chunks, then flushed with audioStreamEnd on pause`() {
+    fun `glasses PCM is little endian, streamed at once, then audioStreamEnd on pause`() {
         LiveInternals.makeLive(client, socket, config())
         LiveInternals.setCaptureEnabled(client, true)
 
-        (1..18).forEach { client.offerGlassesPcm(chunk(it), 16_000) }
-        assertEquals(listOf(audioMessage(chunkBytes(1)), audioMessage(chunkBytes(2))), socket.sent)
-        assertEquals(80L, LiveInternals.inputAudioMs(client))
+        (1..3).forEach { client.offerGlassesPcm(chunk(it), 16_000) }
+        assertEquals((1..3).map { audioMessage(chunkBytes(it)) }, socket.sent)
+        assertEquals(120L, LiveInternals.inputAudioMs(client))
 
         client.pauseForBackground()
 
         assertEquals(
-            (1..18).map { audioMessage(chunkBytes(it)) } + """{"realtimeInput":{"audioStreamEnd":true}}""",
+            (1..3).map { audioMessage(chunkBytes(it)) } + """{"realtimeInput":{"audioStreamEnd":true}}""",
             socket.sent,
         )
-        assertEquals(18 * 40L, LiveInternals.inputAudioMs(client))
         // Capture is now disabled; further PCM is ignored.
-        client.offerGlassesPcm(chunk(19), 16_000)
-        assertEquals(19, socket.sent.size)
+        client.offerGlassesPcm(chunk(4), 16_000)
+        assertEquals(4, socket.sent.size)
     }
 
     @Test
@@ -247,22 +263,27 @@ class GeminiLiveClientCharacterizationTest {
     }
 
     @Test
-    fun `deferred visual context holds the silent turn tail until released`() {
+    fun `deferred visual context holds the quiet turn tail past the frame's ingest margin`() {
         LiveInternals.makeLive(client, socket, config())
         LiveInternals.setCaptureEnabled(client, true)
 
         (1..3).forEach { client.offerGlassesPcm(chunk(it), 16_000) }
         client.deferAudioForVisualContext()
+        // Quiet chunks (below the speech threshold) are held while the photo is pending.
         client.offerGlassesPcm(chunk(4), 16_000)
         client.offerGlassesPcm(chunk(5), 16_000)
-        assertEquals(emptyList<String>(), socket.sent)
+        val video = """{"realtimeInput":{"video":{"mimeType":"image\/jpeg","data":"CQ=="}}}"""
+        assertEquals((1..3).map { audioMessage(chunkBytes(it)) }, socket.sent)
 
         client.sendVideoFrame(byteArrayOf(9))
         client.releaseAudioAfterVisualContext()
+        // The frame needs its ingest margin before the turn may end: the tail is still held.
+        assertEquals((1..3).map { audioMessage(chunkBytes(it)) } + video, socket.sent)
 
+        client.pauseForBackground()
         assertEquals(
-            listOf("""{"realtimeInput":{"video":{"mimeType":"image\/jpeg","data":"CQ=="}}}""") +
-                (1..4).map { audioMessage(chunkBytes(it)) },
+            (1..3).map { audioMessage(chunkBytes(it)) } + video + (4..5).map { audioMessage(chunkBytes(it)) } +
+                """{"realtimeInput":{"audioStreamEnd":true}}""",
             socket.sent,
         )
     }
@@ -272,8 +293,8 @@ class GeminiLiveClientCharacterizationTest {
         LiveInternals.makeLive(client, socket, config())
         LiveInternals.setCaptureEnabled(client, true)
 
-        (1..3).forEach { client.offerGlassesPcm(chunk(it), 16_000) }
         client.deferAudioForVisualContext()
+        (1..3).forEach { client.offerGlassesPcm(chunk(it), 16_000) }
         client.cancelDeferredVisualContext()
         client.releaseAudioAfterVisualContext()
         client.pauseForBackground()
@@ -300,6 +321,22 @@ class GeminiLiveClientCharacterizationTest {
             ),
             listener.events,
         )
+    }
+
+    @Test
+    fun `microphone audio heard before setupComplete is sent right after it, in order`() {
+        org.robolectric.Shadows.shadowOf(context as android.app.Application).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        LiveInternals.makeLive(client, socket, config(), setupComplete = false)
+        LiveInternals.setCaptureEnabled(client, true)
+        LiveInternals.setCaptureBeforeSetup(client, true)
+
+        client.offerGlassesPcm(chunk(1), 16_000)
+        client.offerGlassesPcm(chunk(2), 16_000)
+        assertEquals(emptyList<String>(), socket.sent)
+
+        LiveInternals.handleServerMessage(client, """{"setupComplete":{}}""")
+        client.offerGlassesPcm(chunk(3), 16_000)
+        assertEquals((1..3).map { audioMessage(chunkBytes(it)) }, socket.sent)
     }
 
     @Test
@@ -495,7 +532,8 @@ class GeminiLiveClientCharacterizationTest {
         }
 
         fun handleServerMessage(client: GeminiLiveClient, raw: String) {
-            method(client, "handleServerMessage", String::class.java).invoke(client, raw)
+            // handleServerMessage(raw, current = true) since fac8ecfd; reflection sees both parameters.
+            method(client, "handleServerMessage", String::class.java, Boolean::class.javaPrimitiveType!!).invoke(client, raw, true)
         }
 
         fun makeLive(client: GeminiLiveClient, socket: WebSocket, config: LiveTokenConfig, setupComplete: Boolean = true) {
@@ -507,6 +545,10 @@ class GeminiLiveClientCharacterizationTest {
 
         fun setActive(client: GeminiLiveClient, active: Boolean) {
             session(client).active.set(active)
+        }
+
+        fun setCaptureBeforeSetup(client: GeminiLiveClient, enabled: Boolean) {
+            field(client, "captureBeforeSetup").setBoolean(client, enabled)
         }
 
         fun setCaptureEnabled(client: GeminiLiveClient, enabled: Boolean) {

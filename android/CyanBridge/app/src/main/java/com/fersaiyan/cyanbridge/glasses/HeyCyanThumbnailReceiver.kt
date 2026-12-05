@@ -24,6 +24,14 @@ internal class HeyCyanThumbnailReceiver(
     private val drainLimitMs: Long = 2_000,
     private val clock: () -> Long = SystemClock::elapsedRealtime,
     private val valid: () -> Boolean = { true },
+    /** Retry from the last packet received instead of packet 0; give up on stalls, not a flat timeout. */
+    private val resume: Boolean = false,
+    /** Packets requested ahead of the one being waited for (1 = one request per packet). */
+    private val ahead: Int = 1,
+    /** Called as soon as a complete image is in, before the quiet drain. */
+    private val onImage: (() -> Unit)? = null,
+    /** After each accepted packet: packets received, total, and the average milliseconds per packet so far. */
+    private val onProgress: ((received: Int, total: Int, msPerPacket: Long) -> Unit)? = null,
 ) {
     interface Transport {
         fun attach(callback: (ByteArray) -> Unit)
@@ -45,15 +53,41 @@ internal class HeyCyanThumbnailReceiver(
                 }
             }
             delay(settleMs)
-            repeat(2) { number ->
-                val current = Attempt { index ->
+            if (resume) {
+                var current: Attempt? = null
+                repeat(RESUME_ATTEMPTS) { number ->
+                    val restart = current == null || current!!.aborted
+                    val attemptNow = if (restart) newAttempt() else current!!.also { it.rearm() }
+                    current = attemptNow
+                    val startedAt = clock()
+                    synchronized(lock) {
+                        check(valid()) { "Photo command ownership expired" }
+                        attempt = attemptNow
+                        lastPacketAt = startedAt
+                        attemptNow.start()
+                    }
+                    Log.i(TAG, "attempt=${number + 1} ${if (restart) "from packet 0" else "resuming at packet ${attemptNow.nextIndex}"} ahead=$ahead")
+                    val bytes = try {
+                        awaitProgress(attemptNow, startedAt) { synchronized(lock) { lastPacketAt } }
+                    } finally {
+                        synchronized(lock) { attempt = null }
+                    }
                     check(valid()) { "Photo command ownership expired" }
-                    transport.request(index)
+                    if (bytes != null && decode(bytes)) {
+                        onImage?.invoke()
+                        return bytes
+                    }
+                    Log.w(TAG, "attempt=${number + 1} stalled packets=${attemptNow.nextIndex}/${attemptNow.totalCount} bytes=${attemptNow.bytes.size()} aborted=${attemptNow.aborted}")
+                    if (bytes != null) current = null // Complete but undecodable: start over.
                 }
+                error("Glasses thumbnail transfer stalled or returned an invalid image")
+            }
+            repeat(2) { number ->
+                val current = newAttempt()
                 synchronized(lock) {
                     check(valid()) { "Photo command ownership expired" }
                     attempt = current
-                    transport.request(0)
+                    current.start()
                 }
                 val bytes = try {
                     withTimeoutOrNull(timeoutMs) { current.result.await() }
@@ -61,7 +95,10 @@ internal class HeyCyanThumbnailReceiver(
                     synchronized(lock) { attempt = null }
                 }
                 check(valid()) { "Photo command ownership expired" }
-                if (bytes != null && decode(bytes)) return bytes
+                if (bytes != null && decode(bytes)) {
+                    onImage?.invoke()
+                    return bytes
+                }
                 Log.w(TAG, "attempt=${number + 1} failed packets=${current.nextIndex} bytes=${current.bytes.size()}")
                 // Keep the SAME raw handler while draining; it never chains discarded packets.
                 // A tail arriving during retry cannot start an attempt: only index zero can.
@@ -83,6 +120,23 @@ internal class HeyCyanThumbnailReceiver(
         }
     }
 
+    private fun newAttempt() = Attempt(ahead.coerceIn(1, 8), resume, clock, onProgress) { index ->
+        check(valid()) { "Photo command ownership expired" }
+        transport.request(index)
+    }
+
+    /** Waits for the image while packets keep coming; null after [STALL_MS] without one, or the cap. */
+    private suspend fun awaitProgress(current: Attempt, startedAt: Long, lastPacket: () -> Long): ByteArray? {
+        while (true) {
+            withTimeoutOrNull(100) { current.result.await() }
+            if (current.result.isCompleted) return current.result.await()
+            val now = clock()
+            if (now - maxOf(startedAt, lastPacket()) >= STALL_MS) return null
+            val cap = HARD_CAP_BASE_MS + PER_PACKET_CAP_MS * maxOf(current.totalCount, 40)
+            if (now - startedAt >= cap) return null
+        }
+    }
+
     private suspend fun drain(lastPacket: () -> Long): Boolean {
         val started = clock()
         // Require a full quiet window after closing, even if the last packet was old.
@@ -93,32 +147,61 @@ internal class HeyCyanThumbnailReceiver(
         return true
     }
 
-    private class Attempt(val request: (Int) -> Unit) {
-        val result = CompletableDeferred<ByteArray?>()
+    private class Attempt(
+        private val ahead: Int,
+        private val tolerant: Boolean,
+        private val clock: () -> Long,
+        private val onProgress: ((Int, Int, Long) -> Unit)?,
+        val request: (Int) -> Unit,
+    ) {
+        var result = CompletableDeferred<ByteArray?>()
+            private set
         val bytes = ByteArrayOutputStream()
         var nextIndex = 0
-        private var total = -1
+        var totalCount = -1
+            private set
+        /** The glasses answered "count = 0": their transfer session ended, so restart from 0. */
+        var aborted = false
+            private set
+        private var requested = -1
+        private var startedAt = 0L
+
+        fun start() {
+            startedAt = clock()
+            requested = nextIndex
+            request(nextIndex)
+        }
+
+        fun rearm() {
+            result = CompletableDeferred()
+        }
 
         fun accept(frame: ByteArray) {
             if (result.isCompleted) return
             if (frame.size < 11) { result.complete(null); return }
             val count = u16(frame, 7)
             val index = u16(frame, 9)
-            if (index == 0 || index + 1 == count || index != nextIndex || index % 32 == 0) {
-                Log.i(TAG, "packet index=$index total=$count expected=$nextIndex payloadBytes=${frame.size - 11}")
-            }
+            Log.i(TAG, "packet index=$index total=$count expected=$nextIndex payloadBytes=${frame.size - 11} t=+${clock() - startedAt}ms")
             // Discard late tails from a previous attempt, without issuing another request.
             if (nextIndex == 0 && index != 0) return
-            if (count == 0) { result.complete(null); return }
+            if (count == 0) { aborted = true; result.complete(null); return }
             if (index < nextIndex) return // Duplicate already accepted packet.
-            if (index != nextIndex || index >= count || (total != -1 && total != count) ||
+            if (index != nextIndex || index >= count || (totalCount != -1 && totalCount != count) ||
                 frame.size == 11 || bytes.size() + frame.size - 11 > MAX_BYTES
-            ) { result.complete(null); return }
-            total = count
+            ) {
+                // Resuming transfers wait for the missing packet instead of failing the attempt.
+                if (tolerant && index > nextIndex && index < count && totalCount == count) return
+                result.complete(null); return
+            }
+            totalCount = count
             bytes.write(frame, 11, frame.size - 11)
             nextIndex++
-            if (nextIndex == total) result.complete(bytes.toByteArray())
-            else try { request(nextIndex) } catch (error: Exception) { result.completeExceptionally(error) }
+            onProgress?.let { report -> runCatching { report(nextIndex, totalCount, (clock() - startedAt) / nextIndex) } }
+            if (nextIndex == totalCount) { result.complete(bytes.toByteArray()); return }
+            try {
+                val last = minOf(nextIndex + ahead - 1, totalCount - 1)
+                while (requested < last) request(++requested)
+            } catch (error: Exception) { result.completeExceptionally(error) }
         }
 
         private fun u16(data: ByteArray, offset: Int) =
@@ -154,5 +237,10 @@ internal class HeyCyanThumbnailReceiver(
     private companion object {
         const val TAG = "HeyCyanThumbnail"
         const val MAX_BYTES = 4 * 1024 * 1024
+        const val RESUME_ATTEMPTS = 4
+        /** Below the glasses' own 3 s transfer timeout, so a resume still finds their session open. */
+        const val STALL_MS = 2_000L
+        const val HARD_CAP_BASE_MS = 3_000L
+        const val PER_PACKET_CAP_MS = 600L
     }
 }

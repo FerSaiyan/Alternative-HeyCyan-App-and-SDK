@@ -46,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -98,6 +99,7 @@ class WalkingAidSettingsDestination : NavScreen() {
                 WalkingAidVideoMode.EYEVUE_VIDEO,
                 WalkingAidVideoMode.HEYCYAN_VIDEO,
                 WalkingAidVideoMode.MENTRA_VIDEO,
+                WalkingAidVideoMode.TUNEBUDS_VIDEO,
             ) && !hasWifiP2pPermission(this)
         ) {
             requestTransportPermission(wifi = true)
@@ -106,6 +108,12 @@ class WalkingAidSettingsDestination : NavScreen() {
         if (!hasNotificationPermission(this)) {
             WalkingAidPreferences.setEnabled(this, false)
             ensureNotificationPermission(activity, "Walking Aid") { startWithPermissions() }
+            return
+        }
+        if (WalkingAidPreferences.isGoalQuestionEnabled(this) && !WalkingAidRideAccess.askedAtStart && !WalkingAidRideAccess.granted(this)) {
+            // Ride help reads the Uber/99 notification for the plate, car and colour: ask once per app run.
+            WalkingAidPreferences.setEnabled(this, false)
+            WalkingAidRideAccess.askAtStart(activity) { startWithPermissions() }
             return
         }
         if (DeviceProfileStore.isMetaSelected(this)) {
@@ -448,66 +456,23 @@ fun WalkingAidSettingsScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    if (aidMode == WalkingAidMode.WALKING) {
-                        Text(
-                            stringResource(R.string.compose_walking_safety_context),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = vm.imageDescriptionSource == "local",
-                                onClick = { vm.onImageDescriptionSourceSelected("local") },
-                                label = { Text(stringResource(R.string.compose_walking_local_safety)) },
-                            )
-                            FilterChip(
-                                selected = vm.imageDescriptionSource == "cloud",
-                                onClick = { vm.onImageDescriptionSourceSelected("cloud") },
-                                label = { Text(stringResource(R.string.compose_walking_cloud_context)) },
-                            )
-                        }
-
-                        Text(
-                            stringResource(R.string.compose_walking_cloud_description),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-
-                        if (vm.imageDescriptionSource == "cloud") {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            TextButton(onClick = vm::openImageModelPicker, shapes = ButtonDefaults.shapes()) {
-                                Text(
-                                    text = if (vm.imageDescriptionCloudModelId.isNotBlank())
-                                        "Model: ${vm.imageDescriptionCloudModelId}"
-                                    else
-                                        stringResource(R.string.compose_walking_select_model),
-                                )
-                            }
-                        }
-                    }
+                    // Detection runs on the phone only (owner, 2026-12-03): no cloud scene descriptions.
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         stringResource(R.string.compose_walking_detection_model),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                     )
+                    // The YOLOX walking detector (default since 2026-12-04). Installs that only have YOLO11n keep
+                    // using it and see it listed below until they download YOLOX. YOLO-World is no longer offered.
                     Spacer(modifier = Modifier.height(8.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = vm.yoloModelType == WalkingAidPreferences.MODEL_TYPE_YOLO11,
-                            onClick = { vm.onYoloModelTypeSelected(WalkingAidPreferences.MODEL_TYPE_YOLO11) },
-                            label = { Text(stringResource(R.string.compose_walking_yolo_fast)) },
-                        )
-                        FilterChip(
-                            selected = vm.yoloModelType == WalkingAidPreferences.MODEL_TYPE_YOLO_WORLD,
-                            onClick = { vm.onYoloModelTypeSelected(WalkingAidPreferences.MODEL_TYPE_YOLO_WORLD) },
-                            label = { Text(stringResource(R.string.compose_walking_yolo_larger)) },
-                        )
+                    WalkingAidModelDownloadCard(vm, WalkingAidModelCatalog.defaultDetector)
+                    val legacy = WalkingAidModelCatalog.legacyDetector
+                    if (WalkingAidModelInstaller.activeDetector(LocalContext.current)?.id == legacy.id) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        WalkingAidModelDownloadCard(vm, legacy)
                     }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-                    WalkingAidModelDownloadCard(vm, WalkingAidModelCatalog.detectorFor(vm.yoloModelType))
+                    WalkingAidDetectorUpgradeDialog(vm)
 
                     if (aidMode == WalkingAidMode.EXPLORE) return@Column
 
@@ -616,41 +581,10 @@ fun WalkingAidSettingsScreen(
                         )
                     }
 
+                    // Depth runs on the phone only (owner, 2026-12-03): no cloud depth.
                     if (vm.depthEnabled) {
                         Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            stringResource(R.string.compose_walking_source),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = vm.depthSource == "local",
-                                onClick = { vm.onDepthSourceSelected("local") },
-                                label = { Text(stringResource(R.string.walking_aid_source_local)) },
-                            )
-                            FilterChip(
-                                selected = vm.depthSource == "cloud",
-                                onClick = { vm.onDepthSourceSelected("cloud") },
-                                label = { Text(stringResource(R.string.walking_aid_source_cloud)) },
-                            )
-                        }
-
-                        if (vm.depthSource == "cloud") {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            TextButton(onClick = vm::openDepthModelPicker, shapes = ButtonDefaults.shapes()) {
-                                Text(
-                                    text = if (vm.depthCloudModelId.isNotBlank())
-                                        "Model: ${vm.depthCloudModelId}"
-                                    else
-                                        stringResource(R.string.compose_walking_select_model),
-                                )
-                            }
-                        } else {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            WalkingAidModelDownloadCard(vm, WalkingAidModelCatalog.depth)
-                        }
+                        WalkingAidModelDownloadCard(vm, WalkingAidModelCatalog.depth)
                     }
                 }
             }
@@ -707,6 +641,52 @@ fun WalkingAidSettingsScreen(
                         )
                     }
 
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.walking_aid_fast_narration))
+                            Text(
+                                stringResource(R.string.walking_aid_fast_narration_description),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = vm.fastNarration,
+                            onCheckedChange = vm::onFastNarrationChange,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(stringResource(R.string.walking_aid_directions))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !vm.clockDirections,
+                            onClick = { vm.onClockDirectionsChange(false) },
+                            label = { Text(stringResource(R.string.walking_aid_directions_sides)) },
+                        )
+                        FilterChip(
+                            selected = vm.clockDirections,
+                            onClick = { vm.onClockDirectionsChange(true) },
+                            label = { Text(stringResource(R.string.walking_aid_directions_clock)) },
+                        )
+                    }
+
+                    if (aidMode == WalkingAidMode.WALKING) Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(stringResource(R.string.walking_aid_phone_vibration), modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = vm.phoneVibration,
+                            onCheckedChange = vm::onPhoneVibrationChange,
+                        )
+                    }
+
                     if (aidMode == WalkingAidMode.WALKING) Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -730,35 +710,14 @@ fun WalkingAidSettingsScreen(
                             onCheckedChange = vm::onGoalQuestionChange,
                         )
                     }
+                    WalkingAidRideAccessRow(vm.goalQuestionEnabled)
+                    // One popup at a time: the detector offer first.
+                    if (!WalkingAidDetectorUpgrade.showing) WalkingAidDepthUpgradeDialog(vm)
                 }
             }
 
             // Section: Custom Instructions
-            if (aidMode == WalkingAidMode.WALKING) SectionTitle(stringResource(R.string.compose_custom_instructions))
-            if (aidMode == WalkingAidMode.WALKING) Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        stringResource(R.string.compose_walking_additional_instructions_description),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    TextField(
-                        value = vm.customPrompt,
-                        onValueChange = vm::onCustomPromptChange,
-                        modifier = Modifier.fillMaxWidth(),
-                         label = { Text(stringResource(R.string.compose_walking_instructions)) },
-                         placeholder = { Text(stringResource(R.string.compose_walking_instructions_hint)) },
-                        minLines = 3,
-                        maxLines = 6,
-                        supportingText = { Text("${vm.customPrompt.length}/${WalkingAidSettingsViewModel.MAX_CUSTOM_PROMPT_LENGTH}") },
-                    )
-                }
-            }
-
+            // No custom instructions section: they only shaped cloud scene descriptions, which were removed (2026-12-03).
             // Section: History
             SectionTitle(stringResource(R.string.walking_aid_history))
             Card(
@@ -918,6 +877,13 @@ private fun WalkingAidModelDownloadCard(vm: WalkingAidSettingsViewModel, entry: 
             )
             if (isDownloading) {
                 Text(modelDownloadStatus(vm.modelDownload), style = MaterialTheme.typography.bodySmall)
+            } else if (installed) {
+                val builds = remember(installed) { WalkingAidModelInstaller.installedBuilds(context, entry) }
+                Text(
+                    stringResource(R.string.compose_walking_model_builds, builds.joinToString(" · ")),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Button(
                 onClick = { vm.onDownloadModel(entry.id, entry.displayName) },

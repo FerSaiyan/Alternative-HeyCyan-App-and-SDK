@@ -101,9 +101,11 @@ class WalkingAidVisionStackIntegrationTest {
     }
 
     private suspend fun runVideoDetector(capture: WalkingAidLiveVideoCapture, mode: WalkingAidVideoMode) = coroutineScope {
-        verifyInstalledModel(WalkingAidModelCatalog.detectorFor(WalkingAidPreferences.MODEL_TYPE_YOLO11))
+        val yolo11 = WalkingAidModelCatalog.legacyDetector
+        verifyInstalledModel(yolo11)
         WalkingAidPreferences.setYoloModelType(context, WalkingAidPreferences.MODEL_TYPE_YOLO11)
-        val backend = LiteRtVisionBackend(context, LocalComputeBackend.CPU)
+        // The video phases check the transport with YOLO11n (it has the "tie" class the clip is checked for).
+        val backend = LiteRtVisionBackend(context, LocalComputeBackend.CPU, detectorFileName = yolo11.expectedFilename)
         val queue = WalkingAidFrameQueue()
         val captureJob = launch { capture.collect(mode, queue::offer) }
         try {
@@ -144,8 +146,20 @@ class WalkingAidVisionStackIntegrationTest {
     fun realModel_runYolo11OnGlassesLikeJpegs() = runRealModelTest("yolo11") {
         val fixtures = FIXTURES.map(::loadFixture)
         try {
-            verifyInstalledModel(WalkingAidModelCatalog.detectorFor(WalkingAidPreferences.MODEL_TYPE_YOLO11))
-            runDetector(WalkingAidPreferences.MODEL_TYPE_YOLO11, "YOLO11", fixtures)
+            verifyInstalledModel(WalkingAidModelCatalog.legacyDetector)
+            runDetector(WalkingAidPreferences.MODEL_TYPE_YOLO11, "YOLO11", fixtures, WalkingAidModelCatalog.legacyDetector.expectedFilename)
+        } finally {
+            fixtures.forEach { it.bitmap.recycle() }
+        }
+    }
+
+    /** The default detector (YOLOX walking, 40 classes): it has no "tie" class, so zidane.jpg only needs a person. */
+    @Test
+    fun realModel_runYoloxOnGlassesLikeJpegs() = runRealModelTest("yolox") {
+        val fixtures = FIXTURES.map { loadFixture(it.copy(expectedLabels = it.expectedLabels - "tie")) }
+        try {
+            verifyInstalledModel(WalkingAidModelCatalog.defaultDetector)
+            runDetector(WalkingAidPreferences.MODEL_TYPE_YOLO11, "YOLOX", fixtures, WalkingAidModelCatalog.defaultDetector.expectedFilename)
         } finally {
             fixtures.forEach { it.bitmap.recycle() }
         }
@@ -202,9 +216,9 @@ class WalkingAidVisionStackIntegrationTest {
         }
     }
 
-    private suspend fun runDetector(type: String, displayName: String, fixtures: List<LoadedFixture>) {
+    private suspend fun runDetector(type: String, displayName: String, fixtures: List<LoadedFixture>, fileName: String? = null) {
         WalkingAidPreferences.setYoloModelType(context, type)
-        val backend = LiteRtVisionBackend(context, LocalComputeBackend.CPU)
+        val backend = LiteRtVisionBackend(context, LocalComputeBackend.CPU, detectorFileName = fileName)
         try {
             assertTrue(
                 "$displayName failed to load: ${backend.detectorInitError}",

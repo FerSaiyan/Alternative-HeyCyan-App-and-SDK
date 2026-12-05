@@ -36,22 +36,25 @@ class MeetingSparkNotesSettingsDestinationTest {
         MeetingSparkNotesPreferences.setSummaryStyle(context, "detailed")
         MeetingSparkNotesPreferences.setIncludeParticipants(context, false)
         MeetingSparkNotesPreferences.setIncludeActionItems(context, false)
-        MeetingSparkNotesPreferences.setMaxHistory(context, 120)
+        MeetingSparkNotesPreferences.setAutoProcess(context, false)
+        MeetingSparkNotesPreferences.setLabelSpeakers(context, false)
         MeetingSparkNotesPreferences.setCustomPrompt(context, "Focus on decisions")
 
         val expected = MeetingSparkNotesSettingsState(
             enabled = true,
+            autoProcess = false,
+            labelSpeakers = false,
+            includeTimestamps = true,
             summaryStyle = "detailed",
             includeParticipants = false,
             includeActionItems = false,
-            maxHistory = 120,
             customPrompt = "Focus on decisions",
         )
         assertEquals(expected, createSettingsScreen<MeetingSparkNotesSettingsDestination>(AppRoute.MEETING_SPARK_NOTES_SETTINGS).viewModel.state)
     }
 
     @Test
-    fun disablingPersistsBothFlagsAndStopsService() {
+    fun disablingPersistsBothFlagsWithoutAService() {
         MeetingSparkNotesPreferences.setEnabled(context, true)
         CommunityPluginPrefs.setNativePluginEnabled(context, NativePluginIds.MEETING_SPARK_NOTES, true)
         val screen = createSettingsScreen<MeetingSparkNotesSettingsDestination>(AppRoute.MEETING_SPARK_NOTES_SETTINGS)
@@ -61,9 +64,8 @@ class MeetingSparkNotesSettingsDestinationTest {
         assertFalse(screen.viewModel.state.enabled)
         assertFalse(MeetingSparkNotesPreferences.isEnabled(context))
         assertFalse(CommunityPluginPrefs.isNativePluginEnabled(context, NativePluginIds.MEETING_SPARK_NOTES))
-        val stopped = screen.nextStoppedServiceIntent()
-        assertEquals(MeetingSparkNotesService::class.java.name, stopped?.component?.className)
-        assertNull(stopped?.action)
+        // Meetings are processed by MeetingNotesWorker (queued jobs are cancelled); no service runs.
+        assertNull(screen.nextStoppedServiceIntent())
         assertNull(screen.nextStartedServiceIntent())
     }
 
@@ -81,18 +83,22 @@ class MeetingSparkNotesSettingsDestinationTest {
     }
 
     @Test
-    fun styleContentAndHistoryActionsPersist() {
+    fun styleContentAndTranscriptOptionsPersist() {
         val screen = createSettingsScreen<MeetingSparkNotesSettingsDestination>(AppRoute.MEETING_SPARK_NOTES_SETTINGS)
 
         screen.viewModel.onSummaryStyleSelected("action_focused")
         screen.viewModel.onIncludeParticipantsChange(false)
         screen.viewModel.onIncludeActionItemsChange(false)
-        screen.viewModel.onMaxHistoryChange(30)
+        screen.viewModel.onAutoProcessChange(false)
+        screen.viewModel.onLabelSpeakersChange(false)
+        screen.viewModel.onTimestampsChange(false)
 
         assertEquals("action_focused", MeetingSparkNotesPreferences.getSummaryStyle(context))
         assertFalse(MeetingSparkNotesPreferences.isIncludeParticipants(context))
         assertFalse(MeetingSparkNotesPreferences.isIncludeActionItems(context))
-        assertEquals(30, MeetingSparkNotesPreferences.getMaxHistory(context))
+        assertFalse(MeetingSparkNotesPreferences.isAutoProcess(context))
+        assertFalse(MeetingSparkNotesPreferences.isLabelSpeakers(context))
+        assertFalse(MeetingSparkNotesPreferences.isIncludeTimestamps(context))
         assertEquals(createSettingsScreen<MeetingSparkNotesSettingsDestination>(AppRoute.MEETING_SPARK_NOTES_SETTINGS).viewModel.state, screen.viewModel.state)
     }
 

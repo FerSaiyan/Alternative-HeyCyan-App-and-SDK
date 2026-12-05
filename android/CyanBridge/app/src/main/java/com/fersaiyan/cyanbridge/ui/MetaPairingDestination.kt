@@ -97,6 +97,10 @@ data class MetaPairingScreenState(
     val noMetaGlassesBonded: Boolean = false,
     /** The email-invite path: failures also offer Request access ([metaInviteMode]). */
     val inviteMode: Boolean = false,
+    /** Meta AI returned without finishing registration: Register is offered again. */
+    val registrationStalled: Boolean = false,
+    val registrationPath: com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationPath =
+        com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationPath.UNKNOWN,
 ) {
     val androidPermissionsGranted: Boolean
         get() = androidCameraGranted && nearbyDevicesGranted
@@ -123,6 +127,7 @@ data class MetaPairingScreenState(
             !metaAiInstalled -> "Install Meta AI"
             metaAccessState == MetaAccessState.NEEDS_META_INVITE -> "Request Meta access"
             needsGlassesPairedInMetaAi -> "Pair glasses in Meta AI"
+            registrationStalled -> "Register again"
             !isRegistered -> "Register CyanBridge in Meta AI"
             availableDeviceCount == 0 -> "Refresh glasses connection"
             !deviceConnected -> "Reconnect glasses in Meta AI"
@@ -248,6 +253,7 @@ class MetaPairingDestination : NavScreen() {
                 onToggleMock = { enabled -> manager.setDebugMockEnabled(enabled); refreshState() },
                 onRegister = ::registerFromSetupChoice,
                 onSetupChoiceChanged = { manager.onSetupChoiceChanged(); refreshState() },
+                onUpdateGlasses = ::openGlassesUpdate,
             )
         }
         observeManager()
@@ -288,6 +294,8 @@ class MetaPairingDestination : NavScreen() {
                 launch { manager.cameraPermissionGranted.collect { refreshState(checkGlassesCamera = false) } }
                 launch { manager.lastError.collect { refreshState(checkGlassesCamera = false) } }
                 launch { manager.debugMockEnabled.collect { refreshState(checkGlassesCamera = false) } }
+                launch { manager.registrationStalled.collect { refreshState(checkGlassesCamera = false) } }
+                launch { manager.registrationPath.collect { refreshState(checkGlassesCamera = false) } }
             }
         }
     }
@@ -324,6 +332,8 @@ class MetaPairingDestination : NavScreen() {
             checkingCameraPermission = checkingGlassesCameraPermission,
             appIdConfigured = manager.appIdConfigured,
             noMetaGlassesBonded = manager.metaGlassesBondedToPhone() == false,
+            registrationStalled = manager.registrationStalled.value,
+            registrationPath = manager.registrationPath.value,
         )
         if (checkGlassesCamera && screenState.androidPermissionsGranted && screenState.initialized && screenState.deviceConnected &&
             !requestingGlassesCameraPermission) {
@@ -439,8 +449,12 @@ class MetaPairingDestination : NavScreen() {
         Toast.makeText(this, "Refreshed Meta registration — ${screenState.registrationState.name}", Toast.LENGTH_SHORT).show()
     }
 
+    private fun openGlassesUpdate() {
+        manager.openGlassesUpdate(activity)?.let { refreshState(checkGlassesCamera = false) }
+    }
+
     private fun handleRegistrationCallback(callbackIntent: Intent) {
-        if (manager.handleRegistrationCallback(callbackIntent)) {
+        if (manager.handleMetaAiRegistrationRequest(activity, callbackIntent) || manager.handleRegistrationCallback(callbackIntent)) {
             manager.refreshRegistrationState()
             refreshState()
         }
@@ -522,6 +536,7 @@ fun MetaPairingScreen(
     onToggleMock: (Boolean) -> Unit = {},
     onRegister: () -> Unit = onPrimaryAction,
     onSetupChoiceChanged: (MetaSetupChoice) -> Unit = {},
+    onUpdateGlasses: () -> Unit = onRetryPairing,
 ) {
     var showInitialPairingNotice by androidx.compose.runtime.remember {
         mutableStateOf(true)
@@ -577,6 +592,7 @@ fun MetaPairingScreen(
                     MetaPairingIssueAction.OPEN_PAIRING -> onRetryPairing()
                     MetaPairingIssueAction.OPEN_META_AI -> onOpenMetaAi()
                     MetaPairingIssueAction.REQUEST_ACCESS -> onRequestAccess()
+                    MetaPairingIssueAction.UPDATE_GLASSES -> onUpdateGlasses()
                 }
             },
             onSendLogs = onSendDiagnostics,
@@ -650,11 +666,14 @@ fun MetaPairingScreen(
             }
             item {
                 MetaSetupChoiceSection(
-                    phase = state.registrationState.toMetaRegistrationPhase(),
+                    // A stalled REGISTERING offers the setup choices and Register again.
+                    phase = if (state.registrationStalled) com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationPhase.NOT_REGISTERED
+                    else state.registrationState.toMetaRegistrationPhase(),
                     appIdConfigured = state.appIdConfigured,
                     onRegister = onRegister,
                     onRequestAccess = onRequestAccess,
                     onChoiceChanged = onSetupChoiceChanged,
+                    recordedPath = state.registrationPath,
                 )
             }
             item {
@@ -702,9 +721,9 @@ fun MetaPairingScreen(
                 Spacer(Modifier.height(4.dp))
                 Button(
                     onClick = onPrimaryAction,
-                    enabled = !state.checkingCameraPermission && state.registrationState !in setOf(
+                    enabled = !state.checkingCameraPermission && (state.registrationStalled || state.registrationState !in setOf(
                         MetaRaybanManager.RegistrationState.REGISTERING, MetaRaybanManager.RegistrationState.UNREGISTERING,
-                    ),
+                    )),
                     modifier = Modifier.fillMaxWidth().testTag("meta_pairing_primary_action"),
                     shapes = ButtonDefaults.shapes(),
                 ) {

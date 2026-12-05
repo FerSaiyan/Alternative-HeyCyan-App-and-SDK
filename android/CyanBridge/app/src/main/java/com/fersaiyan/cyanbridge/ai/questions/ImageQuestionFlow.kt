@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.util.Log
 import android.widget.Toast
+import com.fersaiyan.cyanbridge.shared.ai.RelayStreamException
 import androidx.core.content.ContextCompat
 import com.fersaiyan.cyanbridge.agent.ProSubscriptionAiPrefs
 import com.fersaiyan.cyanbridge.ai.image.ExternalAssistantAutomationInspector
@@ -155,7 +156,7 @@ internal class ImageQuestionFlow(
         synchronized(photoLock) { decisionPhotoSink.also { decisionPhotoSink = null } }?.complete(null)
     }
 
-    fun startParallelAudioQuestionIfEligible(offerSpokenQuestion: Boolean) {
+    fun startParallelAudioQuestionIfEligible(offerSpokenQuestion: Boolean, settleMs: Long = 500L) {
         // Gemini Live handles voice continuously after the session is listening.
         // Skipping the recorded Ask window here keeps local/tasker/
         // non-Live Pro (e.g. gemini 3.7 flash) parallel behavior unchanged while
@@ -176,8 +177,8 @@ internal class ImageQuestionFlow(
             photoForQuestion = null
             activeParallelAudioQuestionDeferred = deferred
             activeParallelAudioQuestionJob = env.scope.launch(Dispatchers.Main) {
-                // 500 ms settling delay for photo capture command & hardware shutter sound
-                delay(500L)
+                // Settling delay for the photo command and the shutter sound; none once the photo is in.
+                if (settleMs > 0) delay(settleMs)
                 if (!deferred.isCompleted && !deferred.isCancelled) {
                     askNowToast()
                     val spokenQuestion = microphone.capture(timeoutMs = INITIAL_LISTENING_TIMEOUT_MS)
@@ -383,7 +384,10 @@ internal class ImageQuestionFlow(
             fun offerFollowUp() {
                 env.scope.launch {
                     delay(500L)
-                    val followUp = microphone.capture(timeoutMs = INITIAL_LISTENING_TIMEOUT_MS)
+                    val followUp = microphone.capture(
+                        timeoutMs = FOLLOW_UP_LISTENING_TIMEOUT_MS,
+                        cue = ImageQuestionDefaults.followUpCueForLanguage(ImageQuestionPreferences.get(env.context).appLanguageTag),
+                    )
                     val error = followUp.error
                     if (error != null) {
                         speaker.speak(error)
@@ -583,7 +587,9 @@ internal class ImageQuestionFlow(
             onReplySpoken?.invoke()
             Unit
         }
-        val localSpeechSessionId = if (providerType == AgentProviderType.LOCAL_AGENT) {
+        // Local and Pro answers speak phrase by phrase while they are written (the relay streams its reply).
+        val streamsSpeech = providerType == AgentProviderType.LOCAL_AGENT || providerType == AgentProviderType.PRO_SUBSCRIPTION
+        val localSpeechSessionId = if (streamsSpeech) {
             speaker.answerPlayback(true)
             streaming.startNewSession(
                 languageTag = ImageQuestionPreferences.get(env.context).appLanguageTag,
@@ -596,8 +602,13 @@ internal class ImageQuestionFlow(
             null
         }
 
+        // A Walking Aid session is running: its goal is context for the cloud model (see WalkingAidService).
+        val walkingAidNote = com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidService.sessionContextNote(cloud = true)
+            ?.takeIf { providerType != AgentProviderType.LOCAL_AGENT }
+            ?.also { GlassesQuestionTestHooks.emit("turn_context", it) }
         val queryJob = CoroutineScope(Dispatchers.IO).launch {
             try {
+                var relayStreamed = false
                 val finalReply = when (providerType) {
                     AgentProviderType.PRO_SUBSCRIPTION -> {
                         val context = env.context
@@ -608,7 +619,9 @@ internal class ImageQuestionFlow(
                         val visionResult = CliRelayClient.imageQuery(
                             context = context,
                             imagePath = imagePath,
-                            prompt = if (audioPath == null) resolvedPrompt.forRoute(ImageQuestionRoute.PRO_RELAY) else null,
+                            prompt = if (audioPath == null) {
+                                listOfNotNull(walkingAidNote, resolvedPrompt.forRoute(ImageQuestionRoute.PRO_RELAY)).joinToString("\n\n")
+                            } else null,
                             modelOverride = questionsModel,
                             audioPath = audioPath,
                             spokenQuestion = audioPath != null,
@@ -616,8 +629,13 @@ internal class ImageQuestionFlow(
                                 ImageQuestionDefaults.spokenQuestionInstruction(languageTag()) + " " +
                                     ImageQuestionDefaults.currentContextInstruction()
                             },
+                            turnNote = walkingAidNote?.takeIf { audioPath != null },
+                            onDelta = { fragment ->
+                                relayStreamed = true
+                                localSpeechSessionId?.let { streaming.onModelTokenDelta(fragment, it) }
+                            },
                         )
-                        relayReply(visionResult, detectVisionFailure = true)
+                        relayReply(visionResult, detectVisionFailure = true, streamed = relayStreamed)
                     }
 
                     AgentProviderType.LOCAL_AGENT -> {
@@ -649,7 +667,7 @@ internal class ImageQuestionFlow(
                         val visionResult = CliRelayClient.imageQuery(
                             context = env.context,
                             imagePath = imagePath,
-                            prompt = resolvedPrompt.forRoute(ImageQuestionRoute.TASKER_GEMINI),
+                            prompt = listOfNotNull(walkingAidNote, resolvedPrompt.forRoute(ImageQuestionRoute.TASKER_GEMINI)).joinToString("\n\n"),
                         )
                         relayReply(visionResult, detectVisionFailure = false)
                     }
@@ -661,6 +679,10 @@ internal class ImageQuestionFlow(
                         streaming.onModelTokenDelta(replyToSpeak, sessionId)
                     }
                 }
+                // A relay that did not stream (an older server, or a failure) is spoken in one piece.
+                if (providerType == AgentProviderType.PRO_SUBSCRIPTION && !relayStreamed) {
+                    localSpeechSessionId?.let { sessionId -> streaming.onModelTokenDelta(replyToSpeak, sessionId) }
+                }
                 Log.i(
                     "AIHijack",
                     "Image query completed provider=$providerType replyLength=${replyToSpeak.length}",
@@ -671,7 +693,7 @@ internal class ImageQuestionFlow(
                     "provider=$providerType images=1 audio=${audioPath != null} text=$replyToSpeak",
                 )
                 env.runOnUiThread {
-                    if (providerType == AgentProviderType.LOCAL_AGENT) {
+                    if (streamsSpeech) {
                         speaker.answerShown(replyToSpeak)
                         localSpeechSessionId?.let(streaming::onModelGenerationCompleted)
                     } else {
@@ -689,8 +711,17 @@ internal class ImageQuestionFlow(
     }
 
     /** A relay photo answer: failures and unusable replies become a short sentence and a toast. */
-    private fun relayReply(result: Result<String>, detectVisionFailure: Boolean): String {
+    private fun relayReply(result: Result<String>, detectVisionFailure: Boolean, streamed: Boolean = false): String {
         val context = env.context
+        val partial = (result.exceptionOrNull() as? RelayStreamException)?.partialText.orEmpty()
+        if (streamed && partial.isNotBlank()) {
+            // Part of the answer was already spoken: keep it and show the error.
+            val error = result.exceptionOrNull()!!
+            Log.e("AIHijack", "Image query stream failed after ${partial.length} chars: ${error.message}")
+            val message = RelayErrorLocalizer.localizedMessage(context, error)
+            env.runOnUiThread { Toast.makeText(context, message, Toast.LENGTH_LONG).show() }
+            return partial
+        }
         val reply: VisionReply = if (result.isFailure) {
             val throwable = result.exceptionOrNull() ?: Exception("unknown error")
             Log.e("AIHijack", "Image query failed: ${throwable.message}")
@@ -717,5 +748,7 @@ internal class ImageQuestionFlow(
         const val DECIDE_ONCE_PHOTO_TAG = "decide_once"
         private const val MAX_IMAGE_AGE_MS = 3L * 60L * 1000L
         const val INITIAL_LISTENING_TIMEOUT_MS = 3_300L
+        /** Follow-up window after an answer, the same for every glasses family. */
+        const val FOLLOW_UP_LISTENING_TIMEOUT_MS = 4_000L
     }
 }

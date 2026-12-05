@@ -1,5 +1,9 @@
 package com.fersaiyan.cyanbridge.shared.ui.chat
 
+import androidx.compose.foundation.layout.width
+import com.fersaiyan.cyanbridge.shared.ui.ascii.TypingScene
+import com.fersaiyan.cyanbridge.shared.ui.ascii.AsciiGround
+import com.fersaiyan.cyanbridge.shared.ui.ascii.AsciiAnimation
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -118,20 +122,7 @@ fun ChatListScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Surface(
-                    modifier = Modifier.size(88.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = AppIcon.Chat.imageVector(),
-                            contentDescription = null,
-                            modifier = Modifier.size(40.dp),
-                        )
-                    }
-                }
+                AsciiAnimation(TypingScene, Modifier.width(200.dp), ground = AsciiGround.Background)
                 Text(
                     text = stringResource(Res.string.chat_no_chats),
                     modifier = Modifier.padding(top = 20.dp),

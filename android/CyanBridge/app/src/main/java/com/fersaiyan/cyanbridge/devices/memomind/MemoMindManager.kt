@@ -38,6 +38,8 @@ import java.util.TimeZone
 import kotlin.math.abs
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.ai.questions.GlassesButtonQuestions
+import com.fersaiyan.cyanbridge.glasses.GlassesSessionCoordinator
+import com.fersaiyan.cyanbridge.shared.glasses.blocksPeriodicPoll
 
 data class MemoMindState(
     val link: MemoMindLinkState = MemoMindLinkState.DISCONNECTED,
@@ -256,8 +258,20 @@ class MemoMindManager private constructor(context: Context) {
     private fun startBatteryPolling() {
         pollJob?.cancel()
         pollJob = scope.launch {
+            var deferLogged = false
             while (isActive) {
                 delay(BATTERY_POLL_MS)
+                // An exclusive glasses workflow (e.g. a media sync's Wi-Fi Direct transfer) owns this
+                // device's link; a timed status refresh on the BLE/SPP link would contend with it.
+                // Skip this tick but keep the loop alive so polling resumes once the session ends.
+                if (GlassesSessionCoordinator.currentSession().blocksPeriodicPoll()) {
+                    if (!deferLogged) {
+                        Log.d(TAG, "Glasses session active; deferring the status poll")
+                        deferLogged = true
+                    }
+                    continue
+                }
+                deferLogged = false
                 runCatching { session.refreshStatus() }.onFailure { Log.i(TAG, "Battery poll failed: ${it.message}") }
             }
         }

@@ -16,6 +16,15 @@ enum class GlassesSession(val label: String) {
     META_CAMERA("Meta camera"),
 }
 
+/**
+ * True while an exclusive glasses workflow holds the vendor link, so a per-vendor PERIODIC status
+ * or battery poll should skip its tick rather than contend with that workflow's own Wi-Fi/BLE
+ * traffic (e.g. a media sync's Wi-Fi Direct transfer). Every [GlassesSession] lease today is
+ * exclusive, so any held session blocks the poll; `null` (no session) lets it run.
+ * One-shot, user-initiated refreshes do not go through this check.
+ */
+fun GlassesSession?.blocksPeriodicPoll(): Boolean = this != null
+
 class GlassesSessionLease internal constructor(
     val session: GlassesSession,
     internal val id: Long,

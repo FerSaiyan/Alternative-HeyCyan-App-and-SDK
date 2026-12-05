@@ -37,7 +37,7 @@ class IosEyevueSession(
                     EyevueProtocol.parseBattery(frame)?.let(onBattery)
                     EyevueProtocol.parseWifiSsid(frame)?.let(onWifiSsid)
                 }
-                photoNotify -> photoAssembler.append(data)?.let(onPhoto)
+                photoNotify -> photoAssembler.append(data)?.jpeg?.let(onPhoto)
             }
         }
     }

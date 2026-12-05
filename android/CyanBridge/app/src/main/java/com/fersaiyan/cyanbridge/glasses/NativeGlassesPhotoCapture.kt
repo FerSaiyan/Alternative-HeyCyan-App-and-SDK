@@ -28,15 +28,25 @@ internal class NativeGlassesPhotoCapture(
     private val clock: () -> Long = SystemClock::elapsedRealtime,
     private val manualScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
-    private class Attempt(val lease: GlassesPhotoCapture.Lease) {
+    private class Attempt(val lease: GlassesPhotoCapture.Lease, val events: PhotoEvents?) {
         val result = CompletableDeferred<ByteArray>()
+        var sawPacket = false
     }
+
+    /** Callbacks for one capture: the first image packet, and the complete image before the quiet drain. */
+    class PhotoEvents(val onFirstPacket: () -> Unit = {}, val onImage: () -> Unit = {})
     private val lock = Any()
     private var active: Attempt? = null
     private var lastPacketAt = 0L
     private var draining = false
 
-    fun onPacket() { synchronized(lock) { lastPacketAt = clock() } }
+    fun onPacket() {
+        val first = synchronized(lock) {
+            lastPacketAt = clock()
+            active?.takeIf { !it.sawPacket }?.also { it.sawPacket = true }?.events
+        }
+        first?.let { runCatching { it.onFirstPacket() } }
+    }
 
     /** Reserve camera ownership at a native stream START, before its first image chunk. */
     fun onManualStreamStart(timeoutMs: Long, started: (Deferred<ByteArray>) -> Unit) {
@@ -65,11 +75,11 @@ internal class NativeGlassesPhotoCapture(
         active?.result?.completeExceptionally(GlassesPhotoTransferException(message))
     }
 
-    suspend fun capture(timeoutMs: Long): ByteArray = receive(timeoutMs, requestShutter = true)
+    suspend fun capture(timeoutMs: Long, events: PhotoEvents? = null): ByteArray = receive(timeoutMs, requestShutter = true, events)
 
-    private suspend fun receive(timeoutMs: Long, requestShutter: Boolean): ByteArray = GlassesPhotoCapture.withCapture(device) { lease ->
+    private suspend fun receive(timeoutMs: Long, requestShutter: Boolean, events: PhotoEvents? = null): ByteArray = GlassesPhotoCapture.withCapture(device) { lease ->
         check(connected()) { "$device glasses are not connected" }
-        val attempt = Attempt(lease)
+        val attempt = Attempt(lease, events)
         try {
             resetStream()
             synchronized(lock) { active = attempt }
@@ -80,6 +90,7 @@ internal class NativeGlassesPhotoCapture(
             } ?: throw GlassesPhotoTransferException("$device photo transfer timed out")
             lease.ensureActive()
             if (!decode(jpeg)) throw GlassesPhotoTransferException("$device returned an invalid photo")
+            events?.let { runCatching { it.onImage() } }
             jpeg
         } catch (error: TimeoutCancellationException) {
             throw GlassesPhotoTransferException("$device photo command timed out", error)

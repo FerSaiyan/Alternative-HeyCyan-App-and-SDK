@@ -69,7 +69,7 @@ internal class AndroidSpokenQuestionPorts(
         onToken: (String) -> Unit,
     ): String =
         if (relay) {
-            decideOnRelay(audioPath, images, session)
+            decideOnRelay(audioPath, images, session, onToken)
         } else {
             sessionCall {
                 providers.query(
@@ -91,9 +91,15 @@ internal class AndroidSpokenQuestionPorts(
     /**
      * A Pro decision turn: the route instructions in system_context (no clock, so the text stays stable), the time and
      * the photo note in turn_note, and for a follow-up the earlier turns as history plus the conversation's photo again
-     * (with a note that it is the earlier photo, so [camera] still takes a new one).
+     * (with a note that it is the earlier photo, so [camera] still takes a new one). The reply streams to [onToken]
+     * without its [heard] line, so the answer starts speaking with its first sentence.
      */
-    private suspend fun decideOnRelay(audioPath: String, images: List<String>, session: SpokenSessionTurn?): String {
+    private suspend fun decideOnRelay(
+        audioPath: String,
+        images: List<String>,
+        session: SpokenSessionTurn?,
+        onToken: (String) -> Unit,
+    ): String {
         val followUp = session?.continueConversation == true
         if (!followUp) RelayConversation.start(images.firstOrNull())
         val resent = RelayConversation.photo?.takeIf { followUp && images.isEmpty() && File(it).isFile }
@@ -101,6 +107,8 @@ internal class AndroidSpokenQuestionPorts(
             // A note the flow carries into the next turn ("You told them: …") is what was said last.
             session?.note?.takeIf { followUp && it.isNotBlank() }?.let { turns + RelayTurn(fromUser = false, text = it) } ?: turns
         }
+        val streamedRaw = StringBuilder()
+        val spoken = RelayConversation.SpokenStream(onToken)
         val reply = withContext(Dispatchers.IO) {
             providers.query(
                 userPrompt = "",
@@ -116,7 +124,16 @@ internal class AndroidSpokenQuestionPorts(
                     else -> null
                 },
                 relayHistory = history,
+                onToken = { delta ->
+                    streamedRaw.append(delta)
+                    spoken.append(delta)
+                },
             )
+        }
+        if (com.fersaiyan.cyanbridge.BuildConfig.DEBUG) {
+            // Debug builds only (it holds the question as heard): the reply's line structure, as returned and as streamed.
+            fun esc(text: CharSequence) = text.toString().replace("\n", "\\n").take(500)
+            Log.d("AIHijack", "Relay decision reply='${esc(reply)}' streamed='${esc(streamedRaw)}'")
         }
         val (answer, heard) = RelayConversation.split(reply)
         RelayConversation.record(heard, answer)
@@ -127,7 +144,12 @@ internal class AndroidSpokenQuestionPorts(
         env.scope.launch(Dispatchers.IO) { LocalModelsProvider().cancelGeneration() }
     }
 
-    override suspend fun answerRecording(audioPath: String, images: List<String>, extraInstruction: String?): String =
+    override suspend fun answerRecording(
+        audioPath: String,
+        images: List<String>,
+        extraInstruction: String?,
+        onToken: (String) -> Unit,
+    ): String =
         withContext(Dispatchers.IO) {
             providers.query(
                 userPrompt = "",
@@ -138,6 +160,8 @@ internal class AndroidSpokenQuestionPorts(
                 extraInstruction = extraInstruction,
                 reportReply = false,
                 relayHistory = if (relay) RelayConversation.history(excludingCurrent = true) else emptyList(),
+                // The reply streams like the decision's (a relay reply without any [heard] line).
+                onToken = if (relay) RelayConversation.SpokenStream(onToken)::append else onToken,
             ).also { answer ->
                 if (relay) {
                     RelayConversation.replaceLastAnswer(answer)
@@ -147,7 +171,7 @@ internal class AndroidSpokenQuestionPorts(
             }
         }
 
-    override suspend fun answerInSession(text: String, images: List<String>, note: String?): String =
+    override suspend fun answerInSession(text: String, images: List<String>, note: String?, onToken: (String) -> Unit): String =
         // The relay keeps no conversation: the flow answers with the recording again (answerRecording, with history).
         if (relay) {
             throw SpokenSessionUnavailableException("The relay keeps no conversation")
@@ -160,6 +184,7 @@ internal class AndroidSpokenQuestionPorts(
                     imagePaths = images,
                     session = SessionTurn(SpokenConversation.SESSION_KEY, true, note),
                     reportReply = false,
+                    onToken = onToken,
                 )
             }
         }
@@ -263,16 +288,17 @@ internal class AndroidSpokenQuestionPorts(
     }
 
     /**
-     * A local model's answer (spoken and photo questions) speaks phrase by phrase while it is written
-     * (StreamingSpeechSessionManager); the Pro relay returns its reply in one piece.
+     * A local model's or the Pro relay's answer (spoken and photo questions) speaks phrase by phrase while it is
+     * written (StreamingSpeechSessionManager); a relay that does not stream sends the reply in one piece.
      */
-    override fun answerStream(): SpokenAnswerStream? {
-        if (provider != AgentProviderType.LOCAL_AGENT) return null
+    override fun answerStream(afterCue: Boolean): SpokenAnswerStream? {
+        if (provider != AgentProviderType.LOCAL_AGENT && provider != AgentProviderType.PRO_SUBSCRIPTION) return null
         val streaming = speaker.streaming
         val spoken = CompletableDeferred<Unit>()
         speaker.answerPlayback(true)
         val session = streaming.startNewSession(
             languageTag = ImageQuestionPreferences.get(env.context).appLanguageTag,
+            afterCurrentSpeech = afterCue,
             onSpeechCompleted = {
                 speaker.answerPlayback(false)
                 spoken.complete(Unit)

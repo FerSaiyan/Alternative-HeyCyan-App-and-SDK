@@ -103,7 +103,9 @@ object ImportedKnowledgeIndex {
         if (fts.isBlank()) return ""
         val mode = MemoryModeManager.getSelectedMode(context)
         val dao = MyApplication.database.memoryChunkDao()
-        val ftsHits = dao.searchWithSnippet(fts, (limit * 3).coerceAtLeast(limit))
+        val ftsHits = runCatching { dao.searchWithSnippet(fts, (limit * 3).coerceAtLeast(limit)) }
+            .onFailure { android.util.Log.w("ImportedKnowledge", "full-text search failed: ${it.message}") }
+            .getOrDefault(emptyList())
         val queryTokens = broadQueryTokens(query)
         val tagHits = if (queryTokens.isEmpty()) {
             emptyList()

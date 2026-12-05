@@ -67,6 +67,13 @@ class SpokenDecisionParserTest {
     @Test fun openingGeminiLiveIsTheLiveRoute() {
         assertEquals(SpokenDecision(SpokenRoute.LIVE, "", tagged = true), SpokenDecisionParser.parse("[phone] Open Gemini Live."))
         assertEquals(SpokenRoute.LIVE, SpokenDecisionParser.parse("[phone] Start live mode").route)
+        // Without brackets only a reply that is nothing but the request counts.
+        for (bare in listOf("live", "Live.", " live]\n", "Gemini Live", "live mode", "start live")) {
+            assertEquals(SpokenDecision(SpokenRoute.LIVE, "", tagged = false), SpokenDecisionParser.parse(bare), bare)
+        }
+        for (answer in listOf("Penguins live in Antarctica.", "Live long and prosper", "They live")) {
+            assertEquals(SpokenRoute.ANSWER, SpokenDecisionParser.parse(answer).route, answer)
+        }
         assertEquals(SpokenRoute.PHONE, SpokenDecisionParser.parse("[phone] Open Spotify.").route)
     }
 
@@ -111,5 +118,46 @@ class SpokenDecisionParserTest {
         assertEquals("", SpokenDecisionParser.speakablePrefix("[answer] Live"))
         assertEquals("Live", SpokenDecisionParser.speakablePrefix("[answer] Live", complete = true))
         assertEquals("It's [1] of 3", SpokenDecisionParser.speakablePrefix("[answer] It's [1] of 3"))
+    }
+
+    @Test
+    fun aSearchQueryWithAnAnswerGluedOnIsCutAndLongQueriesAreCapped() {
+        // Seen on the relay (2026-12-02): the query and an answer sentence on one line with no break.
+        assertEquals(
+            "US federal minimum wage 2026",
+            SpokenDecisionParser.parse("[search] US federal minimum wage 2026The current US federal minimum wage is $7.25 per hour.").payload,
+        )
+        assertEquals(
+            "Mount Everest height in feet and meters",
+            SpokenDecisionParser.parse("[search] Mount Everest height in feet and metersThe height of Mount Everest is 29,031 feet").payload,
+        )
+        // The relay model on a follow-up turn, as returned (emulator, 2026-12-02).
+        assertEquals(
+            "current US Secretary of State 2026",
+            SpokenDecisionParser.parse(
+                "[search] current US Secretary of State 2026Office of the Secretary of State current holder[answer] As of " +
+                    "late 2026, the US Secretary of State is Marco Rubio.",
+            ).payload,
+        )
+        assertEquals(
+            "Brazil holidays 2026 next national holiday after December 2 2026",
+            SpokenDecisionParser.parse(
+                "[search] Brazil holidays 2026 next national holiday after December 2 2026[answer] The next national holiday in " +
+                    "Brazil is Christmas Day on December 25th.",
+            ).payload,
+        )
+        assertEquals("1Password family plan price", SpokenDecisionParser.parse("[search] 1Password family plan price").payload)
+        // Well-formed lines and capitals inside words are kept.
+        assertEquals("current US federal minimum wage", SpokenDecisionParser.parse("[search] current US federal minimum wage\n[heard] x").payload)
+        assertEquals("iPhone 17 price in Brazil", SpokenDecisionParser.parse("[search] iPhone 17 price in Brazil").payload)
+        assertEquals("McDonald's opening hours YouTube", SpokenDecisionParser.parse("[search] McDonald's opening hours YouTube").payload)
+        assertEquals("LinkedIn jobs near me today", SpokenDecisionParser.parse("[search] LinkedIn jobs near me today").payload)
+        // At most 12 words.
+        assertEquals(
+            "one two three four five six seven eight nine ten eleven twelve",
+            SpokenDecisionParser.parse("[search] one two three four five six seven eight nine ten eleven twelve thirteen fourteen").payload,
+        )
+        // A phone task keeps its length but loses a glued answer.
+        assertEquals("Call mom", SpokenDecisionParser.parse("[phone] Call momThe call is starting now.").payload)
     }
 }

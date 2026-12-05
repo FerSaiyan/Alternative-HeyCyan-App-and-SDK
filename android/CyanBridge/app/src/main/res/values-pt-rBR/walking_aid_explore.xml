@@ -95,5 +95,47 @@
     <plurals name="walking_aid_object_teddy_bear"><item quantity="one">urso de pelúcia</item><item quantity="other">ursos de pelúcia</item></plurals>
     <plurals name="walking_aid_object_hair_drier"><item quantity="one">secador de cabelo</item><item quantity="other">secadores de cabelo</item></plurals>
     <plurals name="walking_aid_object_toothbrush"><item quantity="one">escova de dentes</item><item quantity="other">escovas de dentes</item></plurals>
+    <plurals name="walking_aid_object_traffic_sign"><item quantity="one">placa de trânsito</item><item quantity="other">placas de trânsito</item></plurals>
+    <plurals name="walking_aid_object_stairs"><item quantity="one">escada</item><item quantity="other">escadas</item></plurals>
+    <plurals name="walking_aid_object_door"><item quantity="one">porta</item><item quantity="other">portas</item></plurals>
+    <plurals name="walking_aid_object_pole"><item quantity="one">poste</item><item quantity="other">postes</item></plurals>
+    <plurals name="walking_aid_object_bollard"><item quantity="one">balizador</item><item quantity="other">balizadores</item></plurals>
+    <plurals name="walking_aid_object_tree"><item quantity="one">árvore</item><item quantity="other">árvores</item></plurals>
+    <plurals name="walking_aid_object_trash_can"><item quantity="one">lixeira</item><item quantity="other">lixeiras</item></plurals>
+    <plurals name="walking_aid_object_traffic_cone"><item quantity="one">cone</item><item quantity="other">cones</item></plurals>
+    <plurals name="walking_aid_object_road_barrier"><item quantity="one">barreira</item><item quantity="other">barreiras</item></plurals>
+    <plurals name="walking_aid_object_guard_rail"><item quantity="one">guard-rail</item><item quantity="other">guard-rails</item></plurals>
+    <plurals name="walking_aid_object_manhole"><item quantity="one">bueiro</item><item quantity="other">bueiros</item></plurals>
+    <plurals name="walking_aid_object_crosswalk"><item quantity="one">faixa de pedestres</item><item quantity="other">faixas de pedestres</item></plurals>
+    <plurals name="walking_aid_object_tactile_paving"><item quantity="one">piso tátil</item><item quantity="other">pisos táteis</item></plurals>
+    <plurals name="walking_aid_object_electrical_box"><item quantity="one">caixa elétrica</item><item quantity="other">caixas elétricas</item></plurals>
+    <plurals name="walking_aid_object_bicycle_rack"><item quantity="one">bicicletário</item><item quantity="other">bicicletários</item></plurals>
+    <plurals name="walking_aid_object_street_light"><item quantity="one">poste de luz</item><item quantity="other">postes de luz</item></plurals>
+    <plurals name="walking_aid_object_bus_stop"><item quantity="one">ponto de ônibus</item><item quantity="other">pontos de ônibus</item></plurals>
+    <plurals name="walking_aid_object_table"><item quantity="one">mesa</item><item quantity="other">mesas</item></plurals>
+    <plurals name="walking_aid_object_elevator"><item quantity="one">elevador</item><item quantity="other">elevadores</item></plurals>
+    <plurals name="walking_aid_object_escalator"><item quantity="one">escada rolante</item><item quantity="other">escadas rolantes</item></plurals>
+    <plurals name="walking_aid_object_handrail"><item quantity="one">corrimão</item><item quantity="other">corrimãos</item></plurals>
+    <string name="walking_aid_detector_upgrade_title">Detector melhor para caminhar</string>
+    <string name="walking_aid_detector_upgrade_message">Um novo detector (%1$d MB) reconhece escadas, postes, balizadores, faixas de pedestres, portas e mais 30 coisas no caminho, e é mais preciso. Baixar agora?</string>
     <plurals name="walking_aid_object_unknown"><item quantity="one">objeto</item><item quantity="other">objetos</item></plurals>
+    <string name="walking_aid_warning_approaching">Atenção: %1$s se aproximando, %2$s!</string>
+    <string name="walking_aid_warning_ground">Cuidado: degrau ou meio-fio à frente.</string>
+    <string name="walking_aid_safety_notice">Aviso de segurança: confira seu caminho com cuidado.</string>
+    <string name="walking_aid_position_around">ao seu redor</string>
+
+    <!-- Directions as clock hours (12 = ahead, 1-3 right, 9-11 left). -->
+    <plurals name="walking_aid_position_clock">
+        <item quantity="one">à %d hora</item>
+        <item quantity="other">às %d horas</item>
+    </plurals>
+    <string name="walking_aid_fast_narration">Narração rápida</string>
+    <string name="walking_aid_fast_narration_description">Pausas mais curtas e duas coisas em uma frase.</string>
+    <string name="walking_aid_directions">Direções</string>
+    <string name="walking_aid_directions_sides">Esquerda / direita</string>
+    <string name="walking_aid_directions_clock">Relógio</string>
+    <string name="walking_aid_phone_vibration">Vibrar o celular em alertas urgentes</string>
+    <string name="walking_aid_depth_upgrade_title">Modelo de profundidade mais rápido</string>
+    <string name="walking_aid_depth_upgrade_message">Um novo modelo de profundidade (%1$d MB) faz os avisos de meio-fio e degrau funcionarem no vídeo ao vivo e é bem mais rápido neste celular. Baixar agora?</string>
+    <string name="walking_aid_depth_upgrade_download">Baixar</string>
 </resources>

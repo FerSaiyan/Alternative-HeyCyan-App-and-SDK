@@ -41,15 +41,46 @@ object WalkingAidGoalParser {
         val text = " ${answer.lowercase()} "
         plateIn(answer)?.let { return WalkingAidGoal.Ride(it) }
         return when {
-            BUS_WORDS.any { it in text } -> WalkingAidGoal.Bus(Regex("\\b\\d{2,4}[A-Za-z]?\\b").find(answer)?.value)
+            BUS_WORDS.any { it in text } -> WalkingAidGoal.Bus(
+                Regex("\\b\\d{2,4}[A-Za-z]?\\b").find(answer)?.value ?: busDestinationIn(answer),
+            )
             RIDE_WORDS.any { it in text } -> WalkingAidGoal.Ride(null)
             else -> WalkingAidGoal.Describe
         }
     }
 
-    /** A Brazilian plate (old LLLNNNN or Mercosul LLLNLNN) spoken or written with separators. */
+    private val PLATE = Regex("[A-Z]{3}[0-9][A-Z0-9][0-9]{2}")
+    private val PLATE_WRITTEN = Regex("(?<![A-Z0-9])([A-Z]{3})[\\s·.-]?([0-9][A-Z0-9][0-9]{2})(?![A-Z0-9])")
+
+    /**
+     * A Brazilian plate (old LLLNNNN or Mercosul LLLNLNN), written ("ABC1D23", "ABC-1D23", "AYO·9034") or spelled out
+     * in short pieces as speech recognition writes it ("A B C 1 D 2 3"). Pieces are never joined across longer words,
+     * so "Receipt: R$ 23,90" is not a plate.
+     */
     fun plateIn(text: String): String? {
-        val compact = text.uppercase().replace(Regex("[^A-Z0-9 ]"), "").replace(" ", "")
-        return Regex("[A-Z]{3}[0-9][A-Z0-9][0-9]{2}").find(compact)?.value
+        val upper = text.uppercase()
+        PLATE_WRITTEN.find(upper)?.let { return it.groupValues[1] + it.groupValues[2] }
+        val tokens = Regex("[A-Z0-9]+").findAll(upper).map { it.value }.toList()
+        for (i in tokens.indices) {
+            val joined = StringBuilder()
+            for (j in i until tokens.size) {
+                if (tokens[j].length > 3) break
+                joined.append(tokens[j])
+                if (joined.length >= 7) {
+                    if (joined.length == 7 && PLATE.matches(joined)) return joined.toString()
+                    break
+                }
+            }
+        }
+        return null
     }
+
+    private val BUS_DESTINATION = Regex(
+        // Letter lookarounds instead of word boundaries: the JVM's are ASCII-only, Android's are not ("ônibus").
+        "(?i)(?<!\\p{L})(?:bus|ônibus|onibus|linha|line|autobús|autobus|coletivo)(?!\\p{L}).*?(?<!\\p{L})(?:to|towards|para|pra|até|ate|hacia|al|for)\\s+(?:the\\s+|o\\s+|a\\s+|la\\s+|el\\s+)?(\\p{L}[\\p{L} .'-]{1,40}?)[.!?,]*\\s*$",
+    )
+
+    /** "the bus to Cabral" -> "Cabral" (keyword fallback when no local model reads the answer). */
+    fun busDestinationIn(answer: String): String? =
+        BUS_DESTINATION.find(answer.trim())?.groupValues?.get(1)?.trim()?.takeIf { it.length >= 3 }
 }

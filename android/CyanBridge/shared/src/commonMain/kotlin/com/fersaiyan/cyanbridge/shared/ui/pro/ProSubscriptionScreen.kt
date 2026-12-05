@@ -127,10 +127,11 @@ fun ProSubscriptionScreen(
                     }
                 }
             }
-             item { BenefitCard(stringResource(Res.string.pro_benefit_support), stringResource(Res.string.pro_benefit_support_description)) }
-             item { BenefitCard(stringResource(Res.string.pro_benefit_plugins), stringResource(Res.string.pro_benefit_plugins_description)) }
-             item { BenefitCard(stringResource(Res.string.pro_benefit_cloud), stringResource(Res.string.pro_benefit_cloud_description)) }
+             item { BenefitCard(stringResource(Res.string.pro_benefit_cloud_ai), stringResource(Res.string.pro_benefit_cloud_ai_description)) }
+             item { BenefitCard(stringResource(Res.string.pro_benefit_customization), stringResource(Res.string.pro_benefit_customization_description)) }
+             item { BenefitCard(stringResource(Res.string.pro_benefit_accessibility), stringResource(Res.string.pro_benefit_accessibility_description)) }
              item { BenefitCard(stringResource(Res.string.pro_benefit_priority), stringResource(Res.string.pro_benefit_priority_description)) }
+             item { BenefitCard(stringResource(Res.string.pro_benefit_support), stringResource(Res.string.pro_benefit_support_description)) }
             if (state.webCheckoutAvailable) {
                 item {
                     Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {

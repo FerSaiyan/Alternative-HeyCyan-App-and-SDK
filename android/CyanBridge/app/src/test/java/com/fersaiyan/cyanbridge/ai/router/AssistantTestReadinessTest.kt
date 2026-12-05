@@ -1,23 +1,35 @@
 package com.fersaiyan.cyanbridge.ai.router
 
 import android.content.Context
+import android.os.Build
 import androidx.test.core.app.ApplicationProvider
 import com.fersaiyan.cyanbridge.localmodels.remote.RemoteOpenAiPrefs
 import com.fersaiyan.cyanbridge.localmodels.storage.LocalModelStorageRepository
 import com.fersaiyan.cyanbridge.shared.ai.GlassesAssistantRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 class AssistantTestReadinessTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
+    private val abis = Build.SUPPORTED_ABIS
+
+    @After
+    fun restoreAbis() {
+        ReflectionHelpers.setStaticField(Build::class.java, "SUPPORTED_ABIS", abis)
+    }
+
     @Before
     fun resetLocalModels() {
+        // A 64-bit phone that can run a local model (otherwise questions offer Pro: LocalModelReadiness.Unsupported).
+        ReflectionHelpers.setStaticField(Build::class.java, "SUPPORTED_ABIS", arrayOf("arm64-v8a"))
         context.getSharedPreferences("local_models_registry", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("remote_openai_prefs", Context.MODE_PRIVATE).edit().clear().commit()
         LocalModelStorageRepository.modelsDir(context).deleteRecursively()

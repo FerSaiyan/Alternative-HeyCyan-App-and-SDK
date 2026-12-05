@@ -25,7 +25,7 @@ class JieliRcspTest {
 
     @Test
     fun e1KnownAnswers() {
-         
+        // Self-chosen inputs pinned to this implementation's outputs, so a change to the tables or rounds fails here.
         mapOf(
             ByteArray(16) { 0xA5.toByte() } to "6ab161be375e895ba28a75cc1d1070f1",
             ByteArray(16) { (0xF0 + it).toByte() } to "d87c70c88fc48e3a84ddf6adf4af1e7e",
@@ -37,8 +37,8 @@ class JieliRcspTest {
     fun doubleBackupUpdateSendsTheWholeImageAndVerifiesTheNewVersion() {
         val image = ByteArray(1500) { (it * 31).toByte() }
         val device = FakeBr28(image)
-         
-         
+        // The card's version read authenticates the link; the install on the same link reuses it
+        // (vendor isDeviceAuthPass) instead of sending a second E1 auth.
         val versionRead = RcspOtaSender(ByteArray(0), readInfoOnly = true, random = Random(3))
         versionRead.onConnected()
         pump(versionRead, device)
@@ -54,7 +54,7 @@ class JieliRcspTest {
         assertEquals(1, device.auths)
 
         device.reboot()
-        sender.onReconnected()  
+        sender.onReconnected() // a new link authenticates again
         pump(sender, device)
 
         assertEquals("ok", sender.result)
@@ -85,7 +85,7 @@ class JieliRcspTest {
         }
     }
 
-     
+    /** The BR28 side: auth, target info, E1/E2/E3, then it pulls the image with E8 + E5 requests. */
     private class FakeBr28(private val image: ByteArray, private val inquiryCode: Int = 0) {
         var versionCode = 0x1350
         val received = ByteArray(image.size)

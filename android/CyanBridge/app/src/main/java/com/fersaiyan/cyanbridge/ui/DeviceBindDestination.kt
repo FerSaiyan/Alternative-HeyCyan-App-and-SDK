@@ -1,5 +1,9 @@
 package com.fersaiyan.cyanbridge.ui
 
+import com.fersaiyan.cyanbridge.shared.devices.GlassesProtocolDetector
+import com.fersaiyan.cyanbridge.shared.devices.PairingAction
+import com.fersaiyan.cyanbridge.shared.devices.PairingScanCheck
+import com.fersaiyan.cyanbridge.shared.devices.ScanCheckAction
 import androidx.activity.result.contract.ActivityResultContracts
 import com.fersaiyan.cyanbridge.ui.nav.AppRoute
 import com.fersaiyan.cyanbridge.ui.nav.NavScreen
@@ -124,11 +128,14 @@ class DeviceBindDestination : NavScreen() {
                 connectingDevice = viewModel.connectingDevice,
                 selectedClass = viewModel.selectedClass,
                 onScan = ::startScan,
-                onPairMetaGlasses = ::openMetaPairing,
+                onPairMetaGlasses = ::pairMetaGlassesFromButton,
                 onSelectDevice = { sharedDevice -> scannedDevice(sharedDevice)?.let { viewModel.selectDevice(it.toShared()) } },
                 onSelectedClassChange = viewModel::selectDeviceClass,
                 onConfirmConnection = { viewModel.confirmConnection(::canConnect)?.let(::connect) },
                 onConfirmManualProtocol = { viewModel.confirmManualProtocol(it, ::canConnect)?.let(::connect) },
+                onConfirmAqcProtocol = {
+                    viewModel.confirmManualProtocol(DeviceClass.HEY_CYAN, ::canConnect, aqcMode = true)?.let(::connect)
+                },
                 onDismissConnection = viewModel::dismissConnection,
                 onBack = ::finish,
             )
@@ -141,6 +148,41 @@ class DeviceBindDestination : NavScreen() {
             initialScanStarted = true
             startScan()
         }
+    }
+
+    /** The "Pair Meta glasses" button: other glasses already set up get a warning before they are replaced. */
+    private fun pairMetaGlassesFromButton() {
+        val saved = DeviceProfileStore.loadLastSelected(this)
+        val family = PairingScanCheck.savedGlassesBeforeMetaSetup(saved, META_DAT_PROFILE_ID)
+        if (family == null) {
+            openMetaPairing()
+            return
+        }
+        val label = if (family == DeviceClass.HEY_CYAN) "HeyCyan / AQC" else family.displayName()
+        val name = saved?.advertisedName?.takeIf { it.isNotBlank() }?.let { " \"$it\"" }.orEmpty()
+        Log.i(TAG, "Meta setup asked while $family glasses are set up; asking first")
+        com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.record(
+            com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticLevel.INFO,
+            com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.BLE,
+            "meta setup over saved glasses",
+            mapOf("saved" to family.name),
+        )
+        ExpressiveDialogs.alert(
+            activity = activity,
+            title = "Switch from $label to Meta Ray-Ban?",
+            message = "CyanBridge is set up for your $label glasses$name. Meta Ray-Ban glasses pair through the Meta AI " +
+                "app and are named \"Ray-Ban Meta…\" or \"Oakley Meta…\". If you switch, CyanBridge stops connecting to " +
+                "your $label glasses until you select them again.",
+            confirm = ExpressiveDialogs.Action("Keep $label") {
+                Log.i(TAG, "Kept $family glasses instead of Meta setup")
+                finish()
+            },
+            neutral = ExpressiveDialogs.Action("Set up Meta Ray-Ban") {
+                Log.i(TAG, "Switching from $family glasses to Meta setup")
+                openMetaPairing()
+            },
+            dismiss = ExpressiveDialogs.Action("Cancel"),
+        )
     }
 
     /** Meta wearables are registered through DAT, never through the Oudmon Bluetooth connector. */
@@ -243,27 +285,78 @@ class DeviceBindDestination : NavScreen() {
      */
     private fun connect(connection: DeviceBindConnection) {
         val device = scannedDevice(connection.device) ?: return
-        stopScan()
-        // The advert already names the chosen family's service: nothing to check (no delay for those glasses).
-        val advertisedFamily = com.fersaiyan.cyanbridge.shared.devices.BleDeviceClassifier.classifyByGattServices(
-            device.serviceUuids.map { it.uuid.toString() },
-        )
-        if (connection.deviceClass in DeviceBindViewModel.CONSUMER_PROTOCOLS &&
-            advertisedFamily != connection.deviceClass && !protocolCheckRunning
-        ) {
-            checkProtocolThenConnect(connection, device)
-            return
+        // AQC is the HeyCyan protocol with hotspot media sync: saved as HeyCyan with the AQC mode on.
+        if (connection.deviceClass == DeviceClass.HEY_CYAN) {
+            DeviceProfileStore.setAqcMode(this, device.macAddress, connection.aqcMode)
         }
-        connectNow(connection)
+        stopScan()
+        val evidence = PairingScanCheck.evidence(
+            name = device.advertisedName,
+            serviceUuids = device.serviceUuids.map { it.uuid.toString() },
+            manufacturerCompanyIds = device.manufacturerCompanyIds,
+            manufacturerData = device.manufacturerData,
+            address = device.connectionAddress,
+        )
+        val check = PairingScanCheck.decide(connection.deviceClass, evidence)
+        com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.info(
+            com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.BLE,
+            "pairing scan check",
+            mapOf(
+                "chosen" to connection.deviceClass.name + if (connection.aqcMode) "+AQC" else "",
+                "evidence" to "${evidence.family?.name ?: "none"}/${evidence.strength.name}",
+                "action" to check.action.name,
+            ),
+        )
+        when (check.action) {
+            ScanCheckAction.CONNECT -> connectNow(connection)
+            ScanCheckAction.WARN -> warnLooksLikeOtherGlasses(connection, device, check.suggested ?: return)
+            ScanCheckAction.PROBE ->
+                if (isClassicOnly(device) || protocolCheckRunning) connectNow(connection) else checkProtocolThenConnect(connection, device)
+        }
+    }
+
+    /** Classic-only rows have no LE link the GATT check could open. */
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun isClassicOnly(device: ScannedDevice): Boolean = runCatching {
+        getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter?.getRemoteDevice(device.macAddress)?.type ==
+            android.bluetooth.BluetoothDevice.DEVICE_TYPE_CLASSIC
+    }.getOrDefault(false)
+
+    /**
+     * The scan row looks like other glasses than the ones chosen (field: HeyCyan/AQC units chosen as Meta, "xk one Pro"
+     * as MYVU). Instant and connection-free; the user can still keep the choice.
+     */
+    private fun warnLooksLikeOtherGlasses(connection: DeviceBindConnection, device: ScannedDevice, suggested: DeviceClass) {
+        val chosen = connection.deviceClass
+        val name = device.advertisedName?.takeIf { it.isNotBlank() } ?: "These glasses"
+        val suggestedName = if (suggested == DeviceClass.HEY_CYAN) "HeyCyan / AQC" else suggested.displayName()
+        val chosenHint = when (chosen) {
+            DeviceClass.META_RAYBAN ->
+                " Meta Ray-Ban glasses connect through the Meta AI app and are named \"Ray-Ban Meta…\" or \"Oakley Meta…\"."
+            DeviceClass.MEIZU_MYVU -> " MYVU glasses are named \"MYVU…\" or \"Star Air…\"."
+            else -> ""
+        }
+        ExpressiveDialogs.alert(
+            activity = activity,
+            title = "These glasses don't look like ${chosen.displayName()}",
+            message = "\"$name\" looks like $suggestedName glasses.$chosenHint",
+            confirm = ExpressiveDialogs.Action("Connect as $suggestedName") {
+                val switched = connection.copy(deviceClass = suggested, aqcMode = false)
+                if (suggested in DeviceBindViewModel.CONSUMER_PROTOCOLS) connect(switched) else connectNow(switched)
+            },
+            neutral = ExpressiveDialogs.Action("Keep ${chosen.displayName()}") { connectNow(connection) },
+            dismiss = ExpressiveDialogs.Action("Cancel"),
+        )
     }
 
     private var protocolCheckRunning = false
 
     /**
-     * Before a consumer protocol (HeyCyan / EyeVue / TuneBuds / MoYoung) connects: a short BLE connection lists the
-     * glasses' GATT services. When they belong to another family, or to none CyanBridge knows, the user can switch,
-     * keep the choice, or cancel. A failed check connects as chosen (pairing is never blocked by it). Skipped when the
-     * advertisement already carries the chosen family's service.
+     * A short BLE connection lists the glasses' GATT services and reads their firmware strings
+     * ([com.fersaiyan.cyanbridge.devices.GattServiceProbe]); [GlassesProtocolDetector] decides. HeyCyan chosen for AQC
+     * firmware turns the AQC mode on without asking. Another family's services: the user is asked, defaulting to that
+     * family. No known services: the user may connect anyway or cancel (Meta continues: its services are not ours to
+     * know). A failed check connects as chosen; the connection's own firmware read still turns the AQC mode on.
      */
     private fun checkProtocolThenConnect(connection: DeviceBindConnection, device: ScannedDevice) {
         protocolCheckRunning = true
@@ -276,38 +369,66 @@ class DeviceBindDestination : NavScreen() {
             }
             if (isFinishing || isDestroyed) return@launch
             val chosen = connection.deviceClass
-            val detected = result?.detected
+            val detection = result?.detection
+            val decision = GlassesProtocolDetector.decide(chosen, connection.aqcMode, detection)
+            val detected = decision.family
             com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.info(
                 com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.BLE,
                 "pairing protocol check",
                 mapOf(
-                    "chosen" to chosen.name,
-                    "detected" to (detected?.name ?: if (result == null) "check failed" else "none"),
+                    "chosen" to chosen.name + if (connection.aqcMode) "+AQC" else "",
+                    "detected" to (detection?.family?.name ?: if (result == null) "check failed" else "none") +
+                        if (detection?.aqc == true) "+AQC" else "",
+                    "source" to (detection?.source ?: ""),
+                    "firmware" to (detection?.firmware ?: ""),
+                    "action" to decision.action.name,
+                    "attempts" to (result?.attempts?.toString() ?: ""),
+                    "ms" to (result?.elapsedMs?.toString() ?: ""),
                     "services" to (result?.services?.joinToString(",") ?: ""),
                 ),
             )
-            when {
-                result == null || detected == chosen -> connectNow(connection)
-                detected != null -> ExpressiveDialogs.alert(
-                    activity = activity,
-                    title = "These glasses use the ${detected.displayName()} protocol",
-                    message = "You chose ${chosen.displayName()}, but the glasses' Bluetooth services are " +
-                        "${detected.displayName()}'s, so ${chosen.displayName()} commands would not reach them.",
-                    confirm = ExpressiveDialogs.Action("Connect as ${detected.displayName()}") {
-                        connectNow(connection.copy(deviceClass = detected))
-                    },
-                    neutral = ExpressiveDialogs.Action("Keep ${chosen.displayName()}") { connectNow(connection) },
-                    dismiss = ExpressiveDialogs.Action("Cancel"),
-                )
-                else -> ExpressiveDialogs.alert(
-                    activity = activity,
-                    title = "CyanBridge does not recognise these glasses",
-                    message = "Their Bluetooth services match none of the glasses CyanBridge supports (HeyCyan, " +
-                        "EyeVue, TuneBuds, MoYoung, MYVU, MemoMind), so ${chosen.displayName()} commands will " +
-                        "most likely be ignored and media sync will not start.",
-                    confirm = ExpressiveDialogs.Action("Connect anyway") { connectNow(connection) },
-                    dismiss = ExpressiveDialogs.Action("Cancel"),
-                )
+            when (decision.action) {
+                PairingAction.CONNECT, PairingAction.CONNECT_UNVERIFIED -> connectNow(connection)
+                PairingAction.CONNECT_WITH_AQC_SWITCHED -> {
+                    DeviceProfileStore.setAqcMode(this@DeviceBindDestination, device.macAddress, true)
+                    Toast.makeText(
+                        this@DeviceBindDestination,
+                        "AQC glasses (${detection?.firmware.orEmpty()}): AQC mode on, media sync over their hotspot.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    connectNow(connection.copy(aqcMode = true))
+                }
+                PairingAction.ASK_SWITCH_FAMILY -> {
+                    val name = if (decision.aqc) "AQC" else detected.displayName()
+                    ExpressiveDialogs.alert(
+                        activity = activity,
+                        title = "These glasses use the $name protocol",
+                        message = "You chose ${chosen.displayName()}, but the glasses' Bluetooth services are " +
+                            "$name's" + (detection?.firmware?.let { " (firmware $it)" } ?: "") +
+                            ", so ${chosen.displayName()} commands would not reach them.",
+                        confirm = ExpressiveDialogs.Action("Connect as $name") {
+                            if (detected == DeviceClass.HEY_CYAN) {
+                                DeviceProfileStore.setAqcMode(this@DeviceBindDestination, device.macAddress, decision.aqc)
+                            }
+                            connectNow(connection.copy(deviceClass = detected, aqcMode = decision.aqc))
+                        },
+                        neutral = ExpressiveDialogs.Action("Keep ${chosen.displayName()}") { connectNow(connection) },
+                        dismiss = ExpressiveDialogs.Action("Cancel"),
+                    )
+                }
+                PairingAction.ASK_UNKNOWN -> if (chosen == DeviceClass.META_RAYBAN) {
+                    connectNow(connection)
+                } else {
+                    ExpressiveDialogs.alert(
+                        activity = activity,
+                        title = "CyanBridge does not recognise these glasses",
+                        message = "Their Bluetooth services match none of the glasses CyanBridge supports (HeyCyan, " +
+                            "AQC, EyeVue, TuneBuds, MoYoung, MYVU, MemoMind), so ${chosen.displayName()} commands will " +
+                            "most likely be ignored and media sync will not start.",
+                        confirm = ExpressiveDialogs.Action("Connect anyway") { connectNow(connection) },
+                        dismiss = ExpressiveDialogs.Action("Cancel"),
+                    )
+                }
             }
         }
     }
@@ -328,7 +449,8 @@ class DeviceBindDestination : NavScreen() {
         when (deviceClass) {
             DeviceClass.HEY_CYAN -> {
                 BleOperateManager.getInstance().connectDirectly(device.macAddress)
-                Toast.makeText(this@DeviceBindDestination, "Connecting as HeyCyan.", Toast.LENGTH_SHORT).show()
+                val label = if (DeviceProfileStore.isAqcMode(this, device.macAddress)) "AQC (HeyCyan protocol)" else "HeyCyan"
+                Toast.makeText(this@DeviceBindDestination, "Connecting as $label.", Toast.LENGTH_SHORT).show()
                 // HeyCyan connection completion is observed via BluetoothEvent;
                 // finish now to return to dashboard where AutoPair/status will follow.
                 finish()
@@ -594,8 +716,11 @@ class DeviceBindDestination : NavScreen() {
         scanRecord: ScanRecord? = null,
         manufacturerCompanyIds: Set<Int> = emptySet(),
         connectionAddress: String? = null,
+        manufacturerData: Map<Int, ByteArray> = emptyMap(),
     ) {
+        // MYVU adverts carry no local name; their scan response holds "MYVU XXXX".
         val sanitizedName = name?.trim()?.takeIf { it.isNotEmpty() }
+            ?: BleDeviceClassifier.nameFromManufacturerData(manufacturerData)
         // G1/G2: the SDK connects both arms from the left one, so the right arm gets no row.
         if (MentraSdkModel.isSecondaryArm(sanitizedName)) return
         // A TuneBuds BLE advert (connectionAddress = its Classic address) and the same unit found
@@ -610,12 +735,15 @@ class DeviceBindDestination : NavScreen() {
                 existing.advertisedName = sanitizedName
             }
             scanRecord?.serviceUuids?.takeIf { it.isNotEmpty() }?.let { existing.serviceUuids = it }
+            if (manufacturerCompanyIds.isNotEmpty()) existing.manufacturerCompanyIds = existing.manufacturerCompanyIds + manufacturerCompanyIds
+            if (manufacturerData.isNotEmpty()) existing.manufacturerData = existing.manufacturerData + manufacturerData
             existing.setDetectedClass(
                 DeviceClassifier.guessDeviceClass(
                     existing.advertisedName,
                     existing.serviceUuids,
-                    manufacturerCompanyIds,
+                    existing.manufacturerCompanyIds + manufacturerCompanyIds,
                     existing.connectionAddress,
+                    existing.manufacturerData,
                 ),
             )
             publishDevices(
@@ -630,6 +758,7 @@ class DeviceBindDestination : NavScreen() {
             scanRecord?.serviceUuids.orEmpty(),
             manufacturerCompanyIds,
             connectionAddress ?: mac,
+            manufacturerData,
         )
         val isAr99 = mac.uppercase() in ar99Advertisements
         if (sanitizedName == null && detectedClass == DeviceClass.UNKNOWN && !isAr99) return
@@ -641,6 +770,8 @@ class DeviceBindDestination : NavScreen() {
             serviceUuids = scanRecord?.serviceUuids.orEmpty(),
         )
         connectionAddress?.let { newDevice.connectionAddress = it }
+        newDevice.manufacturerCompanyIds = manufacturerCompanyIds
+        newDevice.manufacturerData = manufacturerData
         DeviceProfileStore.getUserOverrideForMac(this, newDevice.connectionAddress)?.let { override ->
             if (override != newDevice.detectedClass) newDevice.userSelectedClass = override
         }
@@ -737,6 +868,11 @@ class DeviceBindDestination : NavScreen() {
                     for (index in 0 until manufacturerData.size()) add(manufacturerData.keyAt(index))
                 }
             }
+            val manufacturerDataByCompany = buildMap {
+                if (manufacturerData != null) {
+                    for (index in 0 until manufacturerData.size()) put(manufacturerData.keyAt(index), manufacturerData.valueAt(index))
+                }
+            }
             val tuneBudsData = companyIds.firstOrNull { it in TUNEBUDS_COMPANY_IDS }
                 ?.let { companyId -> scanRecord?.getManufacturerSpecificData(companyId) }
             val classicAddress = tuneBudsData?.let { data ->
@@ -751,6 +887,7 @@ class DeviceBindDestination : NavScreen() {
                 scanRecord,
                 manufacturerCompanyIds = companyIds,
                 connectionAddress = classicAddress,
+                manufacturerData = manufacturerDataByCompany,
             )
         }
 

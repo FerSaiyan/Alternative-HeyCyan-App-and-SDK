@@ -12,10 +12,11 @@ object ProPrefs {
     }
 
     object Ai : PrefsFile("pro_subscription_ai_prefs") {
+        /** The Non-live model: chat, glasses questions, transcription, tasks and summaries. */
         val requestsModel = string("requests_model", "auto")
-        val questionsModel = optionalString("questions_model")
-        val tasksModel = string("tasks_model", "auto")
         val systemPrompt = optionalString("system_prompt")
+        /** Send the user's memory (user facts, today's facts and summary, search hits) with cloud model requests. Off by default. */
+        val memoryForCloud = boolean("memory_for_cloud", false)
         /** Relay models that accept audio input (lowercased ids), cached from /models. */
         val audioCapableModels = optionalStringSet("audio_capable_models")
         val audioCapableModelsAtMs = long("audio_capable_models_at_ms", 0L)

@@ -123,7 +123,7 @@ class ProQuestionsHilTest {
         assertTrue("the relay listed no question models", models.isNotEmpty())
         val failures = mutableListOf<String>()
         for (model in models) {
-            ProSubscriptionAiPrefs.setQuestionsModel(context, model.id)
+            ProSubscriptionAiPrefs.setRequestsModel(context, model.id)
             AssistantPrefs.WakeWord.route[context] = AiWakeWordRoute.VOICE_QUESTION
             // Photo plus spoken question, as the glasses send it: "What color are these socks?"
             val socks = ask(MainActivity.DEBUG_EVENT_PHOTO_BUTTON, audio = File(fixtures, VOICE_COLOR), photo = File(fixtures, PHOTO_SOCKS))
@@ -146,7 +146,8 @@ class ProQuestionsHilTest {
         val nonLive = catalog.models.firstOrNull { it.supportsVision && !ProLiveModelChoice.isLiveModel(it.id) }
         val cueChecks = mutableListOf<Pair<Boolean, Boolean>>()
         fun useLive(economy: Boolean) {
-            ProSubscriptionAiPrefs.setQuestionsModel(context, liveId)
+            // Questions use the Non-live model; a Live id stored there still opens Live (test-only route).
+            ProSubscriptionAiPrefs.setRequestsModel(context, liveId)
             AssistantPrefs.GeminiLive.proEconomy[context] = economy
         }
 
@@ -159,7 +160,7 @@ class ProQuestionsHilTest {
 
         // Live -> non-Live -> Live while the Live session is still open.
         if (nonLive != null) {
-            ProSubscriptionAiPrefs.setQuestionsModel(context, nonLive.id)
+            ProSubscriptionAiPrefs.setRequestsModel(context, nonLive.id)
             val reply = ask(MainActivity.DEBUG_EVENT_PHOTO_BUTTON, audio = null, photo = File(images, RED.file))
             println("PRO_Q switch to non-Live model=${nonLive.id} liveStillRunning=${GeminiLiveForegroundService.isRunning(context)} reply=${reply.take(200)}")
             assertTrue("non-Live answer after Live lacks red: $reply", RED.words.all { reply.contains(it, ignoreCase = true) })
@@ -212,7 +213,7 @@ class ProQuestionsHilTest {
         val catalog = ProSubscriptionRelayClient.fetchModelCatalog(context).getOrThrow()
         val liveId = catalog.models.map { it.id }.firstOrNull(ProLiveModelChoice::isLiveModel) ?: LIVE_FALLBACK
         stopLiveAndWait()
-        ProSubscriptionAiPrefs.setQuestionsModel(context, liveId)
+        ProSubscriptionAiPrefs.setRequestsModel(context, liveId)
         AssistantPrefs.GeminiLive.proEconomy[context] = true
         val answers = listOf(RED, BLUE, GREEN).mapIndexed { i, image ->
             val since = System.currentTimeMillis()
@@ -281,8 +282,9 @@ class ProQuestionsHilTest {
         var lastChange = SystemClock.elapsedRealtime()
         while (SystemClock.elapsedRealtime() < deadline) {
             val lines = liveLog(since).filter { it.tag == tag }
-            val now = lines.filter { "Gemini transcription: " in it.message }
-                .joinToString("") { it.message.substringAfter("Gemini transcription: ") }
+            // The app logs Live output as "Gemini text: " since 4f21b480 (was "Gemini transcription: ").
+            val now = lines.filter { LIVE_TEXT_LOG in it.message }
+                .joinToString("") { it.message.substringAfter(LIVE_TEXT_LOG) }
             if (now != text) { text = now; lastChange = SystemClock.elapsedRealtime() }
             val armed = lines.firstOrNull { "post-response idle timeout armed" in it.message }?.epochMs
             val named = expect.isNotEmpty() && expect.all { text.contains(it, ignoreCase = true) }
@@ -401,3 +403,5 @@ class ProQuestionsHilTest {
         )
     }
 }
+
+private const val LIVE_TEXT_LOG = "Gemini text: "

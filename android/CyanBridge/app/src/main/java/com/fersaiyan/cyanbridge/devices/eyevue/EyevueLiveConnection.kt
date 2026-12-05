@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import com.fersaiyan.cyanbridge.media.rtsp.GlassesRtspRelay
+import com.fersaiyan.cyanbridge.media.rtsp.RtspDebugFlags
 import com.fersaiyan.cyanbridge.media.rtsp.GlassesLiveConnection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -27,6 +28,7 @@ internal class EyevueGlassesLiveConnection(context: Context, private val manager
         val profile = EyevueMediaProfile.fromProject(project)
         onStatus("Starting live mode", "Sending Eyevue 0x67 command")
         commandAttempted = true
+        manager.relaxPriorityForLivestream()
         val ssid = manager.startLiveAndAwaitSsid(profile.mode == EyevueWifiMode.AP)
             ?: throw IOException("Eyevue did not report the live Wi-Fi SSID")
         onStatus("Connecting Wi-Fi", "Joining $ssid")
@@ -52,6 +54,9 @@ internal class EyevueGlassesLiveConnection(context: Context, private val manager
         val relay = GlassesRtspRelay(
             profile.baseIp, 554, streamPath = Uri.parse(profile.liveStreamUrl).path ?: "/xxx.mov",
             log = { Log.i("EyevueRtspProxy", it) },
+            // Debug `rtsp_tracks=all`: also set up the second (audio) track, to check for glasses mic audio.
+            videoOnly = !RtspDebugFlags.allTracks(),
+            preferUdp = RtspDebugFlags.preferUdp(),
         )
         proxy = relay
         return "rtsp://127.0.0.1:${relay.startWhenPortFree()}/live/"

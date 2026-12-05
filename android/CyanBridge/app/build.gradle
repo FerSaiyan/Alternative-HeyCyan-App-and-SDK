@@ -86,20 +86,23 @@ def localPropertiesFile = rootProject.file("local.properties")
 if (localPropertiesFile.exists()) {
     localProperties.load(new FileInputStream(localPropertiesFile))
 }
-def metaGithubToken = System.getenv("META_GITHUB_TOKEN")
-        ?: System.getenv("GITHUB_TOKEN")
-        ?: localProperties.getProperty("github_token")
-def metaDatEnabled = metaGithubToken != null && !metaGithubToken.trim().isEmpty()
 def testAbi = providers.gradleProperty("testAbi").orNull
+// Meta Wearables DAT: on Maven Central since 1.0 (no GitHub Packages token). 1.1.0 = 2026-11-20.
+def metaDatVersion = "1.1.0"
 // LiteRT-LM runtime line. 0.18.0 adds EmbeddingEngine (EmbeddingGemma 2 text/audio)
 // and ModelInfo; version-specific calls live in src/litertlm<version>/java.
-// Default 0.19.1 since 2026-11-22: LiteRT 2.4.0 + QAIRT 2.52 NPU stack, device-tested on six NPU phones and in
-// CPU/GPU chat on four (docs/NPU_ON_DEVICE.md). 0.16.0 and 0.18.0 stay selectable.
-def liteRtLmVersion = providers.gradleProperty("liteRtLmVersion").getOrElse("0.19.1")
-if (!(liteRtLmVersion in ["0.16.0", "0.18.0", "0.19.1"])) throw new GradleException("Unsupported liteRtLmVersion: $liteRtLmVersion")
+// Default 0.20.0 since 2026-11-24 (owner decision, for Qwen3.5 LiteRT-LM): same LiteRT 2.4.0 + QAIRT 2.52 NPU stack
+// as 0.19.1, which was device-tested on six NPU phones and in CPU/GPU chat on four (docs/NPU_ON_DEVICE.md); 0.20.0
+// itself still needs that NPU device recheck. 0.16.0, 0.18.0 and 0.19.1 stay selectable.
+def liteRtLmVersion = providers.gradleProperty("liteRtLmVersion").getOrElse("0.20.0")
+// 0.20.0: new Conversations on a reused Engine start from a zeroed state (LiteRT-LM e1f86b0, issue #3165), which
+// Qwen3.5 (gated-delta recurrent state) needs; the catalog offers Qwen3.5 LiteRT-LM packages only on 0.20.0+.
+if (!(liteRtLmVersion in ["0.16.0", "0.18.0", "0.19.1", "0.20.0"])) throw new GradleException("Unsupported liteRtLmVersion: $liteRtLmVersion")
 // LiteRT each LiteRT-LM line links statically; NPU dispatch libraries must come from the same LiteRT (the vendor
 // dispatch ABI changed in 2.4.0: GetApi -> QueryInterface, and 0.19.x refuses legacy libraries).
-def liteRtForLiteRtLm = ["0.18.0": "2.3.0", "0.19.1": "2.4.0"]
+def liteRtForLiteRtLm = ["0.18.0": "2.3.0", "0.19.1": "2.4.0", "0.20.0": "2.4.0"]
+// The app's own LiteRT (Maven litert + litert-gpu) on every LiteRT-LM line.
+def walkingAidLiteRt = "2.4.0"
 // Qualcomm NPU runtime AAR from tools/litert-npu/package_npu_aar.py (LiteRT CompiledModel,
 // dispatch library and one QAIRT runtime). Opt-in: Qualcomm binaries are not committed.
 def localLiteRtNpuAarPath = providers.gradleProperty("localLiteRtNpuAarPath").orNull
@@ -121,11 +124,11 @@ android {
 
     defaultConfig {
         applicationId = "com.fersaiyan.cyanbridge"
-        // Meta DAT declares minSdk 29. Keep the regular build on API 24 if Meta SDK is skipped.
-        minSdk = metaDatEnabled ? 29 : 28
+        // Meta DAT declares minSdk 29.
+        minSdk = 29
         targetSdk = 36
-        versionCode = 40
-        versionName = "2.5.1"
+        versionCode = 42
+        versionName = "2.6.0"
         if (testAbi != null && !testAbi.trim().isEmpty()) {
             ndk.abiFilters.add(testAbi.trim())
         }
@@ -139,13 +142,35 @@ android {
         ]
         // True only for -PmetaDatZeroAppId: registration can then only use Developer Mode.
         buildConfigField "boolean", "META_DAT_DEVELOPER_CONFIGURATION", metaDatZeroAppId.toString()
+        buildConfigField "String", "META_DAT_SDK_VERSION", "\"${metaDatVersion}\""
         buildConfigField "boolean", "SHARED_GEMMA_PROTOTYPE", (providers.gradleProperty("sharedGemmaPrototype").orNull == "true").toString()
         buildConfigField "boolean", "LITERT_DECISION_PROTOTYPE", (providers.gradleProperty("liteRtDecisionPrototype").orNull == "true").toString()
+        buildConfigField "String", "LITERT_LM_VERSION", "\"${liteRtLmVersion}\""
         buildConfigField "boolean", "LITERT_NPU_RUNTIME", (localLiteRtNpuAarPath != null).toString()
 
         // Chapter 6: optional transcription API key (do not commit secrets).
         def openAiKey = project.findProperty("OPENAI_API_KEY") ?: ""
         buildConfigField "String", "OPENAI_API_KEY", "\"${openAiKey}\""
+
+        // HeyCyan server-ticket auth (glasses command-gate unlock via the vendor's own signing server).
+        // All four are injected at build time (Gradle property / local.properties / CI secret) and are
+        // EMPTY by default, so a clean build ships the feature inert. The signing key itself is fetched
+        // at runtime from encryption/getGlassesKey using HEYCYAN_AUTH_TOKEN; only the base URL, app id
+        // and token are needed here. Do not commit real values.
+        // A Gradle property (-P, gradle.properties, ORG_GRADLE_PROJECT_*) wins; otherwise local.properties.
+        def heyCyanAuth = { String name -> project.findProperty(name) ?: localProperties.getProperty(name, "") }
+        def heyCyanAuthBaseUrl = heyCyanAuth("HEYCYAN_AUTH_BASE_URL")
+        def heyCyanAuthAltBaseUrl = heyCyanAuth("HEYCYAN_AUTH_ALT_BASE_URL")
+        def heyCyanAuthAppId = heyCyanAuth("HEYCYAN_AUTH_APP_ID")
+        def heyCyanAuthToken = heyCyanAuth("HEYCYAN_AUTH_TOKEN")
+        buildConfigField "String", "HEYCYAN_AUTH_BASE_URL", "\"${heyCyanAuthBaseUrl}\""
+        buildConfigField "String", "HEYCYAN_AUTH_ALT_BASE_URL", "\"${heyCyanAuthAltBaseUrl}\""
+        buildConfigField "String", "HEYCYAN_AUTH_APP_ID", "\"${heyCyanAuthAppId}\""
+        buildConfigField "String", "HEYCYAN_AUTH_TOKEN", "\"${heyCyanAuthToken}\""
+        // Test-rig knob: longer reply timeout for the device-auth (0x72) exchange when the glasses are a slow
+        // simulator. 0 (default) keeps the normal command timeout.
+        def heyCyanAuthExchangeTimeoutMs = project.findProperty("HEYCYAN_AUTH_EXCHANGE_TIMEOUT_MS") ?: "0"
+        buildConfigField "long", "HEYCYAN_AUTH_EXCHANGE_TIMEOUT_MS", "${heyCyanAuthExchangeTimeoutMs}L"
 
         def proCheapSku = project.findProperty("PRO_CHEAP_SKU") ?: "pro_cheap"
         def proStandardSku = project.findProperty("PRO_STANDARD_SKU") ?: "pro_standard"
@@ -295,6 +320,12 @@ android {
     }
 }
 
+// The swapped source roots (src/litertlm<version>, src/litertnpu[off]) declare the same classes; switching
+// -PliteRtLmVersion or -PlocalLiteRtNpuAarPath left Kotlin's incremental compile with unresolved references
+// (LiteRtModelProbe, LiteRtEmbeddingFactory). A changed input property makes Gradle recompile from scratch.
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+    inputs.property("liteRtSourceRoots", "litertlm${liteRtLmVersion}+" + (localLiteRtNpuAarPath != null ? "litertnpu" : "litertnpuoff"))
+}
 
 dependencies {
     def coreConnectivityVersion = project.findProperty("heycyanCoreConnectivityVersion") ?: "0.1.0-SNAPSHOT"
@@ -369,7 +400,7 @@ dependencies {
         }
         implementation files(aar)
         // Local AARs have no Maven transitive dependency metadata (versions from the stock POM).
-        if (liteRtLmVersion in ["0.18.0", "0.19.1"]) {
+        if (liteRtLmVersion in ["0.18.0", "0.19.1", "0.20.0"]) {
             implementation "com.google.code.gson:gson:2.14.0"
             implementation "org.jetbrains.kotlin:kotlin-reflect:2.4.0"
         } else {
@@ -391,13 +422,34 @@ dependencies {
             throw new GradleException("NPU AAR ${npuAar.name} does not match -PliteRtLmVersion=$liteRtLmVersion " +
                 "(needs litert-npu-qualcomm-/litert-npu-all-<LiteRT> with LiteRT ${liteRtForLiteRtLm.collect { k, v -> "$v for $k" }.join(", ")})")
         }
-        implementation files(npuAar)
+        // The NPU AAR also bundles LiteRT's CompiledModel classes, libLiteRt.so and liblitert_jni.so, byte-identical
+        // to Maven litert/litert-api 2.4.0 below; drop those copies (the dispatch and QNN libraries, manifest and
+        // skels.json stay) so classes and natives come once, from Maven. Needs the AAR's LiteRT to be that version.
+        if (wantLiteRt != walkingAidLiteRt) {
+            throw new GradleException("NPU AAR ${npuAar.name} carries LiteRT $wantLiteRt; the app uses LiteRT $walkingAidLiteRt " +
+                "(use -PliteRtLmVersion=0.19.1 or 0.20.0 with an NPU AAR)")
+        }
+        def emptyClassesJar = tasks.register("npuAarEmptyClassesJar", Jar) {
+            archiveFileName = "classes.jar"
+            destinationDirectory = layout.buildDirectory.dir("intermediates/npu-aar/empty")
+        }
+        def npuAarWithoutLiteRt = tasks.register("npuAarWithoutLiteRt", Zip) {
+            from(zipTree(npuAar)) {
+                exclude "classes.jar", "jni/*/libLiteRt.so", "jni/*/liblitert_jni.so"
+            }
+            from(emptyClassesJar)
+            archiveFileName = npuAar.name
+            destinationDirectory = layout.buildDirectory.dir("intermediates/npu-aar")
+        }
+        implementation files(npuAarWithoutLiteRt)
     }
 
-    // Walking Aid uses the Interpreter API retained by LiteRT. These artifacts package
-    // flexible-page-size native libraries for Android 15+ 16 KB devices.
-    implementation("com.google.ai.edge.litert:litert:1.4.2")
-    implementation("com.google.ai.edge.litert:litert-gpu:1.4.2")
+    // Walking Aid, PP-OCR and the speaker embedder use LiteRT's Interpreter (CPU); Walking Aid's GPU detector uses
+    // CompiledModel (litert-api) with litert-gpu's GPU accelerator. 2.4.0 is the LiteRT LiteRT-LM 0.20.0 links
+    // (its liblitertlm_jni.so needs this libLiteRt.so). These artifacts package flexible-page-size native
+    // libraries for Android 15+ 16 KB devices.
+    implementation("com.google.ai.edge.litert:litert:$walkingAidLiteRt")
+    implementation("com.google.ai.edge.litert:litert-gpu:$walkingAidLiteRt")
 
     // Chapter 2 storage
     def room_version = "2.7.0"
@@ -409,15 +461,10 @@ dependencies {
     testImplementation 'androidx.test:core:1.7.0'
     testImplementation "androidx.room:room-testing:$room_version"
 
-    def metaDatVersion = "0.8.0"
-    if (metaDatEnabled) {
-        implementation("com.meta.wearable:mwdat-core:${metaDatVersion}")
-        implementation("com.meta.wearable:mwdat-camera:${metaDatVersion}")
-        implementation("com.meta.wearable:mwdat-display:${metaDatVersion}")
-        implementation("com.meta.wearable:mwdat-mockdevice:${metaDatVersion}")
-    } else {
-        logger.warn("No GitHub package token configured - Meta Wearables DAT SDK dependencies will be skipped.")
-    }
+    implementation("com.meta.wearable:mwdat-core:${metaDatVersion}")
+    implementation("com.meta.wearable:mwdat-camera:${metaDatVersion}")
+    implementation("com.meta.wearable:mwdat-display:${metaDatVersion}")
+    implementation("com.meta.wearable:mwdat-mockdevice:${metaDatVersion}")
 
     androidTestImplementation 'androidx.test:core-ktx:1.7.0'
     androidTestImplementation 'androidx.test.ext:junit:1.3.0'

@@ -8,8 +8,15 @@ import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.devices.ScannedDevice
 import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraSdkModel
 
-/** A pairing the user confirmed; the host connects [device] as [deviceClass]. */
-data class DeviceBindConnection(val device: ScannedDevice, val deviceClass: DeviceClass)
+/**
+ * A pairing the user confirmed; the host connects [device] as [deviceClass]. [aqcMode]: the user
+ * picked AQC, i.e. HeyCyan-protocol glasses whose media sync goes over their hotspot.
+ */
+data class DeviceBindConnection(
+    val device: ScannedDevice,
+    val deviceClass: DeviceClass,
+    val aqcMode: Boolean = false,
+)
 
 /**
  * State and pairing choices of [DeviceBindScreen]. The host owns the scanner and the connection:
@@ -68,12 +75,20 @@ class DeviceBindViewModel : ViewModel() {
         return DeviceBindConnection(device, deviceClass)
     }
 
-    /** The second picker's concrete consumer protocol (HeyCyan, EyeVue, TuneBuds or MoYoung). */
-    fun confirmManualProtocol(deviceClass: DeviceClass, canConnect: () -> Boolean): DeviceBindConnection? {
+    /**
+     * The second picker's concrete consumer protocol (HeyCyan, EyeVue, TuneBuds or MoYoung). AQC is
+     * [aqcMode] on HeyCyan: same protocol, hotspot media sync.
+     */
+    fun confirmManualProtocol(
+        deviceClass: DeviceClass,
+        canConnect: () -> Boolean,
+        aqcMode: Boolean = false,
+    ): DeviceBindConnection? {
         val device = connectingDevice ?: return null
         if (!canConnect()) return null
         connectingDevice = null
-        return DeviceBindConnection(device, deviceClass.takeIf { it in CONSUMER_PROTOCOLS } ?: DeviceClass.HEY_CYAN)
+        val chosen = deviceClass.takeIf { it in CONSUMER_PROTOCOLS } ?: DeviceClass.HEY_CYAN
+        return DeviceBindConnection(device, chosen, aqcMode = aqcMode && chosen == DeviceClass.HEY_CYAN)
     }
 
     companion object {

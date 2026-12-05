@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_offer_title">Обновите очки</string>
+    <string name="fw_offer_body">Экспериментально: это новая функция, которая может нести риски, вплоть до того, что очки потребуют восстановления. Обновите очки один раз, и вам больше не придётся отвязывать их в приложении HeyCyan или заново подтверждать после каждого перезапуска. Это займёт несколько минут. Держите очки заряженными и рядом с телефоном.</string>
+    <string name="fw_offer_update">Обновить сейчас</string>
+    <string name="fw_offer_not_now">Не сейчас</string>
+    <string name="fw_offer_downloading">Загрузка обновления</string>
+    <string name="fw_offer_started">Очки обновляются. Держите их рядом с телефоном.</string>
+    <string name="fw_offer_busy">Очки сейчас заняты. Попробуйте чуть позже.</string>
+    <string name="fw_offer_done_title">Очки обновлены</string>
+    <string name="fw_offer_done_body">На очках последняя версия.</string>
+    <string name="fw_offer_failed_title">Обновление не завершено</string>
+    <string name="fw_offer_failed_body">Обновление не завершилось. Держите очки заряженными и рядом с телефоном, затем подключите их снова, чтобы повторить.</string>
+    <string name="fw_offer_ok">ОК</string>
+</resources>

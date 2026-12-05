@@ -13,4 +13,14 @@
     <string name="walking_aid_bus_read">公交车路牌：%1$s，%2$s。</string>
     <string name="walking_aid_reader_downloading">正在下载路牌和车牌识别器。</string>
     <string name="walking_aid_goal_question_setting">启动时询问我需要什么（叫车和公交帮助）</string>
+    <string name="walking_aid_ride_match_described">您的车到了：%1$s，车牌 %2$s，%3$s。</string>
+    <string name="walking_aid_ride_found_described">您的车：%1$s，车牌 %2$s。</string>
+    <string name="walking_aid_ride_access_spoken">我无法读取打车应用的通知。请在 Walking Aid 设置中允许通知访问，或告诉我车牌。</string>
+    <string name="walking_aid_ride_access_title">读取打车应用通知？</string>
+    <string name="walking_aid_ride_access_message">为找到您的 Uber 或 99 车辆，Walking Aid 会从打车应用的通知中读取车牌、车型和颜色。仅在手机上处理，不会保存或发送。</string>
+    <string name="walking_aid_ride_access_allow">允许</string>
+    <string name="walking_aid_ride_access_later">以后再说</string>
+    <string name="walking_aid_ride_access_row">打车应用通知（Uber、99）</string>
+    <string name="walking_aid_ride_access_on">已允许：车牌、车型和颜色来自通知。</string>
+    <string name="walking_aid_ride_access_off">未允许：我询问时请说出车牌。</string>
 </resources>

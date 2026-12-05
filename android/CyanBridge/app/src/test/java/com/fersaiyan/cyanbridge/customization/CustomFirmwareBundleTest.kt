@@ -51,10 +51,25 @@ class CustomFirmwareBundleTest {
     }
 
     @Test
+    fun heyCyanBuildThatLeavesTheWifiChipAloneIsBluetoothOnly() {
+        val bleOnly = manifest().substringBefore(",\n \"wifi\"") + ",\"install\":{\"order\":[\"ble\"],\"wifi_unchanged\":true}}"
+        val bundle = CustomFirmwareBundleReader.read("custom.zip", zip(bleOnly, mapOf("fw.bin" to bin)))
+
+        assertTrue(bundle.wifiUnchanged)
+        assertNull(bundle.wifi)
+        assertNull(bundle.wifiCatalog)
+        assertNull(CustomFirmwareBundleReader.mismatch(bundle, heyCyan))
+        // A Wi-Fi reference means the Wi-Fi chip changes: the .swu is still required.
+        assertTrue(!CustomFirmwareBundleReader.read("c.zip", zip(manifest(), mapOf("fw.bin" to bin))).wifiUnchanged)
+    }
+
+    @Test
     fun damagedFilesWrongBaseAndMissingPartsAreRefused() {
         val cases = mapOf(
             "damaged" to { CustomFirmwareBundleReader.read("c.zip", zip(manifest(binSha = "0".repeat(64)), mapOf("fw.bin" to bin))) },
-            "Wi-Fi .swu reference" to { CustomFirmwareBundleReader.read("c.zip", zip(manifest().substringBefore(",\n \"wifi\"") + "}", mapOf("fw.bin" to bin))) },
+            "unchanged but also names a Wi-Fi file" to {
+                CustomFirmwareBundleReader.read("c.zip", zip(manifest().dropLast(1) + ",\"install\":{\"wifi_unchanged\":true}}", mapOf("fw.bin" to bin)))
+            },
             "not a CyanBridge" to { CustomFirmwareBundleReader.read("c.zip", zip("""{"format":"other"}""", emptyMap())) },
         )
         cases.forEach { (expected, read) ->

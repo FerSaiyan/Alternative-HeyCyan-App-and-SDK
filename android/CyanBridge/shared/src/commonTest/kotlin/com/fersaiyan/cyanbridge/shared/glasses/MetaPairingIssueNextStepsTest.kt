@@ -66,6 +66,36 @@ class MetaPairingIssueNextStepsTest {
         assertFalse(MetaPairingIssueAction.REQUEST_ACCESS in i.secondaryActions)
     }
 
+    /** DAT and CyanBridge error texts (support reports, DAT 1.1.0 session errors, the stall watchdog) to the dialog. */
+    @Test
+    fun issueForEachError() {
+        data class Row(val error: String, val title: String, val label: String, val action: MetaPairingIssueAction,
+            val installed: Boolean = true, val accessRequired: Boolean = false)
+        val update = MetaPairingIssueAction.UPDATE_GLASSES
+        val retry = MetaPairingIssueAction.OPEN_PAIRING
+        listOf(
+            Row("cameraPermission: All discovered devices are powered off or disconnected", "Reconnect your Meta glasses", "Open Meta AI", MetaPairingIssueAction.OPEN_META_AI),
+            Row("registration: The Meta AI app is not installed on the device", "Meta AI is required", "Install Meta AI", MetaPairingIssueAction.INSTALL_META_AI, installed = false),
+            Row("Meta DAT registration is unavailable for this account or app release channel", "Meta access required", "Request access", MetaPairingIssueAction.REQUEST_ACCESS, accessRequired = true),
+            Row("createSession: No eligible device found", "Meta glasses are not ready", "Try again", retry),
+            Row("registration: opaque sdk failure 42", "We could not finish Meta pairing", "Try again", retry),
+            Row("startSession: The Meta wearable requires a firmware update", "Glasses update required", "Update in Meta AI", update),
+            Row("session: The glasses app needs an update in Meta AI (DAT_APP_ON_THE_GLASSES_UPDATE_REQUIRED)", "Glasses app update required", "Update in Meta AI", update),
+            Row("createSession: The installed glasses firmware requires a newer Meta DAT SDK (sdk update, INSUFFICIENT_SDK_VERSION)", "Meta DAT update required", "Try again", retry),
+            Row("registration: Meta AI returned without finishing registration (still REGISTERING after 20 s)", "Meta AI didn't finish registering CyanBridge", "Register again", retry),
+            Row("Android permission denied: CAMERA", "Permission needed", "Try again", retry),
+            Row("cameraPermission: Meta glasses camera permission was denied. Approve camera access in Meta AI and try again.", "Glasses camera not allowed", "Try again", retry),
+        ).forEach { row ->
+            val i = resolveMetaPairingIssue(row.installed, row.error, null, row.accessRequired)!!
+            assertEquals(Triple(row.title, row.label, row.action), Triple(i.title, i.primaryLabel, i.action), row.error)
+        }
+        // A denied Android permission names it, never the unrelated setup guidance (emulator E2E run 2026-12-02).
+        val denied = resolveMetaPairingIssue(true, "Android permission denied: CAMERA", "Meta DAT does not see the paired glasses yet.")!!
+        assertTrue("CAMERA" in denied.message && "does not see" !in denied.message, denied.message)
+        // An update is followed by Try again once the glasses are updated.
+        assertEquals(listOf(retry), issue(error = "startSession: The Meta wearable requires a firmware update", registered = true).secondaryActions)
+    }
+
     @Test
     fun inviteModeFromChoicePathOrMetaAi() {
         assertTrue(metaInviteMode(MetaSetupChoice.EMAIL_INVITE, MetaRegistrationPath.UNKNOWN, false))

@@ -17,6 +17,7 @@ import com.fersaiyan.cyanbridge.ui.main.GlassesSessionGuard
 import com.hjq.permissions.OnPermissionCallback
 import com.hjq.permissions.Permission as HjqPermission
 import com.hjq.permissions.XXPermissions
+import com.fersaiyan.cyanbridge.devices.heycyan.HeyCyanLinkTuning
 import com.oudmon.ble.base.bluetooth.BleOperateManager
 import com.oudmon.ble.base.communication.LargeDataHandler
 import kotlinx.coroutines.CoroutineScope
@@ -66,9 +67,9 @@ internal class ImageQuestionCapture(
 
     override fun finishForegroundWork() = foreground.finish()
 
-    override fun startAskWindow(offerSpokenQuestion: Boolean) {
+    override fun startAskWindow(offerSpokenQuestion: Boolean, settleMs: Long) {
         pendingOfferSpokenQuestion = false
-        flow().startParallelAudioQuestionIfEligible(offerSpokenQuestion)
+        flow().startParallelAudioQuestionIfEligible(offerSpokenQuestion, settleMs)
     }
 
     override fun clearPendingQuestion(sourceTag: String) = flow().clearPendingVoiceImageQuestion(sourceTag)
@@ -89,6 +90,7 @@ internal class ImageQuestionCapture(
         offerSpokenQuestion: Boolean = true,
         photo: QuestionPhotoSource? = env.host?.questionPhoto(),
     ) {
+        env.warmRelayForQuestion()
         Log.i(
             "ImageQuestionTransfer",
             "[$sourceTag] Image request triggerCapture=$triggerCapture source=${source.wireName} " +
@@ -132,6 +134,12 @@ internal class ImageQuestionCapture(
         if (GlassesQuestionTestHooks.photoActive) {
             captureTestPhoto(sourceTag, offerSpokenQuestion)
             return
+        }
+        if (triggerCapture) {
+            com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidService.freshFrameForQuestion()?.let { frame ->
+                useWalkingAidFrame(sourceTag, offerSpokenQuestion, frame)
+                return
+            }
         }
         if (photo != null) {
             photo.capture(this, sourceTag, offerSpokenQuestion)
@@ -177,6 +185,7 @@ internal class ImageQuestionCapture(
                         "[$sourceTag] Requesting BLE AI capture at ${pendingThumbnailQuality.label} " +
                             "(${pendingThumbnailQuality.sdkValue})",
                     )
+                    HeyCyanLinkTuning.beforePhoto(env.context)
                     // Match the official AI-chat sequence: configure the quality-aware vision
                     // mode first, then use the normal shutter command to take the fresh photo.
                     LargeDataHandler.getInstance().glassesControl(
@@ -252,7 +261,15 @@ internal class ImageQuestionCapture(
             "[$sourceTag] Photo ready; starting parallel question window after the 500 ms settling delay " +
                 "offerSpokenQuestion=$offerSpokenQuestion",
         )
-        flow().startParallelAudioQuestionIfEligible(offerSpokenQuestion)
+        val photoFirst = pendingImageQuestionSource == ImageQuestionSource.FAST_PREVIEW && HeyCyanLinkTuning.photoFirst()
+        if (photoFirst) {
+            // The thumbnail downloads one packet per request; the headset (SCO) microphone slows
+            // every request, so the ask window opens once the photo is in.
+            Log.i("ImageQuestionAudio", "[$sourceTag] Photo first: question window opens after the thumbnail")
+            photoFirstOffer = offerSpokenQuestion
+        } else {
+            flow().startParallelAudioQuestionIfEligible(offerSpokenQuestion)
+        }
         when (pendingImageQuestionSource) {
             ImageQuestionSource.HIGH_QUALITY -> env.host?.requestHighQualityImageForQuestion(sourceTag)
             ImageQuestionSource.FAST_PREVIEW -> requestImageThumbnailForQuestion(sourceTag)
@@ -260,6 +277,24 @@ internal class ImageQuestionCapture(
     }
 
     /** Debug-build stand-in for a glasses photo: same Ask window and handoff as EyeVue's AI photo. */
+    /**
+     * Walking Aid is running and holds the camera (its live stream or its periodic photos): its newest analyzed frame,
+     * at most a few seconds old, is the question's photo. A second capture would compete with Walking Aid's camera
+     * session (and fail while its stream holds the glasses' video), and would add seconds to the answer.
+     */
+    private fun useWalkingAidFrame(sourceTag: String, offerSpokenQuestion: Boolean, frame: java.io.File) {
+        Log.i("ImageQuestionTransfer", "[$sourceTag] Using Walking Aid's newest frame instead of a new capture")
+        val copy = java.io.File(env.appContext.cacheDir, "WalkingAid_AI_${System.currentTimeMillis()}.jpg")
+        if (runCatching { frame.copyTo(copy, overwrite = true) }.isFailure) {
+            flow().clearPendingVoiceImageQuestion(sourceTag)
+            return
+        }
+        foreground.begin("Walking Aid frame for a question")
+        pendingOfferSpokenQuestion = false
+        flow().startParallelAudioQuestionIfEligible(offerSpokenQuestion)
+        flow().onImageReadyForQuestion(copy.absolutePath, ImageQuestionSource.HIGH_QUALITY, 0L)
+    }
+
     private fun captureTestPhoto(sourceTag: String, offerSpokenQuestion: Boolean) {
         foreground.begin("Capturing test photo")
         pendingOfferSpokenQuestion = false
@@ -278,6 +313,9 @@ internal class ImageQuestionCapture(
             }
         }
     }
+
+    /** Photo-first: the spoken-question offer to open once the thumbnail is in (null = parallel order). */
+    @Volatile private var photoFirstOffer: Boolean? = null
 
     fun requestImageThumbnailForQuestion(sourceTag: String) {
         if (guard.isGlassesCommandBlocked("AI thumbnail request")) return
@@ -358,9 +396,35 @@ internal class ImageQuestionCapture(
         permit: BackgroundGlassesCommandPermit,
     ): Boolean {
         check(GlassesSessionCoordinator.isBackgroundCommandActive(permit))
-        val image = HeyCyanThumbnailReceiver(
-            valid = { GlassesSessionCoordinator.isBackgroundCommandActive(permit) },
-        ).receive()
+        val offer = photoFirstOffer
+        photoFirstOffer = null
+        val askStarted = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun openAsk(spoken: Boolean, why: String) {
+            if (!askStarted.compareAndSet(false, true)) return
+            Log.i("ImageQuestionAudio", "[$sourceTag] $why; opening the question window")
+            env.runOnUiThread { flow().startParallelAudioQuestionIfEligible(spoken, settleMs = 0L) }
+        }
+        // Headset (SCO) mic, debug only: start it just before the photo's predicted end (sco_lead_ms).
+        val leadMs = if (offer != null && !HeyCyanLinkTuning.bleMicrophone()) HeyCyanLinkTuning.scoLeadMs() else 0L
+        // A headset route waits for the thumbnail (QuestionPhotoTransfers) unless the predictive lead opens it.
+        val transferDone = if (leadMs > 0) ({}) else QuestionPhotoTransfers.begin()
+        val image = try {
+            HeyCyanThumbnailReceiver(
+                valid = { GlassesSessionCoordinator.isBackgroundCommandActive(permit) },
+                resume = HeyCyanLinkTuning.resumeFetch(),
+                ahead = HeyCyanLinkTuning.packetsAhead(),
+                onImage = { transferDone(); offer?.let { spoken -> openAsk(spoken, "Photo in") } },
+                onProgress = if (offer != null && leadMs > 0) { received, total, msPerPacket ->
+                    val remainingMs = (total - received) * msPerPacket
+                    // Not before the count and pace are known; never with more than 15 packets left.
+                    if (received >= 2 && total - received <= 15 && remainingMs <= leadMs) {
+                        openAsk(offer, "Photo $received/$total, ~$remainingMs ms left (lead $leadMs ms)")
+                    }
+                } else null,
+            ).receive()
+        } finally {
+            transferDone()
+        }
         file.writeBytes(image)
         Log.i("ImageQuestionTransfer", "[$sourceTag] Ordered thumbnail fully decoded bytes=${image.size}")
         return true

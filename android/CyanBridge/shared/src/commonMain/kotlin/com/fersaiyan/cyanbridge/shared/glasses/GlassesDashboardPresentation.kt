@@ -31,6 +31,8 @@ data class GlassesDashboardUiState(
     val imageThumbnailQualitySdkValue: Int = 4,
     val imageThumbnailQualityLabel: String = "Clearer",
     val showGeminiLiveImageDelay: Boolean = false,
+    /** The "Start Gemini Live now" button (Android): Live with the user's usual mode, also where no local model runs. */
+    val showStartGeminiLive: Boolean = false,
     val geminiLiveImageDelaySeconds: Int = 0,
     val wearingDetectionEnabled: Boolean? = null,
     val videoRecordingDurationSeconds: Int? = null,
@@ -118,6 +120,16 @@ enum class GlassesSyncFlow(
         label = "Adaptive flow",
         description = "Checkpoint recovery that learns the reliable route for this phone and glasses; " +
             "if the reported IP does not answer, it scans the Wi-Fi Direct network and remembers the address",
+        experimental = true,
+    ),
+
+    /**
+     * The phone joins the glasses' own hotspot instead of Wi-Fi Direct (the vendor apps' "AP import").
+     * The default for AQC glasses, whose Allwinner Wi-Fi side prefers or only supports it.
+     */
+    HOTSPOT(
+        label = "Hotspot flow",
+        description = "The phone joins the glasses' own Wi-Fi hotspot (no Wi-Fi Direct); the default for AQC glasses",
         experimental = true,
     ),
     ;
@@ -293,6 +305,15 @@ enum class OtaFirmwareSource(
         label = "Debug server copy",
         description = "Resolve exact-version lab patches for both chips",
     ),
+    ;
+
+    companion object {
+        /**
+         * The sources the update dialog offers. Owner decision 2026-12-04: the server copies (LED and debug catalogs)
+         * are hidden; custom builds are e-mailed and installed from the downloaded files ([PERSONAL_FILE]).
+         */
+        val offered: List<OtaFirmwareSource> = listOf(PERSONAL_FILE)
+    }
 }
 
 /** Exact target-chip details collected when the relay has no approved patch. */
@@ -425,6 +446,7 @@ sealed interface GlassesDashboardAction {
     data object TestVoiceQuestion : GlassesDashboardAction
     data object TestImageQuestion : GlassesDashboardAction
     data object OpenExternalImageAutomationDiagnostics : GlassesDashboardAction
+    data object StartGeminiLive : GlassesDashboardAction
     data object CapturePhoto : GlassesDashboardAction
     data object ToggleVideo : GlassesDashboardAction
     data object StartAudioRecording : GlassesDashboardAction

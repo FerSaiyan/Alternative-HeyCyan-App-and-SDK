@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.fersaiyan.cyanbridge.media.rtsp.GlassesLiveConnection
 import com.fersaiyan.cyanbridge.media.rtsp.GlassesRtspRelay
+import com.fersaiyan.cyanbridge.media.rtsp.RtspDebugFlags
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -26,15 +27,24 @@ internal class TuneBudsLiveConnection(context: Context, private val manager: Tun
             val monitor = launch { throw awaitFailure() }
             try {
                 commandAttempted = true
-                manager.startLivestream(credentials)
+                RtspDebugFlags.tuneBudsQuality()?.let { manager.startLivestream(credentials, quality = it) }
+                    ?: manager.startLivestream(credentials)
             } finally { monitor.cancel() }
         }
         Log.i("TuneBudsLive", "Device RTSP endpoint: $url")
         val endpoint = TuneBudsRtspEndpoint.parse(url)
+        if (RtspDebugFlags.direct()) {
+            Log.i("TuneBudsLive", "Debug: playing the glasses URL directly, no relay")
+            return url
+        }
         val proxy = GlassesRtspRelay(
             endpoint.host, endpoint.port, streamPath = endpoint.path,
             upstreamPlayRange = null,
             log = { Log.i("TuneBudsRtspRelay", it) },
+            videoOnly = !RtspDebugFlags.allTracks(),
+            // Its server wants track URLs under the stream path (.../h264/track0).
+            appendTrackControl = true,
+            preferUdp = RtspDebugFlags.preferUdp(),
         )
         relay = proxy
         proxy.startWhenPortFree()

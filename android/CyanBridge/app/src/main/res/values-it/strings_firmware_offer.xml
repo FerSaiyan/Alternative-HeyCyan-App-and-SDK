@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_offer_title">Aggiorna i tuoi occhiali</string>
+    <string name="fw_offer_body">Sperimentale: questa funzione è nuova e può comportare rischi, incluso lasciare gli occhiali da ripristinare. Aggiorna gli occhiali una volta e non dovrai più scollegarli nell\'app HeyCyan né verificarli di nuovo a ogni riavvio. Ci vogliono pochi minuti. Tieni gli occhiali carichi e vicino al telefono.</string>
+    <string name="fw_offer_update">Aggiorna ora</string>
+    <string name="fw_offer_not_now">Non ora</string>
+    <string name="fw_offer_downloading">Download dell\'aggiornamento</string>
+    <string name="fw_offer_started">Aggiornamento degli occhiali in corso. Tienili vicino al telefono.</string>
+    <string name="fw_offer_busy">Gli occhiali sono occupati. Riprova tra un attimo.</string>
+    <string name="fw_offer_done_title">Occhiali aggiornati</string>
+    <string name="fw_offer_done_body">I tuoi occhiali sono aggiornati.</string>
+    <string name="fw_offer_failed_title">Aggiornamento non completato</string>
+    <string name="fw_offer_failed_body">L\'aggiornamento non è terminato. Tieni gli occhiali carichi e vicino al telefono, poi ricollegali per riprovare.</string>
+    <string name="fw_offer_ok">OK</string>
+</resources>

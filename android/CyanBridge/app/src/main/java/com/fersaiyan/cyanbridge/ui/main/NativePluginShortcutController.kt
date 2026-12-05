@@ -14,8 +14,7 @@ import com.fersaiyan.cyanbridge.plugins.handsfreetranslator.HandsFreeTranslatorS
 import com.fersaiyan.cyanbridge.plugins.livecaptionrelay.LiveCaptionRelayPreferences
 import com.fersaiyan.cyanbridge.plugins.livecaptionrelay.LiveCaptionRelayService
 import com.fersaiyan.cyanbridge.plugins.localagent.LocalAgentPlugin
-import com.fersaiyan.cyanbridge.plugins.meetingsparknotes.MeetingSparkNotesPreferences
-import com.fersaiyan.cyanbridge.plugins.meetingsparknotes.MeetingSparkNotesService
+import com.fersaiyan.cyanbridge.plugins.meetingsparknotes.MeetingNotesWorker
 import com.fersaiyan.cyanbridge.plugins.visualdiary.VisualDiaryPreferences
 import com.fersaiyan.cyanbridge.plugins.visualdiary.VisualDiaryService
 import com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidPreferences
@@ -176,7 +175,7 @@ internal class NativePluginShortcutController(
                     Log.i("NativePluginShortcut", "Meeting Spark Notes STOP -> MeetingCaptureService")
                     meetingCaptureUi.stopMeetingCaptureFromUi()
                 }
-                NativePluginShortcutAction.SUMMARIZE -> MeetingSparkNotesService.summarize(activity)
+                NativePluginShortcutAction.SUMMARIZE -> MeetingNotesWorker.enqueue(activity)
                 else -> Unit
             }
         } else when (action) {
@@ -214,10 +213,6 @@ internal class NativePluginShortcutController(
                                 "Local Agent enabled. Complete Tasker and AutoInput setup in Plugins.",
                                 Toast.LENGTH_LONG,
                             ).show()
-                        }
-                        NativePluginIds.MEETING_SPARK_NOTES -> {
-                            MeetingSparkNotesPreferences.setEnabled(activity, true)
-                            MeetingSparkNotesService.start(activity)
                         }
                         NativePluginIds.LIVE_CAPTION_RELAY -> {
                             LiveCaptionRelayPreferences.setEnabled(activity, true)
@@ -273,10 +268,6 @@ internal class NativePluginShortcutController(
                 CommunityPluginPrefs.setNativePluginEnabled(activity, pluginId, false)
                 when (pluginId) {
                     NativePluginIds.LOCAL_AGENT -> LocalAgentPlugin.stop(activity)
-                    NativePluginIds.MEETING_SPARK_NOTES -> {
-                        MeetingSparkNotesPreferences.setEnabled(activity, false)
-                        MeetingSparkNotesService.stop(activity)
-                    }
                     NativePluginIds.LIVE_CAPTION_RELAY -> {
                         LiveCaptionRelayPreferences.setEnabled(activity, false)
                         LiveCaptionRelayService.stop(activity)

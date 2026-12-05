@@ -12,15 +12,29 @@ import java.nio.ByteOrder
 object LiteRtNpuModelFactory {
     const val AVAILABLE = true
 
-    fun open(context: Context, modelPath: String): LiteRtNpuModel {
+    /**
+     * [highPerformance]: on Qualcomm, vote the Hexagon NPU to HIGH_PERFORMANCE for as long as the model is open. At the
+     * default vote LiteRT runs the NPU at low clocks: Device Run 2026-12-01, Parakeet encoder on the S24 Ultra 154-205 ms
+     * default vs 34 ms high performance per 5 s window, same outputs (S23U 49, S25 32, S26 30 ms). The Kotlin options
+     * have no per-inference (auto) vote, so models that stay open while idle should pass false. Other vendors ignore it
+     * (MediaTek's turbo mode changed nothing on MT6989).
+     */
+    fun open(context: Context, modelPath: String, highPerformance: Boolean = true): LiteRtNpuModel {
+        val status = LiteRtNpuSupport.status(context)
         val env = Environment.create(
             mapOf(
-                Environment.Option.DispatchLibraryDir to
-                    LiteRtNpuSupport.dispatchDir(context, LiteRtNpuSupport.status(context)),
+                Environment.Option.DispatchLibraryDir to LiteRtNpuSupport.dispatchDir(context, status),
             ),
         )
+        val options = CompiledModel.Options(Accelerator.NPU).apply {
+            if (highPerformance && status.vendor == LiteRtNpuSupport.Vendor.QUALCOMM) {
+                qualcommOptions = CompiledModel.QualcommOptions(
+                    htpPerformanceMode = CompiledModel.QualcommOptions.HtpPerformanceMode.HIGH_PERFORMANCE,
+                )
+            }
+        }
         val model = try {
-            CompiledModel.create(modelPath, CompiledModel.Options(Accelerator.NPU), env)
+            CompiledModel.create(modelPath, options, env)
         } catch (error: Exception) {
             env.close()
             throw error

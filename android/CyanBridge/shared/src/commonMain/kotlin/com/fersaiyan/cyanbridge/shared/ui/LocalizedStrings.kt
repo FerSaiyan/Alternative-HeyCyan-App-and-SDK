@@ -40,11 +40,13 @@ import com.fersaiyan.cyanbridge.shared.generated.resources.plugin_category_opera
 import com.fersaiyan.cyanbridge.shared.generated.resources.plugin_category_other
 import com.fersaiyan.cyanbridge.shared.generated.resources.plugin_category_planner
 import com.fersaiyan.cyanbridge.shared.generated.resources.plugin_category_productivity
-import com.fersaiyan.cyanbridge.shared.generated.resources.provider_local
+import com.fersaiyan.cyanbridge.shared.generated.resources.provider_local_free_live
 import com.fersaiyan.cyanbridge.shared.generated.resources.provider_pro
 import com.fersaiyan.cyanbridge.shared.generated.resources.provider_tasker
 import com.fersaiyan.cyanbridge.shared.generated.resources.sync_flow_adaptive_description
 import com.fersaiyan.cyanbridge.shared.generated.resources.sync_flow_adaptive_title
+import com.fersaiyan.cyanbridge.shared.generated.resources.sync_flow_hotspot_description
+import com.fersaiyan.cyanbridge.shared.generated.resources.sync_flow_hotspot_title
 import com.fersaiyan.cyanbridge.shared.generated.resources.sync_flow_custom_description
 import com.fersaiyan.cyanbridge.shared.generated.resources.sync_flow_custom_title
 import com.fersaiyan.cyanbridge.shared.generated.resources.sync_flow_official_description
@@ -106,7 +108,8 @@ fun localizedDeviceClass(deviceClass: DeviceClass): String {
 fun localizedProviderLabel(provider: AgentProviderType): String = stringResource(
     when (provider) {
         AgentProviderType.TASKER -> Res.string.provider_tasker
-        AgentProviderType.LOCAL_AGENT -> Res.string.provider_local
+        // Local models answer; Gemini Live (free without Pro) starts when the user asks for it.
+        AgentProviderType.LOCAL_AGENT -> Res.string.provider_local_free_live
         AgentProviderType.PRO_SUBSCRIPTION -> Res.string.provider_pro
     },
 )
@@ -141,6 +144,7 @@ fun localizedSyncFlowLabel(flow: GlassesSyncFlow): String = stringResource(
         GlassesSyncFlow.OFFICIAL_HEYCYAN -> Res.string.sync_flow_official_title
         GlassesSyncFlow.CUSTOM -> Res.string.sync_flow_custom_title
         GlassesSyncFlow.ADAPTIVE -> Res.string.sync_flow_adaptive_title
+        GlassesSyncFlow.HOTSPOT -> Res.string.sync_flow_hotspot_title
     },
 )
 
@@ -151,6 +155,7 @@ fun localizedSyncFlowDescription(flow: GlassesSyncFlow): String = stringResource
         GlassesSyncFlow.OFFICIAL_HEYCYAN -> Res.string.sync_flow_official_description
         GlassesSyncFlow.CUSTOM -> Res.string.sync_flow_custom_description
         GlassesSyncFlow.ADAPTIVE -> Res.string.sync_flow_adaptive_description
+        GlassesSyncFlow.HOTSPOT -> Res.string.sync_flow_hotspot_description
     },
 )
 

@@ -25,4 +25,18 @@ class RelayConversationTest {
         assertEquals(RelayTurn(true, "(a spoken question)"), RelayConversation.history()[2])
         assertEquals("q.jpg", RelayConversation.photo)
     }
+
+    @Test fun `a streamed reply is passed on without its heard line`() {
+        val spoken = StringBuilder()
+        val stream = RelayConversation.SpokenStream { spoken.append(it) }
+        listOf("[ans", "wer] They are ", "yellow.", "\n[", "hea", "rd] What color", " are these socks?").forEach(stream::append)
+        assertEquals("[answer] They are yellow.\n", spoken.toString())
+
+        // The route line's break is passed on once the next line is [heard], so the route is known before it ends.
+        val decided = StringBuilder()
+        val search = RelayConversation.SpokenStream { decided.append(it) }
+        listOf("[search] current US federal minimum wage", "\n[", "heard] What is the US federal minimum wage?").forEach(search::append)
+        assertEquals("[search] current US federal minimum wage\n", decided.toString())
+        assertEquals(true, com.fersaiyan.cyanbridge.shared.assistant.SpokenDecisionParser.isComplete(decided.toString()))
+    }
 }

@@ -60,6 +60,32 @@ class NotificationForwarderService : NotificationListenerService() {
 
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+        @Volatile private var connected: NotificationForwarderService? = null
+
+        /**
+         * Reads the ride app notifications showing now (Walking Aid's ride mode starts after the ride was booked, so its
+         * notification is usually already there). No-op without notification access.
+         */
+        fun scanActiveRideNotifications() {
+            val service = connected ?: return
+            runCatching { service.activeNotifications }.getOrNull()?.forEach(::offerRideNotification)
+        }
+
+        /** Every text field a ride notification may carry its car in (title, text, big text, lines, sub/summary text). */
+        private fun offerRideNotification(notification: StatusBarNotification) {
+            val packageName = notification.packageName ?: return
+            val rides = com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.RideNotificationPlate
+            if (!rides.isRideApp(packageName)) return
+            val extras = notification.notification?.extras ?: return
+            val texts = buildList {
+                listOf("android.title", "android.title.big", "android.text", "android.bigText", "android.subText",
+                    "android.summaryText", "android.infoText", "android.shortCriticalText").forEach { add(extras.getCharSequence(it)?.toString()) }
+                extras.getCharSequenceArray("android.textLines")?.forEach { add(it?.toString()) }
+                add(notification.notification?.tickerText?.toString())
+            }
+            rides.onNotification(packageName, *texts.toTypedArray())
+        }
+
         /** Check if the listener is currently bound by the system. */
         fun isListenerBound(context: Context): Boolean {
             val flat = ComponentName(context, NotificationForwarderService::class.java).flattenToString()
@@ -76,15 +102,14 @@ class NotificationForwarderService : NotificationListenerService() {
 
         val packageName = notification.packageName ?: return
         if (packageName in BLOCKED_PACKAGES) return
+        // Before the title check: a ride app's notification may carry its car only in other fields.
+        offerRideNotification(notification)
 
         val extras = notification.notification?.extras ?: return
         val title = extras.getCharSequence("android.title")?.toString() ?: return
         val text = extras.getCharSequence("android.text")?.toString() ?: ""
 
         maybeReadWhatsAppNotificationAloud(notification, title, text)
-        com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.RideNotificationPlate.onNotification(
-            packageName, title, text, extras.getCharSequence("android.bigText")?.toString(),
-        )
 
         if (!enabled) return
 
@@ -105,6 +130,17 @@ class NotificationForwarderService : NotificationListenerService() {
                 Log.e(TAG, "Error forwarding notification", e)
             }
         }
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        connected = this
+        scanActiveRideNotifications()
+    }
+
+    override fun onListenerDisconnected() {
+        if (connected === this) connected = null
+        super.onListenerDisconnected()
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {

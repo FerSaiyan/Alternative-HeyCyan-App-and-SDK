@@ -176,50 +176,9 @@ abstract class AppDatabase : RoomDatabase() {
             execSQL("CREATE INDEX IF NOT EXISTS index_memory_chunks_source ON memory_chunks(source)")
             execSQL("CREATE INDEX IF NOT EXISTS index_memory_chunks_tsMs ON memory_chunks(tsMs)")
 
-            // External-content FTS5 table. We keep canonical text in memory_chunks and
-            // let triggers sync the FTS index.
-            execSQL(
-                """
-                CREATE VIRTUAL TABLE IF NOT EXISTS memory_chunks_fts
-                USING fts5(text, content='memory_chunks', content_rowid='id')
-                """.trimIndent()
-            )
-
-            // Triggers to keep the FTS index in sync.
-            execSQL(
-                """
-                CREATE TRIGGER IF NOT EXISTS memory_chunks_ai
-                AFTER INSERT ON memory_chunks
-                BEGIN
-                    INSERT INTO memory_chunks_fts(rowid, text)
-                    VALUES (new.id, new.text);
-                END
-                """.trimIndent()
-            )
-
-            execSQL(
-                """
-                CREATE TRIGGER IF NOT EXISTS memory_chunks_ad
-                AFTER DELETE ON memory_chunks
-                BEGIN
-                    INSERT INTO memory_chunks_fts(memory_chunks_fts, rowid, text)
-                    VALUES('delete', old.id, old.text);
-                END
-                """.trimIndent()
-            )
-
-            execSQL(
-                """
-                CREATE TRIGGER IF NOT EXISTS memory_chunks_au
-                AFTER UPDATE ON memory_chunks
-                BEGIN
-                    INSERT INTO memory_chunks_fts(memory_chunks_fts, rowid, text)
-                    VALUES('delete', old.id, old.text);
-                    INSERT INTO memory_chunks_fts(rowid, text)
-                    VALUES (new.id, new.text);
-                END
-                """.trimIndent()
-            )
+            // The full-text index memory_chunks_fts and its triggers are created by the database's open callback
+            // ([MemoryFts.ensure]): FTS5 where SQLite has it, FTS4 on Android, whose framework SQLite has no FTS5 (the
+            // FTS5 statement that used to be here failed on every phone).
         }
 
         val MIGRATION_5_6: Migration = cyanBridgeMigration(5, 6) {
@@ -413,10 +372,7 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_7_8,
             )
 
-        /**
-         * Room doesn't (yet) support declaring FTS5 virtual tables via annotations, so a fresh
-         * install replays these (all `IF NOT EXISTS`) to create the FTS5 index and its triggers.
-         */
+        /** A fresh install replays these (all `IF NOT EXISTS`); the full-text index comes from [MemoryFts.ensure]. */
         val FRESH_INSTALL_MIGRATIONS: Array<Migration>
             get() = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
     }

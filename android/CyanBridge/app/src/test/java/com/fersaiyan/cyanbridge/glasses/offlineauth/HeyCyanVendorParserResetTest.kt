@@ -10,10 +10,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
- 
-
-
-
+/**
+ * Test rig: an RCSP reply wedged the vendor SDK's BigData reassembler, so the 0x73/0x08 Wi-Fi IP notify after the
+ * unlock never reached the app and media sync timed out.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [34])
 class HeyCyanVendorParserResetTest {
@@ -29,12 +29,12 @@ class HeyCyanVendorParserResetTest {
         HeyCyanAuthRawChannel.resetVendorParser()
         shadowOf(Looper.getMainLooper()).idle()
 
-         
+        // The vendor parser glues the RCSP reply and every later 0xBC frame into one buffer.
         parser.parseBigLargeData(uuid, hex("fedcba008a336fef516741686b4ba347b247faa2"))
         parser.parseBigLargeData(uuid, ipNotify)
         assertEquals(31, parserBuffer().size)
 
-         
+        // After the reset a 0xBC frame is parsed on its own again (complete frames leave the buffer empty).
         HeyCyanAuthRawChannel.resetVendorParser()
         shadowOf(Looper.getMainLooper()).idle()
         parser.parseBigLargeData(uuid, ipNotify)

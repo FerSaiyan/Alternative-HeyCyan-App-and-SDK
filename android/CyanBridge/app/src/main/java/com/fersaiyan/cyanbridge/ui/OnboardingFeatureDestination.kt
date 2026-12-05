@@ -1,5 +1,9 @@
 package com.fersaiyan.cyanbridge.ui
 
+import com.fersaiyan.cyanbridge.shared.ui.ascii.RadarScene
+import com.fersaiyan.cyanbridge.shared.ui.ascii.GpuScene
+import com.fersaiyan.cyanbridge.shared.ui.ascii.FeaturesScene
+import com.fersaiyan.cyanbridge.shared.ui.ascii.DoneScene
 import com.fersaiyan.cyanbridge.ui.nav.NavScreen
 import com.fersaiyan.cyanbridge.ui.nav.AppRoute
 import android.content.Context
@@ -11,15 +15,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.fersaiyan.cyanbridge.MainActivity
 import com.fersaiyan.cyanbridge.R
-import com.fersaiyan.cyanbridge.agent.LocalAgentPrefs
-import com.fersaiyan.cyanbridge.ai.router.AiProviderPrefs
-import com.fersaiyan.cyanbridge.ai.router.AiProviderType
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogRepository
 import com.fersaiyan.cyanbridge.localmodels.device.DeviceCapabilityService
-import com.fersaiyan.cyanbridge.localmodels.download.ModelDownloadForegroundService
-import com.fersaiyan.cyanbridge.localmodels.settings.LocalModelSettingsRepository
-import com.fersaiyan.cyanbridge.localmodels.storage.LocalModelStorageRepository
-import com.fersaiyan.cyanbridge.shared.settings.AgentProviderType
+import com.fersaiyan.cyanbridge.localmodels.download.StarterModelDownload
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.FeatureOnboardingScreen
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingChoice
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.starterModelChoices
@@ -91,6 +89,12 @@ class OnboardingFeatureDestination : NavScreen() {
                 selectedChoiceId = selectedModelId,
                 stepIndex = featureIndex,
                 stepCount = STEP_COUNT,
+                hero = when (featureIndex) {
+                    GLASSES_CONNECTION_FEATURE_INDEX -> RadarScene
+                    LOCAL_MODEL_FEATURE_INDEX -> GpuScene
+                    OPEN_SOURCE_FEATURE_INDEX -> DoneScene
+                    else -> FeaturesScene
+                },
                 deviceCapabilitySummary = if (featureIndex == LOCAL_MODEL_FEATURE_INDEX) {
                     getString(R.string.onboarding_device_ram, deviceRamGb)
                 } else null,
@@ -232,42 +236,7 @@ class OnboardingFeatureDestination : NavScreen() {
 
     private fun startSelectedModelDownload() {
         val entry = LocalModelCatalogRepository.findById(selectedModelId) ?: return
-        val assessment = DeviceCapabilityService.assess(
-            snapshot = DeviceCapabilityService.snapshot(this),
-            entry = entry,
-            requireDownloadHeadroom = true,
-        )
-        if (!assessment.supported) {
-            android.widget.Toast.makeText(
-                this,
-                assessment.blockers.joinToString("\n"),
-                android.widget.Toast.LENGTH_LONG,
-            ).show()
-            return
-        }
-        LocalAgentPrefs.setProviderType(this, AgentProviderType.LOCAL_AGENT)
-        AiProviderPrefs.setProvider(this, AiProviderType.LOCAL_MODELS)
-        LocalModelSettingsRepository.saveForModel(
-            this,
-            entry.id,
-            LocalModelSettingsRepository.getForModel(this, entry.id),
-        )
-
-        val installed = LocalModelStorageRepository.findByCatalogId(this, entry.id)
-        if (installed != null) {
-            LocalModelStorageRepository.setSelectedModelId(this, installed.id)
-            return
-        }
-        if (ModelDownloadForegroundService.isDownloading &&
-            ModelDownloadForegroundService.downloadingModelId == entry.id
-        ) {
-            return
-        }
-        ModelDownloadForegroundService.startDownload(
-            context = this,
-            modelId = entry.id,
-            hfToken = LocalModelSettingsRepository.getHuggingFaceToken(this),
-        )
+        StarterModelDownload.start(this, entry)
     }
 
     companion object {

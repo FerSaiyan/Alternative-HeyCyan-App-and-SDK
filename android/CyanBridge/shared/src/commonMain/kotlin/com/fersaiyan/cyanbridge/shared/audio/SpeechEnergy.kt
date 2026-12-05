@@ -70,10 +70,13 @@ class SpeechActivityDetector(
     }
 }
 
-/** A spoken question ends on sustained silence, never on the speech-onset deadline. */
+/**
+ * A spoken question ends on sustained silence (1 s by default, like voice enrollment), never on
+ * the speech-onset deadline.
+ */
 class QuestionEndpoint(
     private val onsetTimeoutMs: Long = 3_300,
-    private val silenceMs: Long = 1_800,
+    private val silenceMs: Long = 1_000,
     private val minimumOnsetMs: Long = 80,
     private val resourceLimitMs: Long = 120_000,
 ) {

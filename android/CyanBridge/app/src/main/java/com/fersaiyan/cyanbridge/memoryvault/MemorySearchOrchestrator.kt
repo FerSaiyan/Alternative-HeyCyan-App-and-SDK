@@ -46,11 +46,16 @@ object MemorySearchOrchestrator {
         val summaryCandidates = buildSummaryCandidates(context, date)
             .filter { MemoryPolicyService.isEligibleForRetrieval(mode, resolvePolicy(context, it.memoryRef)) }
 
-        val screenHits = LocalAgentMemoryRoomIndex.searchScreenCaptures(
-            query = queryText,
-            limit = params.topScreenHits,
-            context = context,
-        ).mapNotNull { hit ->
+        // Each source on its own: a failing full-text search must not drop the facts and summaries.
+        val screenHits = runCatching {
+            LocalAgentMemoryRoomIndex.searchScreenCaptures(
+                query = queryText,
+                limit = params.topScreenHits,
+                context = context,
+            )
+        }.onFailure { android.util.Log.w("MemorySearch", "screen text search failed: ${it.message}") }
+            .getOrDefault(emptyList())
+            .mapNotNull { hit ->
             val line = hit.snippet.trim().replace("[", "").replace("]", "").ifBlank { hit.text.trim() }
             if (line.isBlank()) return@mapNotNull null
             Candidate(

@@ -31,16 +31,14 @@ object WalkingAidReadinessChecker {
                 File(context.getExternalFilesDir(null), "yoloworld.tflite")
             )
         } else {
-            listOf(
-                File(context.filesDir, "yolo11n_float16.tflite"),
-                File(context.filesDir, "yolov11n.tflite"),
-                File(context.getExternalFilesDir(null), "yolo11n_float16.tflite"),
-                File(context.getExternalFilesDir(null), "yolov11n.tflite")
-            )
+            // Either detector: the YOLOX walking detector (default) or YOLO11n (installs from 2.5.1 and older).
+            listOf(WalkingAidYoloxModels.CPU_GPU.localName, "yolo11n_float16.tflite", "yolov11n.tflite").flatMap { name ->
+                listOf(File(context.filesDir, name), File(context.getExternalFilesDir(null), name))
+            }
         }
         val localYoloReady = candidates.any(::isValidModelFile)
         if (!localYoloReady) {
-            val expected = if (yoloType == WalkingAidPreferences.MODEL_TYPE_YOLO_WORLD) "yolo_world.tflite" else "yolo11n_float16.tflite"
+            val expected = if (yoloType == WalkingAidPreferences.MODEL_TYPE_YOLO_WORLD) "yolo_world.tflite" else WalkingAidYoloxModels.CPU_GPU.localName
             if (candidates.any { it.exists() }) {
                 details.add("❌ Walking Aid YOLO model is corrupted or incomplete ($expected). Download it in this screen.")
             } else {
@@ -69,17 +67,20 @@ object WalkingAidReadinessChecker {
                 true
             }
         } else {
-            val file = File(context.filesDir, "depth_anything_v2_small.tflite")
-            val extFile = File(context.getExternalFilesDir(null), "depth_anything_v2_small.tflite")
-            val depthAnything3 = File(context.filesDir, "depth_anything_3_small.tflite")
-            val externalDepthAnything3 = File(context.getExternalFilesDir(null), "depth_anything_3_small.tflite")
-            val hasDepth = isValidModelFile(file) || isValidModelFile(extFile) ||
-                isValidModelFile(depthAnything3) || isValidModelFile(externalDepthAnything3)
+            // The 252x336 DA-V2 file; installs from before 2.5.2 may only have the DA3 (or a DA-V2) file, still usable.
+            val names = listOf(
+                WalkingAidDepthModels.CPU_GPU.localName,
+                com.fersaiyan.cyanbridge.plugins.walkingaid.vision.WalkingAidDepthEstimator.LEGACY_DA3,
+                com.fersaiyan.cyanbridge.plugins.walkingaid.vision.WalkingAidDepthEstimator.LEGACY_DA2,
+            )
+            val candidates = names.flatMap { listOf(File(context.filesDir, it), File(context.getExternalFilesDir(null), it)) }
+            val hasDepth = candidates.any { isValidModelFile(it) }
             if (!hasDepth) {
-                if (file.exists() || extFile.exists() || depthAnything3.exists() || externalDepthAnything3.exists()) {
-                    details.add("❌ Walking Aid depth model is corrupted or incomplete (depth_anything_3_small.tflite). Download it in this screen.")
+                val expected = WalkingAidDepthModels.CPU_GPU.localName
+                if (candidates.any { it.exists() }) {
+                    details.add("❌ Walking Aid depth model is corrupted or incomplete ($expected). Download it in this screen.")
                 } else {
-                    details.add("❌ Walking Aid depth model is missing (depth_anything_3_small.tflite). Download it in this screen.")
+                    details.add("❌ Walking Aid depth model is missing ($expected). Download it in this screen.")
                 }
             }
             hasDepth

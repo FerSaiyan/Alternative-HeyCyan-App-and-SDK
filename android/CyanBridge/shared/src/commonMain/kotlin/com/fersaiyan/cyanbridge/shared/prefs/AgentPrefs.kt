@@ -63,6 +63,15 @@ object AgentPrefs {
         val skillsJson = string("skills_json", "[]")
     }
 
+    /** llama.cpp's opt-in Vulkan GPU path and its crash marker (reader: localmodels/engine/LlamaGpuGuard). */
+    object LlamaGpu : PrefsFile("llama_gpu_guard") {
+        /** App version code of a GPU step in progress; still set after the process died = the GPU crashed it. */
+        val inFlightVersion = long("in_flight_version", -1L)
+        /** App version code on which the GPU crashed the app; the GPU stays off for that version. */
+        val crashedVersion = long("crashed_version", -1L)
+        val optedIn = boolean("opted_in", false)
+    }
+
     object LocalModels : PrefsFile("local_models_prefs") {
         val modelPath = string("model_path", "")
         /** Also the fallback compute backend for models saved before per-model settings. */
@@ -80,6 +89,32 @@ object AgentPrefs {
     object LocalModelRegistry : PrefsFile("local_models_registry") {
         val installedModels = string("installed_models", "[]")
         val selectedModelId = optionalString("selected_model_id")
+
+        /**
+         * App version code on which each installed model (`*` is its id) was last prepared for this phone, or its
+         * preparation was skipped or failed (reader: localmodels/readiness/LocalModelReadinessMonitor). Unset = never:
+         * questions wait while its first preparation runs.
+         */
+        val preparedVersion = optionalLongFamily("prepared_*")
+    }
+
+    /** Parakeet transcription: CPU after the NPU build failed on this phone (unset = the best one); the encoder being opened. */
+    object ParakeetTranscription : PrefsFile("parakeet_transcription") {
+        val encoderFallback = optionalString("encoder_fallback")
+        /** Set (synchronously) while an NPU encoder opens: still set at the next plan means the process died opening it. */
+        val openingEncoder = optionalString("opening_encoder")
+        /** The user's choice in Meeting Spark Notes (ParakeetModels.Processors name); unset = NPU with a CPU backup. */
+        val processorChoice = optionalString("processor_choice")
+    }
+
+    /**
+     * NPU-only chat packages with a GPU copy installed (reader: localmodels/session/LocalChatSessionManager): the one
+     * that failed to start on this phone ("<model id>@<app version code>", retried on the next app version) and the
+     * one being opened ("<model id>@<pid>"; still set from another process = that process died opening it).
+     */
+    object NpuModelFallback : PrefsFile("npu_model_fallback") {
+        val brokenModel = optionalString("broken_model")
+        val openingModel = optionalString("opening_model")
     }
 
     /** Projector GGUF path per installed model id. */
@@ -101,6 +136,6 @@ object AgentPrefs {
 
     val files: List<PrefsFile> = listOf(
         LocalAgent, LocalAgentSecrets, ShadowTrace, TaskHistory, Skills,
-        LocalModels, LocalModelSettings, LocalModelRegistry, LocalModelProjectors, LocalModelMtp,
+        LocalModels, LocalModelSettings, LocalModelRegistry, ParakeetTranscription, NpuModelFallback, LocalModelProjectors, LocalModelMtp,
     )
 }

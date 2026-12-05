@@ -11,15 +11,15 @@ class QuestionEndpointTest {
         val endpoint = QuestionEndpoint()
         repeat(2500) { i -> assertEquals(QuestionEndpoint.Decision.CONTINUE, endpoint.advance(true, 20, (i + 1) * 20L)) }
         assertTrue(endpoint.heardSpeech)
-        repeat(89) { i -> assertEquals(QuestionEndpoint.Decision.CONTINUE, endpoint.advance(false, 20, 50_000 + (i + 1) * 20L)) }
-        assertEquals(QuestionEndpoint.Decision.COMPLETE, endpoint.advance(false, 20, 51_800))
+        repeat(49) { i -> assertEquals(QuestionEndpoint.Decision.CONTINUE, endpoint.advance(false, 20, 50_000 + (i + 1) * 20L)) }
+        assertEquals(QuestionEndpoint.Decision.COMPLETE, endpoint.advance(false, 20, 51_000))
     }
     @Test fun hesitationInsideQuestionResetsSilenceHangoverWhenSpeechReturns() {
         val endpoint = QuestionEndpoint()
         repeat(5) { endpoint.advance(true, 20, 100) }
-        repeat(70) { assertEquals(QuestionEndpoint.Decision.CONTINUE, endpoint.advance(false, 20, 1500)) }
+        repeat(40) { assertEquals(QuestionEndpoint.Decision.CONTINUE, endpoint.advance(false, 20, 1500)) }
         assertEquals(QuestionEndpoint.Decision.CONTINUE, endpoint.advance(true, 20, 1520))
-        repeat(89) { assertEquals(QuestionEndpoint.Decision.CONTINUE, endpoint.advance(false, 20, 3000)) }
+        repeat(49) { assertEquals(QuestionEndpoint.Decision.CONTINUE, endpoint.advance(false, 20, 3000)) }
     }
     @Test fun isolatedNoiseSpikeDoesNotTurnSilenceIntoAQuestion() {
         val endpoint = QuestionEndpoint()

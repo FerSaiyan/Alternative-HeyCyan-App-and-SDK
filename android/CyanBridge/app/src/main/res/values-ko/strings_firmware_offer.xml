@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fw_offer_title">안경 업데이트</string>
+    <string name="fw_offer_body">실험적 기능: 아직 초기 기능이라 안경을 복구해야 하는 상태가 되는 등 위험이 있을 수 있습니다. 안경을 한 번 업데이트하면 더 이상 HeyCyan 앱에서 연결을 해제하거나 다시 시작할 때마다 다시 인증할 필요가 없습니다. 몇 분 정도 걸립니다. 안경을 충전된 상태로 휴대폰 가까이에 두세요.</string>
+    <string name="fw_offer_update">지금 업데이트</string>
+    <string name="fw_offer_not_now">나중에</string>
+    <string name="fw_offer_downloading">업데이트 다운로드 중</string>
+    <string name="fw_offer_started">안경을 업데이트하는 중입니다. 휴대폰 가까이에 두세요.</string>
+    <string name="fw_offer_busy">안경이 사용 중입니다. 잠시 후 다시 시도하세요.</string>
+    <string name="fw_offer_done_title">안경 업데이트 완료</string>
+    <string name="fw_offer_done_body">안경이 최신 상태입니다.</string>
+    <string name="fw_offer_failed_title">업데이트 미완료</string>
+    <string name="fw_offer_failed_body">업데이트가 끝나지 않았습니다. 안경을 충전하고 휴대폰 가까이에 둔 다음 다시 연결해 다시 시도하세요.</string>
+    <string name="fw_offer_ok">확인</string>
+</resources>

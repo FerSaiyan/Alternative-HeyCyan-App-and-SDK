@@ -1,7 +1,12 @@
 package com.fersaiyan.cyanbridge.audio
 
 import android.content.Context
+import com.fersaiyan.cyanbridge.BuildConfig
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
+import com.fersaiyan.cyanbridge.devices.eyevue.EyevueManager
+import com.fersaiyan.cyanbridge.devices.heycyan.HeyCyanBleMicrophone
+import com.fersaiyan.cyanbridge.devices.heycyan.HeyCyanLinkTuning
+import com.fersaiyan.cyanbridge.devices.eyevue.EyevueBleMicrophone
 import com.fersaiyan.cyanbridge.devices.memomind.MemoMindManager
 import com.fersaiyan.cyanbridge.devices.memomind.MemoMindMicrophone
 import com.fersaiyan.cyanbridge.devices.memomind.MemoMindOpusDecoder
@@ -28,13 +33,50 @@ interface VendorPcmMicrophone {
 
     fun close(owner: String)
 
+    /**
+     * Called before a question's beep, cue and [open]: returns once audio will not disturb a
+     * transfer on the glasses' link (EyeVue: an AI photo streaming over BLE), or after a cap.
+     */
+    suspend fun awaitQuietLink() = Unit
+
+    /** True when the glasses' microphone hears their speaker: it opens after the beep and cue. */
+    val opensAfterCue: Boolean get() = false
+
+    /**
+     * Audio dropped right after recording starts: the cue's tail still playing on the glasses (Android
+     * reports it done early, and the stream arrives late) and any sound the glasses make on mic start.
+     */
+    val startDiscardMs: Long get() = 0L
+
     companion object {
+        /**
+         * Debug builds only, for A/B timing tests: `adb shell setprop debug.cyanbridge.eyevue_mic sco`
+         * sends EyeVue questions back to the headset (SCO) route; any other value keeps the glasses'
+         * own stream. Read per question, so it switches without a restart.
+         */
+        private fun eyevueHeadsetOverride(): Boolean {
+            if (!BuildConfig.DEBUG) return false
+            val value = runCatching {
+                Runtime.getRuntime().exec(arrayOf("getprop", "debug.cyanbridge.eyevue_mic"))
+                    .inputStream.bufferedReader().use { it.readText() }.trim()
+            }.getOrDefault("")
+            if (value == "sco") android.util.Log.i("EyevueBleMic", "Debug override: EyeVue question uses the headset (SCO) route")
+            return value == "sco"
+        }
+
         /**
          * The selected glasses' SDK microphone for questions, when their profile records questions
          * from it and it can stream now; null sends the question to the profile's fallback route.
          */
         fun forSelectedGlasses(context: Context): VendorPcmMicrophone? {
             val deviceClass = DeviceProfileStore.selectedClass(context)
+            if (deviceClass == DeviceClass.HEY_CYAN && HeyCyanLinkTuning.bleMicrophone()) {
+                return if (com.oudmon.ble.base.bluetooth.BleOperateManager.getInstance().isConnected) HeyCyanBleMicrophone() else null
+            }
+            if (deviceClass == DeviceClass.TUNEBUDS && com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsLinkTuning.glassesMicrophone()) {
+                return com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager.getInstance(context).takeIf { it.isConnected() }
+                    ?.let { com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsSppMicrophone(it) }
+            }
             if (GlassesFamilyProfiles.forClass(deviceClass).audio.questionInput != GlassesAudioInput.VENDOR_PCM_STREAM) return null
             return when (deviceClass) {
                 DeviceClass.MENTRA_LIVE,
@@ -47,6 +89,8 @@ interface VendorPcmMicrophone {
                 DeviceClass.MEMOMIND -> MemoMindManager.instanceOrNull()
                     ?.takeIf { it.ready.value && it.session.recordingAvailable }
                     ?.let { MemoMindOpusMicrophone(it.microphone) }
+                DeviceClass.EYEVUE -> if (eyevueHeadsetOverride()) null else
+                    EyevueManager.instanceOrNull()?.takeIf { it.isConnected() }?.let(::EyevueBleMicrophone)
                 else -> null
             }
         }

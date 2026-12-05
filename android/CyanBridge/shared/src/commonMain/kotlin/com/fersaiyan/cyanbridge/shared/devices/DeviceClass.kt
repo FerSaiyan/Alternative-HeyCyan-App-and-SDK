@@ -24,7 +24,7 @@ enum class DeviceClass {
         EYEVUE -> "Eyevue"
         TUNEBUDS -> "TuneBuds / AB Mate"
         MOYOUNG_W620 -> "MoYoung / W620"
-        META_RAYBAN -> "Meta Rayban"
+        META_RAYBAN -> "Meta Ray-Ban"
         MENTRA_LIVE -> "Mentra Live"
         MEIZU_MYVU -> "Meizu MYVU / Star Air"
         MEMOMIND -> "MemoMind"

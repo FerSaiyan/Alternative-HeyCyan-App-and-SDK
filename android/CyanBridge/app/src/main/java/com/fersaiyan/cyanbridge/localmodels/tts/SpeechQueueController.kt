@@ -76,9 +76,13 @@ class SpeechQueueController(
         processNextInQueue()
     }
 
+    /** The session's first chunk is queued after what the engine is saying instead of replacing it. */
+    @Volatile private var firstChunkAfterCurrentSpeech = false
+
     @Synchronized
-    fun startSession(sessionId: Long) {
+    fun startSession(sessionId: Long, firstAfterCurrentSpeech: Boolean = false) {
         clearQueue()
+        this.firstChunkAfterCurrentSpeech = firstAfterCurrentSpeech
         this.activeSessionId = sessionId
         this.sequenceCounter.set(0)
         this.currentlySpeakingItem.set(0)
@@ -88,12 +92,13 @@ class SpeechQueueController(
         Log.i(TAG, "Speech queue started session $sessionId")
     }
 
+    /** [stopSpeech] false leaves what the engine is saying (not this session's) playing. */
     @Synchronized
-    fun cancelSession() {
+    fun cancelSession(stopSpeech: Boolean = true) {
         metrics.cancelledCount++
         this.activeSessionId++
         clearQueue()
-        tts?.stop()
+        if (stopSpeech) tts?.stop()
         abandonAudioFocus()
         Log.i(TAG, "Speech queue cancelled active session")
     }
@@ -159,7 +164,7 @@ class SpeechQueueController(
                 }
             }
 
-            val queueMode = if (item.sequence == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            val queueMode = if (item.sequence == 0 && !firstChunkAfterCurrentSpeech) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
             // Progress arrives through the speaker's observer (onUtteranceStart/Done/Error below).
             if (ttsEngine.speak(item.normalizedSpeechText, utteranceId, queueMode)) {
                 currentlySpeakingItem.incrementAndGet()
@@ -179,6 +184,7 @@ class SpeechQueueController(
         if (metrics.firstTtsStartedAtMs == 0L) {
             metrics.firstTtsStartedAtMs = now
             Log.i(TAG, "Streaming TTS started session=$activeSessionId ttft=${metrics.ttftMs}ms ttfa=${metrics.ttfaMs}ms")
+            com.fersaiyan.cyanbridge.ai.image.QuestionLatency.onAnswerAudioStarted()
         }
         if (metrics.lastTtsCompletedAtMs > 0L) {
             Log.d(TAG, "Streaming TTS interChunkGapMs=${now - metrics.lastTtsCompletedAtMs}")

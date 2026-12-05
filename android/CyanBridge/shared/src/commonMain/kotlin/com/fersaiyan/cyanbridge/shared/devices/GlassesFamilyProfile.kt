@@ -168,7 +168,10 @@ object GlassesFamilyProfiles {
             GlassesCapability.SPEAKER_AUDIO,
         ),
         controlPanel = GlassesControlPanel.EYEVUE,
-        audio = bluetoothHeadsetAudio,
+        // Spoken questions record the glasses' BLE Opus stream (0x57 / AA14 0x46), as the vendor app
+        // does: no HFP call link next to an AI photo streaming over BLE. HFP is the fallback when the
+        // stream does not start; Live, meetings and plugins keep the HFP route.
+        audio = bluetoothHeadsetAudio.copy(questionInput = GlassesAudioInput.VENDOR_PCM_STREAM),
     )
 
     val tuneBuds = GlassesFamilyProfile(

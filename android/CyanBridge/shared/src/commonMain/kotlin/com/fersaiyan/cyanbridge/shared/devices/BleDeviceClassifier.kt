@@ -15,6 +15,49 @@ object BleDeviceClassifier {
     private const val MEMOMIND_GM_SERVICE_UUID = "fb349b5f-8000-0080-0010-002020000000"
     private const val MOYOUNG_SERVICE_UUID = "0000fea8-0000-1000-8000-00805f9b34fb"
     private val TUNEBUDS_COMPANY_IDS = setOf(0x475A, 0x455A, 0x535A, 0x4D5A)
+
+    /** Meta glasses advertise company 0x01AB (Meta Platforms, Inc.) and service 0xFD5F (Bluetooth SIG registries). */
+    private const val META_COMPANY_ID = 0x01AB
+    private const val META_SERVICE_UUID = "0000fd5f-0000-1000-8000-00805f9b34fb"
+    /** Meta Neural Band product ids in the 0x01AB data: a wristband, not glasses. */
+    private val META_NEURAL_BAND_PRODUCTS = setOf(1537, 1538)
+
+    /**
+     * MYVU / Star Air (XGA010C) adverts carry no name and no service list: manufacturer data under company 0x0BD1
+     * (Hubei Yuan Times Technology, the Meizu glasses maker) and a scan response under 0x0BD2 holding "MYVU XXXX".
+     * 0x0BD2 belongs to an unrelated company, so it only counts with the "MYVU" text.
+     */
+    private const val MYVU_COMPANY_ID = 0x0BD1
+    private const val MYVU_SCAN_RESPONSE_COMPANY_ID = 0x0BD2
+    /** The same company's IEEE OUI: the Classic address prefix of MYVU glasses (also after a rename). */
+    private const val MYVU_OUI = "2C:6F:4E"
+
+    /**
+     * Mentra Live's standard glasses peripheral advert: manufacturer data under company 0xB822 whose
+     * first two bytes are the ASCII magic "MP" (0x4D 0x50). This catches a renamed or nameless unit
+     * the name rules ([isMentraLiveName]) miss; the magic bytes keep it from matching other 0xB822 data.
+     */
+    private const val MENTRA_LIVE_COMPANY_ID = 0xB822
+    private val MENTRA_LIVE_MAGIC = byteArrayOf(0x4D, 0x50)
+
+    /**
+     * Default Meta names: "RB Meta 0176" (Ray-Ban Meta), "Meta RB Display 0053", "Oakley Meta …", "RBM …", and the
+     * longer "Ray-Ban Meta …" forms. The Neural Band ("Meta Band …") and Quest headsets are not glasses.
+     */
+    private val META_NAME = Regex("""^(RB ?Meta\b|RBM\b|Meta RB Display|Ray-?Ban\b|Oakley Meta)""", RegexOption.IGNORE_CASE)
+    private val NOT_META_GLASSES_NAME = Regex("""^(Meta Band|(Meta )?Quest)\b""", RegexOption.IGNORE_CASE)
+    private val MYVU_NAME = Regex("""^MYVU\b""", RegexOption.IGNORE_CASE)
+
+    /**
+     * A bonded device named like Meta glasses (defaults above; users can rename them in Meta AI). Used when Android's
+     * cached service list for the bond lacks the Meta glasses service (field log mx5h9t7v: 34 bonds, none counted).
+     */
+    fun isMetaGlassesName(name: String?): Boolean {
+        val trimmed = name?.trim().orEmpty()
+        if (trimmed.isEmpty() || NOT_META_GLASSES_NAME.containsMatchIn(trimmed)) return false
+        val lower = trimmed.lowercase()
+        return META_NAME.containsMatchIn(trimmed) || "ray-ban meta" in lower || "rayban meta" in lower || "meta ray" in lower
+    }
     /** The HeyCyan SDK's own GATT service (notify de5bf729, write de5bf72a): every HeyCyan command needs it. */
     const val HEY_CYAN_GATT_SERVICE_UUID = "de5bf728-d711-4e47-af26-65e3012a5dc7"
 
@@ -37,6 +80,51 @@ object BleDeviceClassifier {
         }
     }
 
+    /**
+     * Meta and MYVU families proven by their advert alone (company ids, Meta's service, the MYVU address prefix), for
+     * glasses that advertise no name or a renamed one. Null when the advert says nothing about them.
+     */
+    fun familyByAdvert(
+        serviceUuids: Set<String>,
+        companyIds: Set<Int>,
+        manufacturerData: Map<Int, ByteArray>,
+        name: String?,
+        address: String?,
+    ): DeviceClass? {
+        val myvuScanResponse = manufacturerData[MYVU_SCAN_RESPONSE_COMPANY_ID]?.let { "MYVU" in it.decodeToString() } == true
+        if (MYVU_COMPANY_ID in companyIds || myvuScanResponse || address?.uppercase()?.startsWith(MYVU_OUI) == true) {
+            return DeviceClass.MEIZU_MYVU
+        }
+        val metaAdvert = META_COMPANY_ID in companyIds || META_SERVICE_UUID in serviceUuids.map(::normalizeUuid)
+        if (metaAdvert && !NOT_META_GLASSES_NAME.containsMatchIn(name?.trim().orEmpty()) &&
+            metaProduct(manufacturerData[META_COMPANY_ID]) !in META_NEURAL_BAND_PRODUCTS
+        ) {
+            return DeviceClass.META_RAYBAN
+        }
+        manufacturerData[MENTRA_LIVE_COMPANY_ID]?.let { data ->
+            if (data.size >= MENTRA_LIVE_MAGIC.size && MENTRA_LIVE_MAGIC.indices.all { data[it] == MENTRA_LIVE_MAGIC[it] }) {
+                return DeviceClass.MENTRA_LIVE
+            }
+        }
+        return null
+    }
+
+    /** The product id in Meta's 0x01AB data: `[product u16 LE][flags]`, or `[version >= 0x80][product u16 LE]…`. */
+    private fun metaProduct(data: ByteArray?): Int? {
+        if (data == null || data.size < 2) return null
+        val at = if ((data[0].toInt() and 0xFF) >= 0x80 && data.size >= 3) 1 else 0
+        return (data[at].toInt() and 0xFF) or ((data[at + 1].toInt() and 0xFF) shl 8)
+    }
+
+    /** "MYVU XXXX" from the MYVU scan response, for adverts that carry no local name. */
+    fun nameFromManufacturerData(manufacturerData: Map<Int, ByteArray>): String? =
+        manufacturerData.values.firstNotNullOfOrNull { data ->
+            Regex("""MYVU [0-9A-Fa-f]{4}""").find(data.decodeToString())?.value
+        }
+
+    /** TuneBuds adverts carry one of these manufacturer ids (with the unit's Classic address). */
+    fun isTuneBudsCompanyId(manufacturerCompanyIds: Set<Int>): Boolean = manufacturerCompanyIds.any(TUNEBUDS_COMPANY_IDS::contains)
+
     fun normalizeUuid(uuid: String): String {
         val value = uuid.trim().lowercase()
         return when (value.length) {
@@ -50,6 +138,7 @@ object BleDeviceClassifier {
     fun isMentraLiveName(advertisedName: String?): Boolean {
         val name = advertisedName?.trim().orEmpty()
         return name.startsWith("XyBLE_") ||
+            name == "Xy_A" ||
             name.startsWith("MENTRA_LIVE_BLE") ||
             name.startsWith("MENTRA_LIVE_BT") ||
             name.lowercase().startsWith("mentra_live")
@@ -66,7 +155,7 @@ object BleDeviceClassifier {
      * (or are held by another app) can still be chosen.
      */
     fun isClassicGlassesName(name: String?): Boolean =
-        guessDeviceClass(name) in setOf(DeviceClass.TUNEBUDS, DeviceClass.MEMOMIND)
+        guessDeviceClass(name) in setOf(DeviceClass.TUNEBUDS, DeviceClass.MEMOMIND, DeviceClass.MEIZU_MYVU, DeviceClass.META_RAYBAN)
 
     fun guessDeviceClass(
         advertisedName: String?,
@@ -74,11 +163,15 @@ object BleDeviceClassifier {
         manufacturerCompanyIds: Set<Int> = emptySet(),
         address: String? = null,
         heyCyanServiceUuids: List<String> = emptyList(),
+        manufacturerData: Map<Int, ByteArray> = emptyMap(),
     ): DeviceClass {
-        val name = advertisedName?.trim().orEmpty()
+        val name = advertisedName?.trim()?.takeIf { it.isNotEmpty() } ?: nameFromManufacturerData(manufacturerData).orEmpty()
         val lower = name.lowercase()
         val uuids = serviceUuids.map(::normalizeUuid).toSet()
         val heyCyanUuids = heyCyanServiceUuids.map(::normalizeUuid)
+        val companyIds = manufacturerCompanyIds + manufacturerData.keys
+
+        familyByAdvert(uuids, companyIds, manufacturerData, name, address)?.let { return it }
 
         if (EYEVUE_SERVICE_UUID in uuids) return DeviceClass.EYEVUE
         if (TUNEBUDS_BLE_SERVICE_UUID in uuids) return DeviceClass.TUNEBUDS
@@ -106,15 +199,11 @@ object BleDeviceClassifier {
         ) {
             return DeviceClass.HEY_CYAN
         }
-        if (
-            lower.contains("ray-ban") ||
-            lower.contains("rayban") ||
-            (lower.contains("ray") && lower.contains("ban")) ||
-            lower.contains("meta ray")
-        ) {
+        if (NOT_META_GLASSES_NAME.containsMatchIn(name)) return DeviceClass.UNKNOWN
+        if (META_NAME.containsMatchIn(name) || lower.contains("rayban") || lower.contains("ray-ban") || lower.contains("meta ray")) {
             return DeviceClass.META_RAYBAN
         }
-        if (lower.contains("myvu") || lower.contains("star air") || lower.contains("starair")) {
+        if (MYVU_NAME.containsMatchIn(name) || lower.contains("myvu") || lower.contains("star air") || lower.contains("starair")) {
             return DeviceClass.MEIZU_MYVU
         }
         if (isMemoMindName(lower)) return DeviceClass.MEMOMIND

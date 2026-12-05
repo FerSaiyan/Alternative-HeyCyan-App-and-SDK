@@ -29,6 +29,7 @@ import com.fersaiyan.cyanbridge.localmodels.remote.RemoteOpenAiPrefs
 import com.fersaiyan.cyanbridge.localmodels.session.DecideOnceUnsupportedException
 import com.fersaiyan.cyanbridge.localmodels.storage.LocalModelStorageRepository
 import com.fersaiyan.cyanbridge.memoryvault.MemoryPolicyService
+import com.fersaiyan.cyanbridge.shared.ai.RelayStreamException
 import com.fersaiyan.cyanbridge.shared.ai.RelayTurn
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantMemorySelection
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantSystemPrompt
@@ -105,13 +106,25 @@ internal class AssistantProviderQueries(
         val timeInUserTurn = spoken && (
             providerType == AgentProviderType.LOCAL_AGENT || (providerType == AgentProviderType.PRO_SUBSCRIPTION && decisionRoutes)
             )
-        val systemPrompt = systemPromptFor(userPrompt, ragProfile, spoken, decisionRoutes, extraInstruction, decideOnce, timeInUserTurn, date, languageTag)
+        // The memory core stays in the system turn: host bench 2026-12-01, today's lines in the user turn cost ~6/144 voice
+        // routes (before or after the clock) for the same recall. Memory writes re-prime the cache instead
+        // (SpokenSystemTurnPrimer.onMemoryChanged).
+        val systemPrompt = systemPromptFor(
+            userPrompt, ragProfile, spoken, decisionRoutes, extraInstruction, decideOnce, timeInUserTurn, date, languageTag,
+            memoryAllowed = ProSubscriptionAiPrefs.memoryAllowedFor(ctx, providerType),
+        )
 
+        // A Walking Aid session is running: its goal is context for this turn (not the cached system turn).
+        val walkingAidNote = com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidService
+            .sessionContextNote(cloud = providerType != AgentProviderType.LOCAL_AGENT)
+        walkingAidNote?.let { GlassesQuestionTestHooks.emit("turn_context", it) }
+        val turnContext = listOfNotNull(
+            ImageQuestionDefaults.currentContextInstruction().takeIf { timeInUserTurn },
+            walkingAidNote,
+        ).joinToString("\n").ifBlank { null }
         val messages = listOfNotNull(
             mapOf("role" to "System", "content" to systemPrompt),
-            if (timeInUserTurn) {
-                mapOf("role" to TURN_CONTEXT_ROLE, "content" to ImageQuestionDefaults.currentContextInstruction())
-            } else null,
+            turnContext?.let { mapOf("role" to TURN_CONTEXT_ROLE, "content" to it) },
             photoNote?.takeIf { imagePaths.isNotEmpty() }?.let { mapOf("role" to PHOTO_NOTE_ROLE, "content" to it) },
             mapOf("role" to "User", "content" to userPrompt),
         )
@@ -125,34 +138,36 @@ internal class AssistantProviderQueries(
                     val photo = imagePaths.firstOrNull()
                     // The time and the photo note go between the photo and the recording (turn_note).
                     val turnNote = listOfNotNull(
-                        ImageQuestionDefaults.currentContextInstruction().takeIf { timeInUserTurn },
+                        turnContext,
                         photoNote?.takeIf { photo != null },
                     ).joinToString("\n").ifBlank { null }
-                    return (if (photo != null) {
+                    // The reply streams: onToken gets each chunk (finished sentences are spoken at once).
+                    return relayText(if (photo != null) {
                         CliRelayClient.imageQuery(
                             context = ctx, imagePath = photo, modelOverride = chosenQuestionsModel,
                             audioPath = audioPath, spokenQuestion = true, systemContext = systemPrompt,
-                            turnNote = turnNote, history = relayHistory,
+                            turnNote = turnNote, history = relayHistory, onDelta = onToken,
                         )
                     } else {
                         CliRelayClient.audioQuery(
                             context = ctx, audioPath = audioPath, modelOverride = chosenQuestionsModel,
                             spokenQuestion = true, systemContext = systemPrompt,
-                            turnNote = turnNote, history = relayHistory,
+                            turnNote = turnNote, history = relayHistory, onDelta = onToken,
                         )
-                    }).getOrElse { RelayErrorLocalizer.localizedMessage(ctx, it) }.trim().also { reply ->
+                    }).trim().also { reply ->
                         if (!decisionRoutes && reportReply) GlassesQuestionTestHooks.emit("reply", "provider=$providerType images=${imagePaths.size} audio=true text=$reply")
                     }
                 }
-                CliRelayClient.chat(
-                    context = ctx,
-                    chatId = "glasses_${System.currentTimeMillis()}",
-                    prompt = userPrompt,
-                    messages = messages,
-                    modelOverride = chosenQuestionsModel,
-                ).getOrElse {
-                    RelayErrorLocalizer.localizedMessage(ctx, it)
-                }
+                relayText(
+                    CliRelayClient.chat(
+                        context = ctx,
+                        chatId = "glasses_${System.currentTimeMillis()}",
+                        prompt = userPrompt,
+                        messages = messages,
+                        modelOverride = chosenQuestionsModel,
+                        onDelta = onToken,
+                    ),
+                )
             }
 
             AgentProviderType.LOCAL_AGENT ->
@@ -196,6 +211,20 @@ internal class AssistantProviderQueries(
     }
 
     /**
+     * A relay reply, or its localized error. A stream that failed after text arrived keeps that text
+     * (it may already have been spoken); the error is only logged then.
+     */
+    private fun relayText(result: Result<String>): String = result.getOrElse { error ->
+        val partial = (error as? RelayStreamException)?.partialText.orEmpty()
+        if (partial.isNotBlank()) {
+            Log.w("AIHijack", "Relay stream failed after ${partial.length} chars: ${error.message}")
+            partial
+        } else {
+            RelayErrorLocalizer.localizedMessage(ctx, error)
+        }
+    }
+
+    /**
      * LocalModelsProvider can select an installed LiteRT/compatible GGUF media model for this
      * request, without changing the user's text-model selection or calling a relay.
      */
@@ -223,9 +252,11 @@ internal class AssistantProviderQueries(
         timeInUserTurn: Boolean,
         date: String = todayDateString(),
         languageTag: String = languageTag(),
+        /** False for a cloud provider unless Settings ▸ Pro allows memory with cloud models: no memory of any kind. */
+        memoryAllowed: Boolean = true,
     ): String =
         AssistantSystemPrompt.build(
-            memoryContext = memoryAwareSystemPrompt(queryText = userPrompt, date = date, ragProfile = ragProfile),
+            memoryContext = if (memoryAllowed) memoryAwareSystemPrompt(queryText = userPrompt, date = date, ragProfile = ragProfile) else "",
             spokenQuestion = spoken,
             responseLanguageInstruction = { ImageQuestionDefaults.responseLanguageInstruction(languageTag) },
             spokenQuestionInstruction = {
@@ -239,7 +270,7 @@ internal class AssistantProviderQueries(
                 null
             },
             extraInstruction = extraInstruction,
-            spokenMemory = { SpokenMemoryContext.build(ctx, date) },
+            spokenMemory = { if (memoryAllowed) SpokenMemoryContext.build(ctx, date) else "" },
             currentContext = { if (timeInUserTurn) "" else ImageQuestionDefaults.currentContextInstruction() },
         ).trimEnd()
 

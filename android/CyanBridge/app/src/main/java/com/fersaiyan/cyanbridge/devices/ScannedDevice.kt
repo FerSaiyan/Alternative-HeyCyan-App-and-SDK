@@ -14,6 +14,12 @@ class ScannedDevice(
 ) {
     var connectionAddress: String = macAddress
 
+    /** Manufacturer ids seen in this unit's adverts (TuneBuds carries its own). */
+    var manufacturerCompanyIds: Set<Int> = emptySet()
+
+    /** Manufacturer data by company id from this unit's adverts (Meta and MYVU identify themselves there). */
+    var manufacturerData: Map<Int, ByteArray> = emptyMap()
+
     /** Other addresses the same unit was seen with, e.g. a TuneBuds BLE advert next to its Classic row. */
     private val otherAddresses = mutableSetOf<String>()
 

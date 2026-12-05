@@ -28,8 +28,9 @@ internal class NpuFloatRunner private constructor(
     override fun close() = model.close()
 
     companion object {
-        fun open(context: Context, artifact: NpuArtifacts.Artifact, path: String): NpuFloatRunner =
-            NpuFloatRunner(LiteRtNpuModelFactory.open(context, path), artifact)
+        /** [highPerformance]: see [LiteRtNpuModelFactory.open] (false for models kept open while idle). */
+        fun open(context: Context, artifact: NpuArtifacts.Artifact, path: String, highPerformance: Boolean = true): NpuFloatRunner =
+            NpuFloatRunner(LiteRtNpuModelFactory.open(context, path, highPerformance), artifact)
 
         internal fun quantize(values: FloatArray, spec: NpuArtifacts.TensorSpec): NpuTensor = when (spec.dtype) {
             NpuDType.FLOAT32 -> NpuTensor.Floats(values)

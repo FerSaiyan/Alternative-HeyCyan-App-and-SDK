@@ -53,7 +53,7 @@ class MentraHotspotNetwork(
      * Claims the glasses link and joins [ssid]. Android may show its "connect to device" dialog
      * the first time; the user has [JOIN_TIMEOUT_MS] to accept it.
      */
-    suspend fun join(ssid: String, password: String): Network {
+    suspend fun join(ssid: String, password: String, timeoutMs: Long = JOIN_TIMEOUT_MS): Network {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             throw IOException("Joining the Mentra Live hotspot needs Android 10 or newer")
         }
@@ -64,7 +64,7 @@ class MentraHotspotNetwork(
         GlassesNetworkSessionCoordinator.core.markConnectRequested(claimed)
         _lost.value = false
         return try {
-            val network = withTimeout(JOIN_TIMEOUT_MS) { request(ssid, password) }
+            val network = withTimeout(timeoutMs) { request(ssid, password) }
             GlassesNetworkSessionCoordinator.core.markGroupFormed(claimed)
             Log.i(tag, "Joined the glasses hotspot $ssid (app-scoped, default network unchanged)")
             network

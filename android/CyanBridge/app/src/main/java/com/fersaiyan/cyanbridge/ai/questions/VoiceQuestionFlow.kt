@@ -36,6 +36,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionPreferences
+import com.fersaiyan.cyanbridge.shared.ai.RelayStreamException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 
 /**
  * Spoken glasses questions: the AI button's voice route (Classic: on-device transcript and the
@@ -62,6 +66,8 @@ internal class VoiceQuestionFlow(
     private val context: Context get() = env.context
     val voiceQueryInProgress = AtomicReference<Any?>(null)
     private val decideOnceInProgress = AtomicBoolean(false)
+    /** A spoken question (Classic or decision) is being recorded, decided or answered. */
+    fun isActive(): Boolean = voiceQueryInProgress.get() != null || decideOnceInProgress.get()
 
     /** The model that hears a recorded question (PRO only when its questions model hears audio). */
     fun spokenQuestionProvider(): AgentProviderType =
@@ -201,29 +207,33 @@ internal class VoiceQuestionFlow(
                                 }
                                 return@launch
                             }
-                            val reply = if (memoryAwareChosenProvider) {
-                                providers.query(
-                                    userPrompt = prompt,
-                                    providerType = selectedProvider,
-                                    ragProfile = RagProfile.LIGHT,
-                                )
-                            } else {
-                                val modelOverride = if (selectedProvider == AgentProviderType.PRO_SUBSCRIPTION) {
-                                    ProSubscriptionAiPrefs.getQuestionsModel(context)
+                            // Pro and Local answers are spoken phrase by phrase while they stream.
+                            val streams = memoryAwareChosenProvider || selectedProvider == AgentProviderType.PRO_SUBSCRIPTION
+                            speakAnswer(selectedProvider.takeIf { streams }, onDone = ::finishVoiceQueryWork) { onToken ->
+                                if (memoryAwareChosenProvider) {
+                                    providers.query(
+                                        userPrompt = prompt,
+                                        providerType = selectedProvider,
+                                        ragProfile = RagProfile.LIGHT,
+                                        onToken = onToken,
+                                    )
                                 } else {
-                                    null
-                                }
+                                    val modelOverride = if (selectedProvider == AgentProviderType.PRO_SUBSCRIPTION) {
+                                        ProSubscriptionAiPrefs.getQuestionsModel(context)
+                                    } else {
+                                        null
+                                    }
 
-                                CliRelayClient.voiceQuery(
-                                    context = context,
-                                    prompt = prompt,
-                                    modelOverride = modelOverride,
-                                ).getOrElse { RelayErrorLocalizer.localizedMessage(context, it) }
-                            }
-
-                            env.runOnUiThread {
-                                speaker.speakVision(reply) {
-                                    finishVoiceQueryWork()
+                                    CliRelayClient.voiceQuery(
+                                        context = context,
+                                        prompt = prompt,
+                                        modelOverride = modelOverride,
+                                        onDelta = onToken,
+                                    ).getOrElse { error ->
+                                        // Text already spoken from a stream that failed later stays the answer.
+                                        (error as? RelayStreamException)?.partialText?.takeIf { it.isNotBlank() }
+                                            ?: RelayErrorLocalizer.localizedMessage(context, error)
+                                    }
                                 }
                             }
                         }
@@ -285,15 +295,18 @@ internal class VoiceQuestionFlow(
                     captured.audioPath != null -> {
                         // Transcription failure keeps the original question; raw audio is never
                         // sent for cloud transcription or replaced with a generic question.
-                        val reply = withContext(Dispatchers.IO) {
-                            providers.query(
-                                userPrompt = "",
-                                providerType = spokenQuestionProvider(),
-                                ragProfile = RagProfile.NONE,
-                                audioPath = captured.audioPath,
-                            )
+                        val provider = spokenQuestionProvider()
+                        withContext(Dispatchers.IO) {
+                            speakAnswer(provider, onDone = ::finishVoiceQueryWork) { onToken ->
+                                providers.query(
+                                    userPrompt = "",
+                                    providerType = provider,
+                                    ragProfile = RagProfile.NONE,
+                                    audioPath = captured.audioPath,
+                                    onToken = onToken,
+                                )
+                            }
                         }
-                        speaker.speakVision(reply) { finishVoiceQueryWork() }
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -306,6 +319,49 @@ internal class VoiceQuestionFlow(
             } finally {
                 originalAudio?.let { File(it).delete() }
             }
+        }
+    }
+
+    /**
+     * Speaks an answer. For a Pro or Local [streamingProvider] each chunk of the reply goes to the
+     * phrase-by-phrase TTS session as it arrives (like photo questions); a reply that did not stream
+     * (older server, error) is spoken in one piece. Other providers, or null, speak the whole reply.
+     */
+    private suspend fun speakAnswer(
+        streamingProvider: AgentProviderType?,
+        onDone: () -> Unit,
+        query: suspend (onToken: ((String) -> Unit)?) -> String,
+    ) {
+        val streams = streamingProvider == AgentProviderType.PRO_SUBSCRIPTION ||
+            streamingProvider == AgentProviderType.LOCAL_AGENT
+        if (!streams) {
+            val reply = query(null)
+            withContext(Dispatchers.Main) { speaker.speakVision(reply) { onDone() } }
+            return
+        }
+        val streaming = speaker.streaming
+        val sessionId = withContext(Dispatchers.Main) {
+            speaker.answerPlayback(true)
+            streaming.startNewSession(
+                languageTag = ImageQuestionPreferences.get(context).appLanguageTag,
+                onSpeechCompleted = {
+                    speaker.answerPlayback(false)
+                    onDone()
+                },
+            )
+        }
+        currentCoroutineContext()[Job]?.let { streaming.attachGenerationJob(sessionId, it) }
+        var streamed = false
+        val reply = query { fragment ->
+            if (fragment.isNotEmpty()) {
+                streamed = true
+                streaming.onModelTokenDelta(fragment, sessionId)
+            }
+        }
+        if (!streamed) streaming.onModelTokenDelta(reply, sessionId)
+        withContext(Dispatchers.Main) {
+            speaker.answerShown(reply)
+            streaming.onModelGenerationCompleted(sessionId)
         }
     }
 

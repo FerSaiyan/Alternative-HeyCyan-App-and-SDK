@@ -149,14 +149,19 @@ class MeetingCaptureService : Service() {
                 // Keep a widely supported output profile for MVP export/transcription pipeline.
                 r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                 r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                r.setAudioEncodingBitRate(128_000)
-                r.setAudioSamplingRate(44_100)
+                // Speech: 16 kHz mono AAC at 48 kbit/s. What the transcribers take (Parakeet, the speaker model and the
+                // relay's speech-to-text all want 16 kHz), and ~9 min fit one relay transcription request (3.2 MB).
+                r.setAudioChannels(1)
+                r.setAudioEncodingBitRate(48_000)
+                r.setAudioSamplingRate(16_000)
                 r.setOutputFile(outputFile.absolutePath)
                 r.prepare()
                 r.start()
 
                 recorder = r
                 Log.i(TAG, "MediaRecorder started source=$source path=${outputFile.absolutePath}")
+                // Spark Meetings labels speakers after the recording: have its speaker model ready by then.
+                runCatching { com.fersaiyan.cyanbridge.plugins.meetingsparknotes.MeetingTranscriber.prefetchSpeakerModel(applicationContext) }
                 true
             }.getOrElse { e ->
                 Log.e(TAG, "Failed to start MediaRecorder", e)
@@ -258,6 +263,9 @@ class MeetingCaptureService : Service() {
                         )
                     )
                     Log.i(TAG, "Persisted capture session id=$sessionId path=$path")
+                    MyApplication.repository.getCaptureSessionById(sessionId)?.let { saved ->
+                        com.fersaiyan.cyanbridge.plugins.meetingsparknotes.MeetingNotesWorker.onRecordingSaved(applicationContext, saved)
+                    }
                 }.onFailure { dbErr ->
                     Log.e(TAG, "Failed to persist capture session", dbErr)
                 }

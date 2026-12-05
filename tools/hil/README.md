@@ -21,6 +21,24 @@ After verification, run explicitly (consumes paid Live quota):
 bash tools/hil/run_pro_live_audio.sh emulator-5554
 # Explicit Private-path regression (product default is Economy):
 bash tools/hil/run_pro_live_audio.sh emulator-5554 private
+# Latency probe (two new Live sessions, ~8 min): start, spoken turn, photo questions, the
+# every-turn photo hold with a slow still, live frames, a window rotation, speech before setup.
+bash tools/hil/run_pro_live_latency.sh emulator-5554
+```
+
+`LiveLatencyHilTest` reports each timing as an instrumentation status `LiveLatencyHil=<name>=<ms>`
+and a logcat line with tag `LiveLatencyHil`; the runner writes them to
+`build/hil/pro-live-latency/<time>/metrics.txt`. Answers are checked against spoken questions with
+known answers and JPEGs of a printed number drawn by the test.
+
+`ProVoiceLatencyHilTest` (paid, no Live session) asks three spoken Pro questions through the real
+question flow with fixture recordings and reports, per question, the route, question ready ->
+relay request -> first speech, and which relay ticket each call used (`prepare` or `chained`):
+
+```bash
+adb -s emulator-5554 shell am instrument -w -r \
+  -e class com.fersaiyan.cyanbridge.hil.ProVoiceLatencyHilTest \
+  com.fersaiyan.cyanbridge.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
 The test refreshes server entitlement and requires an active paid plan, selects

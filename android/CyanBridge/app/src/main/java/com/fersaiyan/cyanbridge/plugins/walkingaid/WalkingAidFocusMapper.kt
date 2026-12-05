@@ -19,6 +19,10 @@ object WalkingAidFocusMapper {
         "remote", "keyboard", "cell phone", "microwave", "oven", "toaster", "sink",
         "refrigerator", "book", "clock", "vase", "scissors", "teddy bear", "hair drier",
         "toothbrush",
+        // YOLOX walking detector classes (WalkingAidYoloxModels.LABELS)
+        "traffic sign", "stairs", "door", "pole", "bollard", "tree", "trash can", "traffic cone", "road barrier",
+        "guard rail", "manhole", "crosswalk", "tactile paving", "electrical box", "bicycle rack", "street light",
+        "bus stop", "table", "elevator", "escalator", "handrail",
     )
 
     private val casualGroups = linkedMapOf(
@@ -35,14 +39,18 @@ object WalkingAidFocusMapper {
             "bird", "cat", "dog", "horse", "sheep", "cow", "elephant", "bear", "zebra", "giraffe",
         ),
         setOf("street signs", "road signs", "crossings", "intersections") to setOf(
-            "traffic light", "stop sign",
+            "traffic light", "stop sign", "traffic sign", "crosswalk",
         ),
         setOf("seats", "places to sit", "furniture") to setOf(
-            "bench", "chair", "couch", "bed", "dining table",
+            "bench", "chair", "couch", "bed", "dining table", "table",
         ),
         setOf("things on the floor", "things on the ground", "trip hazards", "things i could trip over") to setOf(
-            "backpack", "suitcase", "sports ball", "skateboard", "bottle", "chair",
+            "backpack", "suitcase", "sports ball", "skateboard", "bottle", "chair", "manhole", "traffic cone", "stairs",
         ),
+        setOf("obstacles", "things in my way", "posts") to setOf(
+            "pole", "bollard", "traffic cone", "road barrier", "manhole", "stairs",
+        ),
+        setOf("steps", "staircases", "level changes") to setOf("stairs", "escalator"),
         setOf("bags", "luggage") to setOf("backpack", "handbag", "suitcase"),
         setOf("screens", "electronics") to setOf(
             "tv", "laptop", "cell phone", "keyboard", "remote",
@@ -91,6 +99,7 @@ object WalkingAidFocusMapper {
             "cell phone" -> "phones"
             "traffic light" -> "traffic lights"
             "stop sign" -> "stop signs"
+            "stairs", "tactile paving" -> normalize(label)
             else -> pluralOf(label)
         }
     }

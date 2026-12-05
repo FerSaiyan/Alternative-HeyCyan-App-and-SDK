@@ -12,8 +12,15 @@ import java.net.URI
 
 internal fun RtspMessage.requireOk(): RtspMessage = if (isOk) this else throw IOException(firstLine)
 
-internal fun RtspDescription.Companion.from(response: RtspMessage, requestedUrl: String): RtspDescription = try {
-    parse(response, requestedUrl) { base, control -> URI(base).resolve(control).toString() }
+internal fun RtspDescription.Companion.from(
+    response: RtspMessage,
+    requestedUrl: String,
+    appendTrackControl: Boolean = false,
+): RtspDescription = try {
+    parse(response, requestedUrl) { base, control ->
+        if (appendTrackControl) base.substringBefore('?').trimEnd('/') + "/" + control.trimStart('/')
+        else URI(base).resolve(control).toString()
+    }
 } catch (error: RtspFormatException) {
     throw IOException(error.message)
 }
@@ -53,4 +60,23 @@ internal fun readRtspBytes(input: InputStream, count: Int): ByteArray {
         offset += size
     }
     return result
+}
+
+/**
+ * Reads the next RTSP message from a connection that may already carry interleaved media.
+ * EyeVue glasses send RTCP/RTP (`$` channel length payload) before their PLAY reply; reading
+ * those bytes as header text made every live preview fail with "RTSP PLAY failed".
+ */
+internal fun readRtspMessageSkippingInterleaved(
+    input: InputStream,
+    interleaved: (channel: Int, payload: ByteArray) -> Unit,
+): RtspMessage? {
+    while (true) {
+        val first = input.read()
+        if (first < 0) return null
+        if (first != '$'.code) return readRtspMessage(input, first)
+        val header = readRtspBytes(input, 3)
+        val size = ((header[1].toInt() and 255) shl 8) or (header[2].toInt() and 255)
+        interleaved(header[0].toInt() and 255, readRtspBytes(input, size))
+    }
 }

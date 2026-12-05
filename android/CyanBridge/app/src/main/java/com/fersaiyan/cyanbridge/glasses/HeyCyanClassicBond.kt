@@ -6,6 +6,8 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.pm.PackageManager
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesSession
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesSessionCoordinator
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -37,6 +39,8 @@ object HeyCyanClassicBond {
     private var attempts = 0
     /** Android started pairing (BONDING): a later BOND_NONE is the user declining, not a request to repeat. */
     private var sawBonding = false
+    /** Addresses whose Classic pairing the user declined this session: don't auto-retry on every reconnect. */
+    private val declined = mutableSetOf<String>()
     private var appContext: Context? = null
 
     private val stopScan = Runnable {
@@ -54,6 +58,16 @@ object HeyCyanClassicBond {
     @SuppressLint("MissingPermission")
     fun onHeyCyanConnected(context: Context, address: String?) {
         if (address.isNullOrBlank() || target != null) return
+        if (address.uppercase() in declined) {
+            Log.i(TAG, "$address Classic pairing was declined this session; not retrying automatically")
+            return
+        }
+        // A media sync owns the link: a Classic scan/pairing now slows Wi-Fi Direct and churns the BLE link
+        // (field log 2026-11-24: repeated connect/declined/disconnect during a sync). Bond after the sync instead.
+        if (GlassesSessionCoordinator.currentSession() == GlassesSession.MEDIA_SYNC) {
+            Log.i(TAG, "media sync in progress; deferring the Classic bond")
+            return
+        }
         if (!hasPermission(context, connect = true) || !hasPermission(context, connect = false)) {
             Log.i(TAG, "Bluetooth permissions missing; no Classic bond attempt")
             return
@@ -122,7 +136,10 @@ object HeyCyanClassicBond {
                 DiagnosticEvents.info(DiagnosticSubsystem.BLE, "classic bond: bonded")
                 finish(null)
             }
-            BluetoothDevice.BOND_NONE -> if (sawBonding) finish("pairing declined or failed")
+            BluetoothDevice.BOND_NONE -> if (sawBonding) {
+                target?.let { declined += it.uppercase() }
+                finish("pairing declined or failed")
+            }
         }
     }
 
@@ -153,6 +170,62 @@ object HeyCyanClassicBond {
         if (address.isNullOrBlank() || !hasPermission(context, connect = true)) return null
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return null
         return runCatching { adapter.getRemoteDevice(address).bondState == BluetoothDevice.BOND_BONDED }.getOrNull()
+    }
+
+    /** Outcome of clearing the phone's stored bond for the glasses (after a hardware factory reset). */
+    enum class ForgetResult {
+        /** removeBond started — the stale pairing is being cleared; a fresh re-pair can now form. */
+        REMOVED,
+
+        /** The phone had no bond for this address; nothing to clear (already fine to re-pair). */
+        NOT_BONDED,
+
+        /** The platform blocked the hidden removeBond API; the caller must fall back to Bluetooth settings. */
+        BLOCKED,
+
+        /** Missing BLUETOOTH_CONNECT. */
+        NO_PERMISSION,
+
+        /** No adapter / bad address. */
+        UNAVAILABLE,
+    }
+
+    /**
+     * Clear the phone's stored Bluetooth bond for [address].
+     *
+     * A glasses hardware factory reset wipes the glasses' link key, but the phone keeps its bond entry, and
+     * [onHeyCyanConnected] skips re-pairing while it still reports [BluetoothDevice.BOND_BONDED] — so the glasses
+     * won't reconnect cleanly until the stale bond is gone. This removes it so the next connection pairs fresh,
+     * without sending the user to Bluetooth settings. [BluetoothDevice.removeBond] is a hidden API (same lane as
+     * [BleOperateManager.createBondBluetoothJieLi]); when the platform blocks the reflection call this returns
+     * [ForgetResult.BLOCKED] and the caller opens Bluetooth settings instead.
+     *
+     * Call this only once the glasses are disconnected (after the reset) — on a live, correctly-bonded link it would
+     * tear down the connection.
+     */
+    @SuppressLint("MissingPermission")
+    fun forgetBond(context: Context, address: String?): ForgetResult {
+        if (address.isNullOrBlank()) return ForgetResult.UNAVAILABLE
+        if (!hasPermission(context, connect = true)) return ForgetResult.NO_PERMISSION
+        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return ForgetResult.UNAVAILABLE
+        val device = runCatching { adapter.getRemoteDevice(address) }.getOrNull() ?: return ForgetResult.UNAVAILABLE
+        if (device.bondState == BluetoothDevice.BOND_NONE) return ForgetResult.NOT_BONDED
+        // If we were mid-bond for this address, stop following it first.
+        if (address.equals(target, ignoreCase = true)) finish("forgetBond requested")
+        return runCatching {
+            val started = BluetoothDevice::class.java.getMethod("removeBond").invoke(device) as? Boolean ?: false
+            if (started) {
+                Log.i(TAG, "removeBond started for $address")
+                DiagnosticEvents.info(DiagnosticSubsystem.BLE, "classic bond: removeBond")
+                ForgetResult.REMOVED
+            } else {
+                Log.w(TAG, "removeBond returned false for $address")
+                ForgetResult.BLOCKED
+            }
+        }.getOrElse {
+            Log.w(TAG, "removeBond reflection blocked", it)
+            ForgetResult.BLOCKED
+        }
     }
 
     private fun hasPermission(context: Context, connect: Boolean): Boolean {

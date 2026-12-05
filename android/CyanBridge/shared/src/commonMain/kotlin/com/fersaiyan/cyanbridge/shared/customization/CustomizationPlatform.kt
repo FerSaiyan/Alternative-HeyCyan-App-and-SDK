@@ -50,7 +50,12 @@ interface CustomizationPlatform {
     /**
      * Installs the emailed custom firmware [ref] on [glasses] through that family's update path.
      * [progress] receives status lines. Returns the final message; throws with a readable message
-     * on failure.
+     * on failure. A HeyCyan bundle without its Wi-Fi `.swu` (too large for the e-mail; the customer gets it by
+     * link or as a separate attachment) throws [WifiFirmwareFileNeeded] until [wifiRef] names that file; nothing
+     * is downloaded from the server.
      */
-    suspend fun installFirmware(ref: String, glasses: GlassesFirmwareInfo, progress: (String) -> Unit): String
+    suspend fun installFirmware(ref: String, glasses: GlassesFirmwareInfo, progress: (String) -> Unit, wifiRef: String? = null): String
 }
+
+/** The bundle needs its separately sent Wi-Fi `.swu`; the user picks it and the install is retried with it. */
+class WifiFirmwareFileNeeded : Exception("Choose the Wi-Fi firmware file (.swu) we sent you.")

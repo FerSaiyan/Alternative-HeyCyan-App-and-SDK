@@ -13,4 +13,14 @@
     <string name="walking_aid_bus_read">Busanzeige: %1$s, %2$s.</string>
     <string name="walking_aid_reader_downloading">Der Schild- und Kennzeichenleser wird heruntergeladen.</string>
     <string name="walking_aid_goal_question_setting">Beim Start fragen, was ich brauche (Hilfe bei Fahrt und Bus)</string>
+    <string name="walking_aid_ride_match_described">Deine Fahrt ist da: %1$s, Kennzeichen %2$s, %3$s.</string>
+    <string name="walking_aid_ride_found_described">Deine Fahrt: %1$s, Kennzeichen %2$s.</string>
+    <string name="walking_aid_ride_access_spoken">Ich kann die Benachrichtigungen deiner Fahrdienst-App nicht lesen. Erlaube den Benachrichtigungszugriff in den Walking-Aid-Einstellungen oder nenne mir das Kennzeichen.</string>
+    <string name="walking_aid_ride_access_title">Benachrichtigungen von Fahrdienst-Apps lesen?</string>
+    <string name="walking_aid_ride_access_message">Um dein Uber- oder 99-Auto zu finden, liest Walking Aid Kennzeichen, Modell und Farbe aus der Benachrichtigung der App. Das passiert nur auf deinem Handy; nichts wird gespeichert oder gesendet.</string>
+    <string name="walking_aid_ride_access_allow">Erlauben</string>
+    <string name="walking_aid_ride_access_later">Nicht jetzt</string>
+    <string name="walking_aid_ride_access_row">Benachrichtigungen von Fahrdienst-Apps (Uber, 99)</string>
+    <string name="walking_aid_ride_access_on">Erlaubt: Kennzeichen, Modell und Farbe kommen aus der Benachrichtigung.</string>
+    <string name="walking_aid_ride_access_off">Nicht erlaubt: nenne das Kennzeichen, wenn ich frage.</string>
 </resources>

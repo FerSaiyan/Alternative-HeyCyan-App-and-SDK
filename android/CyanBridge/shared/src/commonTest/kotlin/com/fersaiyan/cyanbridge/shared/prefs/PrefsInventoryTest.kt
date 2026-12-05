@@ -44,6 +44,9 @@ class PrefsInventoryTest {
         cyanbridge_prefs/battery_opt_guide_completed BOOLEAN false
         cyanbridge_prefs/battery_opt_guide_suppress BOOLEAN false
         cyanbridge_prefs/battery_opt_guide_remind_after LONG 0
+        cyanbridge_prefs/local_first_migration_done BOOLEAN false
+        cyanbridge_prefs/live_voice_tip_shown BOOLEAN false
+        cyanbridge_prefs/no_local_model_dialog_shown BOOLEAN false
         cyanbridge_prefs/media_sync_flow STRING null
         cyanbridge_onboarding/welcome_done BOOLEAN false
         appearance_settings/theme_mode STRING "SYSTEM" ios=cyanbridge_appearance/theme_mode
@@ -57,7 +60,7 @@ class PrefsInventoryTest {
         cyanbridge_chat_appearance/assistant_bubble INT -1
         cyanbridge_chat_appearance/wallpaper BOOLEAN false
         cyanbridge_note_tags/* STRING ""
-        cyanbridge_shared_settings/provider_type STRING "PRO_SUBSCRIPTION"
+        cyanbridge_shared_settings/provider_type STRING "LOCAL_AGENT"
         cyanbridge_shared_settings/memory_mode STRING "PRIVATE_LOCAL"
         cyanbridge_shared_settings/sync_explicit BOOLEAN true
         cyanbridge_shared_settings/sync_daily BOOLEAN true
@@ -80,8 +83,22 @@ class PrefsInventoryTest {
         device_profile/last_user_overridden BOOLEAN false
         device_profile/offline_native_auth_enabled BOOLEAN false
         device_profile/override_* STRING null
+        device_profile/server_ticket_auth_enabled BOOLEAN true
+        device_profile/server_ticket_* STRING null
+        device_profile/server_auth_device_token STRING ""
+        device_profile/aqc_mode_* BOOLEAN false
+        device_profile/hotspot_preferred_* BOOLEAN false
+        device_profile/fw_offer_snooze_* LONG 0
+        device_profile/fw_update_awaiting_reconnect STRING ""
         version_check/last_version_check_time LONG 0
         version_check/reminded_version STRING ""
+        glasses_catalog/last_fetch LONG 0
+        glasses_catalog/etag STRING ""
+        glasses_catalog/payload STRING ""
+        glasses_census/last_snapshot_day STRING ""
+        glasses_census/last_snapshot_hash STRING ""
+        glasses_census/pending_sync_counts STRING "{}"
+        glasses_census/pending_firmware_counts STRING "{}"
         relay_server/base_url STRING null
         meta_permission_requests/* BOOLEAN false
         settings_sections/* BOOLEAN true
@@ -114,6 +131,7 @@ class PrefsInventoryTest {
         question_routing/web_search_engine STRING null
         question_routing/answer_only_my_voice BOOLEAN true
         question_routing/speaker_npu_broken_build INT -1
+        question_routing/speaker_gpu_broken_build INT -1
         local_agent_prefs/provider_type STRING null
         local_agent_prefs/glasses_assistant_mode STRING "CUSTOM_AI_PROVIDER" ios=cyanbridge_ios_glasses/assistant_mode
         local_agent_prefs/require_confirmation BOOLEAN true
@@ -156,6 +174,12 @@ class PrefsInventoryTest {
         local_model_settings/hf_token STRING ""
         local_models_registry/installed_models STRING "[]"
         local_models_registry/selected_model_id STRING null
+        local_models_registry/prepared_* LONG null
+        parakeet_transcription/encoder_fallback STRING null
+        parakeet_transcription/opening_encoder STRING null
+        parakeet_transcription/processor_choice STRING null
+        npu_model_fallback/broken_model STRING null
+        npu_model_fallback/opening_model STRING null
         local_model_projectors/* STRING null
         local_model_mtp_settings/*_mode STRING null
         local_model_mtp_settings/*_signature STRING null
@@ -172,9 +196,8 @@ class PrefsInventoryTest {
         pro_subscription_prefs/provider STRING "mock"
         pro_subscription_prefs/last_verified_at LONG 0
         pro_subscription_ai_prefs/requests_model STRING "auto"
-        pro_subscription_ai_prefs/questions_model STRING null
-        pro_subscription_ai_prefs/tasks_model STRING "auto"
         pro_subscription_ai_prefs/system_prompt STRING null
+        pro_subscription_ai_prefs/memory_for_cloud BOOLEAN false
         pro_subscription_ai_prefs/audio_capable_models STRING_SET null
         pro_subscription_ai_prefs/audio_capable_models_at_ms LONG 0
         pro_subscription_settings/cloud_sync BOOLEAN true
@@ -304,7 +327,7 @@ class PrefsInventoryTest {
         walking_aid_prefs/capture_interval_seconds INT 5
         walking_aid_prefs/image_description_source STRING "local"
         walking_aid_prefs/image_description_cloud_model_id STRING "cyanbridge/walking-aid-vision"
-        walking_aid_prefs/depth_enabled BOOLEAN true
+        walking_aid_prefs/depth_enabled BOOLEAN false
         walking_aid_prefs/depth_source STRING "cloud"
         walking_aid_prefs/depth_cloud_model_id STRING "cyanbridge/walking-aid-vision"
         walking_aid_prefs/state_model_source STRING "local"
@@ -321,6 +344,12 @@ class PrefsInventoryTest {
         walking_aid_prefs/focus_translation_english STRING null
         walking_aid_prefs/thumbnail_quality_level INT 3
         walking_aid_prefs/photo_settle_delay_ms INT 250
+        walking_aid_prefs/fast_narration BOOLEAN false
+        walking_aid_prefs/clock_directions BOOLEAN false
+        walking_aid_prefs/phone_vibration BOOLEAN true
+        walking_aid_prefs/depth_gpu_opening BOOLEAN false
+        walking_aid_prefs/depth_gpu_broken BOOLEAN false
+        walking_aid_prefs/declined_model_offers STRING ""
         errand_brain_prefs/enabled BOOLEAN false
         errand_brain_prefs/auto_create_tasks BOOLEAN true
         errand_brain_prefs/voice_commands BOOLEAN true
@@ -328,7 +357,7 @@ class PrefsInventoryTest {
         errand_brain_prefs/reminder_interval_minutes INT 30
         errand_brain_prefs/default_priority STRING "medium"
         errand_brain_prefs/default_category STRING "personal"
-        errand_brain_prefs/cloud_model_id STRING "deepseek/deepseek-v4-flash"
+        errand_brain_prefs/cloud_model_id STRING "auto"
         errand_brain_prefs/max_history INT 200
         errand_brain_prefs/custom_prompt STRING ""
         hands_free_translator_prefs/enabled BOOLEAN false
@@ -339,7 +368,7 @@ class PrefsInventoryTest {
         hands_free_translator_prefs/speak_translation BOOLEAN true
         hands_free_translator_prefs/show_confidence BOOLEAN false
         hands_free_translator_prefs/max_history INT 100
-        hands_free_translator_prefs/cloud_model_id STRING "deepseek/deepseek-v4-flash"
+        hands_free_translator_prefs/cloud_model_id STRING "auto"
         hands_free_translator_prefs/custom_prompt STRING ""
         live_caption_relay_prefs/enabled BOOLEAN false
         live_caption_relay_prefs/source_language STRING "en"
@@ -349,7 +378,7 @@ class PrefsInventoryTest {
         live_caption_relay_prefs/caption_position STRING "bottom"
         live_caption_relay_prefs/show_confidence BOOLEAN false
         live_caption_relay_prefs/max_history INT 100
-        live_caption_relay_prefs/cloud_model_id STRING "deepseek/deepseek-v4-flash"
+        live_caption_relay_prefs/cloud_model_id STRING "auto"
         live_caption_relay_prefs/custom_prompt STRING ""
         meeting_spark_notes_prefs/enabled BOOLEAN false
         meeting_spark_notes_prefs/auto_record BOOLEAN true
@@ -357,11 +386,13 @@ class PrefsInventoryTest {
         meeting_spark_notes_prefs/include_participants BOOLEAN true
         meeting_spark_notes_prefs/include_action_items BOOLEAN true
         meeting_spark_notes_prefs/include_timestamps BOOLEAN true
-        meeting_spark_notes_prefs/cloud_model_id STRING "deepseek/deepseek-v4-flash"
+        meeting_spark_notes_prefs/cloud_model_id STRING "auto"
         meeting_spark_notes_prefs/max_history INT 50
         meeting_spark_notes_prefs/custom_prompt STRING ""
         meeting_spark_notes_prefs/last_summarized_session_id LONG 0
         meeting_spark_notes_prefs/last_saved_note_id LONG 0
+        meeting_spark_notes_prefs/auto_process BOOLEAN true
+        meeting_spark_notes_prefs/label_speakers BOOLEAN true
         errand_brain_store/tasks_json STRING "[]"
         errand_brain_store/reminders_json STRING "[]"
         hands_free_translator_store/translations_json STRING "[]"

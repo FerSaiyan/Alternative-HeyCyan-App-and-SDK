@@ -1,26 +1,26 @@
 package com.fersaiyan.cyanbridge.glasses.offlineauth
 
- 
-
-
-
-
-
-
-
+/**
+ * The JieLi RCSP symmetric block cipher used by the HeyCyan A02S-family connection-auth handshake: a
+ * 16-byte-block, 16-byte-key, 8-round substitution-permutation network with two 256-byte S-boxes and a key
+ * schedule driven by a constant table. It is not AES or TEA.
+ *
+ * It restores the device owner's own access to their own glasses via the device's own symmetric
+ * handshake (the public SDK-default link key); it mints no server signature and contacts no server.
+ */
 object JieLiRcspCipher : HeyCyanSymmetricAuth.ChallengeCipher {
 
-     
+    /** The cipher direction the glasses' RCSP verify uses. */
     const val RCSP_DIR = 1
 
-     
-     
+    // 16-bit index selector. Bits set at {0,3,4,7,8,11,12,15} ("S1-set"): drive S-box choice and the
+    // key-add polarity (STEP2/final XOR-when-set; STEP4 opposite).
     private const val MASK = 0x9999
 
-     
+    // Fixed byte permutation: out[i] = in[PERM[i]].
     private val PERM = intArrayOf(8, 11, 12, 15, 2, 1, 6, 5, 10, 9, 14, 13, 0, 7, 4, 3)
 
-     
+    // Cipher tables.
     private val SBOX1 = hex(
         "012de293be4515ae780387a4b838cf3f08670994eb26a86bbd18341bbbbf72f74035489c512f3b55e3c09fd8d3f38db1" +
             "ffa73edc8677d7a611fbf4ba92916483f133efda2cb5b22b88d199cb8c841d14819771ca5fa38b573c82c4525c1ce8a0" +
@@ -48,12 +48,12 @@ object JieLiRcspCipher : HeyCyanSymmetricAuth.ChallengeCipher {
             "000000009c830406d4830406df5f0c06",
     )
 
-     
+    // Offset of the key-constant window within KCONST_WIDE.
     private const val KCONST_225F_OFF = 0x2f
 
     private fun bit(i: Int): Int = (MASK ushr i) and 1
 
-     
+    /** Expand a 16-byte key to the 272-byte round-key schedule. */
     fun keySchedule(key: ByteArray): ByteArray {
         require(key.size == 16) { "link key must be 16 bytes" }
         val out = ByteArray(0x110)
@@ -66,41 +66,41 @@ object JieLiRcspCipher : HeyCyanSymmetricAuth.ChallengeCipher {
         for (r in 0 until 16) {
             for (j in 0 until 17) {
                 val v = w[j]
-                w[j] = ((v shl 3) or (v ushr 5)) and 0xFF  
+                w[j] = ((v shl 3) or (v ushr 5)) and 0xFF // ROL-3, cumulative across rounds
             }
             for (k in 0 until 16) {
                 val word = w[(r + 1 + k) % 17]
-                val kc = KCONST_WIDE[KCONST_225F_OFF + r * 0x10 - k].toInt() and 0xFF  
+                val kc = KCONST_WIDE[KCONST_225F_OFF + r * 0x10 - k].toInt() and 0xFF // read descending
                 out[0x10 + r * 0x10 + k] = ((word + kc) and 0xFF).toByte()
             }
         }
         return out
     }
 
-     
-
-
-
+    /**
+     * The 8-round SPN core. [direction] is a mode flag (the function only ever uses the
+     * forward S-boxes/permutation), not encrypt/decrypt.
+     */
     fun core(block: ByteArray, sched: ByteArray, direction: Int): ByteArray {
         require(block.size == 16) { "block must be 16 bytes" }
         val state = IntArray(16) { block[it].toInt() and 0xFF }
-        val l = state.copyOf()  
+        val l = state.copyOf() // original-block copy (sp buffer); used by the round-2 premix
         for (rnd in 0 until 8) {
             val base = rnd * 0x20
             if (direction != 0 && rnd == 2) premix(state, l)
-            keyAdd(state, sched, base, xorWhenBit = true)  
+            keyAdd(state, sched, base, xorWhenBit = true) // STEP2
             for (i in 0 until 16) state[i] = (if (bit(i) == 1) SBOX1 else SBOX2)[state[i]].toInt() and 0xFF
-            keyAdd(state, sched, base + 0x10, xorWhenBit = false)  
-            l2(state); perm(state); l2(state); perm(state); l2(state); perm(state); l2(state)  
+            keyAdd(state, sched, base + 0x10, xorWhenBit = false) // STEP4 (opposite polarity)
+            l2(state); perm(state); l2(state); perm(state); l2(state); perm(state); l2(state) // diffusion
         }
-        keyAdd(state, sched, 0x100, xorWhenBit = true)  
+        keyAdd(state, sched, 0x100, xorWhenBit = true) // final whitening
         return ByteArray(16) { state[it].toByte() }
     }
 
     override fun transform(key: ByteArray, block: ByteArray): ByteArray =
         core(block, keySchedule(key), RCSP_DIR)
 
-     
+    // ---- round substeps --------------------------------------------------------------------------
 
     private fun keyAdd(state: IntArray, key: ByteArray, off: Int, xorWhenBit: Boolean) {
         for (i in 0 until 16) {
@@ -111,7 +111,7 @@ object JieLiRcspCipher : HeyCyanSymmetricAuth.ChallengeCipher {
         }
     }
 
-    private fun l2(s: IntArray) {  
+    private fun l2(s: IntArray) { // pairwise (a,b) -> (2a+b, a+b)
         var j = 0
         while (j < 16) {
             val a = s[j]
@@ -127,7 +127,7 @@ object JieLiRcspCipher : HeyCyanSymmetricAuth.ChallengeCipher {
         for (i in 0 until 16) s[i] = src[PERM[i]]
     }
 
-    private fun premix(state: IntArray, l: IntArray) {  
+    private fun premix(state: IntArray, l: IntArray) { // round-2, dir!=0 premix
         for (i in 0 until 16) {
             state[i] = if (bit(i) == 1) state[i] xor l[i] else (state[i] + l[i]) and 0xFF
         }

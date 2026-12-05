@@ -64,14 +64,25 @@ data class DetectionResult(
 
 data class DepthResult(
     val relativeDepthSummary: String,
+    /** A ground hazard to warn about: set by the service once the ground check confirmed it (or by the cloud reply). */
     val groundDiscontinuityDetected: Boolean,
     val closestRegion: String, // "left", "center", "right"
     val inferenceTimeMs: Long = 0L,
+    /** Model invoke only (input build, crop and ground check excluded). */
+    val modelTimeMs: Long = 0L,
+    val accelerator: DepthAccelerator? = null,
+    /** Per column band (left, centre, right) ground-check result of this frame; empty for cloud depth. */
+    val groundBands: List<WalkingAidGroundCheck.BandResult?> = emptyList(),
+    /** This frame's strongest unconfirmed step/drop, if any. */
+    val groundHazard: WalkingAidGroundCheck.BandResult? = null,
 )
 
 interface VisionBackend {
     suspend fun detect(frame: VisionFrame): DetectionResult
-    suspend fun estimateDepth(frame: VisionFrame): DepthResult?
+    /** Relative depth and the ground check; [objects] (this frame's detections) are left out of the check. */
+    suspend fun estimateDepth(frame: VisionFrame, objects: List<DetectedObject> = emptyList()): DepthResult?
     fun acceleratorInfo(): AcceleratorInfo
+    /** Where the depth model runs (may open it: call off the frame path); null without a local depth model. */
+    fun depthAccelerator(): DepthAccelerator? = null
     fun close()
 }

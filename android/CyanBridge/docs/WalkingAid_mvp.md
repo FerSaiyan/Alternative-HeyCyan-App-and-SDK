@@ -2,6 +2,55 @@
 
 This document preserves the WalkingAid implementation review and proposed P0-P5 roadmap verbatim so later implementation work can be checked against the original findings.
 
+## Pacing, clock directions and phone vibration (December 3, 2026)
+
+Four Output settings (`walking_aid_prefs`; new keys only):
+
+- **Fast narration** (`fast_narration`, default off, both modes). Inspired by RuthVision's "continuous modes speed
+  boost" (half the silence after each sentence): the Explore pause is capped at 300 ms (`WalkingAidPacing`), a cut-off
+  sentence is retried after 150 ms instead of 500 ms, and the narration loop wakes the moment a sentence ends instead
+  of on its next 100 ms poll (that last change applies with the toggle off too). The speech-rate maximum stays 2×:
+  raising it needs a listening test.
+- **Two groups per sentence** when fast narration is on *or* speech speed is 1.5× or faster (at that speed the pause
+  between two short sentences takes longer than the words): the most important group plus the most important group
+  in another direction describing other objects, ahead first ("Person ahead. Car on your right."), never more than
+  two. `WalkingAidExploreEngine.nextAnnouncements(max = 2)` returns them; both are marked said when the sentence
+  starts and heard only when the whole sentence completes. If either group leaves the view, the sentence is cut off
+  and neither is heard (the same rule as one group).
+- **Directions: left/right or clock** (`clock_directions`, default left/right). Clock hour from the box's horizontal
+  centre: angle = (x − 0.5) × horizontal FOV, 30° per hour, clamped to 9..3 (12 = ahead). Used by Explore and by
+  Walking warnings. Totals spread over several directions keep "around you". FOV table in `WalkingAidDirections`:
+  Mentra Live 118° (Mentra Bluetooth SDK `CameraFov.DEFAULT_FOV`; the SDK does not say horizontal or diagonal); every
+  other family uses an **unverified** 100° default (no value in the repo, vendor SDKs or docs).
+- **Vibrate the phone for urgent warnings** (`phone_vibration`, default on, Walking mode): "approaching" and "ground"
+  (step or curb) warnings also vibrate the phone for 300 ms with accessibility usage, so the system's vibration
+  switch and intensity apply. The glasses have no motor.
+
+## Release polish (December 3, 2026)
+
+Checked end to end on the emulator with `WalkingAidSessionE2eTest` (docs/WALKING_AID_MODEL_TEST.md).
+
+- **Explore speaks the delta.** Objects are remembered by tracker ID, by world direction (image position corrected
+  by the measured head rotation) and by image position, so a head turn that only moves described objects stays
+  quiet, and turning back within 30 s does not repeat them. More of a kind already described is said as a total
+  ("2 people around you"); crowds of 4+ are news only when they grow by about a third; the same words are not said
+  again within 20 s. Order: traffic, people, animals, landmarks, obstacles, then small things (bigger and more
+  central first). Accessories worn by a detected person and tiny everyday objects are not narrated.
+- **Bus signs, not plates.** The reader speaks only the destination sign row (tallest text on the bus front's top
+  strip); plates, fleet numbers and windshield stickers are dropped. A match names the route number from the sign
+  and the destination as the wearer said it ("Bus 216 Cabral arriving, ahead").
+- **Rides.** The ride app's notification gives plate, car and colour; notifications already showing are read when
+  ride mode starts; with several cars in view, one of the notification's colour is read first; the match names the
+  car. Settings show whether notification access is allowed and ask for it when ride and bus help is turned on (and
+  once per app run at Start).
+- **Questions during a session.** Walking Aid holds narration and reader news while the assistant listens or
+  answers; a photo question uses Walking Aid's newest frame instead of a second capture. The goal question waits for
+  the safety notice, gets "Not your voice" and a second try for another voice, parses keywords first (no multi-GB
+  local model load next to the vision stack) and falls back to Parakeet or the Pro relay when the phone has no
+  on-device recognizer.
+- Walking warnings and the safety notice are localized; video history, cloud enrichment and notification updates
+  are limited to about once per second.
+
 ## Explore and Walking modes (October 3, 2026)
 
 Select the behavior independently of the camera source, while the plugin is stopped:
@@ -12,6 +61,13 @@ Select the behavior independently of the camera source, while the plugin is stop
 Explore groups by detector class, direction, and count. Changes must appear in at least two fresh analyzed frames over 600 ms before being announced. Completed groups stay quiet until their count/direction changes or they disappear consistently and return. Track-ID changes alone do not repeat a description. Pending descriptions are checked against the newest detections and expire with stale frames; speech which is interrupted or fails is not recorded as heard. Empty detections do not produce a path-clear announcement.
 
 Output settings provide speech speed (0.5–2×, both modes) and an Explore pause between completed announcements (0–5 seconds, default one second). Explore waits for TTS completion rather than interrupting each sentence with the next detection. Object names, plural forms, directions, and Explore controls use resources for all nine app languages. Detector labels remain English internally for matching/tracking.
+
+With the YOLOX walking detector (default since 2.6; installs that only have YOLO11n keep it and are offered YOLOX once in a popup, and a "Not now" is remembered for that model), Explore and the warnings also use its walking classes:
+
+- Stairs and escalators are spoken right after people; crosswalks, bus stops, tactile paving, doors, elevators and handrails count as wayfinding; bollards, traffic cones, road barriers, manholes, trash cans, tables and bicycle racks as obstacles.
+- Poles, trees, traffic signs, guard rails and electrical boxes are everywhere on a street: they are said only when they are in the way (centre third, at least 40 % of the frame tall or wide). Street lights are never said (AP 0.04 on the test set).
+- A fixed obstacle in the path (pole, bollard, traffic cone, road barrier, stairs, manhole) whose box grows as the wearer walks towards it is named ("Pole ahead.") instead of being said to approach.
+- The step/curb check does not mask out ground markings and stairs (crosswalk, tactile paving, manhole, stairs): they are the surface it measures.
 
 This is simple class/count/position memory, not recognition of places or individual objects. Scenes with the same class counts and positions cannot be distinguished by this version. The photo interval still applies only to periodic photos; live video keeps the existing latest-frame processing.
 

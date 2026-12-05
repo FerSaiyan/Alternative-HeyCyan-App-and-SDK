@@ -65,6 +65,9 @@ interface GlassesDashboardHost {
     fun openExternalImageAutomationDiagnostics() =
         onActionUnavailable(GlassesDashboardAction.OpenExternalImageAutomationDiagnostics)
 
+    /** Starts a Gemini Live session now: free without Pro, the user's Economy/Private mode with Pro. */
+    fun startGeminiLive() = onActionUnavailable(GlassesDashboardAction.StartGeminiLive)
+
     /** Mirrors the Advanced card toggle into platform views. */
     fun onAdvancedToggled() {}
 
@@ -164,6 +167,7 @@ class GlassesDashboardController(
             GlassesDashboardAction.TestVoiceQuestion -> host.askVoiceQuestion()
             GlassesDashboardAction.TestImageQuestion -> host.askImageQuestion()
             GlassesDashboardAction.OpenExternalImageAutomationDiagnostics -> host.openExternalImageAutomationDiagnostics()
+            GlassesDashboardAction.StartGeminiLive -> host.startGeminiLive()
             GlassesDashboardAction.ToggleAdvanced -> {
                 if (!host.dashboard.showAdvancedControls) return
                 host.onAdvancedToggled()

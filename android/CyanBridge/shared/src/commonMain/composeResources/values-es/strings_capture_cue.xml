@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Capture-cue options (recording light / camera sound off): accessibility only, checked by a person. -->
+    <string name="capture_cue_note">Solo para personas ciegas o con baja visión que lo usan por accesibilidad. Una persona revisa cada solicitud antes de crear nada. Después de enviarla, envía por correo una prueba de tu discapacidad visual a suporte_tech@cyanbridgelabs.com con tu código de solicitud. Eres responsable de comprobar que esto es legal donde usas las gafas.</string>
+    <string name="capture_cue_attest">Soy ciego o tengo baja visión y lo necesito. Desactivar esto es legal donde usaré las gafas.</string>
+    <string name="capture_cue_country">País donde usarás las gafas</string>
+</resources>

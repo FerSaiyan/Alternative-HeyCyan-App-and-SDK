@@ -44,6 +44,7 @@ internal class AssistantModeUiController(
         updateDashboardState { state ->
             state.copy(
                 showGeminiLiveImageDelay = true,
+                showStartGeminiLive = true,
                 geminiLiveImageDelaySeconds = seconds,
             )
         }

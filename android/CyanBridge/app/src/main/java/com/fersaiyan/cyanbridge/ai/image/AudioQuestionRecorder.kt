@@ -55,28 +55,54 @@ class AudioQuestionRecorder(private val context: Context) {
                 val endpoint = QuestionEndpoint(onsetTimeoutMs = onsetTimeoutMs)
                 val start = SystemClock.elapsedRealtime()
                 val samples = ShortArray(320)
+                var lastVoicedAt = 0L
                 RandomAccessFile(file, "rw").use { output ->
                     output.write(ByteArray(44))
                     var dataBytes = 0
+                    var lastAudioAt = 0L
+                    var loggedGap = false
+                    var levelSum = 0.0
+                    var levelFrames = 0
                     while (true) {
                         coroutineContext.ensureActive()
                         // Nonblocking reads let cancellation interrupt even a stalled audio driver.
                         val count = active.read(samples)
                         check(count >= 0) { "Microphone read failed ($count)" }
                         val elapsed = SystemClock.elapsedRealtime() - start
-                        if (count == 0) {
+                        val decision = if (count == 0) {
                             check(elapsed < 120_000) { "Microphone capture stalled" }
-                            kotlinx.coroutines.delay(10)
-                            continue
+                            // A glasses stream can stop on its own (EyeVue ends it after the speaker
+                            // finishes): time without audio counts as silence, so the question still ends.
+                            val gap = elapsed - lastAudioAt
+                            if (active !is SdkSource || gap < SDK_GAP_AS_SILENCE_MS) {
+                                kotlinx.coroutines.delay(10)
+                                continue
+                            }
+                            if (!loggedGap) Log.i(TAG, "No glasses audio for $gap ms; counting it as silence")
+                            loggedGap = true
+                            lastAudioAt = elapsed
+                            endpoint.advance(voiced = false, frameMs = gap, elapsedMs = elapsed)
+                        } else {
+                            lastAudioAt = elapsed
+                            loggedGap = false
+                            val pcm = ByteBuffer.allocate(count * 2).order(ByteOrder.LITTLE_ENDIAN)
+                            repeat(count) { pcm.putShort(samples[it]) }
+                            output.write(pcm.array())
+                            dataBytes += count * 2
+                            val rms = PcmEnergy.rms(samples, 0, count)
+                            if (rms >= QuestionEndpoint.VOICED_RMS_THRESHOLD) lastVoicedAt = SystemClock.elapsedRealtime()
+                            if (com.fersaiyan.cyanbridge.BuildConfig.DEBUG) {
+                                levelSum += rms; levelFrames++
+                                if (levelFrames >= 10) {
+                                    Log.d(TAG, "Question mic level rms=${(levelSum / levelFrames).toInt()} at +${elapsed} ms")
+                                    levelSum = 0.0; levelFrames = 0
+                                }
+                            }
+                            endpoint.advance(
+                                voiced = rms >= QuestionEndpoint.VOICED_RMS_THRESHOLD,
+                                frameMs = (count * 1000L / SAMPLE_RATE).coerceAtLeast(1), elapsedMs = elapsed,
+                            )
                         }
-                        val pcm = ByteBuffer.allocate(count * 2).order(ByteOrder.LITTLE_ENDIAN)
-                        repeat(count) { pcm.putShort(samples[it]) }
-                        output.write(pcm.array())
-                        dataBytes += count * 2
-                        val decision = endpoint.advance(
-                            voiced = PcmEnergy.rms(samples, 0, count) >= QuestionEndpoint.VOICED_RMS_THRESHOLD,
-                            frameMs = (count * 1000L / SAMPLE_RATE).coerceAtLeast(1), elapsedMs = elapsed,
-                        )
                         when (decision) {
                             QuestionEndpoint.Decision.CONTINUE -> Unit
                             QuestionEndpoint.Decision.NO_SPEECH -> {
@@ -94,6 +120,15 @@ class AudioQuestionRecorder(private val context: Context) {
                 coroutineContext.ensureActive()
                 completed = true
                 Log.i(TAG, "Capture complete bytes=${file.length()} input=${active.label}")
+                if (lastVoicedAt > 0L) {
+                    QuestionLatency.onSpeechEnded(lastVoicedAt)
+                    Log.i(TAG, "Question speech ended ${SystemClock.elapsedRealtime() - lastVoicedAt} ms before capture complete")
+                }
+                if (com.fersaiyan.cyanbridge.BuildConfig.DEBUG) runCatching {
+                    // Debug builds: keep a copy of each question recording for field diagnosis.
+                    val dir = java.io.File(context.getExternalFilesDir(null), "question-debug").apply { mkdirs() }
+                    file.copyTo(java.io.File(dir, "q_${System.currentTimeMillis()}.wav"), overwrite = false)
+                }
                 file
             } finally {
                 source?.close(session)
@@ -185,10 +220,19 @@ class AudioQuestionRecorder(private val context: Context) {
         @Volatile private var keeping = false
 
         /** Starts the glasses stream; returns once it runs, throws when it cannot. */
-        suspend fun open() = microphone.open(TAG) { pcm -> if (keeping && chunks.size < MAX_QUEUED_CHUNKS) chunks.offer(pcm) }
+        @Volatile private var keepFrom = 0L
 
+        suspend fun open() = microphone.open(TAG) { pcm ->
+            if (keeping && SystemClock.elapsedRealtime() >= keepFrom && chunks.size < MAX_QUEUED_CHUNKS) chunks.offer(pcm)
+        }
+
+        /**
+         * Starts keeping audio. The glasses' stream arrives a few hundred ms late and has no echo
+         * cancellation; their microphone opens after the cue, and any audio in the first the microphone's startDiscardMs is dropped.
+         */
         internal fun listen() {
             chunks.clear()
+            keepFrom = SystemClock.elapsedRealtime() + (cueTailOverrideMs() ?: microphone.startDiscardMs)
             keeping = true
         }
 
@@ -201,11 +245,21 @@ class AudioQuestionRecorder(private val context: Context) {
         private companion object {
             /** About 20 s of 20 ms packets; older audio is dropped rather than growing without bound. */
             const val MAX_QUEUED_CHUNKS = 1_000
+            /** Debug builds: `debug.cyanbridge.cue_tail_ms` overrides each microphone's own discard. */
+            fun cueTailOverrideMs(): Long? {
+                if (!com.fersaiyan.cyanbridge.BuildConfig.DEBUG) return null
+                return runCatching {
+                    Runtime.getRuntime().exec(arrayOf("getprop", "debug.cyanbridge.cue_tail_ms"))
+                        .inputStream.bufferedReader().use { it.readText() }.trim().toLongOrNull()
+                }.getOrNull()
+            }
         }
     }
 
     companion object {
         const val SAMPLE_RATE = 16_000
+        /** Missing glasses-stream audio longer than this is fed to the endpoint as silence. */
+        private const val SDK_GAP_AS_SILENCE_MS = 200L
         private const val TAG = "AudioQuestionRecorder"
         internal fun wavHeader(dataBytes: Int): ByteArray = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
             put("RIFF".toByteArray()); putInt(36 + dataBytes); put("WAVEfmt ".toByteArray())

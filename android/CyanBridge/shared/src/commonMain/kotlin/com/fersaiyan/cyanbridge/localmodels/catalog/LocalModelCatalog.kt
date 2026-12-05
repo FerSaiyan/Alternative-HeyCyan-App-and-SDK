@@ -27,6 +27,15 @@ data class LocalModelCatalogEntry(
     val comingSoon: Boolean = false,
     /** Per-SoC NPU builds, first match wins; resolve with [NpuVariantResolver] before downloading. */
     val npuVariants: List<NpuVariantSet> = emptyList(),
+    /** Lowest LiteRT-LM line that runs this package correctly; older lines don't list it. */
+    val minLiteRtLmVersion: String? = null,
+    /** Id of the entry this one replaces in the curated list wherever this one is available (same model, better runtime). */
+    val replaces: String? = null,
+    /**
+     * NPU-only packages: the GPU/CPU package of the same model (a different file). When both are installed and this
+     * one cannot start on the phone's NPU, chat loads that one instead (LocalChatSessionManager).
+     */
+    val gpuBackupId: String? = null,
 )
 
 /**
@@ -88,7 +97,20 @@ private const val NPU_E2B_V3_REVISION = "2687ca17a52e63cc2860a62fb7ef96a15e873b5
 // published 2026-11-23 (rev 35a5e3f3); SM8750 + the 4k-16k builds added the same day (rev 78988cdf, all v3mm files).
 private const val NPU_E2B_V3MM_REVISION = "78988cdf3e3f045985062fb685d9c24b1cdcd333"
 
+// litert-community Qwen3.5 VL int8 packages (vision; no audio), pinned 2026-11-24. They need LiteRT-LM 0.20.0+:
+// earlier lines reuse the previous conversation's gated-delta state in a new conversation (LiteRT-LM #3165).
+private const val QWEN35_08B_REVISION = "7c656dc9e84b135df6b702e54fbe14a05c67abb8"
+private const val QWEN35_2B_REVISION = "d1e57b19fa6d6447fc0c78a3d92530dd62476faf"
+private const val QWEN35_MIN_LITERT_LM = "0.20.0"
+
 object LocalModelCatalogRepository {
+    /**
+     * The LiteRT-LM line this app runs (the Android app sets it at start). Null (iOS, tests): entries that need a
+     * LiteRT-LM version are not listed.
+     */
+    var liteRtLmVersion: String? = null
+
+    /** Every curated entry, including ones this runtime doesn't list; [findById] keeps finding installed ones. */
     val curatedModels: List<LocalModelCatalogEntry> = listOf(
         LocalModelCatalogEntry(
             id = "gemma4-e2b-it-litert",
@@ -133,6 +155,53 @@ object LocalModelCatalogRepository {
             gatedDownload = false,
             licenseTermsNote = "Use under Gemma model license terms.",
             enabled = true,
+        ),
+        LocalModelCatalogEntry(
+            id = "qwen3.5-0.8b-litert",
+            displayName = "Qwen3.5 0.8B (LiteRT-LM)",
+            family = "qwen",
+            engine = "litert",
+            format = "litertlm",
+            sourceUrl = "https://huggingface.co/litert-community/Qwen3.5-0.8B/resolve/$QWEN35_08B_REVISION/Qwen3.5-0.8B-VL_int8.litertlm",
+            sourcePageUrl = "https://huggingface.co/litert-community/Qwen3.5-0.8B",
+            expectedFilename = "Qwen3.5-0.8B-VL_int8.litertlm",
+            sha256 = "7413f51eafb82e7cf0b707fa506eddfc76c10433b26fa8f0dc2f051970d2feb5",
+            sizeBytes = 1_303_724_032L,
+            quantization = "INT8",
+            contextSizeDefault = 4096,
+            promptTemplateId = "qwen_chat",
+            minRamGb = 4.0,
+            minStorageGb = 1.5,
+            shortDescription = "Compact Qwen 3.5 on LiteRT-LM with photo understanding (no audio: voice questions are transcribed first).",
+            tags = listOf("litert", "qwen3.5", "vision", "fast", "offline", "starter"),
+            gatedDownload = false,
+            licenseTermsNote = "Apache-2.0. Community LiteRT-LM conversion; see the Qwen and litert-community model cards.",
+            enabled = true,
+            minLiteRtLmVersion = QWEN35_MIN_LITERT_LM,
+            replaces = "qwen3.5-0.8b-q4",
+        ),
+        LocalModelCatalogEntry(
+            id = "qwen3.5-2b-litert",
+            displayName = "Qwen3.5 2B (LiteRT-LM)",
+            family = "qwen",
+            engine = "litert",
+            format = "litertlm",
+            sourceUrl = "https://huggingface.co/litert-community/Qwen3.5-2B/resolve/$QWEN35_2B_REVISION/Qwen3.5-2B-VL_int8.litertlm",
+            sourcePageUrl = "https://huggingface.co/litert-community/Qwen3.5-2B",
+            expectedFilename = "Qwen3.5-2B-VL_int8.litertlm",
+            sha256 = "90ece8de37537b757ef21075a7d17c14bc11ac29793dada058a5be7c3fe03ccc",
+            sizeBytes = 3_152_429_056L,
+            quantization = "INT8",
+            contextSizeDefault = 4096,
+            promptTemplateId = "qwen_chat",
+            minRamGb = 6.0,
+            minStorageGb = 3.5,
+            shortDescription = "Qwen 3.5 2B on LiteRT-LM with photo understanding: better answers than 0.8B, slower (no audio).",
+            tags = listOf("litert", "qwen3.5", "vision", "offline"),
+            gatedDownload = false,
+            licenseTermsNote = "Apache-2.0. Community LiteRT-LM conversion; see the Qwen and litert-community model cards.",
+            enabled = true,
+            minLiteRtLmVersion = QWEN35_MIN_LITERT_LM,
         ),
         LocalModelCatalogEntry(
             id = "qwen3.5-0.8b-q4",
@@ -183,6 +252,7 @@ object LocalModelCatalogRepository {
             enabled = true,
             npuSupported = true,
             npuOnly = true,
+            gpuBackupId = "gemma4-e2b-it-litert",
             npuVariants = listOf(
                 // Calibration v3 (app prompts, 9 languages, 16k long context; text model device-tested 11-13/13 on
                 // 2026-11-22) + Google's Gemma 4 vision/audio sections (v3mm, 2026-11-23). Photo + voice questions
@@ -249,8 +319,38 @@ object LocalModelCatalogRepository {
         return curatedModels.firstOrNull { it.id == id }
     }
 
+    /**
+     * The curated list for this runtime: entries needing a newer LiteRT-LM drop out, and so does an entry that an
+     * available one [LocalModelCatalogEntry.replaces] (the Qwen3.5 0.8B GGUF once its LiteRT-LM package runs here).
+     */
+    val availableModels: List<LocalModelCatalogEntry>
+        get() {
+            val runnable = curatedModels.filter { entry ->
+                entry.minLiteRtLmVersion == null || liteRtLmVersion?.let { versionAtLeast(it, entry.minLiteRtLmVersion) } == true
+            }
+            val replaced = runnable.mapNotNull { it.replaces }.toSet()
+            return runnable.filter { it.id !in replaced }
+        }
+
+    fun isAvailable(id: String): Boolean = availableModels.any { it.id == id }
+
+    /** The NPU-only package whose [LocalModelCatalogEntry.gpuBackupId] is [gpuEntryId], if one is listed here. */
+    fun npuCounterpartOf(gpuEntryId: String): LocalModelCatalogEntry? =
+        availableModels.firstOrNull { it.npuOnly && it.gpuBackupId == gpuEntryId }
+
+    internal fun versionAtLeast(version: String, minimum: String): Boolean {
+        val have = version.split('.').map { it.toIntOrNull() ?: 0 }
+        val need = minimum.split('.').map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(have.size, need.size)) {
+            val a = have.getOrElse(i) { 0 }
+            val b = need.getOrElse(i) { 0 }
+            if (a != b) return a > b
+        }
+        return true
+    }
+
     fun recommendedStarterForRam(ramGb: Double): LocalModelCatalogEntry? =
-        curatedModels.firstOrNull { entry ->
+        availableModels.firstOrNull { entry ->
             entry.enabled &&
                 !entry.comingSoon &&
                 "starter" in entry.tags &&

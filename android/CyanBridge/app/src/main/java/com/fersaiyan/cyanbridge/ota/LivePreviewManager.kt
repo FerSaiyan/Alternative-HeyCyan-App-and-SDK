@@ -15,6 +15,8 @@ import androidx.core.content.ContextCompat
 import com.fersaiyan.cyanbridge.devices.heycyan.HeyCyanLiveVideoView
 import com.fersaiyan.cyanbridge.devices.heycyan.HeyCyanVideoFrameOutput
 import com.fersaiyan.cyanbridge.media.rtsp.GlassesRtspRelay
+import com.fersaiyan.cyanbridge.media.rtsp.RtspDebugFlags
+import com.fersaiyan.cyanbridge.media.rtsp.lowLatencyLiveOptions
 import com.fersaiyan.cyanbridge.network.AndroidGlassesNetworkRoutes
 import com.fersaiyan.cyanbridge.network.GlassesNetworkSessionCoordinator
 import com.fersaiyan.cyanbridge.network.GlassesP2pNetworkMatch
@@ -691,6 +693,8 @@ class LivePreviewManager(
                 val relay = GlassesRtspRelay(
                     glassesIp, port, streamPath = "/$path", upstreamPlayRange = null,
                     log = { Log.i(TAG, "[RTSP relay] $it") },
+                    videoOnly = true,
+                    preferUdp = RtspDebugFlags.preferUdp(),
                 )
                 relay.startWhenPortFree() // A port collision is explicit, never a random-port fallback.
                 rtspRelay = relay
@@ -843,6 +847,7 @@ class LivePreviewManager(
             media.addOption(":live-caching=100")
             media.addOption(":drop-late-frames=true")
             media.addOption(":skip-frames=true")
+            lowLatencyLiveOptions.forEach(media::addOption)
             vlcPlayer.media = media
             media.release()
             vlcPlayer.setVolume(if (audioMuted) 0 else 100)

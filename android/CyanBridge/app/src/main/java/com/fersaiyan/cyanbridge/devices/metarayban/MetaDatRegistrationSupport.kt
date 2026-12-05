@@ -8,11 +8,16 @@ internal data class MetaDatReadiness(
     val bluetoothPermissionGranted: Boolean,
     val bluetoothEnabled: Boolean,
     val bondedDeviceCount: Int?,
-    /** Bonded devices advertising the Meta glasses service UUID: the check DAT uses for AVAILABLE. */
+    /**
+     * Bonded Meta glasses: the Meta glasses service UUID (the check DAT uses for AVAILABLE) or, when Android's cached
+     * service list lacks it, a default Meta glasses name ([bondedMetaByNameOnly] of them).
+     */
     val bondedMetaDeviceCount: Int?,
     val developerConfiguration: Boolean,
     /** The user picked "I use Developer Mode" on the setup screen (hybrid registration). */
     val developerModeChosen: Boolean = false,
+    /** Bonded glasses counted by name only: DAT itself may not see them yet. */
+    val bondedMetaByNameOnly: Int = 0,
 ) {
     /** Registration is expected to go through Developer Mode: a `"0"` app id, or the user's choice. */
     val developerPath: Boolean get() = developerConfiguration || developerModeChosen
@@ -41,8 +46,11 @@ internal fun resolveMetaAccessState(
     readiness: MetaDatReadiness,
     lastError: String?,
     registrationRejected: Boolean = false,
+    /** Meta AI returned but DAT stayed REGISTERING (see MetaRaybanManager.REGISTRATION_STALL_MS). */
+    registrationStalled: Boolean = false,
 ): MetaAccessState = when {
     !initialized -> if (lastError.isNullOrBlank()) MetaAccessState.UNKNOWN else MetaAccessState.FAILED
+    registrationStalled -> MetaAccessState.FAILED
     registrationState == MetaRaybanManager.RegistrationState.REGISTERED ||
         registrationState == MetaRaybanManager.RegistrationState.REGISTERING ||
         registrationState == MetaRaybanManager.RegistrationState.UNREGISTERING -> MetaAccessState.READY
@@ -57,7 +65,10 @@ internal fun metaDatSetupGuidance(
     availableDeviceCount: Int,
     readiness: MetaDatReadiness,
     registrationRejected: Boolean = false,
+    registrationStalled: Boolean = false,
 ): String? = when {
+    registrationStalled ->
+        "Meta AI returned without finishing CyanBridge's registration. Open Meta AI, check that the glasses are connected there, then tap Register again. If it happens again, send logs."
     registrationState == MetaRaybanManager.RegistrationState.REGISTERED && availableDeviceCount > 0 ->
         null
     registrationState == MetaRaybanManager.RegistrationState.REGISTERED && availableDeviceCount == 0 ->
@@ -77,6 +88,9 @@ internal fun metaDatSetupGuidance(
     registrationState == MetaRaybanManager.RegistrationState.UNAVAILABLE &&
         readiness.bondedMetaDeviceCount == 0 ->
         "No Meta glasses are paired with this phone. Pair your glasses in Meta AI, keep them powered on and nearby, then return to CyanBridge. Don't pair from CyanBridge's Bluetooth list."
+    registrationState == MetaRaybanManager.RegistrationState.UNAVAILABLE && readiness.bondedMetaByNameOnly > 0 &&
+        readiness.bondedMetaByNameOnly == readiness.bondedMetaDeviceCount ->
+        "Your Meta glasses seem paired with this phone, but Meta DAT does not see them yet. Open Meta AI, confirm the glasses are connected there, then return to CyanBridge and tap Register."
     registrationState == MetaRaybanManager.RegistrationState.UNAVAILABLE ->
         "Meta DAT does not see the paired glasses yet. Open Meta AI, confirm the glasses are connected there, then return to CyanBridge."
     else -> null

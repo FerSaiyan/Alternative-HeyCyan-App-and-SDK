@@ -31,16 +31,22 @@ object MeetingSparkNotesPreferences {
         MeetingSparkNotes.includeActionItems[context] = include
     }
 
-    fun getCloudModelId(context: Context): String = MeetingSparkNotes.cloudModelId[context]
+    fun isAutoProcess(context: Context): Boolean = MeetingSparkNotes.autoProcess[context]
 
-    fun setCloudModelId(context: Context, modelId: String) {
-        MeetingSparkNotes.cloudModelId[context] = modelId
+    fun setAutoProcess(context: Context, auto: Boolean) {
+        MeetingSparkNotes.autoProcess[context] = auto
     }
 
-    fun getMaxHistory(context: Context): Int = MeetingSparkNotes.maxHistory[context]
+    fun isLabelSpeakers(context: Context): Boolean = MeetingSparkNotes.labelSpeakers[context]
 
-    fun setMaxHistory(context: Context, count: Int) {
-        MeetingSparkNotes.maxHistory[context] = count
+    fun setLabelSpeakers(context: Context, label: Boolean) {
+        MeetingSparkNotes.labelSpeakers[context] = label
+    }
+
+    fun isIncludeTimestamps(context: Context): Boolean = MeetingSparkNotes.includeTimestamps[context]
+
+    fun setIncludeTimestamps(context: Context, include: Boolean) {
+        MeetingSparkNotes.includeTimestamps[context] = include
     }
 
     fun getCustomPrompt(context: Context): String = MeetingSparkNotes.customPrompt[context]

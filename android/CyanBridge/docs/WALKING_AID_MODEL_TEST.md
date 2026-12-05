@@ -3,7 +3,8 @@
 The self-hosted Linux CI runs the production Walking Aid LiteRT stack inside an x86_64 Android
 emulator. It executes all current local Walking Aid models rather than mocking inference:
 
-- YOLO11n TFLite detection.
+- YOLOX walking detector TFLite detection (the default detector since 2.6).
+- YOLO11n TFLite detection (installs from 2.5.x and older keep it).
 - YOLO-World quantized TFLite detection.
 - Depth Anything 3 Small FP16 TFLite depth estimation.
 - YOLO11 over EyeVue headless LibVLC video frames, with production rotation.
@@ -65,6 +66,56 @@ read-only instance, including a replaced app, is discarded when the instance exi
 The test fails on checksum drift, model initialization errors, unsupported tensor layouts, empty
 detections, malformed boxes, missing expected COCO classes, or invalid depth output. Timing and
 accelerator details are written to `build/hil/results/walking-aid-model-ci/`.
+
+## YOLOX walking detector (default since 2.6)
+
+YOLOX-S (Megvii, Apache-2.0) trained on a 40-class walking taxonomy: the 20 COCO classes Walking Aid already used plus
+stairs, door, pole, bollard, tree, trash can, traffic cone, road barrier, guard rail, manhole, crosswalk, tactile
+paving, electrical box, bicycle rack, street light, bus stop, traffic sign, elevator, escalator and handrail
+(`WalkingAidYoloxModels`). Training data: ROD v4, WOTR, an Open Images V7 subset and NavAble (39,000 images). On the
+6,086-image held-out set it scores AP 0.456 / AP50 0.663, against 0.129 / 0.208 for YOLO11n COCO (which has none
+of the 20 new classes; on the 20 shared classes the mean AP is 0.437 against 0.258).
+
+- Input `[1, 416, 416, 3]` RGB in [0, 1], the frame letterboxed top-left (grey 114 padding). Outputs, decoded in the
+  graph: boxes `[1, 3549, 4]` (corners in input pixels) and scores `[1, 3549, 40]`. The app takes the argmax class,
+  applies the score threshold and per-class NMS at IoU 0.65 (`YoloxDecoder`).
+- The labels keep the COCO names where YOLO11n has the same class (`car`, `truck`, `bus`, `potted plant`, ...), so the
+  reader, tracker, warnings and plurals work with either detector.
+- Files: public Hugging Face repo `Fertroll10/cyanbridge-npu-models`. `cpu_gpu/ANY/` holds the float graph with fp16
+  weights (GPU through LiteRtGpu, checked against the CPU, or XNNPACK CPU). NPU builds (LiteRT AOT, one partition,
+  every op on the NPU):
+  - `qualcomm/<SoC>/`: w8a16 (QAIRT 2.52, int16 I/O) for SM8450, SM8475, SM8550, SM8650, SM8750, SM8845, SM8850.
+  - `mediatek/<SoC>/`: the same w8a16 recipe and int16 I/O with the three box EXPs written as sigmoid(x)/sigmoid(-x)
+    (MediaTek runs EXP and NEG on the CPU, and `Accelerator.NPU` alone then fails). MT6989 was checked on a Galaxy
+    Tab S10+ (Device Run, the app's LiteRT 2.4.0 MediaTek dispatch, 6 real frames: every detection and class matches
+    the CPU run). MT6991, MT6993, MT6985, MT6983, MT6897, MT6878, MT8189, MT8171 and MT8188 are compile-only.
+    MT6877/MT6879 get the float graph (int16 convs stay on the CPU there), compile-only.
+  - `google_tensor/Tensor_G3..G6/`: the float graph with fp16 truncation (the w8a16 build drifted on Tensor), float
+    I/O, checked on Pixel 8 / 9 Pro Fold / 10 / 11 in an app process (Google Tensor SDK terms: no Tensor timings in
+    this repo or the HF repo).
+  - `samsung/E9965`, `samsung/E9955`: the float graph (Exynos AI LiteCore rejects int16 activations), compile-only.
+  - Not built: MT6853/MT6893 (no int16 or fp16 on their NPU), MT6886/MT6895 (rejected by the public NeuroPilot
+    compiler), Exynos 2400 and older (no LiteRT compiler target). Those phones run the GPU or CPU file.
+- Which file a download gets: when the wearer taps download (settings card or popup), `WalkingAidRemoteModels` reads
+  `walking_aid/models.json` on the repo's main branch, takes the commit main resolved to (`X-Repo-Commit`) and pins
+  every URL to it. It picks the NPU build for this exact SoC (whose runtime needs the app meets), else the GPU/CPU
+  file, downloads it with size + SHA-256 checks and records the commit and files in
+  `files/walking-aid-installs/yolox-s-walking-416.json` (`WalkingAidInstallRecords`); the detector runs the recorded
+  NPU build. Unreachable or broken manifest, or a model contract this app does not know: the built-in pinned list in
+  `WalkingAidYoloxModels` (the tested builds above). Installed files are never replaced: a newer manifest only
+  affects the next download. The manifest lists only tested builds (status device/AI Hub/emulation-verified, plus
+  SM8475 = the same Hexagon v69 as SM8450); compile-only builds are in the repo and join once a test passes.
+- Publishing (owner): `~/tools/npu-model-repo/publish_npu_models.py` writes the manifest. A new SoC build: add an
+  `extra_entries/*.json` entry, then `~/.hf-cli/venv/bin/python -I publish_npu_models.py --dry-run` and the same
+  without `--dry-run` plus `--freeze-uploaded`. Promote a compile-only build after a device test:
+  `--set-status <repo path>=device-verified`. New weights: new file names with `"weights": "2"` on every new entry,
+  and `--set-status <old path>=superseded` for the old GPU/CPU file and its NPU builds. A graph change (classes,
+  input size, outputs) needs a new contract number in the publisher and in `WalkingAidRemoteModels`.
+- AI Hub (embedded QNN context, real frames, every detection's class matches the CPU run, max score difference
+  0.026): S23 Ultra (SM8550) 2.30 ms, S24 Ultra (SM8650) 1.57 ms, S25 Ultra (SM8750) 1.08 ms, S26 Ultra (SM8850)
+  0.89 ms median. SM8450 and SM8845: x86 HTP emulation on 40 frames. SM8475: compile only.
+- Real-model CI phase `yolox` (`realModel_runYoloxOnGlassesLikeJpegs`): the same JPEGs; YOLOX has no `tie` class,
+  so `zidane.jpg` only needs a person.
 
 ## Qualcomm NPU detector (opt-in build)
 
@@ -139,3 +190,30 @@ Sustained use (`-e yolo_soak_seconds 90`, host sampling `dumpsys meminfo` and te
 
 The 200-image runs take 8 s (YOLO11n) and 65 s (YOLO-World) on the phone, vs hours in
 the x86 emulator, so use the phone when one is attached.
+
+## End-to-end sessions (WalkingAidSessionE2eTest)
+
+Whole Walking Aid sessions on the emulator, with a recorded clip in place of the glasses' stream
+(`WalkingAidTestHooks.videoPath`, debug builds only). Only the transport changes: LibVLC headless frames,
+the detector, tracking, Explore narration, PP-OCR, speech, the goal question, "Answer only my voice" and the
+production Pro relay (CI Pro account) are the real ones.
+
+| Session | Clip | What it checks |
+|---|---|---|
+| bus (Explore) | `session_bus.mp4`, 60 s: head turn right over a street and back, then a 545 TRABALHADOR and a 216 CABRAL bus approaching (plates and fleet numbers on the fronts) | goal "bus to Cabral"; people described at most twice despite the head turn; no worn accessories; ≥ 0.7 s between descriptions and ≤ 24 per minute; Cabral announced only once its bus is in view, Trabalhador never; no plate or fleet number spoken; another voice's mid-session question blocked with no AI request; the wearer's "What is in front of me?" answered from Walking Aid's newest frame; Walking Aid silent while the assistant listens or answers |
+| ride | `session_ride.mp4`, 52 s: street, a black car JPQ9870, then the silver Renault Duster AYO9034 | an Uber-style notification ("Renault Duster prata • AYO9034") parsed; another voice's goal answer gets "Not your voice" and the wearer is asked again; the ride described at the start (car, colour, plate) and announced only when the Duster is in view |
+| popup (WalkingAidRideAccessTest) | the settings row | turning on ride and bus help without notification access opens the access dialog; the row shows the state |
+
+```bash
+bash tools/hil/run_walking_aid_e2e.sh <emulator-serial> [testMethod]
+```
+
+The runner checks the clips against `tools/hil/walking_aid_e2e_clips.tsv` (build them with
+`tools/hil/make_walking_aid_e2e_clips.py <photos> ~/.cache/cyanbridge/walking-aid-e2e`; the photos are listed in
+its docstring), stages the YOLOX walking detector (`WALKING_AID_E2E_DETECTOR=yolo11n` stages YOLO11n instead and,
+on a read-only emulator, removes YOLOX for a comparison run) and the clips, links the CI Pro account, runs the test and writes
+`build/hil/results/walking-aid-e2e/`: one `<session>.jsonl` timeline per session, `report.md` (what was said when,
+in clip time, pace statistics, detection-to-speech latency, questions) and `<session>_review.mp4` (the clip with
+the speech as subtitles and synthesized audio at the moments it was spoken). Without clips or a Pro token it
+prints SKIP and exits 0. Each run makes two Pro questions plus, on emulators without an on-device recognizer, two
+relay transcriptions of the goal answers.

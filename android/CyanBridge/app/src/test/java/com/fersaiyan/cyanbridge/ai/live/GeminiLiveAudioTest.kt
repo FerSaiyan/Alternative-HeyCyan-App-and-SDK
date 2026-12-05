@@ -19,4 +19,22 @@ class GeminiLiveAudioTest {
         assertEquals(0, output.first().toInt())
         assertEquals(900, output[2].toInt())
     }
+
+    @Test
+    fun `audio before setup is kept in order, copied and capped to the newest packets`() {
+        val buffer = GeminiLivePreSetupAudio(maxBytes = 4)
+        val sent = mutableListOf<Int>()
+        val reused = byteArrayOf(1, 1)
+        buffer.add(reused)
+        reused.fill(9) // capture buffers are reused
+        buffer.add(byteArrayOf(3, 3))
+        buffer.drain { sent += it[0].toInt() }
+        assertEquals(listOf(1, 3), sent)
+
+        sent.clear()
+        listOf(5, 6, 7).forEach { buffer.add(byteArrayOf(it.toByte(), 0)) }
+        buffer.drain { sent += it[0].toInt() }
+        assertEquals(listOf(6, 7), sent)
+        assertEquals(true, buffer.isEmpty)
+    }
 }

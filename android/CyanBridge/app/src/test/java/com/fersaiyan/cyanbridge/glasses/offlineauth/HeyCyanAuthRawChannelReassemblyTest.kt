@@ -5,19 +5,19 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
- 
-
-
-
+/**
+ * Replies longer than the link's notification size arrive split. Seen on a test rig (20-byte notifications):
+ * the cmd-0x47 capability reply (22 bytes on current units) came split, the app never matched it and the unlock timed out.
+ */
 class HeyCyanAuthRawChannelReassemblyTest {
     private fun hex(s: String) = s.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 
-    private val capReply = hex("bc470f0080230100000000000000000000000000d0")
+    private val capReply = hex("bc47100046920109010081004000d000000000000000")
     private val nak = hex("bc410100ff4103")
 
     @Before
     fun clear() {
-         
+        // A complete frame resets any buffered fragment.
         HeyCyanAuthRawChannel.reassemble(nak)
     }
 

@@ -5,6 +5,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class RtspWireTest {
@@ -64,5 +65,32 @@ class RtspWireTest {
         assertFailsWith<RtspFormatException> {
             RtspDescription.parse(RtspMessage(listOf("RTSP/1.0 200 OK"), "v=0\r\n".encodeToByteArray()), "rtsp://h/x", ::join)
         }
+    }
+
+    @Test
+    fun videoOnlyDropsAudioAndRenumbersLocalTracks() {
+        // Audio first, so the kept video track must become track1 locally.
+        val sdp = listOf(
+            "v=0", "o=- 1 1 IN IP4 192.168.49.207", "s=Nvt RTSP", "c=IN IP4 192.168.49.207", "t=0 0", "a=control:*",
+            "m=audio 0 RTP/AVP 97", "a=rtpmap:97 MPEG4-GENERIC/16000", "a=control:trackID=1",
+            "m=video 0 RTP/AVP 96", "a=rtpmap:96 H264/90000", "a=fmtp:96 packetization-mode=1", "a=control:trackID=2",
+        ).joinToString("\r\n", postfix = "\r\n")
+        val parsed = RtspDescription.parse(
+            RtspMessage(listOf("RTSP/1.0 200 OK", "Content-Base: rtsp://192.168.49.207/xxx.mov/"), rtspAsciiBytes(sdp)),
+            "rtsp://192.168.49.207/xxx.mov",
+        ) { base, control -> base + control }
+        val video = parsed.videoOnly()
+        assertEquals(1, video.tracks.size)
+        assertEquals("video", video.tracks[0].mediaType)
+        assertEquals("rtsp://192.168.49.207/xxx.mov/trackID=2", video.tracks[0].controlUrl)
+        assertEquals(2, video.tracks[0].rtpChannel) // Upstream interleaved channels are unchanged.
+        val local = rtspAsciiString(video.localSdp)
+        assertFalse(local.contains("m=audio"))
+        assertFalse(local.contains("MPEG4-GENERIC"))
+        assertTrue(local.contains("m=video 0 RTP/AVP 96\r\na=rtpmap:96 H264/90000\r\na=fmtp:96 packetization-mode=1\r\na=control:track1"))
+        assertTrue(local.contains("c=IN IP4 127.0.0.1"))
+        assertEquals(parsed.aggregateUrl, video.aggregateUrl)
+        // Video-only sources are returned unchanged.
+        assertSame(video, video.videoOnly())
     }
 }

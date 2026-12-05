@@ -10,6 +10,7 @@ import com.fersaiyan.cyanbridge.devices.eyevue.EyevueManager
 import com.fersaiyan.cyanbridge.devices.mentra.MentraLiveManager
 import com.fersaiyan.cyanbridge.devices.mentra.MentraPhotoCapture
 import com.fersaiyan.cyanbridge.devices.metarayban.MetaRaybanManager
+import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsLinkTuning
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsLocalHotspot
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsMediaItem
@@ -75,7 +76,9 @@ internal class MetaQuestionPhoto(
 
 /**
  * The common shape of a native AI photo: refuse while one runs, open the ask window, transfer on
- * IO and hand the file over (or clear the question and explain the failure).
+ * IO and hand the file over (or clear the question and explain the failure). [photoFirst] opens
+ * the ask window (and so the headset microphone) only once the photo is in, for links that slow
+ * down while the microphone shares the radio.
  */
 private fun QuestionPhotoSource.captureNative(
     busy: AtomicBoolean,
@@ -88,6 +91,10 @@ private fun QuestionPhotoSource.captureNative(
     imageSource: ImageQuestionSource,
     failureMessage: (Exception) -> String,
     takePhoto: suspend () -> ByteArray,
+    photoFirst: Boolean = false,
+    /** Photo first with transfer events: the ask window opens at the first packet (when [earlyAsk]) or the complete image. */
+    takePhotoWithEvents: (suspend (com.fersaiyan.cyanbridge.glasses.NativeGlassesPhotoCapture.PhotoEvents) -> ByteArray)? = null,
+    earlyAsk: Boolean = false,
 ) {
     if (!busy.compareAndSet(false, true)) {
         Log.i("AIHijack", "[$sourceTag] $family AI photo capture already in progress")
@@ -96,15 +103,42 @@ private fun QuestionPhotoSource.captureNative(
 
     requests.prepareForLockScreen()
     requests.beginForegroundWork(foregroundStatus)
-    requests.startAskWindow(offerSpokenQuestion)
+    if (photoFirst) {
+        Log.i("ImageQuestionAudio", "[$sourceTag] $family photo first: question window opens after the photo")
+    } else {
+        requests.startAskWindow(offerSpokenQuestion)
+    }
     val startedAt = System.currentTimeMillis()
     val context = requests.context
+    val askOpened = AtomicBoolean(false)
+    fun openAsk(why: String) {
+        if (!photoFirst || !askOpened.compareAndSet(false, true)) return
+        Log.i("ImageQuestionAudio", "[$sourceTag] $why after ${System.currentTimeMillis() - startedAt} ms; opening the question window")
+        requests.scope.launch(Dispatchers.Main) { requests.startAskWindow(offerSpokenQuestion, settleMs = 0L) }
+    }
+    val transferDone = QuestionPhotoTransfers.begin()
     requests.scope.launch(Dispatchers.IO) {
         try {
-            val imageBytes = takePhoto()
+            val imageBytes = if (photoFirst && takePhotoWithEvents != null) {
+                takePhotoWithEvents(
+                    com.fersaiyan.cyanbridge.glasses.NativeGlassesPhotoCapture.PhotoEvents(
+                        // The headset route takes ~1 s to come up; a push transfer is ~0.5 s, so start it now.
+                        onFirstPacket = { if (earlyAsk) openAsk("First photo packet") },
+                        onImage = {
+                            transferDone()
+                            openAsk("Photo complete")
+                        },
+                    ),
+                )
+            } else takePhoto()
+            transferDone()
             val imageFile = File(context.cacheDir, "${filePrefix}_${System.currentTimeMillis()}.jpg")
             imageFile.writeBytes(imageBytes)
             withContext(Dispatchers.Main) {
+                if (photoFirst && askOpened.compareAndSet(false, true)) {
+                    Log.i("ImageQuestionAudio", "[$sourceTag] Photo in after ${System.currentTimeMillis() - startedAt} ms; opening the question window")
+                    requests.startAskWindow(offerSpokenQuestion, settleMs = 0L)
+                }
                 requests.onPhotoReady(
                     imagePath = imageFile.absolutePath,
                     source = imageSource,
@@ -119,6 +153,7 @@ private fun QuestionPhotoSource.captureNative(
                 Toast.makeText(context, failureMessage(error), Toast.LENGTH_LONG).show()
             }
         } finally {
+            transferDone()
             busy.set(false)
         }
     }
@@ -186,6 +221,10 @@ internal class TuneBudsQuestionPhoto(
             imageSource = ImageQuestionSource.FAST_PREVIEW,
             failureMessage = { it.message ?: "TuneBuds photo capture failed" },
             takePhoto = { manager.capturePhotoForAi() },
+            // The headset (SCO) microphone shares the radio with the photo transfer.
+            photoFirst = TuneBudsLinkTuning.photoFirst(),
+            takePhotoWithEvents = { events -> manager.capturePhotoForAi(events = events) },
+            earlyAsk = TuneBudsLinkTuning.earlySco(),
         )
     }
 
@@ -212,6 +251,8 @@ internal class TuneBudsQuestionPhoto(
 
         requests.prepareForLockScreen()
         requests.beginForegroundWork("Capturing high-resolution image from TuneBuds glasses")
+        // The ask window opens now; its headset route waits for the Wi-Fi download (QuestionPhotoTransfers).
+        val transferDone = QuestionPhotoTransfers.begin()
         requests.startAskWindow(offerSpokenQuestion)
         val startedAt = System.currentTimeMillis()
         requests.scope.launch(Dispatchers.IO) {
@@ -250,6 +291,7 @@ internal class TuneBudsQuestionPhoto(
                         lease.ensureActive()
                         val imageFile = File(context.cacheDir, "TuneBuds_AI_HQ_${System.currentTimeMillis()}.jpg")
                         downloaded.copyTo(imageFile, overwrite = true)
+                        transferDone()
                         withContext(Dispatchers.Main) {
                             requests.onPhotoReady(
                                 imagePath = imageFile.absolutePath,
@@ -277,6 +319,7 @@ internal class TuneBudsQuestionPhoto(
                     ).show()
                 }
             } finally {
+                transferDone()
                 busy.set(false)
             }
         }

@@ -7,6 +7,7 @@ import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
 import com.fersaiyan.cyanbridge.devices.meizumyvu.MeizuMyvuManager
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardAction
+import com.fersaiyan.cyanbridge.ui.AutoPairManager
 
 /** Meizu MYVU display glasses over [MeizuMyvuManager] (BLE pairing, RFCOMM relay). */
 internal class MeizuMyvuGlasses(context: GlassesDeviceContext) :
@@ -20,27 +21,36 @@ internal class MeizuMyvuGlasses(context: GlassesDeviceContext) :
         }
 
         override fun reconnect() {
+            AutoPairManager.setAutoReconnectSuppressed(false, reason = "user_reconnect_button")
             DeviceProfileStore.loadLastSelected(activity)?.macAddress?.let {
                 manager.connect(it, activity, userInitiated = true)
             } ?: activity.startActivity(AppRoute.DEVICE_BIND.intent(activity))
         }
 
-        override fun disconnect() {
-            manager.disconnect()
-        }
+        override fun disconnect() = userDisconnect()
     }
 
     override val runsForegroundConnectionService: Boolean = true
+
+    /**
+     * Stopping drops the link, and that ACL event used to restart the connection a
+     * second later (field log: stop 19:14:30.65, auto-pair start 19:14:31.70).
+     */
+    private fun userDisconnect() {
+        AutoPairManager.setAutoReconnectSuppressed(true, reason = "user_disconnect_button")
+        manager.disconnect()
+    }
 
     /** The MYVU panel: connection, test notification and teleprompter, clock and brightness. */
     override fun handlePanelAction(action: GlassesDashboardAction): Boolean {
         when (action) {
             GlassesDashboardAction.MeizuConnect -> {
+                AutoPairManager.setAutoReconnectSuppressed(false, reason = "user_reconnect_button")
                 DeviceProfileStore.loadLastSelected(activity)?.macAddress?.let {
                     manager.connect(it, activity, userInitiated = true)
                 } ?: Toast.makeText(activity, "Select MYVU glasses from Scan first", Toast.LENGTH_LONG).show()
             }
-            GlassesDashboardAction.MeizuDisconnect -> manager.disconnect()
+            GlassesDashboardAction.MeizuDisconnect -> userDisconnect()
             GlassesDashboardAction.MeizuSendTestNotification -> manager.sendTestNotification()
             GlassesDashboardAction.MeizuShowTestTeleprompter -> manager.showTeleprompter(
                 "CyanBridge",

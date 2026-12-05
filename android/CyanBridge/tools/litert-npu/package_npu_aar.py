@@ -4,8 +4,9 @@
 Contents, all from a single QAIRT version (see docs/NPU_ON_DEVICE.md):
 - LiteRT CompiledModel classes (com.google.ai.edge.litert, without the AI-pack
   ModelProvider/ModelSelector/deployment classes that need Guava and Play AI
-  delivery) and their natives (liblitert_jni.so, libLiteRt.so). The Interpreter
-  classes are left out so the app can keep litert:1.4.2 (NNAPI/GPU delegates).
+  delivery) and their natives (liblitert_jni.so, libLiteRt.so). Since the app moved
+  to Maven litert 2.4.0 (2026-11-24), app/build.gradle drops these copies from the
+  AAR at build time (npuAarWithoutLiteRt), so their LiteRT version must match.
 - libLiteRtDispatch_Qualcomm.so from litert-npu-runtime-qualcomm (same LiteRT
   version; LiteRT-LM Backend.NPU loads it from nativeLibraryDir too).
 - QNN runtime from the QAIRT SDK the dispatch library was built against:

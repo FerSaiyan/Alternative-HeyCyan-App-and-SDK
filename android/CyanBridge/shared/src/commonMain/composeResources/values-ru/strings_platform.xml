@@ -1,5 +1,5 @@
 <resources>
     <!-- Platforms without Tasker (iOS). -->
     <string name="dashboard_custom_provider_no_tasker">Local / Pro</string>
-    <string name="settings_provider_description_no_tasker">Выберите провайдера для режима Local / Pro на экране «Очки».</string>
+    <string name="settings_provider_description_no_tasker">Выберите, кто отвечает на вопросы очков: ИИ-модель на этом телефоне (скажите «Запусти Live» для бесплатного Gemini Live) или Pro.</string>
 </resources>

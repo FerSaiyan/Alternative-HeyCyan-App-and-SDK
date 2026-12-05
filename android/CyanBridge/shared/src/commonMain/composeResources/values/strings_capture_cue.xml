@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Capture-cue options (recording light / camera sound off): accessibility only, checked by a person. -->
+    <string name="capture_cue_note">Only for blind and low-vision users whose use case is accessibility. A person checks each request before anything is built. After you send it, email proof of your visual impairment to suporte_tech@cyanbridgelabs.com with your request code. You are responsible for making sure this is legal where you use the glasses.</string>
+    <string name="capture_cue_attest">I am blind or have low vision and need this. Turning these off is legal where I'll use the glasses.</string>
+    <string name="capture_cue_country">Country where you'll use the glasses</string>
+</resources>

@@ -12,13 +12,19 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.fersaiyan.cyanbridge.R
+import com.fersaiyan.cyanbridge.ai.router.MediaInferenceRoutingPolicy
+import com.fersaiyan.cyanbridge.ai.transcription.parakeet.ParakeetModels
+import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionPreferences
+import com.fersaiyan.cyanbridge.shared.settings.AgentProviderType
 import com.fersaiyan.cyanbridge.plugins.settings.PluginCustomInstructionsCard
 import com.fersaiyan.cyanbridge.plugins.settings.PluginFilterChip
-import com.fersaiyan.cyanbridge.plugins.settings.PluginHistoryCard
 import com.fersaiyan.cyanbridge.plugins.settings.PluginSettingsCard
 import com.fersaiyan.cyanbridge.plugins.settings.PluginSettingsScaffold
 import com.fersaiyan.cyanbridge.plugins.settings.PluginSettingsSectionTitle
@@ -33,7 +39,11 @@ class MeetingSparkNotesSettingsDestination : NavScreen() {
 
     internal val viewModel by nativePluginViewModel(MeetingSparkNotes) { store, catalog, host ->
         val app = applicationContext
-        MeetingSparkNotesSettingsViewModel(store, catalog, host) { MeetingSparkNotesService.summarize(app) }
+        MeetingSparkNotesSettingsViewModel(
+            store, catalog, host,
+            summarizeCurrentMeeting = { MeetingNotesWorker.enqueue(app) },
+            transcriberLabel = { meetingTranscriberLabel(app) },
+        )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,6 +71,44 @@ fun MeetingSparkNotesSettingsScreen(
                 label = stringResource(R.string.compose_meeting_enabled),
                 checked = state.enabled,
                 onCheckedChange = viewModel::onEnabledChange,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            PluginNote(stringResource(R.string.compose_meeting_saved_where))
+            val transcriber = remember { viewModel.transcriberLabel() }
+            val context = androidx.compose.ui.platform.LocalContext.current
+            androidx.compose.runtime.LaunchedEffect(state.enabled, state.labelSpeakers) {
+                MeetingTranscriber.prefetchSpeakerModel(context.applicationContext)
+            }
+            if (transcriber.isNotBlank()) PluginNote(transcriber)
+        }
+
+        ParakeetProcessorsSection()
+
+        // Section: when a recording ends
+        PluginSettingsSectionTitle(stringResource(R.string.compose_meeting_when_ends))
+        PluginSettingsCard {
+            PluginSwitchRow(
+                label = stringResource(R.string.compose_meeting_auto_process),
+                checked = state.autoProcess,
+                onCheckedChange = viewModel::onAutoProcessChange,
+            )
+            PluginNote(stringResource(R.string.compose_meeting_auto_process_note))
+        }
+
+        // Section: transcript
+        PluginSettingsSectionTitle(stringResource(R.string.compose_meeting_transcript))
+        PluginSettingsCard {
+            PluginSwitchRow(
+                label = stringResource(R.string.compose_meeting_label_speakers),
+                checked = state.labelSpeakers,
+                onCheckedChange = viewModel::onLabelSpeakersChange,
+            )
+            PluginNote(stringResource(R.string.compose_meeting_label_speakers_note))
+            Spacer(modifier = Modifier.height(8.dp))
+            PluginSwitchRow(
+                label = stringResource(R.string.compose_meeting_timestamps),
+                checked = state.includeTimestamps,
+                onCheckedChange = viewModel::onTimestampsChange,
             )
         }
 
@@ -127,17 +175,6 @@ fun MeetingSparkNotesSettingsScreen(
             onValueChange = viewModel::onCustomPromptChange,
         )
 
-        // Section: History
-        PluginSettingsSectionTitle(stringResource(R.string.compose_meeting_history))
-        PluginHistoryCard(
-            maxHistoryLabel = stringResource(R.string.compose_max_stored_summaries, state.maxHistory),
-            maxHistory = state.maxHistory,
-            valueRange = 10f..200f,
-            steps = 18,
-            onMaxHistoryChange = viewModel::onMaxHistoryChange,
-            onClearHistory = viewModel::onClearHistory,
-        )
-
         // Section: Actions
         PluginSettingsSectionTitle(stringResource(R.string.compose_actions))
         PluginSettingsCard {
@@ -152,4 +189,72 @@ fun MeetingSparkNotesSettingsScreen(
 
         Spacer(modifier = Modifier.height(32.dp))
     }
+}
+
+/**
+ * On a phone with a Parakeet NPU build: which encoder files to keep (NPU with a CPU backup, NPU only, CPU only).
+ * Hidden when meetings aren't transcribed by Parakeet here or the phone has no NPU build (it then uses the CPU).
+ */
+@Composable
+private fun ParakeetProcessorsSection() {
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val shown = remember { parakeetTranscribes(context) && ParakeetModels.hasNpuBuild(context) }
+    if (!shown) return
+    val (npuBytes, cpuBytes, decoderBytes) = remember { ParakeetModels.sizes(context) }
+    var choice by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(ParakeetModels.processors(context)) }
+    fun size(bytes: Long) = android.text.format.Formatter.formatShortFileSize(context, bytes + decoderBytes)
+    PluginSettingsSectionTitle(stringResource(R.string.compose_meeting_processor_title))
+    PluginSettingsCard {
+        androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                ParakeetModels.Processors.NPU_WITH_CPU_BACKUP to stringResource(R.string.compose_meeting_processor_npu_backup, size(npuBytes + cpuBytes)),
+                ParakeetModels.Processors.NPU_ONLY to stringResource(R.string.compose_meeting_processor_npu_only, size(npuBytes)),
+                ParakeetModels.Processors.CPU_ONLY to stringResource(R.string.compose_meeting_processor_cpu_only, size(cpuBytes)),
+            ).forEach { (option, label) ->
+                PluginFilterChip(
+                    selected = choice == option,
+                    onClick = {
+                        if (choice != option) {
+                            choice = option
+                            ParakeetModels.setProcessors(context, option)
+                        }
+                    },
+                    label = label,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        PluginNote(stringResource(R.string.compose_meeting_processor_note))
+        if (choice == ParakeetModels.Processors.NPU_WITH_CPU_BACKUP) {
+            val ready = remember(choice) { ParakeetModels.cpuBackupInstalled(context) }
+            PluginNote(stringResource(if (ready) R.string.compose_meeting_processor_backup_ready else R.string.compose_meeting_processor_backup_pending))
+        }
+    }
+}
+
+/** Whether this phone's meetings in the app language go to Parakeet (local transcription, supported language). */
+private fun parakeetTranscribes(context: android.content.Context): Boolean {
+    if (MediaInferenceRoutingPolicy.resolve(context) != AgentProviderType.LOCAL_AGENT) return false
+    val language = ImageQuestionPreferences.get(context).appLanguageTag.ifBlank { java.util.Locale.getDefault().toLanguageTag() }
+    return ParakeetModels.supports(language)
+}
+
+@Composable
+private fun PluginNote(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** Which transcriber this phone uses for meetings ([MeetingTranscriber]), for the settings screen. */
+internal fun meetingTranscriberLabel(context: android.content.Context): String {
+    val what = if (MediaInferenceRoutingPolicy.resolve(context) == AgentProviderType.LOCAL_AGENT) {
+        val language = ImageQuestionPreferences.get(context).appLanguageTag.ifBlank { java.util.Locale.getDefault().toLanguageTag() }
+        if (ParakeetModels.supports(language)) {
+            context.getString(R.string.compose_meeting_transcriber_parakeet, ParakeetModels.plan(context).encoder.name)
+        } else {
+            context.getString(R.string.compose_meeting_transcriber_gemma)
+        }
+    } else {
+        context.getString(R.string.compose_meeting_transcriber_cloud)
+    }
+    return context.getString(R.string.compose_meeting_transcriber, what)
 }

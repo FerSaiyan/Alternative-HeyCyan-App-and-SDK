@@ -5,6 +5,14 @@ import android.os.Build
 import android.util.Log
 import com.fersaiyan.cyanbridge.BuildConfig
 import com.fersaiyan.cyanbridge.agent.ProSubscriptionServerPrefs
+import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
+import com.fersaiyan.cyanbridge.glasses.GlassesWifiChipInfo
+import com.fersaiyan.cyanbridge.shared.devices.firmware.FirmwareCensus
+import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs.GlassesCensus
+import com.fersaiyan.cyanbridge.shared.prefs.edit
+import com.fersaiyan.cyanbridge.shared.prefs.get
+import com.fersaiyan.cyanbridge.shared.prefs.set
+import com.fersaiyan.cyanbridge.ui.MyApplication
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,6 +35,12 @@ object AnalyticsClient {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val heartbeatInFlight = AtomicBoolean(false)
     private val acquisitionInFlight = AtomicBoolean(false)
+    private val glassesSnapshotInFlight = AtomicBoolean(false)
+    private val syncCensusInFlight = AtomicBoolean(false)
+    private val syncCountsLock = Any()
+    private val firmwareCensusInFlight = AtomicBoolean(false)
+    private val firmwareCountsLock = Any()
+    private const val CENSUS_PATH = "/api/analytics/glasses-census"
 
     fun recordDailyHeartbeat(context: Context) {
         val appContext = context.applicationContext
@@ -101,6 +115,208 @@ object AnalyticsClient {
             }
         }
     }
+
+    /**
+     * Anonymous glasses usage census: the last selected/connected glasses' family, Bluetooth name
+     * and BLE/Wi-Fi firmware. Opt-out respected ([AnalyticsPreferences.isSharingEnabled]); deduped by
+     * content hash and sent at most once per UTC day, like the heartbeat. No MAC, email or name.
+     * See docs/GLASSES_CENSUS.md on the website.
+     */
+    fun recordGlassesSnapshot(context: Context) {
+        val appContext = context.applicationContext
+        if (!AnalyticsPreferences.isSharingEnabled(appContext)) return
+        val profile = DeviceProfileStore.loadLastSelected(appContext) ?: return
+        val app = runCatching { MyApplication.getInstance() }.getOrNull()
+
+        val snapshot = JSONObject()
+            .put("family", profile.selectedClass.name)
+            .put("selected_class", profile.selectedClass.name)
+            .put("detected_class", profile.detectedClass.name)
+            .put("aqc_mode", DeviceProfileStore.isAqcMode(appContext, profile.macAddress))
+            .putOpt("ble_name", profile.advertisedName.cleanField())
+            .putOpt("ble_firmware", app?.firmwareVersion.cleanField())
+            .putOpt("ble_hardware", app?.hardwareVersion.cleanField())
+            .putOpt("wifi_firmware", GlassesWifiChipInfo.firmwareVersion.cleanField())
+            .putOpt("wifi_hardware", GlassesWifiChipInfo.hardwareVersion.cleanField())
+
+        val today = utcDay()
+        val hash = snapshot.toString().hashCode().toString()
+        if (GlassesCensus.lastSnapshotDay[appContext] == today && GlassesCensus.lastSnapshotHash[appContext] == hash) {
+            return
+        }
+        if (!glassesSnapshotInFlight.compareAndSet(false, true)) return
+
+        scope.launch {
+            try {
+                val body = JSONObject()
+                    .put("installation_id", InstallationIdentity.getOrCreate(appContext))
+                    .put("app_version", BuildConfig.VERSION_NAME)
+                    .put("platform", "android")
+                    .put("snapshot", snapshot)
+                if (postJson(appContext, CENSUS_PATH, body) in 200..299) {
+                    GlassesCensus.edit(appContext) {
+                        this[GlassesCensus.lastSnapshotDay] = today
+                        this[GlassesCensus.lastSnapshotHash] = hash
+                    }
+                }
+            } catch (_: Exception) {
+                // Analytics must never interfere with the app; the snapshot retries next session.
+            } finally {
+                glassesSnapshotInFlight.set(false)
+            }
+        }
+    }
+
+    /**
+     * Count one media-sync attempt for the flow/outcome census. Increments a local batch (keyed by
+     * flow + family + outcome + fallback) and then tries to upload it. Opt-out respected.
+     */
+    fun recordSyncAttempt(
+        context: Context,
+        flow: String,
+        family: String,
+        success: Boolean,
+        hotspotFallback: Boolean,
+    ) {
+        val appContext = context.applicationContext
+        if (!AnalyticsPreferences.isSharingEnabled(appContext)) return
+        val outcome = if (success) "success" else "failure"
+        val key = "$flow|$family|$outcome|${if (hotspotFallback) 1 else 0}"
+        synchronized(syncCountsLock) {
+            val counts = parseCounts(GlassesCensus.pendingSyncCounts[appContext])
+            counts.put(key, counts.optInt(key, 0) + 1)
+            GlassesCensus.pendingSyncCounts[appContext] = counts.toString()
+        }
+        flushSyncCensus(appContext)
+    }
+
+    /** Upload the batched media-sync counts, if any; clears exactly what was sent on success. */
+    fun flushSyncCensus(context: Context) {
+        val appContext = context.applicationContext
+        if (!AnalyticsPreferences.isSharingEnabled(appContext)) return
+        val sent = synchronized(syncCountsLock) { parseCounts(GlassesCensus.pendingSyncCounts[appContext]) }
+        if (sent.length() == 0) return
+        if (!syncCensusInFlight.compareAndSet(false, true)) return
+
+        scope.launch {
+            try {
+                val countsArray = JSONArray()
+                sent.keys().forEach { key ->
+                    val parts = key.split("|")
+                    if (parts.size == 4) {
+                        countsArray.put(
+                            JSONObject()
+                                .put("flow", parts[0])
+                                .put("family", parts[1])
+                                .put("outcome", parts[2])
+                                .put("hotspot_fallback", parts[3] == "1")
+                                .put("count", sent.optInt(key, 0)),
+                        )
+                    }
+                }
+                if (countsArray.length() == 0) return@launch
+                val body = JSONObject()
+                    .put("installation_id", InstallationIdentity.getOrCreate(appContext))
+                    .put("app_version", BuildConfig.VERSION_NAME)
+                    .put("platform", "android")
+                    .put("sync_counts", countsArray)
+                if (postJson(appContext, CENSUS_PATH, body) in 200..299) {
+                    // Subtract only what we uploaded; counts added mid-flight stay queued.
+                    synchronized(syncCountsLock) {
+                        val latest = parseCounts(GlassesCensus.pendingSyncCounts[appContext])
+                        sent.keys().forEach { key ->
+                            val remaining = latest.optInt(key, 0) - sent.optInt(key, 0)
+                            if (remaining > 0) latest.put(key, remaining) else latest.remove(key)
+                        }
+                        GlassesCensus.pendingSyncCounts[appContext] = latest.toString()
+                    }
+                }
+            } catch (_: Exception) {
+                // Keep the queued counts for a later session.
+            } finally {
+                syncCensusInFlight.set(false)
+            }
+        }
+    }
+
+    /**
+     * Count one firmware-update census event. [phase] is [FirmwareCensus.PHASE_UPDATE] (did the OTA
+     * finish) or [FirmwareCensus.PHASE_RECONNECT] (did the glasses come back on the new build);
+     * [outcome] is [FirmwareCensus.OUTCOME_SUCCESS]/[FirmwareCensus.OUTCOME_FAILURE]. Keyed only by
+     * non-identifying version strings — no MAC or name. Opt-out respected.
+     */
+    fun recordFirmwareAttempt(
+        context: Context,
+        base: String,
+        target: String,
+        phase: String,
+        outcome: String,
+        family: String = FirmwareCensus.FAMILY_HEYCYAN,
+    ) {
+        val appContext = context.applicationContext
+        if (!AnalyticsPreferences.isSharingEnabled(appContext)) return
+        val key = FirmwareCensus.countKey(family, base, target, phase, outcome)
+        synchronized(firmwareCountsLock) {
+            val counts = parseCounts(GlassesCensus.pendingFirmwareCounts[appContext])
+            counts.put(key, counts.optInt(key, 0) + 1)
+            GlassesCensus.pendingFirmwareCounts[appContext] = counts.toString()
+        }
+        flushFirmwareCensus(appContext)
+    }
+
+    /** Upload the batched firmware-update counts, if any; clears exactly what was sent on success. */
+    fun flushFirmwareCensus(context: Context) {
+        val appContext = context.applicationContext
+        if (!AnalyticsPreferences.isSharingEnabled(appContext)) return
+        val sent = synchronized(firmwareCountsLock) { parseCounts(GlassesCensus.pendingFirmwareCounts[appContext]) }
+        if (sent.length() == 0) return
+        if (!firmwareCensusInFlight.compareAndSet(false, true)) return
+
+        scope.launch {
+            try {
+                val countsArray = JSONArray()
+                sent.keys().forEach { key ->
+                    FirmwareCensus.parseCountKey(key)?.let { fields ->
+                        countsArray.put(
+                            JSONObject()
+                                .put("family", fields.family)
+                                .put("base", fields.base)
+                                .put("target", fields.target)
+                                .put("phase", fields.phase)
+                                .put("outcome", fields.outcome)
+                                .put("count", sent.optInt(key, 0)),
+                        )
+                    }
+                }
+                if (countsArray.length() == 0) return@launch
+                val body = JSONObject()
+                    .put("installation_id", InstallationIdentity.getOrCreate(appContext))
+                    .put("app_version", BuildConfig.VERSION_NAME)
+                    .put("platform", "android")
+                    .put("firmware_counts", countsArray)
+                if (postJson(appContext, CENSUS_PATH, body) in 200..299) {
+                    // Subtract only what we uploaded; counts added mid-flight stay queued.
+                    synchronized(firmwareCountsLock) {
+                        val latest = parseCounts(GlassesCensus.pendingFirmwareCounts[appContext])
+                        sent.keys().forEach { key ->
+                            val remaining = latest.optInt(key, 0) - sent.optInt(key, 0)
+                            if (remaining > 0) latest.put(key, remaining) else latest.remove(key)
+                        }
+                        GlassesCensus.pendingFirmwareCounts[appContext] = latest.toString()
+                    }
+                }
+            } catch (_: Exception) {
+                // Keep the queued counts for a later session.
+            } finally {
+                firmwareCensusInFlight.set(false)
+            }
+        }
+    }
+
+    private fun parseCounts(raw: String): JSONObject =
+        runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+
+    private fun String?.cleanField(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
 
     private fun postJson(context: Context, path: String, body: JSONObject): Int {
         // Pre-launch robots accept the sharing prompt and would count as installs and active users.

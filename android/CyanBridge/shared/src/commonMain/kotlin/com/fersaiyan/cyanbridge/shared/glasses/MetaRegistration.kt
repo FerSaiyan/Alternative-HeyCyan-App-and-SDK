@@ -94,6 +94,8 @@ class MetaRegistrationTracker(
     private var userUnregistering = false
 
     val recordedPath: MetaRegistrationPath get() = store.path
+    /** Meta AI's registration screen is (or may still be) open: a REGISTERING state is expected meanwhile. */
+    val isRegistrationUiOpen: Boolean get() = registrationUiOpen
     val choice: MetaSetupChoice get() = store.choice
 
     /**

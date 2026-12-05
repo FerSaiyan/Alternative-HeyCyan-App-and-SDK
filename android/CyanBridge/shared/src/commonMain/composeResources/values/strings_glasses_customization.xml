@@ -27,5 +27,6 @@
     <string name="customization_cancel_build">Cancel</string>
     <string name="customization_install">Install custom firmware</string>
     <string name="customization_install_hint">After the email arrives, save its attachment and install it here.</string>
+    <string name="customization_request_code">Request code: %1$s</string>
     <string name="customization_mic_level">Microphone level</string>
 </resources>

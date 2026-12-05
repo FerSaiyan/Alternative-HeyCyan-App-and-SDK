@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.Volatile
+import kotlin.time.TimeSource
 
 /** The link a [TuneBudsSession] talks over: RFCOMM on Android, BLE (FDB3/FF17/FF18) on iOS. */
 interface TuneBudsTransport {
@@ -94,6 +95,32 @@ class TuneBudsSession(private val transport: TuneBudsTransport) {
     val aiPhotos: SharedFlow<ByteArray> = _aiPhotos.asSharedFlow()
 
     var aiPhotoListener: TuneBudsAiPhotoListener? = null
+
+    /** Logs one line per AI photo chunk (a summary is always logged). */
+    @Volatile var logChunks = false
+
+    /** Accepts an AI photo only when its final chunk ends the JPEG (no total-length check). */
+    @Volatile var strictPhotoEnd = false
+
+    /**
+     * The last AI photo failed in a way a new capture may fix: a glasses failure status, or a final
+     * chunk showing that data went missing. Cleared by [requestAiPhoto].
+     */
+    @Volatile var lastPhotoFailureRetryable = false
+        private set
+
+    private val clock = TimeSource.Monotonic.markNow()
+
+    /** Timing of the AI photo in progress, for the log. */
+    private class PhotoStats(val requestedAt: Long?, val startGaps: Int) {
+        var ackAt: Long? = null
+        var firstAt: Long? = null
+        var lastAt: Long? = null
+        var chunks = 0
+        var maxGap = 0L
+    }
+
+    @Volatile private var photoStats: PhotoStats? = null
 
     /**
      * Receives every 0xB2 glasses-microphone chunk on the reading thread, losslessly, while set.
@@ -211,11 +238,24 @@ class TuneBudsSession(private val transport: TuneBudsTransport) {
     /** Asks for an AI photo; its chunks arrive as notifications (see [aiPhotoListener], [aiPhotos]). */
     suspend fun requestAiPhoto() {
         awaitPendingMediaCounts()
+        lastPhotoFailureRetryable = false
+        val stats = PhotoStats(requestedAt = nowMs(), startGaps = decoder.malformedFrameCount)
+        photoStats = stats
         requireSuccess(request(TuneBudsProtocol.CMD_CAMERA_ON, byteArrayOf(1)))
+        val requestedAt = stats.requestedAt ?: return
+        PlatformLogger.i(TAG, "E1 ack +${(stats.ackAt ?: nowMs()) - requestedAt} ms")
     }
 
     /** Drops a partly received AI photo. */
-    fun resetAiPhoto() = aiPicture.reset()
+    fun resetAiPhoto() {
+        val stats = photoStats
+        if (stats != null) {
+            // A photo that never finished (timeout, cancel, disconnect).
+            photoStats = null
+            logPhotoSummary(stats, "unfinished", aiPicture.receivedBytes, finalPayload = null)
+        }
+        aiPicture.reset()
+    }
 
     suspend fun toggleVideo() {
         if (_state.value.isVideoRecording) {
@@ -403,6 +443,9 @@ class TuneBudsSession(private val transport: TuneBudsTransport) {
         val current = _state.value
         val notification = frame.type == TuneBudsFrameType.NOTIFICATION
         when (frame.command) {
+            TuneBudsProtocol.CMD_CAMERA_ON -> if (frame.type == TuneBudsFrameType.RESPONSE) {
+                photoStats?.let { if (it.ackAt == null) it.ackAt = nowMs() }
+            }
             TuneBudsProtocol.CMD_DEVICE_INFO -> if (frame.type == TuneBudsFrameType.RESPONSE) {
                 runCatching { TuneBudsProtocol.parseDeviceInfo(payload) }
                     .onSuccess(::applyDeviceInfo)
@@ -484,19 +527,71 @@ class TuneBudsSession(private val transport: TuneBudsTransport) {
     private fun handleAiPicture(payload: ByteArray) {
         if (payload.isEmpty()) return
         val listener = aiPhotoListener
-        listener?.onChunk(startsPhoto = aiPicture.isAtStart() && payload.size > 1 && payload[1] == 0xFF.toByte())
+        val startsPhoto = aiPicture.isAtStart() && payload.size > 1 && payload[1] == 0xFF.toByte()
+        listener?.onChunk(startsPhoto = startsPhoto)
         val status = payload[0].toInt() and 0xFF
-        val image = aiPicture.append(payload)
+        val stats = trackChunk(status, payload.size - 1)
+        val before = aiPicture.receivedBytes
+        val image = aiPicture.append(payload, strictEnd = strictPhotoEnd)
+        val incomplete = aiPicture.lastError
         if (status !in 0..1) {
             val message = "TuneBuds AI photo failed with status $status"
+            lastPhotoFailureRetryable = status == STATUS_FAILED || status == STATUS_ABORTED
+            finishPhotoStats(stats, "status $status", before, payload)
+            listener?.onFailure(message)
+            _state.value = _state.value.copy(lastError = message)
+        } else if (incomplete != null) {
+            val message = "TuneBuds AI photo incomplete: $incomplete"
+            lastPhotoFailureRetryable = true
+            finishPhotoStats(stats, "incomplete ($incomplete)", before, payload)
             listener?.onFailure(message)
             _state.value = _state.value.copy(lastError = message)
         }
         if (image != null) {
+            finishPhotoStats(stats, "ok", image.size, payload)
             PlatformLogger.i(TAG, "TuneBuds AI photo completed bytes=${image.size}")
             listener?.onPhoto(image)
             _aiPhotos.tryEmit(image)
         }
+    }
+
+    private fun nowMs(): Long = clock.elapsedNow().inWholeMilliseconds
+
+    /** Counts one AI photo chunk; a photo the glasses pushed on their own starts its stats here. */
+    private fun trackChunk(status: Int, dataBytes: Int): PhotoStats {
+        val now = nowMs()
+        val stats = photoStats ?: PhotoStats(requestedAt = null, startGaps = decoder.malformedFrameCount).also { photoStats = it }
+        val gap = stats.lastAt?.let { now - it } ?: 0L
+        if (stats.firstAt == null) stats.firstAt = now
+        stats.lastAt = now
+        stats.chunks++
+        if (gap > stats.maxGap) stats.maxGap = gap
+        if (logChunks) {
+            val origin = stats.requestedAt ?: stats.firstAt ?: now
+            PlatformLogger.i(TAG, "E3 #${stats.chunks} st=$status len=$dataBytes +${now - origin} gap=$gap")
+        }
+        return stats
+    }
+
+    private fun finishPhotoStats(stats: PhotoStats, result: String, bytes: Int, finalPayload: ByteArray?) {
+        if (photoStats === stats) photoStats = null
+        logPhotoSummary(stats, result, bytes, finalPayload)
+    }
+
+    private fun logPhotoSummary(stats: PhotoStats, result: String, bytes: Int, finalPayload: ByteArray?) {
+        val origin = stats.requestedAt
+        fun since(at: Long?) = if (origin == null || at == null) "-" else "+${at - origin} ms"
+        val transfer = stats.firstAt?.let { first -> (stats.lastAt ?: first) - first }
+        val finalHex = finalPayload?.let { p ->
+            val shown = p.take(FINAL_HEX_MAX_BYTES).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+            if (p.size > FINAL_HEX_MAX_BYTES) "$shown...(${p.size} bytes)" else shown
+        } ?: "-"
+        PlatformLogger.i(
+            TAG,
+            "E3 summary result=$result bytes=$bytes chunks=${stats.chunks} ack=${since(stats.ackAt)} " +
+                "first=${since(stats.firstAt)} transfer=${transfer?.let { "$it ms" } ?: "-"} maxGap=${stats.maxGap} ms " +
+                "seqGaps=${decoder.malformedFrameCount - stats.startGaps} final=$finalHex",
+        )
     }
 
     private companion object {
@@ -507,6 +602,10 @@ class TuneBudsSession(private val transport: TuneBudsTransport) {
         const val CAMERA_CLOSE_RETRY_MS = 1_000L
         const val CAMERA_CLOSE_MAX_ATTEMPTS = 15
         const val MEDIA_COUNTS_WAIT_MS = 20_000L
+        // AI photo statuses the glasses use when the capture itself failed.
+        const val STATUS_FAILED = 0xFF
+        const val STATUS_ABORTED = 0xFE
+        const val FINAL_HEX_MAX_BYTES = 32
     }
 }
 

@@ -9,10 +9,12 @@ import com.fersaiyan.cyanbridge.localmodels.provider.LocalModelsProvider
 import com.fersaiyan.cyanbridge.shared.ai.AiProviderReplies
 import com.fersaiyan.cyanbridge.shared.ai.AiProviderRouting
 import com.fersaiyan.cyanbridge.shared.ai.CliRelayBackend
+import com.fersaiyan.cyanbridge.shared.ai.RelayTranscript
 import com.fersaiyan.cyanbridge.shared.ai.RelayTurn
 import com.fersaiyan.cyanbridge.shared.ai.RelayClient
 import com.fersaiyan.cyanbridge.shared.ai.RelayMedia
 import com.fersaiyan.cyanbridge.shared.ai.RelaySettings
+import com.fersaiyan.cyanbridge.shared.ai.RelayTicket
 import com.fersaiyan.cyanbridge.shared.ai.VoiceQueryDetails
 import com.fersaiyan.cyanbridge.shared.settings.AgentProviderType
 import com.fersaiyan.cyanbridge.ui.localization.AppLanguagePreferences
@@ -38,9 +40,23 @@ private class AndroidRelaySettings(private val context: Context) : RelaySettings
             val serverToken = ProSubscriptionServerPrefs.getApiToken(context)
             if (serverToken.isNotBlank()) put("Authorization", "Bearer $serverToken")
         }
+
+    /** Replies stream (spoken answers start with their first sentence); older servers answer with JSON. */
+    override val streamReplies: Boolean get() = true
+
+    /** The ticket [RelayPrepare] fetched while the question was being recorded, if still valid. */
+    override fun takeReplyHeaders(): Map<String, String> =
+        RelayPrepare.takeTicket()?.let { mapOf(RelayPrepare.TICKET_HEADER to it) } ?: emptyMap()
+
+    /** A reply's chained ticket goes where [RelayPrepare] keeps its own, for the next reply request. */
+    override fun offerReplyTicket(ticket: RelayTicket) = RelayPrepare.offerTicket(ticket.value, ticket.expiresAtMs)
 }
 
-/** The relay client ([RelayClient]) with the app's settings, files and HTTP transport. */
+/**
+ * The relay client ([RelayClient]) with the app's settings, files and HTTP transport. Replies are
+ * asked as streams; `onDelta` gets each chunk as it arrives and every call still returns the
+ * whole reply.
+ */
 object CliRelayClient {
     private fun relay(context: Context) = RelayClient(
         settings = AndroidRelaySettings(context),
@@ -56,14 +72,34 @@ object CliRelayClient {
         prompt: String,
         messages: List<Map<String, String>>,
         modelOverride: String? = null,
-    ): Result<String> = relay(context).chat(chatId, prompt, messages, modelOverride)
+        onDelta: ((String) -> Unit)? = null,
+    ): Result<String> = relay(context).chat(chatId, prompt, messages, modelOverride, onDelta)
+
+    /**
+     * Dedicated speech-to-text ([RelayClient.transcribe]); throws [RelayTranscribeUnavailable] when the relay has none.
+     * The relay infers the audio type from the file name ([audioMedia] may re-encode WAV to M4A on metered networks).
+     */
+    suspend fun transcribe(
+        context: Context,
+        audioPath: String,
+        language: String?,
+        timestamps: Boolean,
+        fallbackModel: String? = null,
+    ): RelayTranscript = relay(context).transcribe(
+        audio = audioMedia(context, audioPath),
+        mimeType = null,
+        language = language,
+        timestamps = timestamps,
+        fallbackModel = fallbackModel,
+    )
 
     suspend fun voiceQuery(
         context: Context,
         prompt: String,
         backendOverride: CliRelayBackend? = null,
         modelOverride: String? = null,
-    ): Result<String> = relay(context).voiceQuery(prompt, backendOverride, modelOverride)
+        onDelta: ((String) -> Unit)? = null,
+    ): Result<String> = relay(context).voiceQuery(prompt, backendOverride, modelOverride, onDelta)
 
     suspend fun voiceQueryDetailed(
         context: Context,
@@ -85,16 +121,18 @@ object CliRelayClient {
         systemContext: String? = null,
         turnNote: String? = null,
         history: List<RelayTurn> = emptyList(),
+        onDelta: ((String) -> Unit)? = null,
     ): Result<String> = relay(context).imageQuery(
         image = imageMedia(imagePath),
         prompt = prompt,
         backendOverride = backendOverride,
         modelOverride = modelOverride,
-        audio = audioPath?.let(::audioMedia),
+        audio = audioPath?.let { audioMedia(context, it) },
         spokenQuestion = spokenQuestion,
         systemContext = systemContext,
         turnNote = turnNote,
         history = history,
+        onDelta = onDelta,
     )
 
     suspend fun audioQuery(
@@ -108,8 +146,9 @@ object CliRelayClient {
         systemContext: String? = null,
         turnNote: String? = null,
         history: List<RelayTurn> = emptyList(),
+        onDelta: ((String) -> Unit)? = null,
     ): Result<String> =
-        relay(context).audioQuery(audioMedia(audioPath), prompt, modelOverride, spokenQuestion, systemContext, turnNote, history)
+        relay(context).audioQuery(audioMedia(context, audioPath), prompt, modelOverride, spokenQuestion, systemContext, turnNote, history, onDelta)
 
     internal suspend fun chatWithMedia(
         context: Context,
@@ -125,7 +164,7 @@ object CliRelayClient {
         userPrompt = userPrompt,
         messages = messages,
         images = imagePaths.map(::imageMedia),
-        audio = audioPath?.takeIf { it.isNotBlank() }?.let(::audioMedia),
+        audio = audioPath?.takeIf { it.isNotBlank() }?.let { audioMedia(context, it) },
         textModel = textModel,
         mediaModel = mediaModel,
     )
@@ -139,13 +178,23 @@ object CliRelayClient {
         }
     }
 
-    private fun audioMedia(audioPath: String): RelayMedia {
+    /**
+     * A recorded question as uploaded. On mobile data (a metered network) a WAV recording goes as
+     * AAC in M4A, about 7x smaller: the upload saving outweighs the ~0.1 s encode there. On Wi-Fi,
+     * if encoding fails, or for other files, the file goes as it is.
+     */
+    private fun audioMedia(context: Context, audioPath: String): RelayMedia {
         val file = File(audioPath)
-        return RelayMedia(file.name) {
-            require(file.exists()) { "Audio file not found: $audioPath" }
-            require(file.length() > 44L) { "Audio file is empty or corrupted" }
-            file.readBytes()
+        require(file.exists()) { "Audio file not found: $audioPath" }
+        require(file.length() > 44L) { "Audio file is empty or corrupted" }
+        val metered = runCatching {
+            (context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).isActiveNetworkMetered
+        }.getOrDefault(false)
+        val compressed = if (metered && file.extension.equals("wav", ignoreCase = true)) QuestionAudioEncoder.toM4a(file) else null
+        if (compressed != null) {
+            return RelayMedia("${file.nameWithoutExtension}.m4a") { compressed }
         }
+        return RelayMedia(file.name) { file.readBytes() }
     }
 }
 

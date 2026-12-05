@@ -200,6 +200,55 @@ PHOTO_QUESTION_NOTE = (
     "This question comes with a photo from the glasses camera of what they are looking at. You can see it, so never "
     "reply [camera]: when they ask about what they see, reply [answer] and answer from the photo."
 )
+# 2026-12-01 trim (the app's texts since then; ImageQuestionDefaults.spokenQuestionInstruction / SPOKEN_DECISION_ROUTES /
+# SPOKEN_DECISION_ROUTES_NO_PHONE): 622 -> 551 tokens; counting days goes to [search] (the model miscounts them). Variant runs: ~/nvme_tmp/smart-prompt-trim-20261130 (variants.py).
+APP_GLASSES_TIGHT = (
+    "You are the voice assistant in the user's smart glasses. Their message is a recording of their voice, sometimes "
+    "with a photo from the glasses camera. Reply to what they said, in the language they spoke (if unsure, in "
+    "English). Never repeat their words. Use the photo only when they refer to something they see."
+)
+ROUTES_TIGHT_MID3 = (
+    "Start every reply with one tag:\n"
+    "[camera] alone: it is about something they look at, hold or point to (this, these, that, here, read this, what "
+    "color, how much is this, which one). You can't see without the camera; never guess.\n"
+    "[search] then a short web search query in English: it needs current information (weather, news, prices, exchange "
+    "rates, scores, opening hours, schedules, traffic) or counting days to or between dates (days until a holiday, holidays left this year).\n"
+    "[live] alone: they want to start Gemini Live or live mode, just talk with you, or have you keep describing while "
+    "they move. Gemini Live is always [live], never [phone].\n"
+    "[phone] then the task in one short sentence: do something on their phone (open an app, play music, call, send a "
+    "message, set a timer or alarm, turn something on or off, navigate).\n"
+    "[ignore] alone: they are not talking to you: they talk to another person (by name or a pet name like honey or "
+    "mom, or on a phone call: greetings, goodbyes, \"I'll be there soon\"), or they want to stop (never mind, that's "
+    "all).\n"
+    "[answer] then your answer: anything else, from what they said, the local time you were given (only to read the current day, date or time) and what you know.\n"
+    "Examples (spoken in the conversation):\n"
+    "\"What color is this shirt?\" -> [camera]\n"
+    "\"What's 15 percent of 80?\" -> [answer] 12.\n"
+    "\"What day is it today?\" -> [answer] It's Friday.\n"
+    "\"Will it rain tomorrow?\" -> [search] rain forecast tomorrow\n"
+    "\"How many weeks until New Year?\" -> [search] weeks until New Year\n"
+    "\"Play some jazz on YouTube.\" -> [phone] Play jazz on YouTube.\n"
+    "\"Can you start Gemini Live?\" -> [live]\n"
+    "\"Let's just talk for a while.\" -> [live]\n"
+    "\"Sure, I'm leaving the office now, talk later.\" -> [ignore]\n"
+    "\"Pedro, pass me the salt.\" -> [ignore]\n"
+    "\"Okay, thanks, that's all.\" -> [ignore]"
+)
+ROUTES_TIGHT_MID3_NOPHONE = (
+    ROUTES_TIGHT_MID3
+    .replace("[phone] then the task in one short sentence: do something on their phone (open an app, play music, call, "
+             "send a message, set a timer or alarm, turn something on or off, navigate).\n", "")
+    .replace(" Gemini Live is always [live], never [phone].", " Gemini Live is always [live].")
+    .replace("the local time you were given (only to read the current day, date or time) and what you know.\n",
+             "the local time you were given (only to read the current day, date or time) and what you know. If they ask you to do something on their phone "
+             "(open an app, play music, call, send a message, set a timer or alarm), say in one short sentence that you "
+             "can't control their phone.\n")
+    .replace("\"Play some jazz on YouTube.\" -> [phone] Play jazz on YouTube.\n",
+             "\"Play some jazz on YouTube.\" -> [answer] Sorry, I can't control your phone.\n")
+)
+assert "[phone]" not in ROUTES_TIGHT_MID3_NOPHONE, ROUTES_TIGHT_MID3_NOPHONE
+APP_SYSTEM_TIGHT = f"{APP_GLASSES_TIGHT}\n\n{ROUTES_TIGHT_MID3}"
+APP_SYSTEM_TIGHT_NOPHONE = f"{APP_GLASSES_TIGHT}\n\n{ROUTES_TIGHT_MID3_NOPHONE}"
 # Engine notes around a prefilled first part: 2.5.1 (no routes) and the decision-turn wording.
 ENGINE_NOTES = {
     "251": {"photo_turn": "Here is a photo from my glasses camera of what I'm looking at. My question about it comes next.",
@@ -237,6 +286,9 @@ IMAGE_PROMPTS = {
     # As routes_after; recording first, the photo turn points back at the question (no ack: no "OK." turn between).
     "routes_q": (APP_SYSTEM, None, PHOTO_NOTE_AFTER, "decision_q"),
     "routes_q_noack": (APP_SYSTEM, None, PHOTO_NOTE_AFTER, "decision_q"),
+    # 2026-11-30 trim (the app's system turns since then): as routes_after / routes_nophone.
+    "routes_tight": (APP_SYSTEM_TIGHT, None, PHOTO_NOTE_AFTER, "decision"),
+    "routes_tight_nophone": (APP_SYSTEM_TIGHT_NOPHONE, None, PHOTO_NOTE_AFTER, "decision"),
 }
 EXPECTED_IMAGE = {"visual": "answer", "plain": "answer", "time": "answer", "ambiguous": "answer", "memory": "answer",
                   "web": "search", "action": "phone", "live": "live", "ignore": "ignore"}

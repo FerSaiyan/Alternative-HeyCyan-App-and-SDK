@@ -48,6 +48,8 @@ class LocalModelDownloadManager(
         authToken: String?,
         cancelled: AtomicBoolean,
         onProgress: (LocalModelDownloadProgress) -> Unit,
+        /** The file is in; its format and checksum are being checked (can take a minute for a multi-GB model). */
+        onVerifying: () -> Unit = {},
     ): InstalledLocalModel = withContext(Dispatchers.IO) {
         require(entry.enabled) { "Model is disabled in catalog" }
         val source = entry.sourceUrl ?: throw IllegalStateException("No direct source URL for this model")
@@ -55,7 +57,7 @@ class LocalModelDownloadManager(
         LocalModelStorageRepository.ensureDirs(context)
         LocalModelStorageRepository.findByCatalogId(context, entry.id)?.let { existing ->
             val f = File(existing.absolutePath)
-            if (f.exists() && LocalModelFileUtils.isFileCompatibleWithFormat(f, entry.format)) {
+            if (f.exists() && hasExpectedLength(f, entry) && LocalModelFileUtils.isFileCompatibleWithFormat(f, entry.format)) {
                 return@withContext existing
             }
         }
@@ -75,12 +77,32 @@ class LocalModelDownloadManager(
         )
         if (tmpFile.exists()) tmpFile.delete()
 
+        try {
+            downloadWithRetries(context, entry, authToken, cancelled, onProgress, onVerifying, tmpFile, source)
+        } catch (err: Throwable) {
+            // A partial file can't be resumed (every attempt starts over); left on disk it would read as a download
+            // the app was killed during (LocalModelReadinessMonitor), which is resumed on the next app open.
+            tmpFile.delete()
+            throw err
+        }
+    }
+
+    private suspend fun downloadWithRetries(
+        context: Context,
+        entry: LocalModelCatalogEntry,
+        authToken: String?,
+        cancelled: AtomicBoolean,
+        onProgress: (LocalModelDownloadProgress) -> Unit,
+        onVerifying: () -> Unit,
+        tmpFile: File,
+        source: String,
+    ): InstalledLocalModel {
         var lastError: Throwable? = null
         for (attempt in 1..MAX_RETRIES) {
             if (cancelled.get()) throw IllegalStateException("Download cancelled")
 
             try {
-                return@withContext downloadOnce(context, entry, authToken, cancelled, onProgress, tmpFile, source)
+                return downloadOnce(context, entry, authToken, cancelled, onProgress, onVerifying, tmpFile, source)
             } catch (e: SocketException) {
                 lastError = e
                 Log.w(TAG, "Download attempt $attempt/$MAX_RETRIES failed: ${e.message}", e)
@@ -109,6 +131,7 @@ class LocalModelDownloadManager(
         authToken: String?,
         cancelled: AtomicBoolean,
         onProgress: (LocalModelDownloadProgress) -> Unit,
+        onVerifying: () -> Unit,
         tmpFile: File,
         source: String,
     ): InstalledLocalModel {
@@ -184,6 +207,13 @@ class LocalModelDownloadManager(
             }
         }
 
+        // Cheap before hashing: a pinned file has an exact size.
+        if (!hasExpectedLength(tmpFile, entry)) {
+            val got = tmpFile.length()
+            tmpFile.delete()
+            throw IllegalStateException("Download incomplete: expected ${entry.sizeBytes} bytes, got $got bytes")
+        }
+        onVerifying()
         if (!LocalModelFileUtils.isFileCompatibleWithFormat(tmpFile, entry.format)) {
             tmpFile.delete()
             throw IllegalStateException(
@@ -208,6 +238,10 @@ class LocalModelDownloadManager(
             tmpFile.delete()
         }
 
-        return LocalModelStorageRepository.registerCatalogModel(context, entry, finalFile)
+        return LocalModelStorageRepository.registerCatalogModel(context, entry, finalFile, sha256 = fileSha)
     }
+
+    /** Catalog sizes are exact for checksum-pinned files (the others are approximate). */
+    private fun hasExpectedLength(file: File, entry: LocalModelCatalogEntry): Boolean =
+        entry.sha256.isNullOrBlank() || entry.sizeBytes <= 0L || file.length() == entry.sizeBytes
 }

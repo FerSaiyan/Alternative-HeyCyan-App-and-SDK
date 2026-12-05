@@ -35,4 +35,24 @@ internal object GlassesDeviceInfoReader {
             }
         }
     }
+
+    /**
+     * The glasses' classic Bluetooth address as the vendor SDK reports it (`AA:BB:CC:DD:EE:FF`), or null when BLE
+     * is not connected or the glasses do not answer in time.
+     */
+    suspend fun readClassicBluetoothAddress(): String? {
+        if (!BleOperateManager.getInstance().isConnected) return null
+        return withTimeoutOrNull(5_000) {
+            suspendCancellableCoroutine { cont ->
+                try {
+                    LargeDataHandler.getInstance().syncClassicBluetooth { _, response ->
+                        if (cont.isActive) cont.resume(response?.btAddress) {}
+                    }
+                } catch (error: Exception) {
+                    Log.w("Customization", "syncClassicBluetooth failed", error)
+                    if (cont.isActive) cont.resume(null) {}
+                }
+            }
+        }
+    }
 }

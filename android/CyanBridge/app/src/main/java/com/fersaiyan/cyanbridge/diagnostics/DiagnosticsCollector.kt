@@ -129,17 +129,33 @@ object DiagnosticsCollector {
         val app = context.applicationContext as? MyApplication
         app?.hardwareVersion?.takeIf { it.isNotBlank() }?.let { put("hardware_version", it) }
         app?.firmwareVersion?.takeIf { it.isNotBlank() }?.let { put("firmware_version", it) }
+        if (com.fersaiyan.cyanbridge.devices.DeviceProfileStore.isAqcModeSelected(context)) put("aqc_mode", "true")
         com.fersaiyan.cyanbridge.glasses.GlassesWifiChipInfo.hardwareVersion?.let { put("wifi_hardware_version", it) }
         com.fersaiyan.cyanbridge.glasses.GlassesWifiChipInfo.firmwareVersion?.let { put("wifi_firmware_version", it) }
         // HeyCyan post-update command-gate state: cap byte, auth/bind outcome, last 03 NAK cmd.
         com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateState.diagnostics().forEach { (k, v) -> put(k, v) }
-        profile?.takeIf { it.selectedClass == com.fersaiyan.cyanbridge.shared.devices.DeviceClass.HEY_CYAN }?.let {
+        // HeyCyan and MYVU both need a Classic bond for audio; MYVU's relay also opens over Classic.
+        profile?.takeIf {
+            it.selectedClass == com.fersaiyan.cyanbridge.shared.devices.DeviceClass.HEY_CYAN ||
+                it.selectedClass == com.fersaiyan.cyanbridge.shared.devices.DeviceClass.MEIZU_MYVU
+        }?.let {
             com.fersaiyan.cyanbridge.glasses.HeyCyanClassicBond.isBonded(context, it.macAddress)
                 ?.let { bonded -> put("classic_bonded", bonded.toString()) }
         }
         com.fersaiyan.cyanbridge.devices.GattServiceProbe.last?.let { probe ->
             put("pairing_gatt_detected", probe.detected?.name ?: "none")
             put("pairing_gatt_services", probe.services.joinToString(","))
+            put("pairing_detected_aqc", (probe.detection?.aqc == true).toString())
+            put("pairing_detect_source", probe.detection?.source ?: "none")
+            probe.disFirmware?.let { put("pairing_dis_firmware", it) }
+            probe.disHardware?.let { put("pairing_dis_hardware", it) }
+            probe.deviceInfo?.let { put("pairing_0x43_firmware", it.firmware) }
+            put("pairing_probe_attempts", probe.attempts.toString())
+            put("pairing_probe_ms", probe.elapsedMs.toString())
+            probe.failedStage?.let { put("pairing_probe_retry_after", "$it/${probe.gattStatus ?: ""}") }
+        }
+        com.fersaiyan.cyanbridge.devices.GattServiceProbe.lastFailure?.let { failure ->
+            put("pairing_probe_failure", failure.entries.joinToString(" ") { "${it.key}=${it.value}" })
         }
         put("connection", GlassesConnectionDiagnostics.describe(context))
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
@@ -161,12 +177,14 @@ object DiagnosticsCollector {
             runCatching { LocalModelSettingsRepository.getForModel(context, model.id) }.getOrNull()?.let { s ->
                 put("local_runtime", s.modelRuntime.name)
                 put("local_backend_selected", s.computeBackend.name)
+                if (s.modelRuntime == com.fersaiyan.cyanbridge.localmodels.settings.LocalModelRuntime.LLAMA_CPP) {
+                    put("llama_gpu", com.fersaiyan.cyanbridge.localmodels.engine.LlamaGpuGuard.describe(context))
+                }
                 put("local_threads_ctx", "${s.cpuThreads} threads, ctx ${s.contextSize}, max ${s.maxTokens}")
             }
         }
         put("local_model_loaded", LocalChatSessionManager.diagnosticsSummary())
-        put("pro_questions_model", ProPrefs.Ai.questionsModel[context] ?: "default")
-        put("pro_requests_model", ProPrefs.Ai.requestsModel[context])
+        put("pro_non_live_model", ProPrefs.Ai.requestsModel[context])
         put("live_route", if (AssistantPrefs.GeminiLive.proEconomy[context]) "economy" else "private")
     }
 

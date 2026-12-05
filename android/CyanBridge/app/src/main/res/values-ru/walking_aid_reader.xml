@@ -13,4 +13,14 @@
     <string name="walking_aid_bus_read">Табличка автобуса: %1$s, %2$s.</string>
     <string name="walking_aid_reader_downloading">Загружается распознавание табличек и номеров.</string>
     <string name="walking_aid_goal_question_setting">Спрашивать при запуске, что нужно (помощь с такси и автобусом)</string>
+    <string name="walking_aid_ride_match_described">Ваша машина здесь: %1$s, номер %2$s, %3$s.</string>
+    <string name="walking_aid_ride_found_described">Ваша машина: %1$s, номер %2$s.</string>
+    <string name="walking_aid_ride_access_spoken">Я не могу читать уведомления приложения такси. Разрешите доступ к уведомлениям в настройках Walking Aid или назовите номер.</string>
+    <string name="walking_aid_ride_access_title">Читать уведомления приложений такси?</string>
+    <string name="walking_aid_ride_access_message">Чтобы найти машину Uber или 99, Walking Aid читает номер, модель и цвет из уведомления приложения. Всё происходит только на телефоне; ничего не сохраняется и не отправляется.</string>
+    <string name="walking_aid_ride_access_allow">Разрешить</string>
+    <string name="walking_aid_ride_access_later">Не сейчас</string>
+    <string name="walking_aid_ride_access_row">Уведомления приложений такси (Uber, 99)</string>
+    <string name="walking_aid_ride_access_on">Разрешено: номер, модель и цвет берутся из уведомления.</string>
+    <string name="walking_aid_ride_access_off">Не разрешено: назовите номер, когда я спрошу.</string>
 </resources>

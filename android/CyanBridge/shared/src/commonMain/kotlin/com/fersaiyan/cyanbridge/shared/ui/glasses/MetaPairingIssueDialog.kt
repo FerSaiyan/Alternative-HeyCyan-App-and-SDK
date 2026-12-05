@@ -15,9 +15,12 @@ import androidx.compose.ui.unit.dp
 import com.fersaiyan.cyanbridge.shared.glasses.MetaPairingIssue
 import com.fersaiyan.cyanbridge.shared.glasses.MetaPairingIssueAction
 import com.fersaiyan.cyanbridge.shared.glasses.label
+import com.fersaiyan.cyanbridge.shared.ui.components.DialogActionRole
+import com.fersaiyan.cyanbridge.shared.ui.components.DialogActionSpec
+import com.fersaiyan.cyanbridge.shared.ui.components.DialogActions
 
 /**
- * A Meta pairing failure with every useful way out, stacked (Material 3 for more than two actions): the issue's main
+ * A Meta pairing failure with every useful way out ([DialogActions]: one row when two fit, else a stack): the issue's main
  * action, its next steps (Open Meta AI, Try again, Install Meta AI, Request access on the website), Send logs unless
  * the issue is only a setup step, and Close. Shared by the Meta setup screen and the glasses dashboard.
  */
@@ -36,21 +39,16 @@ fun MetaPairingIssueDialog(
         title = { Text(issue.title) },
         text = { Text(issue.message) },
         confirmButton = {
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                IssueButton(issue.primaryLabel) { onDismiss(); onAction(issue.action) }
-                issue.secondaryActions.forEach { action ->
-                    IssueButton(action.label()) { onDismiss(); onAction(action) }
-                }
-                if (issue.offerLogs) IssueButton("Send logs") { onDismiss(); onSendLogs() }
-                IssueButton("Close", onClick = onDismiss)
-            }
+            DialogActions(
+                buildList {
+                    add(DialogActionSpec(issue.primaryLabel, DialogActionRole.PRIMARY) { onDismiss(); onAction(issue.action) })
+                    issue.secondaryActions.forEach { action ->
+                        add(DialogActionSpec(action.label(), DialogActionRole.SECONDARY) { onDismiss(); onAction(action) })
+                    }
+                    if (issue.offerLogs) add(DialogActionSpec("Send logs", DialogActionRole.SECONDARY) { onDismiss(); onSendLogs() })
+                    add(DialogActionSpec("Close", DialogActionRole.DISMISS, onDismiss))
+                },
+            )
         },
     )
-}
-
-@Composable
-private fun IssueButton(label: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp), shapes = ButtonDefaults.shapes()) {
-        Text(label)
-    }
 }

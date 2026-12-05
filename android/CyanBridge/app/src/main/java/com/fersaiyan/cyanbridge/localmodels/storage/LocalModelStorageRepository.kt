@@ -5,7 +5,9 @@ import android.net.Uri
 import android.os.StatFs
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogEntry
 import com.fersaiyan.cyanbridge.shared.prefs.AgentPrefs.LocalModelRegistry
+import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
 import com.fersaiyan.cyanbridge.shared.prefs.get
+import com.fersaiyan.cyanbridge.shared.prefs.remove
 import com.fersaiyan.cyanbridge.shared.prefs.set
 import org.json.JSONArray
 import org.json.JSONObject
@@ -82,6 +84,8 @@ object LocalModelStorageRepository {
             current += model
         }
         saveInstalledList(context, current)
+        // A model is installed: the "no local model" dialog may show again if all models are deleted (NoLocalModelNotice).
+        AppPrefs.Main.noLocalModelDialogShown[context] = false
     }
 
     fun removeInstalled(context: Context, id: String): Boolean {
@@ -94,6 +98,8 @@ object LocalModelStorageRepository {
         }
         runCatching { File(model.absolutePath).delete() }
         LocalModelProjectorStore.remove(context, model.id)
+        // A new download of this model is prepared again before questions use it.
+        LocalModelRegistry.preparedVersion[model.id].remove(context)
         return true
     }
 
@@ -128,8 +134,14 @@ object LocalModelStorageRepository {
         return picked
     }
 
-    fun registerCatalogModel(context: Context, entry: LocalModelCatalogEntry, file: File): InstalledLocalModel {
-        val sha = LocalModelFileUtils.sha256Hex(file)
+    /** [sha256]: the file's checksum when the caller just computed it (a multi-GB file is not hashed twice). */
+    fun registerCatalogModel(
+        context: Context,
+        entry: LocalModelCatalogEntry,
+        file: File,
+        sha256: String? = null,
+    ): InstalledLocalModel {
+        val sha = sha256 ?: LocalModelFileUtils.sha256Hex(file)
         val model = InstalledLocalModel(
             id = entry.id,
             catalogId = entry.id,

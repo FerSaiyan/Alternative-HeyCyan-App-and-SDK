@@ -1,5 +1,5 @@
 <resources>
     <!-- Platforms without Tasker (iOS). -->
     <string name="dashboard_custom_provider_no_tasker">Local / Pro</string>
-    <string name="settings_provider_description_no_tasker">Scegli il provider usato dalla modalità Local / Pro nella schermata Occhiali.</string>
+    <string name="settings_provider_description_no_tasker">Scegli chi risponde alle domande dei tuoi occhiali: il modello IA di questo telefono (di' &quot;Avvia Live&quot; per Gemini Live gratuito) o Pro.</string>
 </resources>

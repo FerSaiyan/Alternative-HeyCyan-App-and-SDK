@@ -151,5 +151,10 @@ class AudioRoutePolicyTest {
         val mentra = GlassesFamilyProfiles.mentraLive.audio
         assertEquals(AudioRoutePreference.DEVICE_SDK, AudioRoutePolicy.forQuestion(mentra, sdkStreamAvailable = false))
         assertEquals(conversation, AudioRoutePolicy.forQuestion(GlassesFamilyProfiles.heyCyan.audio, sdkStreamAvailable = true))
+        assertEquals(conversation, AudioRoutePolicy.forQuestion(GlassesFamilyProfiles.tuneBuds.audio, sdkStreamAvailable = true))
+        // EyeVue: the BLE Opus stream, HFP when it does not start.
+        val eyevue = GlassesFamilyProfiles.eyevue.audio
+        assertEquals(AudioRoutePreference.DEVICE_SDK, AudioRoutePolicy.forQuestion(eyevue, sdkStreamAvailable = true))
+        assertEquals(conversation, AudioRoutePolicy.forQuestion(eyevue, sdkStreamAvailable = false))
     }
 }

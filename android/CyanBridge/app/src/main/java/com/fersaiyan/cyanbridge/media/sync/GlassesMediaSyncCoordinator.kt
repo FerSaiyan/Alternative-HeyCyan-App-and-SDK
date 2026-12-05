@@ -50,6 +50,7 @@ import com.fersaiyan.cyanbridge.ui.dialog.ExpressiveDialogs
 import com.fersaiyan.cyanbridge.ui.hasBluetooth
 import com.fersaiyan.cyanbridge.ui.hasWifiP2pPermission
 import com.fersaiyan.cyanbridge.ui.wifi.p2p.WifiP2pManagerSingleton
+import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
 import com.oudmon.ble.base.bluetooth.BleOperateManager
 import com.oudmon.ble.base.bluetooth.DeviceManager
 import com.oudmon.ble.base.communication.LargeDataHandler
@@ -122,6 +123,8 @@ internal class GlassesMediaSyncCoordinator(
     private val seenP2pPeers = mutableSetOf<String>()
     /** Any Wi-Fi Direct peer at all in this sync (even a non-matching one): the radio side worked. */
     private var downloadAnyPeerSeen = false
+    /** A peer our selector accepted AS the glasses was discovered (distinct from any P2P peer, e.g. a nearby TV). */
+    private var downloadGlassesPeerSeen = false
     /**
      * The glasses confirmed Wi-Fi Direct up at least once in this sync (transfer reply dataType 1 / errorCode 1,
      * sent only after their Wi-Fi chip reports P2P success). Kept across command resends,
@@ -209,10 +212,41 @@ internal class GlassesMediaSyncCoordinator(
     /** Settings → Media sync, read at each sync; null (or an unknown value) asks every time. */
     private fun savedSyncFlow(): GlassesSyncFlow? = AppPrefs.Main.mediaSyncFlow[activity]
 
+    private fun isAqcMode(): Boolean = com.fersaiyan.cyanbridge.devices.DeviceProfileStore.isAqcModeSelected(activity)
+
+    /**
+     * The hotspot first for AQC glasses, for glasses whose last working sync went over their hotspot,
+     * and on HarmonyOS phones (as the vendor apps do); otherwise the remembered flow.
+     */
+    private fun defaultSyncFlow(): GlassesSyncFlow? =
+        if (isAqcMode() || DeviceProfileStore.isHotspotPreferredSelected(activity) || isHarmonyOs()) {
+            GlassesSyncFlow.HOTSPOT
+        } else {
+            savedSyncFlow()
+        }
+
+    private fun isHarmonyOs(): Boolean = runCatching {
+        val brand = Class.forName("com.huawei.system.BuildEx").getMethod("getOsBrand").invoke(null) as? String
+        brand.equals("harmony", ignoreCase = true)
+    }.getOrDefault(false)
+
+    /**
+     * The transfer-mode command for the Wi-Fi Direct flows. AQC firmware needs the 4th (mode)
+     * byte and never acknowledges the 3-byte HeyCyan form. The glasses also remember the mode of
+     * the last 4-byte command, so after a hotspot start the 3-byte form would bring the hotspot
+     * up again. Other HeyCyan units keep the 3-byte form they are known to accept.
+     */
+    private fun wifiDirectTransferModeCommand(): ByteArray =
+        if (isAqcMode() || HeyCyanHotspotSync.hotspotModeRequested) {
+            com.fersaiyan.cyanbridge.shared.glasses.AqcHotspotProtocol.TRANSFER_MODE_WIFI_DIRECT
+        } else {
+            byteArrayOf(0x02, 0x01, 0x04)
+        }
+
     /** A Sync tap: the remembered flow starts at once; without one, [ask] shows the picker. */
     fun startSavedFlowOr(ask: () -> Unit) {
-        val saved = savedSyncFlow() ?: return ask()
-        Log.i("DataDownload", "Using the sync flow remembered in Settings: ${saved.label}")
+        val saved = defaultSyncFlow() ?: return ask()
+        Log.i("DataDownload", "Using the sync flow ${if (isAqcMode()) "for AQC glasses" else "remembered in Settings"}: ${saved.label}")
         startDataDownload(saved)
     }
 
@@ -229,13 +263,21 @@ internal class GlassesMediaSyncCoordinator(
             // The camera command owns the vendor SDK response slot until its callback returns.
             delay(300)
             if (!isHighQualityImageTransfer()) return@launch
-            // The remembered flow when there is one; otherwise Custom, as in v2.3.0.
+            // AQC: the hotspot; else the remembered flow when there is one, otherwise Custom (v2.3.0).
             startDataDownload(
-                mode = savedSyncFlow() ?: GlassesSyncFlow.CUSTOM,
+                mode = defaultSyncFlow() ?: GlassesSyncFlow.CUSTOM,
                 purpose = MediaDownloadPurpose.IMAGE_QUESTION,
             )
         }
     }
+
+    /**
+     * Adaptive sync asks for the glasses to own the Wi-Fi Direct group: with the phone as owner several
+     * firmwares accept the HTTP connection but never serve the media list. The HeyCyan app and Custom flows
+     * leave the choice to Android, as the vendor app does.
+     */
+    private fun syncGroupOwnerIntent(): Int? =
+        if (downloadFlowMode == GlassesSyncFlow.ADAPTIVE) ADAPTIVE_GROUP_OWNER_INTENT else null
 
     fun startDataDownload(
         mode: GlassesSyncFlow = GlassesSyncFlow.CUSTOM,
@@ -262,6 +304,7 @@ internal class GlassesMediaSyncCoordinator(
         downloadFlowMode = mode
         mediaDownloadPurpose = purpose
         officialFlowRetryCount = retryCount
+        if (mode != GlassesSyncFlow.HOTSPOT && !isRetry && !afterP2pTeardown) hotspotFallbackStarted = false
 
         if (!afterP2pTeardown) {
         Log.i("DataDownload", "Starting BLE+WiFi P2P data download using ${mode.label}...")
@@ -283,6 +326,24 @@ internal class GlassesMediaSyncCoordinator(
                 "Bluetooth not connected. Please connect to glasses first.",
                 Toast.LENGTH_LONG
             ).show()
+            return
+        }
+
+        // Glasses that refused activation on this connection also refuse the Wi-Fi start: say why now
+        // instead of waiting for the sync timeout.
+        com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateTrigger.syncBlockedBy()?.let { blocked ->
+            Log.w("DataDownload", "Sync not started: glasses gate settled as $blocked on this connection")
+            com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.info(
+                com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.SYNC,
+                "sync blocked by glasses activation",
+                mapOf("result" to blocked.name),
+            )
+            if (isHighQualityImageTransfer()) {
+                val text = com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGatePrompt.textFor(blocked)
+                finishHighQualityImageFailure(text?.second ?: "The glasses refused the transfer.")
+                return
+            }
+            com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateTrigger.explain(activity, blocked)
             return
         }
 
@@ -308,6 +369,11 @@ internal class GlassesMediaSyncCoordinator(
                 "Please enable WiFi to sync with glasses.",
                 Toast.LENGTH_LONG
             ).show()
+            return
+        }
+
+        if (mode == GlassesSyncFlow.HOTSPOT) {
+            startHotspotDownload(purpose)
             return
         }
 
@@ -428,12 +494,13 @@ internal class GlassesMediaSyncCoordinator(
                         return
                     }
 
+                    downloadGlassesPeerSeen = true
                     Log.i(
                         "DataDownload",
                         "Official flow connecting to peer: ${target.deviceName} / ${target.deviceAddress}"
                     )
                     downloadP2pLink?.markConnectRequested()
-                    downloadWifiP2pManager?.connectToDevice(target)
+                    downloadWifiP2pManager?.connectToDevice(target, syncGroupOwnerIntent())
                     return
                 }
 
@@ -457,6 +524,7 @@ internal class GlassesMediaSyncCoordinator(
                     return
                 }
 
+                downloadGlassesPeerSeen = true
                 noMatchPeerCount = 0
                 adaptiveSyncSession?.mark(
                     AdaptiveSyncCheckpoint.MATCHING_PEER_FOUND,
@@ -467,7 +535,7 @@ internal class GlassesMediaSyncCoordinator(
                     "Connecting to peer: ${target.deviceName} / ${target.deviceAddress}"
                 )
                 downloadP2pLink?.markConnectRequested()
-                downloadWifiP2pManager?.connectToDevice(target)
+                downloadWifiP2pManager?.connectToDevice(target, syncGroupOwnerIntent())
             }
 
             override fun onThisDeviceChanged(device: WifiP2pDevice) {
@@ -507,6 +575,9 @@ internal class GlassesMediaSyncCoordinator(
                         !downloadCancelledByUser &&
                             (isDownloadInitialPhaseActive() || downloadAttemptJob?.isActive == true || downloadInProgress)
                     }
+
+                    // The hotspot flow never forms a Wi-Fi Direct group.
+                    GlassesSyncFlow.HOTSPOT -> false
                 }
                 if (shouldRecover) {
                     if (downloadFlowMode == GlassesSyncFlow.OFFICIAL_HEYCYAN) {
@@ -618,6 +689,7 @@ internal class GlassesMediaSyncCoordinator(
                     GlassesSyncFlow.OFFICIAL_HEYCYAN -> "Waiting for P2P + BLE IP (HeyCyan flow)..."
                     GlassesSyncFlow.CUSTOM,
                     GlassesSyncFlow.ADAPTIVE,
+                    GlassesSyncFlow.HOTSPOT,
                     -> "Waiting for glasses IP and HTTP server..."
                 }
             )
@@ -700,10 +772,10 @@ internal class GlassesMediaSyncCoordinator(
         // If the gated transfer command gets the firmware's 0x03 NAK (pre-auth/pre-bind gate),
         // the gate trigger runs the offline unlock and then invokes this one-shot retry of the command.
         com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateTrigger.registerGatedRetry {
-            LargeDataHandler.getInstance().glassesControl(byteArrayOf(0x02, 0x01, 0x04)) { _, _ -> }
+            LargeDataHandler.getInstance().glassesControl(wifiDirectTransferModeCommand()) { _, _ -> }
         }
         LargeDataHandler.getInstance().glassesControl(
-            byteArrayOf(0x02, 0x01, 0x04)
+            wifiDirectTransferModeCommand()
         ) { _, resp ->
             val isLatestCommand = commandSequence == transferModeCommandSequence
             val callbackLatencyMs = System.currentTimeMillis() - commandSentAtMs
@@ -967,9 +1039,14 @@ internal class GlassesMediaSyncCoordinator(
                 return@launch
             }
 
-            if (downloadFlowMode == GlassesSyncFlow.OFFICIAL_HEYCYAN && officialFlowRetryCount < officialFlowRetryLimit) {
-                restartOfficialWholeFlow("initial sync timeout after ${waitedSeconds}s")
-                return@launch
+            if (downloadFlowMode == GlassesSyncFlow.OFFICIAL_HEYCYAN) {
+                // Like the HeyCyan app on HarmonyOS, go to the glasses' hotspot on the first Wi-Fi Direct
+                // failure (sticky if it then works) instead of only retrying Wi-Fi Direct.
+                if (tryHotspotFallback("HeyCyan flow timed out after ${waitedSeconds}s")) return@launch
+                if (officialFlowRetryCount < officialFlowRetryLimit) {
+                    restartOfficialWholeFlow("initial sync timeout after ${waitedSeconds}s")
+                    return@launch
+                }
             }
 
             if (downloadFlowMode == GlassesSyncFlow.ADAPTIVE) {
@@ -982,7 +1059,12 @@ internal class GlassesMediaSyncCoordinator(
                 return@launch
             }
 
+            // Custom (and the HeyCyan app flow after its retries): nothing moved over Wi-Fi Direct, so try the hotspot.
+            if (tryHotspotFallback("no media list over Wi-Fi Direct after ${waitedSeconds}s")) return@launch
+
             transferUi.setTransferDetail(vpnBlockHint() ?: "Sync is taking longer than expected")
+            // Give up: release the glasses session (it was still held, so the next Sync tap did nothing).
+            teardownDownloadP2pSession(sendExitTransfer = true, hideTransferUi = false)
             maybeShowP2pSyncLogHelp(
                 reason = "CyanBridge got stuck before media transfer started. The sync button was pressed ${waitedSeconds}s ago and the transfer counters never advanced.",
             )
@@ -1007,6 +1089,7 @@ internal class GlassesMediaSyncCoordinator(
         downloadP2pRestartCount = 0
         seenP2pPeers.clear()
         downloadAnyPeerSeen = false
+        downloadGlassesPeerSeen = false
         downloadGlassesConfirmedWifiDirect = false
         downloadWifiLinkUp = false
         downloadLastGlassesWifiError = null
@@ -1187,22 +1270,26 @@ internal class GlassesMediaSyncCoordinator(
 
     /**
      * Plain explanation when this sync never saw the glasses' Wi-Fi Direct peer (no peer at all, no group, no
-     * BLE-reported IP). The glasses' transfer-mode reply `dataType 1 / errorCode 1` means their Wi-Fi Direct is up,
-     * which puts the problem on the phone side (log_mwqq8cyw). Null otherwise.
+     * BLE-reported IP). The glasses' transfer-mode reply `dataType 1 / errorCode 1` means their Wi-Fi Direct is up
+     * which puts the problem on the phone side. Null otherwise.
      */
     private fun glassesWifiStartHint(): String? {
-        val wifiSeen = downloadAnyPeerSeen || downloadP2pConnected || !downloadBleIp.isNullOrBlank()
+        // "Reached the glasses" = OUR glasses peer was found / connected / gave an IP — NOT merely that some P2P peer
+        // was seen (a nearby TV or streaming stick counts as a peer and used to suppress this hint: field 2026-11-24).
+        val glassesReached = downloadGlassesPeerSeen || downloadP2pConnected || !downloadBleIp.isNullOrBlank()
+        val otherPeersSeen = downloadAnyPeerSeen && !downloadGlassesPeerSeen
         return GlassesWifiStartHint.message(
             glassesCondition(),
-            peerSeen = wifiSeen,
+            peerSeen = glassesReached,
             glassesWifiUp = downloadGlassesConfirmedWifiDirect,
             peerName = runCatching { GlassesP2pPeerSelector.expectedOfficialP2pName() }.getOrNull(),
+            otherPeersSeen = otherPeersSeen,
         )
     }
 
     /**
      * Plain explanation when the Wi-Fi Direct link came up in this sync but a VPN covers the app: its tunnel also
-     * carries the requests for the glasses' private address (log_mwra0io2 / log_mwr92qph).
+     * carries the requests for the glasses' private address.
      */
     private fun vpnBlockHint(): String? = GlassesSyncVpnHint.message(
         p2pNetwork.vpnState(),
@@ -1570,6 +1657,7 @@ internal class GlassesMediaSyncCoordinator(
             return
         }
         highQualityImageRequest = null
+        if (downloadFlowMode != GlassesSyncFlow.HOTSPOT) DeviceProfileStore.setHotspotPreferredSelected(activity, false)
         recordAdaptiveSyncSuccess()
         finishDownloadInitialPhase("full-resolution image downloaded")
         teardownDownloadP2pSession(
@@ -1590,6 +1678,7 @@ internal class GlassesMediaSyncCoordinator(
 
     private fun finishHighQualityImageFailure(reason: String) {
         val request = highQualityImageRequest ?: return
+        if (tryHotspotFallback(reason)) return
         recordAdaptiveSyncFailure(reason)
         host.cancelParallelAudioQuestion()
         activity.runOnUiThread {
@@ -2310,6 +2399,10 @@ internal class GlassesMediaSyncCoordinator(
 
     fun cancelDataDownloadAttempt(reason: String, showToast: Boolean) {
         Log.i("DataDownload", "$reason (flow=${downloadFlowMode.label})")
+        if (cancelHotspotSync()) {
+            if (showToast) Toast.makeText(activity, reason, Toast.LENGTH_SHORT).show()
+            return
+        }
         maybeShowP2pSyncLogHelp(
             reason = "The user stopped the P2P sync before media transfer completed. Sharing logs can help diagnose why the sync needed to be cancelled.",
             title = "Sync stopped",
@@ -2333,17 +2426,40 @@ internal class GlassesMediaSyncCoordinator(
         }
     }
 
+    /**
+     * Anonymous media-sync census: count one terminal attempt {flow, family, outcome, hotspot
+     * fallback}. Opt-out respected inside AnalyticsClient. A successful sync also refreshes the
+     * glasses snapshot, when the firmware versions are freshly known. See docs/GLASSES_CENSUS.md.
+     */
+    private fun recordSyncCensus(success: Boolean, flow: GlassesSyncFlow = downloadFlowMode) {
+        val family = DeviceProfileStore.selectedClass(activity).name
+        com.fersaiyan.cyanbridge.analytics.AnalyticsClient.recordSyncAttempt(
+            context = activity,
+            flow = flow.name,
+            family = family,
+            success = success,
+            hotspotFallback = hotspotFallbackStarted,
+        )
+        if (success) com.fersaiyan.cyanbridge.analytics.AnalyticsClient.recordGlassesSnapshot(activity)
+    }
+
     private fun showDownloadSuccess(message: String) {
+        if (downloadFlowMode != GlassesSyncFlow.HOTSPOT) DeviceProfileStore.setHotspotPreferredSelected(activity, false)
         recordAdaptiveSyncSuccess()
         finishDownloadInitialPhase("download completed")
         cleanupP2pAfterDownload()
         Log.i("DataDownload", "SUCCESS: $message (flow=${downloadFlowMode.label})")
         com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.info(com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.SYNC, "sync finished", mapOf("flow" to downloadFlowMode.name))
+        recordSyncCensus(success = true)
         Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
     }
-    
+
     /** [userMessage] replaces the technical [message] in the toast when there is a plainer explanation. */
     private fun showDownloadError(message: String, cleanup: Boolean = true, userMessage: String? = null) {
+        // A Wi-Fi Direct failure that falls back to the hotspot is not terminal: it is counted when
+        // the hotspot attempt finishes, so only record the census here once the failure is final.
+        if (cleanup && tryHotspotFallback(message)) return
+        recordSyncCensus(success = false)
         val failedBeforeTransfer = !downloadInitialPhaseCompleted
         recordSyncEvidence()
         com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.error(com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.SYNC, "sync failed: $message", mapOf("flow" to downloadFlowMode.name, "hq_image" to isHighQualityImageTransfer().toString()))
@@ -2495,6 +2611,8 @@ internal class GlassesMediaSyncCoordinator(
             GlassesSyncFlow.OFFICIAL_HEYCYAN -> maybeStartOfficialHttpDownload(source)
             GlassesSyncFlow.CUSTOM -> maybeStartCustomHttpDownload(source)
             GlassesSyncFlow.ADAPTIVE -> maybeStartAdaptiveHttpDownload(source)
+            // Hotspot downloads run in HeyCyanHotspotSync, not from Wi-Fi Direct triggers.
+            GlassesSyncFlow.HOTSPOT -> Unit
         }
     }
 
@@ -2604,6 +2722,7 @@ internal class GlassesMediaSyncCoordinator(
         transferUi.setTransferDetail("Retrying P2P discovery ($downloadP2pRestartCount/$CUSTOM_MAX_P2P_RESTARTS)...")
         if (downloadP2pRestartCount >= CUSTOM_MAX_P2P_RESTARTS) {
             Log.w("DataDownload", "P2P sync failed after $CUSTOM_MAX_P2P_RESTARTS restart attempts")
+            if (tryHotspotFallback("no matching Wi-Fi Direct peer after $CUSTOM_MAX_P2P_RESTARTS restarts")) return
             finishDownloadInitialPhase("retries exhausted")
             showP2pPeerConflictDialog(seenPeers = seenP2pPeers.toList(), pairedDevice = pairedDevice)
             return
@@ -2925,11 +3044,12 @@ internal class GlassesMediaSyncCoordinator(
                 GlassesSyncFlow.OFFICIAL_HEYCYAN -> isOfficialSyncActive()
                 GlassesSyncFlow.CUSTOM -> false
                 GlassesSyncFlow.ADAPTIVE -> isDownloadInitialPhaseActive()
+                GlassesSyncFlow.HOTSPOT -> false
             }
         val action = GlassesWifiErrorPolicy.decide(
             context = when (downloadFlowMode) {
                 GlassesSyncFlow.OFFICIAL_HEYCYAN -> GlassesWifiErrorContext.OFFICIAL_MEDIA_SYNC
-                GlassesSyncFlow.CUSTOM -> GlassesWifiErrorContext.CUSTOM_MEDIA_SYNC
+                GlassesSyncFlow.CUSTOM, GlassesSyncFlow.HOTSPOT -> GlassesWifiErrorContext.CUSTOM_MEDIA_SYNC
                 GlassesSyncFlow.ADAPTIVE -> GlassesWifiErrorContext.ADAPTIVE_MEDIA_SYNC
             },
             errorCode = GlassesWifiNotify.NOISY_WIFI_ERROR_CODE,
@@ -2975,6 +3095,7 @@ internal class GlassesMediaSyncCoordinator(
     private fun stopOfficialFlowForRetry(message: String, resetDeviceP2p: Boolean) {
         if (downloadFlowMode != GlassesSyncFlow.OFFICIAL_HEYCYAN || downloadCancelledByUser) return
         if (officialFlowRetryRequired) return
+        if (tryHotspotFallback(message)) return
         officialFlowRetryRequired = true
         Log.w("DataDownload", "HeyCyan flow stopped for manual retry: $message")
         val hint = syncFailureHint()
@@ -2996,7 +3117,219 @@ internal class GlassesMediaSyncCoordinator(
     }
 
     /** Activity teardown while the HeyCyan media sync still owns the glasses session. */
+    // ---- Hotspot flow ------------------------------------------------------------------------
+
+    private val hotspotSync by lazy { HeyCyanHotspotSync(activity) }
+    private var hotspotJob: Job? = null
+    private var hotspotCancelled = false
+    /** One automatic Wi-Fi Direct -> hotspot fallback per sync the user starts. */
+    private var hotspotFallbackStarted = false
+
+    /**
+     * A Wi-Fi Direct sync of HeyCyan-protocol glasses failed before any media moved: tear it down and
+     * retry the same request over the glasses' hotspot. True when the fallback took over the failure.
+     */
+    private fun tryHotspotFallback(reason: String): Boolean {
+        if (downloadFlowMode == GlassesSyncFlow.HOTSPOT || hotspotFallbackStarted) return false
+        if (downloadCancelledByUser || downloadInitialPhaseCompleted || downloadP2pTeardownInProgress) return false
+        if (DeviceProfileStore.selectedClass(activity) != com.fersaiyan.cyanbridge.shared.devices.DeviceClass.HEY_CYAN) return false
+        if (com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateTrigger.syncBlockedBy() != null) return false
+        if (!BleOperateManager.getInstance().isConnected) return false
+        hotspotFallbackStarted = true
+        val purpose = mediaDownloadPurpose
+        Log.w("DataDownload", "Wi-Fi Direct failed before any media ($reason); retrying over the glasses' hotspot")
+        com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.info(
+            com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.SYNC,
+            "hotspot fallback",
+            mapOf("from_flow" to downloadFlowMode.name, "reason" to reason.take(160), "purpose" to purpose.name),
+        )
+        finishDownloadInitialPhase("falling back to the hotspot")
+        transferUi.setTransferDetail("Wi-Fi Direct did not connect; trying the glasses' hotspot…")
+        teardownDownloadP2pSession(
+            sendExitTransfer = true,
+            hideTransferUi = false,
+            onTeardownComplete = {
+                // Let the failing caller finish its own clean-up before the hotspot claims the session.
+                activity.lifecycleScope.launch {
+                    delay(HOTSPOT_FALLBACK_DELAY_MS)
+                    startDataDownload(mode = GlassesSyncFlow.HOTSPOT, isRetry = true, purpose = purpose)
+                }
+            },
+        )
+        return true
+    }
+
+    fun isHotspotSyncActive(): Boolean = hotspotJob?.isActive == true
+
+    /**
+     * [GlassesSyncFlow.HOTSPOT]: the phone joins the glasses' hotspot ([HeyCyanHotspotSync]). For an
+     * image question only the newest photo is fetched and handed to the question.
+     */
+    private fun startHotspotDownload(purpose: MediaDownloadPurpose) {
+        val imageQuestion = purpose == MediaDownloadPurpose.IMAGE_QUESTION && highQualityImageRequest != null
+        if (isHotspotSyncActive() || GlassesSessionCoordinator.isOwnedBy(GlassesSession.MEDIA_SYNC)) {
+            Log.w(HeyCyanHotspotSync.TAG, "Media sync is already active")
+            if (imageQuestion) {
+                finishHotspotImageFailure("Media sync is already using the glasses connection.")
+            } else {
+                Toast.makeText(activity, "Media sync is already using the glasses connection.", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+        val lease = host.acquireExclusiveGlassesSession(GlassesSession.MEDIA_SYNC) ?: run {
+            if (imageQuestion) finishHotspotImageFailure("Another glasses session is active.")
+            return
+        }
+        host.mediaSessionLease = lease
+        hotspotCancelled = false
+        downloadFlowMode = GlassesSyncFlow.HOTSPOT
+        transferUi.resetTransferUiState()
+        transferUi.setTransferUiVisible(true)
+        transferUi.setTransferFlowLabel(GlassesSyncFlow.HOTSPOT)
+        transferUi.setTransferDetail("Starting hotspot sync…")
+        val startedAtMs = System.currentTimeMillis()
+        val temporaryDirectory = java.io.File(activity.cacheDir, "hotspot_media_$startedAtMs")
+        var lastBytesUiAtMs = 0L
+        hotspotJob = activity.lifecycleScope.launch(Dispatchers.IO) {
+            var imported = 0
+            var failure: Throwable? = null
+            var questionPhoto: java.io.File? = null
+            try {
+                imported = hotspotSync.run(
+                    temporaryDirectory = temporaryDirectory,
+                    latestPhotoOnly = imageQuestion,
+                    onDetail = { detail -> withContext(Dispatchers.Main) { transferUi.setTransferDetail(detail) } },
+                    onListed = { files ->
+                        withContext(Dispatchers.Main) {
+                            transferUi.transferTotalJpg = files.count { it.type == VendorMediaType.PHOTO }
+                            transferUi.transferTotalMp4 = files.count { it.type == VendorMediaType.VIDEO }
+                            transferUi.transferTotalOpus = files.count { it.type == VendorMediaType.AUDIO }
+                            transferUi.renderTransferProgress()
+                            if (files.isEmpty()) transferUi.setTransferDetail("No new media on the glasses.")
+                        }
+                    },
+                    onBytes = { file, copied, total ->
+                        val now = System.currentTimeMillis()
+                        if (now - lastBytesUiAtMs >= 500L || copied == total) {
+                            lastBytesUiAtMs = now
+                            val share = if (total > 0) " ${copied * 100 / total}%" else ""
+                            activity.runOnUiThread {
+                                if (!hotspotCancelled) transferUi.setTransferDetail("Downloading ${file.fileName}$share")
+                            }
+                        }
+                    },
+                    onFile = { file, local ->
+                        if (imageQuestion) {
+                            val kept = java.io.File(activity.cacheDir, "hotspot_question_${System.currentTimeMillis()}_${file.fileName}")
+                            local.copyTo(kept)
+                            questionPhoto = kept
+                            true
+                        } else {
+                            val ok = mediaLibrary.importVendorMediaFile(local, VendorMediaItem(file.fileName, file.type))
+                            withContext(Dispatchers.Main) {
+                                when (file.type) {
+                                    VendorMediaType.PHOTO -> transferUi.onTransferItemDone("jpg")
+                                    VendorMediaType.VIDEO -> transferUi.onTransferItemDone("mp4")
+                                    VendorMediaType.AUDIO -> transferUi.onTransferItemDone("opus")
+                                }
+                                transferUi.setTransferDetail("Downloaded ${transferUi.transferItemSummary()}")
+                            }
+                            ok
+                        }
+                    },
+                )
+            } catch (error: Throwable) {
+                failure = error
+                if (error is kotlinx.coroutines.CancellationException) throw error
+            } finally {
+                temporaryDirectory.deleteRecursively()
+                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) {
+                    hotspotJob = null
+                    transferUi.setTransferUiVisible(false)
+                    host.releaseExclusiveGlassesSession(lease)
+                    host.mediaSessionLease = null
+                    finishHotspotDownload(imageQuestion, imported, failure, questionPhoto, startedAtMs)
+                }
+            }
+        }
+    }
+
+    private fun finishHotspotDownload(
+        imageQuestion: Boolean,
+        imported: Int,
+        failure: Throwable?,
+        questionPhoto: java.io.File?,
+        startedAtMs: Long,
+    ) {
+        val cancelled = hotspotCancelled || failure is kotlinx.coroutines.CancellationException
+        val message = failure?.message ?: failure?.javaClass?.simpleName ?: "unknown error"
+        when {
+            imageQuestion && questionPhoto != null && !cancelled -> {
+                DeviceProfileStore.setHotspotPreferredSelected(activity, true)
+                highQualityImageRequest = null
+                mediaDownloadPurpose = MediaDownloadPurpose.FULL_SYNC
+                host.onImageReadyForQuestion(
+                    imagePath = questionPhoto.absolutePath,
+                    source = ImageQuestionSource.HIGH_QUALITY,
+                    transferDurationMs = System.currentTimeMillis() - startedAtMs,
+                )
+                recordSyncCensus(success = true, flow = GlassesSyncFlow.HOTSPOT)
+            }
+            imageQuestion -> {
+                // A user cancellation is neither a success nor a failure for the census.
+                if (!cancelled) recordSyncCensus(success = false, flow = GlassesSyncFlow.HOTSPOT)
+                finishHotspotImageFailure(if (cancelled) "The transfer was cancelled." else message)
+            }
+            cancelled -> {
+                mediaDownloadPurpose = MediaDownloadPurpose.FULL_SYNC
+                Log.i(HeyCyanHotspotSync.TAG, "Hotspot sync cancelled after $imported files")
+            }
+            failure != null -> {
+                mediaDownloadPurpose = MediaDownloadPurpose.FULL_SYNC
+                // A hotspot that stopped working must not keep Wi-Fi Direct from being tried next time.
+                if (!isAqcMode()) DeviceProfileStore.setHotspotPreferredSelected(activity, false)
+                Log.e(HeyCyanHotspotSync.TAG, "Hotspot sync failed", failure)
+                com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.error(
+                    com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.SYNC,
+                    "sync failed: $message",
+                    mapOf("flow" to GlassesSyncFlow.HOTSPOT.name, "imported" to imported.toString()),
+                )
+                recordSyncCensus(success = false, flow = GlassesSyncFlow.HOTSPOT)
+                Toast.makeText(activity, "Hotspot sync failed: $message", Toast.LENGTH_LONG).show()
+                maybeShowP2pSyncLogHelp(reason = "Hotspot sync failed after $imported files. Error: $message", title = "Hotspot sync failed")
+            }
+            else -> {
+                mediaDownloadPurpose = MediaDownloadPurpose.FULL_SYNC
+                DeviceProfileStore.setHotspotPreferredSelected(activity, true)
+                com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.info(
+                    com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.SYNC,
+                    "sync finished",
+                    mapOf("flow" to GlassesSyncFlow.HOTSPOT.name, "imported" to imported.toString()),
+                )
+                recordSyncCensus(success = true, flow = GlassesSyncFlow.HOTSPOT)
+                Toast.makeText(activity, "Hotspot sync complete: $imported files", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun finishHotspotImageFailure(reason: String) {
+        val request = highQualityImageRequest ?: return
+        mediaDownloadPurpose = MediaDownloadPurpose.FULL_SYNC
+        host.cancelParallelAudioQuestion()
+        Log.e("ImageQuestion", "Full-resolution retrieval over the hotspot failed: $reason")
+        showHighQualityImageFailureDialog(request, reason)
+    }
+
+    private fun cancelHotspotSync(): Boolean {
+        val job = hotspotJob?.takeIf { it.isActive } ?: return false
+        hotspotCancelled = true
+        transferUi.setTransferDetail("Stopping sync...")
+        job.cancel()
+        return true
+    }
+
     fun stopForActivityDestroy() {
+        cancelHotspotSync()
         downloadCancelledByUser = true
         teardownDownloadP2pSession(
             sendExitTransfer = true,
@@ -3008,8 +3341,11 @@ internal class GlassesMediaSyncCoordinator(
         /** Glasses battery/temperature reports older than this are not used to explain a failed sync. */
         private const val GLASSES_CONDITION_MAX_AGE_MS = 10 * 60_000L
         private const val TRANSFER_MODE_COMMAND_TIMEOUT_MS = 10_000L
+        private const val HOTSPOT_FALLBACK_DELAY_MS = 750L
         private const val CUSTOM_MAX_P2P_RESTARTS = 3
         private const val ADAPTIVE_INITIAL_PHASE_TIMEOUT_MS = 85_000L
+        /** Wi-Fi Direct group-owner intent 0 = prefer the glasses as group owner. */
+        private const val ADAPTIVE_GROUP_OWNER_INTENT = 0
         private const val ADAPTIVE_COMMAND_RETRY_AT_MS = 12_000L
         private const val ADAPTIVE_DISCOVERY_RESTART_AT_MS = 20_000L
         private const val ADAPTIVE_IP_RETRY_AT_MS = 28_000L

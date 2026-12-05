@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -137,6 +138,14 @@ private fun ReadyContent(state: GlassesCustomizationUiState, actions: GlassesCus
         if (state.showMuteShutter) {
             SwitchRow(stringResource(Res.string.customization_mute_shutter), state.muteShutter, "customization_shutter_toggle", actions::setMuteShutter)
         }
+        CaptureCueNotice(
+            showAttestation = state.capturesCue,
+            attested = state.accessibilityAttested,
+            onAttestedChange = actions::setAccessibilityAttested,
+            country = state.attestedCountry,
+            onCountryChange = actions::setAttestedCountry,
+            testTagPrefix = "customization_capture_cue",
+        )
     }
     if (state.wakeSupported) {
         SectionTitle(stringResource(Res.string.customization_wake_word))
@@ -248,6 +257,15 @@ private fun BuildsAndInstall(state: GlassesCustomizationUiState, actions: Glasse
                 if (job.message.isNotBlank()) Text(job.message, style = MaterialTheme.typography.bodySmall)
                 job.baseNote?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("customization_job_base_$index"))
+                }
+                job.requestCode?.let {
+                    SelectionContainer {
+                        Text(
+                            stringResource(Res.string.customization_request_code, it),
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.testTag("customization_job_code_$index"),
+                        )
+                    }
                 }
             }
             if (job.active) {

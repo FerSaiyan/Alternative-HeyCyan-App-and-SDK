@@ -8,10 +8,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
- 
-
-
-
+/**
+ * The coordinator uses `android.util.Log`, so it runs under Robolectric (JVM, no AVD). It verifies
+ * the opt-in gate: disabled by default (unchanged shared-branch behavior) vs enabled unlock.
+ */
 @RunWith(RobolectricTestRunner::class)
 class HeyCyanOfflineAuthCoordinatorTest {
 
@@ -21,6 +21,7 @@ class HeyCyanOfflineAuthCoordinatorTest {
         val coordinator = HeyCyanOfflineAuthCoordinator(
             isEnabled = { false },
             transportFactory = { glasses },
+            legacyDeviceAuthAllowed = true,
         )
         assertEquals(OfflineUnlockResult.DISABLED, coordinator.attemptOfflineUnlock())
         assertFalse("nothing sent while disabled", glasses.requestCameraCapture())
@@ -32,6 +33,7 @@ class HeyCyanOfflineAuthCoordinatorTest {
         val coordinator = HeyCyanOfflineAuthCoordinator(
             isEnabled = { true },
             transportFactory = { glasses },
+            legacyDeviceAuthAllowed = true,
         )
         assertFalse(glasses.requestCameraCapture())
         val result = coordinator.attemptOfflineUnlock(onPromptFrontButton = { })

@@ -17,8 +17,7 @@ import com.fersaiyan.cyanbridge.plugins.handsfreetranslator.HandsFreeTranslatorS
 import com.fersaiyan.cyanbridge.plugins.handsfreetranslator.HandsFreeTranslatorStore
 import com.fersaiyan.cyanbridge.plugins.livecaptionrelay.LiveCaptionRelayService
 import com.fersaiyan.cyanbridge.plugins.livecaptionrelay.LiveCaptionRelayStore
-import com.fersaiyan.cyanbridge.plugins.meetingsparknotes.MeetingSparkNotesService
-import com.fersaiyan.cyanbridge.plugins.meetingsparknotes.MeetingSparkNotesStore
+import com.fersaiyan.cyanbridge.plugins.meetingsparknotes.MeetingNotesWorker
 import com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidService
 import com.fersaiyan.cyanbridge.shared.platform.PlatformPreferences
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
@@ -32,7 +31,7 @@ internal class AndroidNativePluginHost(private val context: Context) : NativePlu
     override fun stopPlugin(pluginId: String) {
         when (pluginId) {
             NativePluginIds.WALKING_AID -> WalkingAidService.stop(context)
-            NativePluginIds.MEETING_SPARK_NOTES -> MeetingSparkNotesService.deactivate(context)
+            NativePluginIds.MEETING_SPARK_NOTES -> MeetingNotesWorker.cancelQueued(context)
             NativePluginIds.LIVE_CAPTION_RELAY -> LiveCaptionRelayService.stop(context)
             NativePluginIds.HANDS_FREE_TRANSLATOR -> HandsFreeTranslatorService.stop(context)
             NativePluginIds.ERRAND_BRAIN -> ErrandBrainService.stop(context)
@@ -42,7 +41,6 @@ internal class AndroidNativePluginHost(private val context: Context) : NativePlu
 
     override fun clearHistory(pluginId: String) {
         when (pluginId) {
-            NativePluginIds.MEETING_SPARK_NOTES -> MeetingSparkNotesStore().clear(context)
             NativePluginIds.LIVE_CAPTION_RELAY -> LiveCaptionRelayStore().clear(context)
             NativePluginIds.HANDS_FREE_TRANSLATOR -> HandsFreeTranslatorStore().clear(context)
             NativePluginIds.ERRAND_BRAIN -> ErrandBrainStore().clear(context)

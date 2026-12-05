@@ -1,6 +1,5 @@
 package com.fersaiyan.cyanbridge.shared.ui.components
 
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
@@ -9,9 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
-import com.fersaiyan.cyanbridge.shared.icons.imageVector
 import com.fersaiyan.cyanbridge.shared.navigation.AppDestination
-import com.fersaiyan.cyanbridge.shared.navigation.icon
 import com.fersaiyan.cyanbridge.shared.ui.localizedDestinationLabel
 
 /**
@@ -45,10 +42,8 @@ fun CyanBridgeBottomBar(
                 selected = isSelected,
                 onClick = { onSelect(destination) },
                 icon = {
-                    Icon(
-                        imageVector = destination.icon.imageVector(),
-                        contentDescription = null,
-                    )
+                    // The same vectors as before, moving once when the tab becomes selected.
+                    AnimatedNavIcon(destination = destination, selected = isSelected)
                 },
                 label = {
                     Text(
