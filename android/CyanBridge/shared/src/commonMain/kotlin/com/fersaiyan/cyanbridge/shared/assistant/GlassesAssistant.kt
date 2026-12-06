@@ -14,10 +14,31 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** What [AssistantVoice.listenChecked] heard. */
+sealed interface HeardQuestion {
+    data class Text(val text: String) : HeardQuestion
+
+    /** Nothing was said within the listening window. */
+    data object Silence : HeardQuestion
+
+    /**
+     * "Answer only my voice" heard someone else: nothing was transcribed by a server or sent to a model.
+     * [cue] ("Not your voice.") is spoken instead of an answer.
+     */
+    data class NotWearer(val cue: String) : HeardQuestion
+}
+
 /** Listening and speaking on the phone (iOS: SFSpeechRecognizer and AVSpeechSynthesizer). */
 interface AssistantVoice {
     /** Listens for a spoken question; null when nothing was said within [initialTimeoutMs]. */
     suspend fun listen(initialTimeoutMs: Long): String?
+
+    /**
+     * [listen] with the voice-profile check ([flow] "voice" or "image" goes to its numbers-only log); platforms
+     * without one hear text or silence only.
+     */
+    suspend fun listenChecked(initialTimeoutMs: Long, flow: String = "voice"): HeardQuestion =
+        listen(initialTimeoutMs)?.let(HeardQuestion::Text) ?: HeardQuestion.Silence
 
     fun stopSpeaking()
 
@@ -129,7 +150,7 @@ class GlassesAssistant(
     private var questionJob: Job? = null
 
     /** Question captured while the photo is still being taken ([startPhotoQuestion]). */
-    private var pendingImageQuestion: Deferred<String?>? = null
+    private var pendingImageQuestion: Deferred<HeardQuestion>? = null
 
     val isBusy: Boolean get() = questionJob?.isActive == true
 
@@ -143,7 +164,7 @@ class GlassesAssistant(
         output.status("Waiting for the glasses photo… ask about it now")
         val question = scope.async {
             delay(settings.shutterSettleMs)
-            voice.listen(settings.imageQuestionListeningMs)
+            voice.listenChecked(settings.imageQuestionListeningMs, flow = "image")
         }
         pendingImageQuestion = question
         if (!requestPhoto()) {
@@ -199,9 +220,11 @@ class GlassesAssistant(
                 pending.cancel() // no-op once answered; stops listening when this question is replaced
             }
         } else {
-            voice.listen(settings.imageQuestionListeningMs)
+            voice.listenChecked(settings.imageQuestionListeningMs, flow = "image")
         }
-        var question = spoken ?: brain.defaultImageQuestion()
+        // Another voice asked about the photo: not answered, not described (Android's image flow speaks the notice).
+        if (spoken is HeardQuestion.NotWearer) return notWearer(spoken)
+        var question = (spoken as? HeardQuestion.Text)?.text ?: brain.defaultImageQuestion()
         repeat(settings.maxImageFollowUps + 1) { round ->
             output.status("Analyzing the photo: $question")
             // Leave the HFP call route right after listening; answers use normal playback.
@@ -212,7 +235,11 @@ class GlassesAssistant(
             val reply = speakAnswer { onToken -> brain.answerImage(image, currentQuestion, onToken) }
             deliverAnswer("📷 $question", reply, photo = image.takeIf { round == 0 })
             if (reply.isFailure || round >= settings.maxImageFollowUps) return
-            question = voice.listen(settings.imageQuestionListeningMs) ?: return
+            question = when (val next = voice.listenChecked(settings.imageQuestionListeningMs, flow = "image")) {
+                is HeardQuestion.Text -> next.text
+                is HeardQuestion.NotWearer -> return notWearer(next)
+                HeardQuestion.Silence -> return
+            }
         }
     }
 
@@ -220,7 +247,9 @@ class GlassesAssistant(
         dropPendingImageQuestion()
         scope.launch { brain.preload() }
         output.status("Listening… ask your question")
-        val question = voice.listen(settings.voiceQuestionListeningMs)
+        val heard = voice.listenChecked(settings.voiceQuestionListeningMs)
+        if (heard is HeardQuestion.NotWearer) return notWearer(heard)
+        val question = (heard as? HeardQuestion.Text)?.text
         if (question.isNullOrBlank()) {
             voice.releaseAudio()
             glassesHooks().onNoQuestion()
@@ -232,6 +261,28 @@ class GlassesAssistant(
         voice.say(voice.waitCue())
         val reply = speakAnswer { onToken -> brain.answerText(question, onToken) }
         deliverAnswer(question, reply)
+    }
+
+    /**
+     * "Answer only my voice" blocked the question: speak the notice, then leave the glasses' AI state and the audio
+     * route as after silence. No transcript, model or provider call was made.
+     */
+    private suspend fun notWearer(heard: HeardQuestion.NotWearer) {
+        output.status("Not answered: \"Answer only my voice\" heard another voice")
+        voice.usePlaybackRoute()
+        val notice = voice.streamingSpeech(beforeFirstChunk = {})
+        try {
+            notice.append(heard.cue)
+            notice.finish()
+        } catch (cancelled: CancellationException) {
+            notice.cancel()
+            throw cancelled
+        } finally {
+            withContext(NonCancellable) {
+                voice.releaseAudio()
+                glassesHooks().onNoQuestion()
+            }
+        }
     }
 
     /**
