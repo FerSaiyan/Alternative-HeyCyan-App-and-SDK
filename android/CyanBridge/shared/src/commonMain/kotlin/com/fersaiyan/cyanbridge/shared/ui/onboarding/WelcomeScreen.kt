@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import com.fersaiyan.cyanbridge.shared.ui.localizedLanguageLabel
 import com.fersaiyan.cyanbridge.shared.icons.AppIcon
 import com.fersaiyan.cyanbridge.shared.icons.imageVector
 import org.jetbrains.compose.resources.ExperimentalResourceApi
@@ -64,7 +65,7 @@ fun WelcomeScreen(
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                             Text(
-                                selectedLanguage?.label ?: stringResource(Res.string.onboarding_language_title),
+                                selectedLanguage?.label?.let { localizedLanguageLabel(it) } ?: stringResource(Res.string.onboarding_language_title),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -77,7 +78,7 @@ fun WelcomeScreen(
                     }
                     DropdownMenu(languageMenuOpen, { languageMenuOpen = false }) {
                         languageOptions.forEach { option ->
-                            DropdownMenuItem({ Text(option.label) }, { onLanguageSelected(option); languageMenuOpen = false })
+                            DropdownMenuItem({ Text(localizedLanguageLabel(option.label)) }, { onLanguageSelected(option); languageMenuOpen = false })
                         }
                     }
                 }

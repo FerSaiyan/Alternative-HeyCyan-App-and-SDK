@@ -1,0 +1,4 @@
+<resources>
+    <!-- The "follow the phone language" choice of the app language pickers. -->
+    <string name="language_system_default">Padrão do sistema</string>
+</resources>

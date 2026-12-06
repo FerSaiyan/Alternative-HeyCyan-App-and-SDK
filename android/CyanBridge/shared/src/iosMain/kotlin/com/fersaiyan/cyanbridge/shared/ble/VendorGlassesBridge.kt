@@ -53,8 +53,34 @@ interface VendorGlassesBridge {
     /** Thumbnail of the photo at [pocket] (QCSDK getThumbnail); empty data on failure. */
     fun requestThumbnail(pocket: Int, completion: VendorThumbnailCallback)
 
+    /**
+     * The AI thumbnail downloaded by the app, as Android does (LargeDataHandler.syncPictureThumbnails), not by QCSDK's
+     * AI-photo mode: while [active], the glasses' 0xFD frames go to [VendorGlassesEventListener.onThumbnailFrame]
+     * instead of QCSDK.
+     */
+    fun setThumbnailCapture(active: Boolean)
+
+    /** Asks the glasses for packet [index] of the AI thumbnail (big-data 0xFD, payload [01, index LE16]). */
+    fun requestThumbnailPacket(index: Int, completion: VendorResultCallback)
+
     /** Drives the glasses' AI speaking/thinking indicator (QGAISpeakMode raw values). */
     fun setAiSpeakMode(mode: Int, completion: VendorResultCallback)
+
+    /**
+     * The glasses' microphone over Bluetooth data (QC speech-recognition mode 7, as Android's HeyCyanMicCapture):
+     * Opus on big-data 0x59, decoded by the host and delivered to [VendorGlassesEventListener.onVoicePcm], with the
+     * voice heartbeat every 3 s. Unlike the phone microphone it also works with the screen off.
+     */
+    fun startVoiceStream(completion: VendorResultCallback)
+
+    /** Closes the stream (mode 11) and stops the heartbeat. */
+    fun stopVoiceStream(completion: VendorResultCallback)
+
+    /**
+     * Decodes the stream the glasses opened by themselves (their "Hey Cyan" AI voice mode is the same mode 7) without
+     * changing their mode: no second beep. [stopVoiceStream] still closes it.
+     */
+    fun listenVoiceStream(completion: VendorResultCallback)
 }
 
 fun interface VendorThumbnailCallback {
@@ -125,6 +151,12 @@ interface VendorGlassesEventListener {
 
     /** Raw serial-port notification ([0xBC, cmd, len LE16, crc LE16, payload]) seen before QCSDK. */
     fun onRawNotify(data: NSData)
+
+    /** 16 kHz mono PCM16 from the glasses' microphone stream ([VendorGlassesBridge.startVoiceStream]). */
+    fun onVoicePcm(data: NSData) {}
+
+    /** A whole 0xFD frame of the AI thumbnail while [VendorGlassesBridge.setThumbnailCapture] is active. */
+    fun onThumbnailFrame(data: NSData) {}
 }
 
 /** Raw values of QCSDK's QCOperatorDeviceMode. */
@@ -318,6 +350,12 @@ suspend fun VendorGlassesBridge.awaitThumbnail(pocket: Int): NSData? = withTimeo
         }
     }
 }
+
+suspend fun VendorGlassesBridge.awaitThumbnailPacketRequest(index: Int): Boolean = withTimeoutOrNull(VENDOR_COMMAND_TIMEOUT_MS) {
+    suspendCancellableCoroutine { continuation ->
+        requestThumbnailPacket(index) { success -> if (continuation.isActive) continuation.resume(success) }
+    }
+} ?: false
 
 suspend fun VendorGlassesBridge.awaitGlassesControl(payload: ByteArray): Boolean = withTimeoutOrNull(VENDOR_COMMAND_TIMEOUT_MS) {
     suspendCancellableCoroutine { continuation ->

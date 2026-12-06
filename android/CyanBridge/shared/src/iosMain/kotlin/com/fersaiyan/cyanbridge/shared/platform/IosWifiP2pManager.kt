@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import kotlinx.coroutines.withTimeoutOrNull
 import com.fersaiyan.cyanbridge.shared.network.P2pConnectionState
 import com.fersaiyan.cyanbridge.shared.network.P2pPeer
 import com.fersaiyan.cyanbridge.shared.network.WifiP2pManager
@@ -70,7 +71,9 @@ internal class IosWifiP2pManager : WifiP2pManager {
             } else {
                 NEHotspotConfiguration(sSID = ssid, passphrase = passphrase, isWEP = false)
             }
-            configuration.joinOnce = true
+            // Saved (not join-once) so iOS asks "Join Wi-Fi network?" only the first time; leaving is done
+            // by turning the glasses' access point off (see disconnect).
+            configuration.joinOnce = false
             val applyError = applyConfiguration(configuration)
             if (applyError != null) {
                 PlatformLogger.w(TAG, "iOS hotspot configuration was not accepted: $applyError")
@@ -95,11 +98,25 @@ internal class IosWifiP2pManager : WifiP2pManager {
         }
     }
 
+    /**
+     * Callers first take the glasses out of transfer mode, which turns their access point off; iOS then
+     * returns to the previous network by itself. The saved configuration is kept so the next transfer
+     * joins without the system prompt (removing it made iOS ask on every camera-button photo). Only when
+     * the phone is still on the glasses' network after [LEAVE_HOTSPOT_TIMEOUT_MS] is it removed, so a
+     * cloud AI request never waits behind a network without internet.
+     */
     override suspend fun disconnect() {
         PlatformLogger.i(TAG, "Disconnecting from Wi-Fi hotspot")
         _connectionState.value = P2pConnectionState.DISCONNECTING
         connectedSsid?.let { ssid ->
-            NEHotspotConfigurationManager.sharedManager.removeConfigurationForSSID(ssid)
+            val left = withTimeoutOrNull(LEAVE_HOTSPOT_TIMEOUT_MS) {
+                while (currentNetworkSsid() == ssid) delay(250L)
+                true
+            } ?: false
+            if (!left) {
+                PlatformLogger.w(TAG, "Still on $ssid after ${LEAVE_HOTSPOT_TIMEOUT_MS} ms; removing its configuration")
+                NEHotspotConfigurationManager.sharedManager.removeConfigurationForSSID(ssid)
+            }
         }
         connectedSsid = null
         _connectionState.value = P2pConnectionState.IDLE
@@ -145,7 +162,9 @@ internal class IosWifiP2pManager : WifiP2pManager {
         } else {
             NEHotspotConfiguration(sSID = ssid, passphrase = passphrase, isWEP = false)
         }
-        configuration.joinOnce = true
+        // Saved (not join-once) so iOS asks "Join Wi-Fi network?" only the first time; leaving is done
+            // by turning the glasses' access point off (see disconnect).
+            configuration.joinOnce = false
         return applyConfiguration(configuration).also { error ->
             connectedSsid = if (error == null) ssid else null
         }
@@ -159,7 +178,9 @@ internal class IosWifiP2pManager : WifiP2pManager {
         suspendCancellableCoroutine { continuation ->
             NEHotspotConfigurationManager.sharedManager.applyConfiguration(configuration) { error ->
                 if (continuation.isActive) {
-                    continuation.resume(error?.localizedDescription)
+                    // Already on that network (saved configuration): not an error.
+                    val alreadyAssociated = error?.code == NE_HOTSPOT_ALREADY_ASSOCIATED
+                    continuation.resume(if (alreadyAssociated) null else error?.localizedDescription)
                 }
             }
         }
@@ -185,3 +206,7 @@ internal class IosWifiP2pManager : WifiP2pManager {
         private const val TAG = "IosWifiP2p"
     }
 }
+
+/** NEHotspotConfigurationError.alreadyAssociated. */
+private const val NE_HOTSPOT_ALREADY_ASSOCIATED = 13L
+private const val LEAVE_HOTSPOT_TIMEOUT_MS = 5_000L

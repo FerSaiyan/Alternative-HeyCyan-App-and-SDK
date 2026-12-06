@@ -837,6 +837,8 @@ class MainActivity : AppCompatActivity() {
             },
             appearanceSettings = appearance,
             onOpenDestination = ::navigateToDestination,
+            // Accessible mode's "Repeat answer" (not speakVision: that would record the answer again).
+            onSpeakText = { text -> questions.speaker.speak(text) },
             liveVideoSlot = {
                 GlassesLiveVideoSlot(
                     dashboardState = dashboardState,

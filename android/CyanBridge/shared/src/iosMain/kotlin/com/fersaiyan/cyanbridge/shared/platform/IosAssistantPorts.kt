@@ -7,6 +7,7 @@ import com.fersaiyan.cyanbridge.shared.assistant.AssistantBrain
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantGlassesHooks
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantSpeechStream
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantVoice
+import com.fersaiyan.cyanbridge.shared.assistant.TranscriptVisionIntent
 import com.fersaiyan.cyanbridge.shared.assistant.VisionReplyPolicy
 import com.fersaiyan.cyanbridge.shared.ble.VendorAiSpeakMode
 import com.fersaiyan.cyanbridge.shared.ble.VendorGlassesBridge
@@ -17,11 +18,20 @@ import com.fersaiyan.cyanbridge.shared.ui.sharedDefaultImageQuestion
 
 /** Speech recognition and synthesis for the glasses assistant on iOS. */
 internal object IosAssistantVoice : AssistantVoice {
-    override suspend fun listen(initialTimeoutMs: Long): String? = IosVoiceQuestion.ask(initialTimeoutMs)
+    override suspend fun listen(initialTimeoutMs: Long): String? =
+        IosVoiceQuestion.ask(initialTimeoutMs).also { IosQuestionLatency.mark(QuestionLatencyStage.RECORDING_END) }
+
+    /** A follow-up is a new turn in the log; with the screen off it opens the glasses' microphone at once. */
+    override suspend fun listenForFollowUp(initialTimeoutMs: Long): String? {
+        IosQuestionLatency.begin("follow-up")
+        IosQuestionLatency.step("follow-up window")
+        return IosVoiceQuestion.ask(initialTimeoutMs, followUp = true).also { IosQuestionLatency.mark(QuestionLatencyStage.RECORDING_END) }
+    }
 
     override fun stopSpeaking() = IosChatPlatform.stopSpeaking()
 
-    override fun say(text: String) = IosChatPlatform.enqueueSpeech(text)
+    /** The wait cue after a question plays as a short closing tone ([SPOKEN_WAIT_CUE]); other text is spoken. */
+    override fun say(text: String) = IosQuestionCues.say(text)
 
     override fun waitCue(): String = IosChatPlatform.waitCue()
 
@@ -29,37 +39,87 @@ internal object IosAssistantVoice : AssistantVoice {
 
     override fun usePlaybackRoute() = IosChatPlatform.useSpeechPlaybackRoute()
 
-    override fun releaseAudio() = IosChatPlatform.releaseAudioSession()
+    /** The voice shortcut dialogue: its questions play on the route that is up (the glasses' HFP after listening). */
+    override suspend fun speakAndWait(text: String) = IosChatPlatform.speak(text)
+
+    override suspend fun listenFor(initialTimeoutMs: Long, maxDurationMs: Long): String? =
+        IosVoiceQuestion.ask(initialTimeoutMs, maxDurationMs, dialogue = true)
+
+    /** The end of a transcript-path turn (GlassesAssistant releases audio after every answer): its latency line. */
+    override fun releaseAudio() {
+        IosChatPlatform.releaseAudioSession()
+        IosQuestionLatency.finish("transcript turn ended")
+    }
 
     override fun streamingSpeech(beforeFirstChunk: suspend () -> Unit): AssistantSpeechStream =
         IosStreamingSpeech(beforeFirstChunk)
 }
 
-/** The selected on-device model, unless a custom remote provider or the relay should answer. */
+/** The selected on-device model, unless Pro, a custom remote provider or the relay should answer. */
 internal class IosAssistantBrain(
     private val chatAiService: ChatAiService,
     private val imageAiService: ImageAiService,
 ) : AssistantBrain {
-    private val useLocalModel: Boolean get() = IosLocalModels.isActive && !IosRemoteModelSettings.isActive
+    private val useLocalModel: Boolean
+        get() = IosLocalModels.isActive && !IosRemoteModelSettings.isActive && !IosProRouting.isActive
 
-    override suspend fun preload() = IosLocalModels.preload()
+    override suspend fun preload() {
+        if (useLocalModel) IosLocalModels.preload()
+    }
 
     override suspend fun answerImage(image: ByteArray, question: String, onToken: (String) -> Unit): String =
         if (useLocalModel) {
-            IosLocalModels.describeImage(image, question, onToken)
+            IosQuestionLatency.step("model request: photo + question (on-device)")
+            IosLocalModels.describeImage(image, question, firstTokenMarked(onToken))
         } else {
             // Like Android's relay answers: an empty or "please upload the image" reply becomes a short apology.
+            IosQuestionLatency.step("model request: photo (${image.size} bytes) + question (cloud)")
             imageAiService.analyzeImage(image, question).let { reply ->
                 if (reply.startsWith("Error:")) reply else VisionReplyPolicy.relayReply(reply, detectVisionFailure = true).spoken
             }
-        }
+        }.also { IosQuestionLatency.mark(QuestionLatencyStage.FIRST_TOKEN) }
 
     override suspend fun answerText(question: String, onToken: (String) -> Unit): String {
         val messages = listOf(ChatMessage("user", question))
+        IosQuestionLatency.step("model request: question" + if (useLocalModel) " (on-device)" else " (cloud)")
         return if (useLocalModel) {
-            IosLocalModels.chat(messages, onToken = onToken)
+            IosLocalModels.chat(messages, onToken = firstTokenMarked(onToken))
         } else {
-            chatAiService.chat(messages).message.content
+            chatAiService.chat(messages, glassesQuestionsModel()).message.content
+        }.also { IosQuestionLatency.mark(QuestionLatencyStage.FIRST_TOKEN) }
+    }
+
+    /**
+     * The routing / no-web note as a system turn before the question (the relay forwards system messages after the Pro
+     * instructions, as Android's RelayConversation does). The on-device model gets the plain question: its own system
+     * prompt stays, and the keyword classifier is its camera check.
+     */
+    override suspend fun answerTextWithInstruction(question: String, instruction: String, onToken: (String) -> Unit): String {
+        if (useLocalModel) return answerText(question, onToken)
+        val messages = listOf(ChatMessage("system", instruction), ChatMessage("user", question))
+        IosQuestionLatency.step("model request: question with the SMART instruction (cloud)")
+        return chatAiService.chat(messages, glassesQuestionsModel()).message.content.also { IosQuestionLatency.mark(QuestionLatencyStage.FIRST_TOKEN) }
+    }
+
+    /** The model decides `[camera]` / `[live]` with the answer when the relay or Pro answers (not on-device, not a custom server). */
+    override fun routesTextQuestions(): Boolean =
+        SMART_MODEL_ROUTING && !useLocalModel && (IosProRouting.isActive || !IosRemoteModelSettings.isActive)
+
+    /**
+     * Pro: the Questions model answers every glasses question, also a transcribed one (Android
+     * AssistantProviderQueries); auto or a Live model leave it to the Requests model. Null outside Pro.
+     */
+    private fun glassesQuestionsModel(): String? = if (IosProRouting.isActive) IosProSettingsStore.imageQuestionsModel else null
+
+    /** Streams [onToken] and marks the turn's first token (IosQuestionLatency; relay replies are marked on arrival). */
+    private fun firstTokenMarked(onToken: (String) -> Unit): (String) -> Unit {
+        var first = true
+        return { piece ->
+            if (first) {
+                first = false
+                IosQuestionLatency.mark(QuestionLatencyStage.FIRST_TOKEN)
+            }
+            onToken(piece)
         }
     }
 
@@ -67,27 +127,76 @@ internal class IosAssistantBrain(
 }
 
 /**
- * HeyCyan glasses through QCSDK. Their AI state must end with STOP or they stay in AI mode (the
- * camera button then stops reporting photos until a restart), and it may only change outside
- * speech: thinking before generation, speaking before the first chunk, stop after the last one.
+ * HeyCyan glasses through QCSDK. Like Android, answers only release the glasses' AI voice mode at the end
+ * (SPEECH_RECOGNITION_STOP, Android glassesControl [02 01 0b]); without it the camera button stops reporting
+ * photos until a restart.
+ *
+ * The QCSDK AI-speak indicator modes (THINKING_START/STOP, START/STOP) are off: Android never sends them, and
+ * on a HeyCyan M02 (iPhone 13, 2026-11-25) they made the glasses play their own tone in the middle of the
+ * answer (device notify 0x0c, "voice broadcast paused"), ducking the speech. They were removed for the same
+ * reason in ea0887cd/596c42ee and came back with the shared-assistant refactor (03343cca).
+ *
+ * SMART "Hey Cyan": with [questionPhoto], a spoken question about the view ([TranscriptVisionIntent])
+ * gets one AI photo from the glasses and is answered about it; every decision is logged.
  */
-internal class QcsdkAssistantHooks(private val bridge: VendorGlassesBridge) : AssistantGlassesHooks {
+internal class QcsdkAssistantHooks(
+    private val bridge: VendorGlassesBridge,
+    private val sendAiSpeakModes: Boolean = SEND_AI_SPEAK_MODES,
+    /** Takes one AI photo for a spoken question (IosHeyCyanGlasses); null keeps spoken questions voice-only. */
+    private val questionPhoto: (suspend () -> ByteArray?)? = null,
+    /** Why the last photo failed, to say (IosHeyCyanGlasses: low battery). */
+    private val photoProblem: () -> String? = { null },
+) : AssistantGlassesHooks {
     override suspend fun beforeAnswer() {
-        bridge.awaitAiSpeakMode(VendorAiSpeakMode.THINKING_START)
+        setSpeakMode(VendorAiSpeakMode.THINKING_START)
     }
 
     override suspend fun beforeFirstChunk() {
-        bridge.awaitAiSpeakMode(VendorAiSpeakMode.THINKING_STOP)
-        bridge.awaitAiSpeakMode(VendorAiSpeakMode.START)
+        setSpeakMode(VendorAiSpeakMode.THINKING_STOP)
+        setSpeakMode(VendorAiSpeakMode.START)
     }
 
     override suspend fun afterAnswer() {
-        bridge.awaitAiSpeakMode(VendorAiSpeakMode.THINKING_STOP)
-        bridge.awaitAiSpeakMode(VendorAiSpeakMode.STOP)
+        setSpeakMode(VendorAiSpeakMode.THINKING_STOP)
+        setSpeakMode(VendorAiSpeakMode.STOP)
         releaseAiMode()
     }
 
+    /** Logged so a glasses tone can be matched against IosSpeech start/finish in the console log. */
+    private suspend fun setSpeakMode(mode: Int) {
+        if (!sendAiSpeakModes) return
+        PlatformLogger.i("IosGlassesAssistant", "AI speak mode -> $mode")
+        bridge.awaitAiSpeakMode(mode)
+    }
+
     override suspend fun onNoQuestion() = releaseAiMode()
+
+    override fun photoQuestionIs(ask: String) = IosQuestionPhotoPrefetch.hintQuestion(ask)
+
+    override fun photoTakenAtWake(): Boolean = IosQuestionPhotoPrefetch.everyQuestion && questionPhoto != null
+
+    override fun wantsPhotoFor(question: String): Boolean {
+        IosQuestionPhotoPrefetch.hintQuestion(question)
+        if (questionPhoto == null || !SMART_SPOKEN_QUESTIONS) return false
+        if (IosQuestionPhotoPrefetch.everyQuestion) {
+            PlatformLogger.i(ASSISTANT_TAG, "SMART: camera for \"$question\" (photo with every question)")
+            IosQuestionLatency.step("SMART: camera (photo with every question)")
+            IosQuestionLatency.route("wake-photo")
+            return true
+        }
+        val decision = TranscriptVisionIntent.classify(question)
+        val route = if (decision.needsCamera) "camera" else "voice"
+        PlatformLogger.i(ASSISTANT_TAG, "SMART: $route for \"$question\"" + (decision.rule?.let { " (rule $it)" } ?: ""))
+        IosQuestionLatency.step("SMART rules: $route" + (decision.rule?.let { " ($it)" } ?: ""))
+        IosQuestionLatency.route("text-$route")
+        return decision.needsCamera
+    }
+
+    override suspend fun photoForQuestion(): ByteArray? = questionPhoto?.invoke()
+
+    override fun canTakeQuestionPhoto(): Boolean = questionPhoto != null && SMART_SPOKEN_QUESTIONS
+
+    override fun photoProblemCue(): String? = photoProblem()
 
     /** Leaves the glasses' AI voice mode, or the camera button stops reporting photos. */
     suspend fun releaseAiMode() {
@@ -95,3 +204,15 @@ internal class QcsdkAssistantHooks(private val bridge: VendorGlassesBridge) : As
         PlatformLogger.i("IosGlassesAssistant", "Glasses AI mode released=$released")
     }
 }
+
+/** Android parity: off. Flip to compare on a device; every mode change is then logged. */
+private const val SEND_AI_SPEAK_MODES = false
+
+/** SMART "Hey Cyan": spoken questions about the view take a glasses photo. False answers all of them by voice. */
+internal const val SMART_SPOKEN_QUESTIONS = true
+
+/**
+ * SMART transcript routing by the model (relay / Pro): the question goes with a short routing note and the reply is the
+ * answer or `[camera]` / `[live]`. False keeps the keyword classifier as the only camera check on the transcript path.
+ */
+internal const val SMART_MODEL_ROUTING = true

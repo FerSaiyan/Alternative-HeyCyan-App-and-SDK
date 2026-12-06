@@ -25,7 +25,7 @@ import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingFlowViewModel
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingPermissionCard
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingScreen
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingStep
-import com.fersaiyan.cyanbridge.shared.ui.onboarding.VisionAssistanceScreen
+import com.fersaiyan.cyanbridge.shared.ui.onboarding.UsagePurposeScreen
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.WelcomeScreen
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -126,12 +126,20 @@ internal fun IosAccessibilityAndResumeEvents(onChange: () -> Unit) {
 
 /** The vision-assistance offer, the welcome card and the setup steps; nothing once setup is done. */
 @Composable
-internal fun IosOnboardingFlow(flow: OnboardingFlowViewModel, controller: IosAppController) {
+internal fun IosOnboardingFlow(
+    flow: OnboardingFlowViewModel,
+    controller: IosAppController,
+    /** Low vision turns on high contrast: the host reloads its appearance. */
+    onPurposeAnswered: () -> Unit = {},
+) {
     when (val screen = flow.screen) {
-        is OnboardingScreen.VisionOffer -> VisionAssistanceScreen(
-            screenReaderDetected = true,
-            showSetupProgress = screen.duringSetup,
-            onConfirm = flow::answerVisionAssistance,
+        is OnboardingScreen.VisionOffer -> UsagePurposeScreen(
+            initialSelection = flow.purposeSelection,
+            screenReaderDetected = UIAccessibilityIsVoiceOverRunning(),
+            onConfirm = { purpose ->
+                flow.answerPurpose(purpose)
+                onPurposeAnswered()
+            },
         )
         OnboardingScreen.Welcome -> WelcomeScreen(
             languageOptions = IosAppLanguage.options,

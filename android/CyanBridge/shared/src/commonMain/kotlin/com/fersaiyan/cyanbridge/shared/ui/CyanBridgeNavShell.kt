@@ -10,6 +10,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.fersaiyan.cyanbridge.shared.accessibility.AccessibleMode
 import com.fersaiyan.cyanbridge.shared.navigation.AppDestination
 import com.fersaiyan.cyanbridge.shared.ui.components.CyanBridgeBottomBar
 
@@ -19,6 +20,7 @@ fun CyanBridgeNavShell(
     onNavigate: (AppDestination) -> Unit,
     // Tabs the host does not offer (iOS hides Plugins).
     hiddenDestinations: Set<AppDestination> = emptySet(),
+    accessibleMode: Boolean = AccessibleMode.isOn,
     content: @Composable (AppDestination) -> Unit,
 ) {
     Scaffold(
@@ -29,6 +31,7 @@ fun CyanBridgeNavShell(
                 selected = currentDestination,
                 onSelect = onNavigate,
                 hiddenDestinations = hiddenDestinations,
+                accessibleMode = accessibleMode,
             )
         },
     ) { innerPadding ->

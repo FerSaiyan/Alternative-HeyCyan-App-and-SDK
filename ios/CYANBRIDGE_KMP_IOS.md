@@ -69,7 +69,8 @@ The "Local" AI provider runs models on the iPhone through `ios/LocalModels`, a l
 - **llama.cpp** for `.gguf` files. `Frameworks/llama.xcframework` is not committed: build it once with `ios/scripts/build_llama_xcframework.sh` (needs `cmake`). The official release zip has no iOS-simulator slice, so the script builds from source.
 - **LiteRT-LM v0.20.0** for `.litertlm` files (the Android app uses the same release): Google's prebuilt `CLiteRTLM.xcframework` (downloaded by SwiftPM with a pinned checksum) plus its Apache-2.0 Swift wrapper copied from the same tag's `swift/` into `Sources/LiteRTLM`. Depending on the LiteRT-LM repository directly makes SwiftPM clone several GB of history. When upgrading, bump the URL/checksum and re-copy the wrapper together: the wrapper calls the C API of its own release.
 - `LocalModelBridgeImpl.swift` implements the shared `LocalModelBridge`; `IosLocalModels.kt` owns storage (Application Support, excluded from backup), the test-model catalog, import from Files and the Settings ▸ Local screen.
-- Routing: remote OpenAI-compatible server (when enabled) → selected on-device model → CyanBridge relay. On-device image questions are not supported yet.
+- Routing: with Settings ▸ AI provider set to Pro and an active Pro account signed in on this iPhone (Settings ▸ Subscription), chats and glasses questions go to the CyanBridge relay with `Authorization: Bearer <account token>` and the Pro models chosen in Pro settings; otherwise remote OpenAI-compatible server (when enabled) → selected on-device model → CyanBridge relay. On-device image questions are not supported yet.
+- Pro account: sign-in with email (`IosProSubscription.kt`, `IosProAccount.kt`, shared `ProAccountRelayClient`); the token is in the Keychain. Asaas/Paddle website checkout is behind `IOS_WEB_CHECKOUT_ENABLED` in `IosProAccount.kt` (App Store guideline 3.1.1 may require turning it off); Google Play billing and donations are never offered on iOS.
 - Self-test: launch with `CYANBRIDGE_LOCAL_MODEL_SELFTEST=1` (or a model file name) to load the model, ask one question and write the reply to `Documents/cyanbridge-debug.log`.
 
 ## LiteRT models (YOLO11n, PP-OCRv6, WeSpeaker)
@@ -92,6 +93,32 @@ The small vision, OCR and speaker models run on the iPhone with LiteRT 2.4.0 (Me
   Run: `ios/scripts/build_host_xctest_zip.sh` on a Mac, then `ios/scripts/submit_host_device_run.sh`.
   Mac build steps: [`LITERT_MODELS_MAC_BUILD.md`](LITERT_MODELS_MAC_BUILD.md).
 - Benchmarks behind the hints: `ios/LiteRtGpuBench` (CPU vs Metal sweep, same format as the Android GpuSweepTest).
+
+## Background / locked screen
+
+`UIBackgroundModes` is exactly `audio` + `bluetooth-central`. Every background decision is logged with `UIApplication.applicationState` and the background time left, under `IosBackground` (plus `IosAudioSession`, `IosSpeech`, `IosVoiceQuestion`, `IosLocalModels`) in `Documents/cyanbridge-debug.log`.
+
+Works with the iPhone locked or another app in front:
+
+- **Glasses events.** `bluetooth-central` lets iOS wake the suspended app for a QCSDK notification ("Hey Cyan"/AI touch = notify 0x73 type 0x03, AI-photo data) while the BLE link is up.
+- **Time for the turn.** `IosBackgroundExecution.holdTurn` (`beginBackgroundTask`) wraps `onGlassesAiVoice` and `answerGlassesPhoto` in `IosAppController`. The task ends when the assistant has been idle for 10 s (AI voice: covers the AI photo arriving) or 2 s (photo), at a 3 min cap, or in the expiration handler. iOS gives about 30 s in total; speech that is playing keeps the app running longer. No silent audio is ever played (App Review 2.5.4).
+- **Speech.** A non-mixable session cannot go active in the background (`'!int'` 560557684, "allowed only when the app is the NowPlaying app"). In the background, cues and answers therefore use `Playback` + `duckOthers` + `interruptSpokenAudioAndMixWithOthers`, still over A2DP. The foreground keeps the tested non-mixable `Playback`. The session is still released after every turn (`setActive(false, notifyOthers)` + Ambient): an idle active session would not keep the app alive and would keep other audio ducked. Chunks are never re-routed mid-answer, and the 500 ms tail is kept. A speech watchdog stops speech that makes no progress, so a refused session cannot block the turn.
+- **Photo questions.** AI photo over BLE → relay (or a CPU on-device model) → spoken answer. The default image question is used, because the spoken question cannot be recorded (see below).
+- **On-device model.** CPU models run as usual. A GPU model answers through the relay for that turn: Metal command buffers fail in the background, and reloading a multi-GB model on the CPU in ~30 s risks jetsam. A GPU run in flight when the app leaves the foreground is cancelled at once and the relay answers. `LocalModelBridgeImpl.swift` also refuses GPU loads and generations in the background. This sends that turn to the cloud relay; choose CPU in Settings ▸ Local to stay on-device while locked.
+
+Does not work:
+
+- **Starting the microphone from the background.** A mixable recording started in the background fails with `'!rec'` (561145187). A non-mixable session fails with `'!int'`. Apple: "In general, it is not possible to start a recording from the background." The app tries once, logs the code, and the glasses say "Open CyanBridge on the iPhone to ask." (`IosChatPlatform.openAppHint`). Voice questions, including "Hey Cyan, o que estou vendo?", need CyanBridge in the foreground. Recording that started in the foreground continues after locking.
+  - Rejected workarounds: an always-on PlayAndRecord session (keeps the mic indicator on and HFP open, which broke the wake word and camera button); a silent loop (2.5.4); becoming the Now Playing app through `MPRemoteCommandCenter` (it would take over the glasses' media buttons). `AudioRecordingIntent` is the sanctioned background start, but only from Shortcuts/Action button/Controls, not from BLE.
+- **Joining the glasses Wi-Fi.** `NEHotspotConfiguration` only joins for a foreground app. The camera-button photo uses the BLE AI photo instead, and media sync needs the app open.
+- **GPU inference.** See above.
+- **Relaunch after termination.** Without CoreBluetooth state restoration, a CyanBridge that iOS terminated (memory pressure) gets no glasses events until it is opened. A user swipe-kill blocks relaunch even with restoration.
+
+CoreBluetooth state restoration is planned but not shipped (too risky for the 2.5.x submission):
+
+1. Create the central with `CBCentralManagerOptionRestoreIdentifierKey` and implement `centralManager(_:willRestoreState:)` in `IosBleManager.CentralDelegate`. The key and the delegate method go together.
+2. Create `IosBleManager` at launch from an app-level owner (`CyanBridgeKMPHostApp.init` or a `UIApplicationDelegateAdaptor`), not from the Compose view. A background relaunch connects no UI scene, so today's `IosAppController` (built by `MainViewController`) would never run. The assistant and its hosts must move with it.
+3. In `willRestoreState`, adopt `CBCentralManagerRestoredStatePeripheralsKey`, set `connectedPeripheral` and re-run `vendorBridge.attach`, because `didConnect` is not called again. QCSDK is a static archive with no central of its own, so ours is the only one to restore. The notification that caused the relaunch can arrive before QCSDK is attached; test whether the glasses resend it.
 
 ## Mac Setup
 
@@ -135,7 +162,7 @@ No Apple Developer Program membership is required for simulator-only validation.
 - Confirm `QCSDK.framework` has a compatible arm64 slice and can scan, connect, issue commands, and transfer media on real hardware.
 - Validate Bluetooth, hotspot joining, cleartext local HTTP, Photos, microphone, background modes, and keyboard/safe-area behavior.
 - Replace the demo's retry-heavy media flow only after recording successful device behavior. Never log hotspot credentials.
-- Do not reuse Android Play Billing or web checkout assumptions. iOS billing requires a separate StoreKit decision.
+- Do not reuse Android Play Billing on iOS. The website checkout (`IOS_WEB_CHECKOUT_ENABLED`) needs an App Store review decision (guideline 3.1.1 / StoreKit) before a store submission; account sign-in works with it off.
 
 ## Compose Multiplatform Integration
 

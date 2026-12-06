@@ -80,10 +80,22 @@ object AssistantPrefs {
         val speakerNpuBrokenBuild = int("speaker_npu_broken_build", -1)
         /** App versionCode in which the GPU voice model failed to load here (that build uses the CPU model); -1 none. */
         val speakerGpuBrokenBuild = int("speaker_gpu_broken_build", -1)
+        /** Listen for a follow-up after an answer, without "Hey Cyan" (shared/assistant/SpokenFollowUps). */
+        val followUps = boolean("follow_ups", true)
+    }
+
+    /** Voice shortcuts (photo keywords and commands) as a JSON list (shared/assistant/VoiceShortcuts.kt); iOS only so far. */
+    object VoiceShortcuts : PrefsFile("voice_shortcuts") {
+        val list = optionalString("entries")
+    }
+
+    /** The weather answers' last location, rounded to 2 decimals ("lat,lon,epochMillis"), for the locked phone. */
+    object Weather : PrefsFile("weather") {
+        val lastLocation = optionalString("last_location")
     }
 
     val files: List<PrefsFile> = listOf(
         Provider, WakeWord, ImageQuestions, LegacyVisionProfile, Language, GeminiLive,
-        RemoteOpenAi, RemoteOpenAiSecrets, QuestionRouting,
+        RemoteOpenAi, RemoteOpenAiSecrets, QuestionRouting, VoiceShortcuts, Weather,
     )
 }

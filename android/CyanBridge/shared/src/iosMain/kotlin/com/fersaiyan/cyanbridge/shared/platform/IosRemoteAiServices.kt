@@ -5,6 +5,9 @@ import com.fersaiyan.cyanbridge.shared.ai.ChatMessage
 import com.fersaiyan.cyanbridge.shared.ai.ChatResponse
 import com.fersaiyan.cyanbridge.shared.ai.ImageAiService
 import com.fersaiyan.cyanbridge.shared.ai.OpenAiCompatible
+import com.fersaiyan.cyanbridge.shared.ai.RelayCapabilitiesCache
+import com.fersaiyan.cyanbridge.shared.ai.RelayClient
+import com.fersaiyan.cyanbridge.shared.ai.RelayMedia
 import com.fersaiyan.cyanbridge.shared.ai.VoiceAiService
 import com.fersaiyan.cyanbridge.shared.localmodels.RemoteInferenceUiState
 import com.fersaiyan.cyanbridge.shared.prefs.AssistantPrefs.RemoteOpenAi
@@ -186,9 +189,14 @@ internal object IosOnDeviceTranscriber {
     private const val TAG = "IosTranscriber"
 }
 
-/** Routing order (Android: AiProviderRouter): remote server, then on-device model, then the relay. */
+/**
+ * Routing order (Android: AiProviderRouter): Pro (Settings ▸ AI provider is Pro and this iPhone
+ * is signed in to an active Pro account) goes straight to the relay with the account token and
+ * the chosen Pro model; otherwise remote server, then on-device model, then the relay.
+ */
 internal class IosRoutedChatAiService(private val relay: ChatAiService) : ChatAiService {
     override suspend fun chat(messages: List<ChatMessage>, model: String?): ChatResponse {
+        if (IosProRouting.isActive) return relay.chat(messages, model ?: IosProSettingsStore.requestsModel)
         val reply = when {
             IosRemoteModelSettings.isActive -> runCatching { IosRemoteOpenAiClient.chat(messages) }
                 .getOrElse { "Error: ${it.message ?: "remote server failed"}" }
@@ -202,6 +210,7 @@ internal class IosRoutedChatAiService(private val relay: ChatAiService) : ChatAi
 
 internal class IosRoutedImageAiService(private val relay: ImageAiService) : ImageAiService {
     override suspend fun analyzeImage(imageData: ByteArray, prompt: String, mimeType: String): String {
+        if (IosProRouting.isActive) return IosProRelay.analyzeImage(imageData, prompt, mimeType)
         if (!IosRemoteModelSettings.isActive) {
             if (IosLocalModels.isActive) {
                 return runCatching { IosLocalModels.describeImage(imageData, prompt) }
@@ -221,5 +230,23 @@ internal class IosRoutedVoiceAiService(private val relay: VoiceAiService) : Voic
             return IosOnDeviceTranscriber.transcribe(audioData, mimeType)
         }
         return relay.transcribe(audioData, mimeType).ifBlank { IosOnDeviceTranscriber.transcribe(audioData, mimeType) }
+    }
+}
+
+/** Pro photo questions: the relay with the account token and the chosen Questions model (Android: CliRelayClient). */
+internal object IosProRelay {
+    private val transport: HttpTransport = IosHttpTransport
+    private val client = RelayClient(IosRelaySettings, transport, RelayCapabilitiesCache(transport))
+
+    suspend fun analyzeImage(imageData: ByteArray, prompt: String, mimeType: String): String {
+        val filename = if (mimeType.equals("image/png", ignoreCase = true)) "image.png" else "image.jpg"
+        return client.imageQuery(
+            image = RelayMedia(filename) { imageData },
+            prompt = prompt,
+            modelOverride = IosProSettingsStore.imageQuestionsModel,
+        ).getOrElse {
+            PlatformLogger.e("IosProRelay", "Pro image question failed", it)
+            "Error: ${it.message ?: "Pro relay failed"}"
+        }
     }
 }

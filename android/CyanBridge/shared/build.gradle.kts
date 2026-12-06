@@ -80,11 +80,24 @@ kotlin {
             iosMain.dependencies {
                 implementation(libs.androidx.sqlite.bundled)
             }
+            // Compose UI tests ported from app/src/androidTest; they run on the iOS simulator
+            // (iosSimulatorArm64Test), see docs/IOS_SIMULATOR_TESTS.md.
+            iosTest.dependencies {
+                implementation(libs.jetbrains.compose.ui.test)
+            }
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
         }
+    }
+}
+
+// iosSimulatorArm64Test boots this simulator itself (standalone) and runs commonTest + iosTest on it.
+// Pick another one with -PiosSimulatorDevice="iPhone 17e" or a simulator UDID.
+if (enableAppleTargets) {
+    tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
+        device.set(providers.gradleProperty("iosSimulatorDevice").orElse("iPhone 18 Pro"))
     }
 }
 

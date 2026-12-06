@@ -1,5 +1,5 @@
 
-# Built by ios/scripts/build_llama_xcframework.sh
+# Built by ios/scripts/build_llama_xcframework.sh and build_litertlm_xcframework.sh
 LocalModels/Frameworks/
 LocalModels/.build/
 LocalModels/.swiftpm/

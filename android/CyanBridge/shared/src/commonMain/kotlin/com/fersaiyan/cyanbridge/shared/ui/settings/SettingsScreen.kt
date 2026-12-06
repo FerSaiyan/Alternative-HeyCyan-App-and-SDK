@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.graphics.Color
 import com.fersaiyan.cyanbridge.shared.ui.ascii.ParrotMiniScene
 import com.fersaiyan.cyanbridge.shared.ui.ascii.AsciiAnimation
+import com.fersaiyan.cyanbridge.shared.assistant.SpokenFollowUps
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
@@ -64,10 +65,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import com.fersaiyan.cyanbridge.shared.accessibility.AccessibleMode
 import com.fersaiyan.cyanbridge.shared.navigation.AppDestination
 import com.fersaiyan.cyanbridge.shared.icons.imageVector
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesSyncFlow
 import com.fersaiyan.cyanbridge.shared.ai.AgentProviderAvailability
+import com.fersaiyan.cyanbridge.shared.assistant.VoiceShortcutBook
 import com.fersaiyan.cyanbridge.shared.settings.AgentProviderType
 import com.fersaiyan.cyanbridge.shared.settings.CaptureSource
 import com.fersaiyan.cyanbridge.shared.settings.MemoryPrivacyMode
@@ -80,9 +83,12 @@ import org.jetbrains.compose.resources.stringResource
 import com.fersaiyan.cyanbridge.shared.ui.components.ExpandableSectionCard
 import com.fersaiyan.cyanbridge.shared.ui.localizedDestinationLabel
 import com.fersaiyan.cyanbridge.shared.ui.localizedProviderLabel
+import com.fersaiyan.cyanbridge.shared.ui.localizedLanguageLabel
 
 data class SettingsUiState(
     val isProSubscribed: Boolean = false,
+    /** Gemini Live is Android-only for now; hosts without it leave this false so Pro is not sold with it. */
+    val geminiLiveAvailable: Boolean = true,
     val proPlan: String = "Pro",
     val appLanguageLabel: String = "System default",
     val providerType: AgentProviderType = AgentProviderType.LOCAL_AGENT,
@@ -171,7 +177,16 @@ fun SettingsScreen(
     actions: SettingsScreenActions,
     // Hosts that already draw the app-level navigation shell (iOS) pass false.
     showNavigationBar: Boolean = true,
+    // iOS: the voice shortcuts made by voice ("Hey Cyan, configurar comando"); Android passes none.
+    voiceShortcuts: VoiceShortcutBook? = null,
+    /** Accessible mode opens the simple settings page (AccessibleSettingsScreen) first. */
+    accessible: Boolean = AccessibleMode.isOn,
 ) {
+    var showAllSettings by rememberSaveable { mutableStateOf(false) }
+    if (accessible && !showAllSettings) {
+        AccessibleSettingsScreen(state, actions, showNavigationBar, onShowAllSettings = { showAllSettings = true }, voiceCommands = voiceShortcuts)
+        return
+    }
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
@@ -205,6 +220,29 @@ fun SettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (!accessible && !state.visionAssistanceEnabled) {
+                // First item, so a screen reader finds it at once; the app switches as soon as it is on.
+                item {
+                    QuickActionCard(
+                        title = stringResource(Res.string.a11y_enable_title),
+                        subtitle = stringResource(Res.string.a11y_enable_subtitle),
+                        actionLabel = stringResource(Res.string.a11y_enable_action),
+                        onClick = { actions.setVisionAssistanceEnabled(true) },
+                        testTag = "settings_enable_accessible_mode",
+                    )
+                }
+            }
+            if (accessible) {
+                item {
+                    QuickActionCard(
+                        title = stringResource(Res.string.a11y_settings_simple),
+                        subtitle = stringResource(Res.string.a11y_settings_simple_hint),
+                        actionLabel = stringResource(Res.string.action_open),
+                        onClick = { showAllSettings = false },
+                        testTag = "settings_simple",
+                    )
+                }
+            }
             item {
                 ProSubscriptionCard(
                     isSubscribed = state.isProSubscribed,
@@ -234,13 +272,14 @@ fun SettingsScreen(
                     title = stringResource(Res.string.settings_language),
                     subtitle = stringResource(
                         Res.string.settings_language_description,
-                        state.appLanguageLabel,
+                        localizedLanguageLabel(state.appLanguageLabel),
                     ),
                     actionLabel = stringResource(Res.string.action_change),
                     onClick = actions::openAppLanguageSelection,
                     testTag = "settings_language",
                 )
             }
+            item { FollowUpsCard() }
             if (state.mediaSyncFlowAvailable) {
                 item {
                     var choosing by rememberSaveable { mutableStateOf(false) }
@@ -274,6 +313,9 @@ fun SettingsScreen(
                 ) {
                     AiAutomationContent(state, actions)
                 }
+            }
+            if (voiceShortcuts != null) {
+                item { VoiceShortcutsSection(voiceShortcuts) }
             }
             item {
                 ExpandableSectionCard(
@@ -863,6 +905,33 @@ private fun SettingRow(
             }
         }
         trailing()
+    }
+}
+
+/** "Continue conversation": the shared follow-up window setting ([SpokenFollowUps]), read by Android and iOS. */
+@Composable
+private fun FollowUpsCard() {
+    var on by rememberSaveable { mutableStateOf(SpokenFollowUps.enabled()) }
+    OutlinedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_follow_ups")
+            .toggleable(value = on, role = Role.Switch) { checked ->
+                on = checked
+                SpokenFollowUps.setEnabled(checked)
+            },
+    ) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(stringResource(Res.string.settings_follow_ups), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    stringResource(Res.string.settings_follow_ups_description),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = on, onCheckedChange = null)
+        }
     }
 }
 

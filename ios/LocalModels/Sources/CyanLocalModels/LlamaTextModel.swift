@@ -6,6 +6,7 @@ final class LlamaTextModel: LocalTextModel, @unchecked Sendable {
     let runtime = LocalModelRuntime.llamaCpp
     /// CyanBridge's llama.cpp path is text-only (no mtmd projector yet).
     let supportsImages = false
+    let onGpu: Bool
 
     private static let backendInit: Void = llama_backend_init()
 
@@ -18,6 +19,7 @@ final class LlamaTextModel: LocalTextModel, @unchecked Sendable {
 
     init(path: String, useGpu: Bool, contextTokens: Int) throws {
         _ = Self.backendInit
+        onGpu = useGpu
         var modelParams = llama_model_default_params()
         modelParams.n_gpu_layers = useGpu ? 99 : 0
         guard let model = llama_model_load_from_file(path, modelParams) else {

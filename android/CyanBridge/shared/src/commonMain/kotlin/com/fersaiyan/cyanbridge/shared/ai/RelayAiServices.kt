@@ -23,8 +23,10 @@ private val relayHeaders = mapOf("Content-Type" to "application/json; charset=UT
 class RelayChatAiService(
     baseUrl: String = DEFAULT_RELAY_URL,
     httpClient: PlatformHttpClient = PlatformHttpClient(),
+    /** Read on every request (headers such as a Pro account's Authorization). */
+    settings: RelaySettings = RelaySettingsSnapshot(baseUrl),
 ) : ChatAiService {
-    private val client = relayClient(baseUrl, httpClient)
+    private val client = relayClient(settings, httpClient)
 
     override suspend fun chat(messages: List<ChatMessage>, model: String?): ChatResponse {
         val reply = client.chat(
@@ -76,8 +78,10 @@ class RelayVoiceAiService(
 class RelayImageAiService(
     baseUrl: String = DEFAULT_RELAY_URL,
     httpClient: PlatformHttpClient = PlatformHttpClient(),
+    /** Read on every request (headers such as a Pro account's Authorization). */
+    settings: RelaySettings = RelaySettingsSnapshot(baseUrl),
 ) : ImageAiService {
-    private val client = relayClient(baseUrl, httpClient)
+    private val client = relayClient(settings, httpClient)
 
     override suspend fun analyzeImage(imageData: ByteArray, prompt: String, mimeType: String): String {
         val filename = if (mimeType.equals("image/png", ignoreCase = true)) "image.png" else "image.jpg"
@@ -92,9 +96,9 @@ class RelayImageAiService(
     }
 }
 
-private fun relayClient(baseUrl: String, httpClient: PlatformHttpClient): RelayClient {
+private fun relayClient(settings: RelaySettings, httpClient: PlatformHttpClient): RelayClient {
     val transport = PlatformHttpTransport(httpClient)
-    return RelayClient(RelaySettingsSnapshot(baseUrl), transport, RelayCapabilitiesCache(transport))
+    return RelayClient(settings, transport, RelayCapabilitiesCache(transport))
 }
 
 /** Models offered by the relay: GET /models, cached; the two relay defaults when it fails. */

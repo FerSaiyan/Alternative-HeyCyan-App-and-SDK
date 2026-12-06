@@ -160,7 +160,11 @@ internal class GlassesQuestions private constructor(context: Context) : Question
     )
 
     init {
-        speaker.answerShown = ::showAnswerOnDisplay
+        speaker.answerShown = { text ->
+            showAnswerOnDisplay(text)
+            // Accessible mode's "Last answer" and "All answers" (a repeat of the same text is merged).
+            com.fersaiyan.cyanbridge.shared.assistant.AssistantAnswerLog.record(text)
+        }
         SpokenSystemTurnPrimer.registerPackageWatcher(appContext)
         com.fersaiyan.cyanbridge.localagent.memory.LocalAgentMemoryStore.onSpokenMemoryWritten = SpokenSystemTurnPrimer::onMemoryChanged
     }

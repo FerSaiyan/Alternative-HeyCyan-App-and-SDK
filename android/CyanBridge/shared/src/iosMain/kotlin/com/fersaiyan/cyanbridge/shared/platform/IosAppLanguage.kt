@@ -17,7 +17,7 @@ object IosAppLanguage {
     private class Language(val id: String, val tag: String, val label: String)
 
     private val languages = listOf(
-        Language("SYSTEM", "", "System default"),
+        Language("SYSTEM", "", com.fersaiyan.cyanbridge.shared.ui.SYSTEM_DEFAULT_LANGUAGE_LABEL),
         Language("ENGLISH", "en", "English"),
         Language("PORTUGUESE_BRAZIL", "pt-BR", "Português (Brasil)"),
         Language("SPANISH", "es", "Español"),

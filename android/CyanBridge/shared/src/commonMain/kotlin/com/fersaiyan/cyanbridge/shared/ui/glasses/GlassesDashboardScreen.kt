@@ -1053,7 +1053,9 @@ private fun GlassesAssistantControls(
             ConnectedChoiceRow {
                 listOf(
                     2 to stringResource(Res.string.dashboard_live_image_every_turn),
-                    3 to stringResource(Res.string.dashboard_live_image_video),
+                    3 to stringResource(
+                        if (state.geminiLivePeriodicPhotos) Res.string.dashboard_live_image_periodic else Res.string.dashboard_live_image_video,
+                    ),
                 ).forEachIndexed { index, (seconds, label) ->
                     ConnectedChoiceButton(
                         selected = state.geminiLiveImageDelaySeconds == seconds ||

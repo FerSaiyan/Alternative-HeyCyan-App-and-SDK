@@ -29,26 +29,28 @@
 			</array>
 		</dict>
 	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>MWDAT</key>
 	<dict>
-		<key>AppLinkURLScheme</key>
-		<string>cyanbridge://</string>
-		<key>MetaAppID</key>
-		<string>0</string>
-		<key>ClientToken</key>
-		<string></string>
-		<key>TeamID</key>
-		<string>$(DEVELOPMENT_TEAM)</string>
 		<key>Analytics</key>
 		<dict>
 			<key>OptOut</key>
 			<true/>
 		</dict>
+		<key>AppLinkURLScheme</key>
+		<string>cyanbridge://</string>
+		<key>ClientToken</key>
+		<string></string>
 		<key>CrashReporting</key>
 		<dict>
 			<key>OptOut</key>
 			<true/>
 		</dict>
+		<key>MetaAppID</key>
+		<string>0</string>
+		<key>TeamID</key>
+		<string>$(DEVELOPMENT_TEAM)</string>
 	</dict>
 	<key>NSAppTransportSecurity</key>
 	<dict>
@@ -59,8 +61,10 @@
 	<array>
 		<string>_bonjour._tcp</string>
 	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>CyanBridge uses your location to tell you the weather when you ask, and to check the glasses' Wi-Fi connection.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>CyanBridge records voice questions and audio messages when you ask it to.</string>
+	<string>CyanBridge uses the microphone for the voice questions and Live conversations you start, through your glasses or iPhone.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>CyanBridge saves photos and videos imported from your glasses to your photo library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
@@ -71,17 +75,19 @@
 	<array>
 		<string>audio</string>
 		<string>bluetooth-central</string>
-		<string>bluetooth-peripheral</string>
-		<string>external-accessory</string>
-		<string>processing</string>
-	</array>
-	<key>UISupportedExternalAccessoryProtocols</key>
-	<array>
-		<string>com.meta.ar.wearable</string>
-		<string>ql.iap2.protocol02</string>
-		<string>ql.iap2.protocol01</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
 </dict>
 </plist>

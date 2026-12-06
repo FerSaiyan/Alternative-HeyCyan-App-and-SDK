@@ -194,6 +194,12 @@ data class SpokenQuestionSettings(
     val livePhotoWaitMs: Long = 7_000L,
     /** Upper bound for speaking one answer. */
     val answerSpeechTimeoutMs: Long = 180_000L,
+    /**
+     * Listen for a follow-up right after an answer ([SpokenFollowUpPolicy]). iOS turns it off: the glasses would
+     * have to switch back from the answer's A2DP route to the HFP microphone. A new question soon after still
+     * continues the conversation ([SpokenConversation.CONTINUE_WITHIN_MS]).
+     */
+    val listenForFollowUps: Boolean = true,
 )
 
 /** After an answer, a follow-up is heard only where the conversation is kept, and only after these routes. */
@@ -304,7 +310,7 @@ class SpokenQuestionFlow(
             // Follow-ups decide without it: the photo is in the conversation, and [camera] takes a new one.
             question = null
             if (route == SpokenRoute.IGNORE) SpokenConversation.reset() else SpokenConversation.turnEnded(clock())
-            if (!SpokenFollowUpPolicy.listensForFollowUp(sessions, route)) break
+            if (!settings.listenForFollowUps || !SpokenFollowUpPolicy.listensForFollowUp(sessions, route)) break
             val followUp = microphone.recordQuestion(settings.followUpWindowMs, followUp = true)
             recording(followUp.audioPath)
             audio = followUp.audioPath ?: break

@@ -59,6 +59,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.fersaiyan.cyanbridge.shared.accessibility.AccessibleMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -82,7 +83,14 @@ fun LocalModelsConfigureScreen(
     features: LocalModelsPlatformFeatures = LocalModelsPlatformFeatures(),
     // Called as the user types in the catalog search field (shown when state.catalogSearch is set).
     onCatalogSearchQueryChange: (String) -> Unit = {},
+    /** Accessible mode opens the simple page (AccessibleLocalModelsScreen) first. */
+    accessible: Boolean = AccessibleMode.isOn,
 ) {
+    var showAllOptions by rememberSaveable { mutableStateOf(false) }
+    if (accessible && !showAllOptions) {
+        AccessibleLocalModelsScreen(state, onAction, onShowAllOptions = { showAllOptions = true })
+        return
+    }
     var showUnsavedChangesDialog by rememberSaveable { mutableStateOf(false) }
     val requestBack = {
         if (state.hasUnsavedChanges) showUnsavedChangesDialog = true

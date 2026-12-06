@@ -91,6 +91,9 @@ internal class IosDashboardHost(
         AssistantPrefs.WakeWord.route.set(route)
     }
 
+    override fun saveGeminiLiveImageDelay(seconds: Int): Int? =
+        com.fersaiyan.cyanbridge.shared.live.LiveVisionChoice.save(seconds)
+
     /** Unknown values fall back to Clearer. */
     override fun saveImageThumbnailQuality(sdkValue: Int): ImageThumbnailQuality {
         val quality = ImageThumbnailQuality.entries.firstOrNull { it.sdkValue == sdkValue }

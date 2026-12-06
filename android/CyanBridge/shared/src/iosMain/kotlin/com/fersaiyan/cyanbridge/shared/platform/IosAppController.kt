@@ -8,8 +8,10 @@ import com.fersaiyan.cyanbridge.shared.ai.RelayAiModelRegistry
 import com.fersaiyan.cyanbridge.shared.ai.RelayChatAiService
 import com.fersaiyan.cyanbridge.shared.ai.RelayImageAiService
 import com.fersaiyan.cyanbridge.shared.ai.RelayVoiceAiService
+import com.fersaiyan.cyanbridge.shared.assistant.AssistantEvents
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantOutput
 import com.fersaiyan.cyanbridge.shared.assistant.GlassesAssistant
+import com.fersaiyan.cyanbridge.shared.assistant.GlassesAssistantSettings
 import com.fersaiyan.cyanbridge.shared.ble.BleConnectionState
 import com.fersaiyan.cyanbridge.shared.ble.IosBleManager
 import com.fersaiyan.cyanbridge.shared.ble.IosMemoMindBleTransport
@@ -79,6 +81,10 @@ private val THUMBNAIL_QUALITY_LABELS = mapOf(
 )
 internal const val ASSISTANT_TAG = "IosGlassesAssistant"
 
+/** Photo with every question: how long the question waits for the wake photo's shutter, then the settle after it. */
+private const val WAKE_SHOT_TIMEOUT_MS = 4_000L
+private const val WAKE_SHOT_SETTLE_MS = 300L
+
 /**
  * Small iOS host controller for the shared dashboard. It owns platform jobs so
  * the composable remains a pure renderer, matching the Android callback shape.
@@ -98,10 +104,11 @@ internal class IosAppController {
     val memoryVaultRepository = IosMemoryVaultRepository()
     val mediaRecordRepository = IosMediaRecordRepository()
     private val mediaTransfer = IosMediaTransfer(mediaRecordRepository)
-    // The "Local" custom provider (Settings ▸ Custom AI provider) overrides the relay when enabled.
-    private val chatAiService = IosRoutedChatAiService(RelayChatAiService())
+    // The "Local" custom provider (Settings ▸ Custom AI provider) overrides the relay when enabled;
+    // Pro (provider Pro + signed-in active account) overrides both. Relay calls carry the Pro token.
+    private val chatAiService = IosRoutedChatAiService(RelayChatAiService(settings = IosRelaySettings))
     private val voiceAiService = IosRoutedVoiceAiService(RelayVoiceAiService())
-    private val imageAiService = IosRoutedImageAiService(RelayImageAiService())
+    private val imageAiService = IosRoutedImageAiService(RelayImageAiService(settings = IosRelaySettings))
     private val meetingRecorder = IosMeetingRecorder(voiceAiService, chatAiService, notesRepository)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val pluginsRuntime = IosPluginsRuntime(
@@ -158,19 +165,87 @@ internal class IosAppController {
     /** TuneBuds, MoYoung, Meta, Mentra and Meizu (see IosOtherGlasses). */
     private val otherGlasses: IosOtherGlasses = IosOtherGlasses(bleManager, scope, glassesHost, bleConnection)
 
+    private val assistantOutput = object : AssistantOutput {
+        override fun status(text: String) {
+            updateState { it.copy(agentLastError = text) }
+            // Accessible mode says why a question got no answer: otherwise a blind user only hears silence.
+            val notice = com.fersaiyan.cyanbridge.shared.ui.accessible.assistantNotice(text)
+            when {
+                // Nothing heard: a tone (the listening tone's opposite), in every mode, instead of words.
+                notice == com.fersaiyan.cyanbridge.shared.ui.accessible.AssistantNotice.NO_QUESTION -> IosQuestionCues.notHeard()
+                // A missing photo is already said by the assistant (photo failed / battery low).
+                notice == com.fersaiyan.cyanbridge.shared.ui.accessible.AssistantNotice.NO_PHOTO -> Unit
+                notice != null && com.fersaiyan.cyanbridge.shared.accessibility.AccessibleMode.isOn -> speakNotice(notice)
+            }
+        }
+
+        override suspend fun saveAnswer(question: String, answer: String, photo: ByteArray?) {
+            showAnswerOnGlasses(answer)
+            saveGlassesAnswer(question, answer, photo)
+        }
+    }
+
+    /**
+     * Spoken questions straight to a model that hears audio (AUDIO_STRAIGHT_TO_MODEL): Pro with an audio questions
+     * model, or an on-device model loaded with audio input; otherwise the transcript path below. The Live
+     * integration sets [IosSpokenQuestions.startLive] for `[live]` replies.
+     */
+    private val assistantBrain = IosAssistantBrain(chatAiService, imageAiService)
+
+    val spokenQuestions = IosSpokenQuestions(
+        scope = scope,
+        glassesHooks = { selectedDevice.assistantHooks.afterWakeRelease() },
+        output = assistantOutput,
+        // The Pro audio path applies the same pre-checks to the model's [heard] line.
+        localAnswers = IosLocalAnswers.answers,
+        shortcuts = IosLocalAnswers.shortcuts,
+        answerText = { question -> assistantBrain.answerText(question) {} },
+    )
+
     private val assistant = GlassesAssistant(
         scope = scope,
         voice = IosAssistantVoice,
-        brain = IosAssistantBrain(chatAiService, imageAiService),
-        output = object : AssistantOutput {
-            override fun status(text: String) = updateState { it.copy(agentLastError = text) }
-
-            override suspend fun saveAnswer(question: String, answer: String, photo: ByteArray?) {
-                showAnswerOnGlasses(answer)
-                saveGlassesAnswer(question, answer, photo)
+        brain = assistantBrain,
+        output = assistantOutput,
+        glassesHooks = { selectedDevice.assistantHooks.afterWakeRelease() },
+        // "Hey Cyan, …" in one breath: the transcript path waits as long as the audio path (8 s, Android 6 s).
+        settings = GlassesAssistantSettings(voiceQuestionListeningMs = IOS_QUESTION_ONSET_MS),
+        spokenQuestions = spokenQuestions::flowForTurn,
+        runSpokenQuestion = spokenQuestions::runTurn,
+        // "Hey Cyan, modo live" on the transcript path; the audio path routes `[live]` through spokenQuestions.startLive.
+        liveCommand = { text -> com.fersaiyan.cyanbridge.shared.live.LiveVoiceCommand.isStartLive(text) && startGeminiLive() },
+        // SMART pre-checks before any model: voice shortcuts, photo keywords, time / notifications / weather.
+        localAnswers = IosLocalAnswers.answers,
+        shortcuts = IosLocalAnswers.shortcuts,
+        // A model's [live] reply on the transcript path.
+        startLive = { startGeminiLive() },
+        events = AssistantEvents { event, detail ->
+            when (event) {
+                "smart" -> {
+                    PlatformLogger.i(ASSISTANT_TAG, "SMART: $detail")
+                    IosQuestionLatency.step("SMART: ${detail.take(60)}")
+                }
+                "route" -> {
+                    PlatformLogger.i(ASSISTANT_TAG, "SMART route: $detail")
+                    IosQuestionLatency.route(detail)
+                }
+                else -> PlatformLogger.i(ASSISTANT_TAG, "Assistant $event: $detail")
             }
         },
-        glassesHooks = { selectedDevice.assistantHooks },
+        // The follow-up window: the shared setting (Settings, or "ligar/desligar continuação").
+        followUps = com.fersaiyan.cyanbridge.shared.assistant.SpokenFollowUps::enabled,
+        setFollowUps = com.fersaiyan.cyanbridge.shared.assistant.SpokenFollowUps::setEnabled,
+    )
+
+    init {
+        spokenQuestions.startLive = { prompt, _ -> startGeminiLive(openingPrompt = prompt.ifBlank { null }) }
+    }
+
+    /** Gemini Live with the selected glasses' AI photo as its camera (HeyCyan: QCSDK AI-photo mode). */
+    fun startGeminiLive(openingPrompt: String? = null): Boolean = com.fersaiyan.cyanbridge.shared.live.IosGeminiLive.start(
+        scope,
+        imageProvider = selectedDevice.takeIf { it.canTakeAiPhoto }?.let { device -> suspend { device.requestAiPhoto() } },
+        openingPrompt = openingPrompt,
     )
 
     /** Glasses with a display (MemoMind) also show the answer, as on Android. */
@@ -275,6 +350,10 @@ internal class IosAppController {
             connectionLabel = "Bluetooth unavailable",
             agentStatus = "iOS shared host",
             showExternalAutomationSetup = false,
+            // Live images, as on Android (Glasses ▸ Live images); the third choice is a photo every 30 s here.
+            showGeminiLiveImageDelay = true,
+            geminiLiveImageDelaySeconds = com.fersaiyan.cyanbridge.shared.live.LiveVisionChoice.stored(),
+            geminiLivePeriodicPhotos = true,
         ),
     )
     val dashboardState: StateFlow<GlassesDashboardUiState> = _dashboardState.asStateFlow()
@@ -305,6 +384,8 @@ internal class IosAppController {
     init {
         IosMediaPlatform.installSharedMediaHooks()
         IosChatPlatform.installSharedChatHooks()
+        IosChatPlatform.glassesConnected = { bleManager.isConnected() }
+        IosPromptCacheBench.runIfRequested(scope)
         SharedRecordingsHooks.provider = meetingRecorder
         SharedPluginsHooks.platform = pluginsRuntime
         // Firmware flashing needs account auth and hardware validation on iOS (plan tasks 5.7-5.9).
@@ -609,25 +690,112 @@ internal class IosAppController {
 
     /** Wake word / AI button: run the action chosen in "Wake word action" (Android: AiWakeWordRoute). */
     private suspend fun onGlassesAiVoice() {
+        // A voice question would open a second microphone on top of Live.
+        if (com.fersaiyan.cyanbridge.shared.live.IosGeminiLive.isRunning) {
+            PlatformLogger.i(ASSISTANT_TAG, "Wake word during Gemini Live: ignored")
+            return
+        }
         if (assistant.isBusy) return
+        // Latency is measured from here (IosQuestionLatency): the press / "Hey Cyan" event.
+        val wakeAt = platformElapsedRealtimeMillis()
+        // Background time until the turn ends; 10 s more covers an AI photo still arriving over BLE.
+        IosBackgroundExecution.holdTurn("Glasses AI voice", scope, lingerMs = 10_000L) { assistant.isBusy }
         // Android stopGlassesAiAudio: end the glasses' own AI voice mode first, otherwise they
         // stay busy and reject the AI photo.
-        vendor?.let { QcsdkAssistantHooks(it).releaseAiMode() }
-        delay(300L)
-        when (_dashboardState.value.aiWakeWordRoute) {
-            AiWakeWordRoute.IMAGE_QUESTION -> {
-                PlatformLogger.i(ASSISTANT_TAG, "Wake word: image question")
-                handle(GlassesDashboardAction.TestImageQuestion)
+        // The setting itself (Settings or accessible mode may have changed it): "Image question" = photo with every
+        // question (WakePhoto). Both start the voice question; the photo one also starts the photo right away.
+        val photoEveryQuestion = AssistantPrefs.WakeWord.route.get() == AiWakeWordRoute.IMAGE_QUESTION
+        val screenOffStream = IosBackgroundExecution.isInBackground && IosGlassesVoiceStream.isAvailable
+        if (screenOffStream && photoEveryQuestion) {
+            // Screen off, photo with every question: the glasses refuse the camera in their AI voice mode, so the photo
+            // (IosHeyCyanGlasses' thumbnail) takes them out of it, which also ends the microphone stream "Hey Cyan"
+            // opened. The question opens a new one after the shutter (a second beep) and the photo crosses Bluetooth
+            // while the user speaks: the screen-off priority is speed.
+            PlatformLogger.i(ASSISTANT_TAG, "Wake in the background with photo with every question: photo first, then the glasses' microphone")
+        } else if (screenOffStream) {
+            // Screen off: the question is heard through the glasses' own microphone stream, which "Hey Cyan" already
+            // opened (their AI voice mode is speech-recognition mode 7). Releasing it here and opening it again made a
+            // second beep; IosGlassesVoiceStream uses it as is and closes it at the end.
+            PlatformLogger.i(ASSISTANT_TAG, "Wake in the background: keeping the glasses' microphone stream (no AI-mode release)")
+        } else if (WAKE_RELEASE_IN_BACKGROUND) {
+            // A voice question starts listening at once (Android's stopGlassesAiAudio is fire-and-forget); a photo
+            // request or the end-of-turn release waits for this one ([afterWakeRelease]).
+            vendor?.let { bridge -> releaseAiModeInBackground(bridge, wakeAt) }
+        } else {
+            vendor?.let { QcsdkAssistantHooks(it).releaseAiMode() }
+            delay(WAKE_RELEASE_SETTLE_MS)
+        }
+        PlatformLogger.i(ASSISTANT_TAG, "Wake word: voice question" + if (photoEveryQuestion) " with a photo (photo with every question)" else "")
+        IosQuestionLatency.begin("wake", wakeAt)
+        IosQuestionLatency.step("wake word received")
+        if (photoEveryQuestion) {
+            // The glasses refuse the camera while in their AI voice mode: the photo waits for the wake's release.
+            IosQuestionPhotoPrefetch.startOnWake(photoNow = true, closesStream = screenOffStream) { wakeAiModeRelease?.join() }
+            // The question starts after the shutter: the beep comes once the photo is taken (~2.5 s), then the photo
+            // crosses Bluetooth while the user speaks.
+            IosQuestionPhotoPrefetch.awaitWakeShot(timeoutMs = WAKE_SHOT_TIMEOUT_MS, settleMs = WAKE_SHOT_SETTLE_MS)
+        } else {
+            IosQuestionPhotoPrefetch.voiceWake()
+        }
+        assistant.askByVoice()
+    }
+
+    /** The wake's AI-mode release still running while a voice question listens (null once it ended). */
+    private var wakeAiModeRelease: Job? = null
+
+    /** Sends SPEECH_RECOGNITION_STOP without waiting; logs how long listening would have waited for it. */
+    private fun releaseAiModeInBackground(bridge: com.fersaiyan.cyanbridge.shared.ble.VendorGlassesBridge, wakeAt: Long) {
+        PlatformLogger.i(ASSISTANT_TAG, "Wake: glasses AI-mode release sent in the background; listening starts now")
+        val job = scope.launch {
+            val started = platformElapsedRealtimeMillis()
+            QcsdkAssistantHooks(bridge).releaseAiMode()
+            val took = platformElapsedRealtimeMillis() - started
+            PlatformLogger.i(
+                ASSISTANT_TAG,
+                "Wake: glasses AI-mode release took $took ms in the background (wake +${platformElapsedRealtimeMillis() - wakeAt} ms); " +
+                    "listening started ${took + WAKE_RELEASE_SETTLE_MS} ms sooner (release + $WAKE_RELEASE_SETTLE_MS ms pause)",
+            )
+        }
+        wakeAiModeRelease = job
+        job.invokeOnCompletion { if (wakeAiModeRelease === job) wakeAiModeRelease = null }
+    }
+
+    /**
+     * The turn's glasses hooks, once the wake's background release has ended: the AI photo and the end-of-turn
+     * release are QCSDK device-mode commands too, so they never overlap it (it normally ends long before them).
+     */
+    private fun com.fersaiyan.cyanbridge.shared.assistant.AssistantGlassesHooks.afterWakeRelease():
+        com.fersaiyan.cyanbridge.shared.assistant.AssistantGlassesHooks {
+        val pending = wakeAiModeRelease?.takeIf { it.isActive } ?: return this
+        val base = this
+        suspend fun awaitRelease(what: String) {
+            if (!pending.isActive) return
+            val started = platformElapsedRealtimeMillis()
+            pending.join()
+            PlatformLogger.i(ASSISTANT_TAG, "Wake: $what waited ${platformElapsedRealtimeMillis() - started} ms for the AI-mode release")
+        }
+        return object : com.fersaiyan.cyanbridge.shared.assistant.AssistantGlassesHooks by base {
+            override suspend fun photoForQuestion(): ByteArray? {
+                awaitRelease("the question photo")
+                return base.photoForQuestion()
             }
-            AiWakeWordRoute.VOICE_QUESTION -> {
-                PlatformLogger.i(ASSISTANT_TAG, "Wake word: voice question")
-                assistant.askByVoice()
+
+            override suspend fun afterAnswer() {
+                awaitRelease("the end-of-turn release")
+                base.afterAnswer()
+            }
+
+            override suspend fun onNoQuestion() {
+                awaitRelease("the no-question release")
+                base.onNoQuestion()
             }
         }
     }
 
     /** A photo from any glasses: the walking aid takes it, otherwise it starts an image question. */
     private fun answerGlassesPhoto(bytes: ByteArray) {
+        if (com.fersaiyan.cyanbridge.shared.live.IosGeminiLive.offerGlassesPhoto(bytes)) return
+        IosBackgroundExecution.holdTurn("Glasses photo", scope) { assistant.isBusy }
         if (pluginsRuntime.isWalkingAidActive) {
             pluginsRuntime.onGlassesImage(bytes)
         } else {
@@ -636,8 +804,30 @@ internal class IosAppController {
         }
     }
 
+    /** Accessible mode: says why a question got no answer, once that question has ended. */
+    private fun speakNotice(notice: com.fersaiyan.cyanbridge.shared.ui.accessible.AssistantNotice) {
+        scope.launch {
+            val message = org.jetbrains.compose.resources.getString(notice.message)
+            // The failure is reported from inside the question; speak once it has ended.
+            kotlinx.coroutines.withTimeoutOrNull(5_000L) { while (assistant.isBusy) kotlinx.coroutines.delay(100L) }
+            speakAloud(message)
+        }
+    }
+
+    /** Reads [text] aloud (through the glasses when connected), unless a question is running. */
+    fun speakAloud(text: String) {
+        if (assistant.isBusy) return
+        IosChatPlatform.stopSpeaking()
+        scope.launch {
+            IosChatPlatform.speak(text)
+            IosChatPlatform.releaseAudioSession()
+        }
+    }
+
     /** Keeps a spoken answer in the "Glasses" chat, with the photo attached to the first one. */
     private suspend fun saveGlassesAnswer(question: String, answer: String, photo: ByteArray?) {
+        // Accessible mode's "Last answer" and "All answers".
+        com.fersaiyan.cyanbridge.shared.assistant.AssistantAnswerLog.record(answer, question = question, aboutPhoto = photo != null)
         val now = platformCurrentTimeMillis()
         val photoFile = photo?.let { bytes ->
             "chat-image-$now.jpg".takeIf { IosMediaPlatform.writeFile(PlatformFilePaths.dataDirectory() + "/" + it, bytes) }

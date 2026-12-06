@@ -106,6 +106,8 @@ class PrefsInventoryTest {
         meta_registration/setup_choice STRING "NONE"
         meta_registration/recorded_path STRING "UNKNOWN"
         cyanbridge_accessibility/vision_assistance_choice STRING "UNSET"
+        cyanbridge_accessibility/usage_purpose STRING null
+        assistant_answer_history/answers_json STRING "[]"
         mentra_sdk_device/model STRING null
         mentra_sdk_device/name STRING null
         mentra_sdk_device/address STRING null
@@ -132,6 +134,9 @@ class PrefsInventoryTest {
         question_routing/answer_only_my_voice BOOLEAN true
         question_routing/speaker_npu_broken_build INT -1
         question_routing/speaker_gpu_broken_build INT -1
+        question_routing/follow_ups BOOLEAN true
+        voice_shortcuts/entries STRING null
+        weather/last_location STRING null
         local_agent_prefs/provider_type STRING null
         local_agent_prefs/glasses_assistant_mode STRING "CUSTOM_AI_PROVIDER" ios=cyanbridge_ios_glasses/assistant_mode
         local_agent_prefs/require_confirmation BOOLEAN true

@@ -301,6 +301,25 @@ public struct ConversationConfig {
   /// model metadata.
   public let chatTemplate: String?
 
+  /// Prefill the preface (system message, tools, initial messages) when the conversation is
+  /// created, instead of with the first message, so that `Conversation.clone()` shares it
+  /// (CyanBridge patch; the Kotlin API's `ConversationConfig.prefillPrefaceOnInit`). Only when
+  /// [supportsPrefillPrefaceOnInit]: creating the conversation fails otherwise.
+  public var prefillPrefaceOnInit: Bool = false
+
+  /// The C option `litert_lm_conversation_config_set_prefill_preface_on_init` exists only in a runtime
+  /// built with ios/scripts/litertlm-prefill-preface-on-init.patch; it is looked up when the app runs so
+  /// the same wrapper also links against Google's prebuilt CLiteRTLM (which has the iOS LLM GPU path).
+  typealias SetPrefillPrefaceOnInit = @convention(c) (OpaquePointer?, Bool) -> LiteRtLmStatusCode
+  static let setPrefillPrefaceOnInit: SetPrefillPrefaceOnInit? = {
+    guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "litert_lm_conversation_config_set_prefill_preface_on_init")
+    else { return nil }
+    return unsafeBitCast(symbol, to: SetPrefillPrefaceOnInit.self)
+  }()
+
+  /// Whether this runtime can prefill a preface on init (see [prefillPrefaceOnInit]).
+  public static var supportsPrefillPrefaceOnInit: Bool { setPrefillPrefaceOnInit != nil }
+
   /// - Parameters:
   ///   - systemMessage: The system message to be used in the conversation.
   ///   - initialMessages: The initial messages to populate the conversation history.

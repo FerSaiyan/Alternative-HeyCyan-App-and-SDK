@@ -1,0 +1,207 @@
+package com.fersaiyan.cyanbridge.shared.live
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.fersaiyan.cyanbridge.shared.platform.platformCurrentTimeMillis
+import kotlinx.coroutines.delay
+
+/**
+ * The Live status card over the app while a session runs, and for [ENDED_VISIBLE_MS] after it
+ * ended (or until dismissed). Put it last in the app's root Box (MainViewController) so it floats
+ * above every screen.
+ */
+@Composable
+fun IosGeminiLiveOverlay(modifier: Modifier = Modifier) {
+    val state by IosGeminiLive.state.collectAsState()
+    var dismissedSince by remember { mutableLongStateOf(-1L) }
+    // A new session shows the card again.
+    LaunchedEffect(state.listeningSinceMs, state.state) {
+        if (state.active) dismissedSince = -1L
+    }
+    LaunchedEffect(state.phase) {
+        if (state.phase == LivePhase.ENDED) {
+            delay(ENDED_VISIBLE_MS)
+            dismissedSince = platformCurrentTimeMillis()
+        }
+    }
+    val visible = state.phase != LivePhase.IDLE && !(state.phase == LivePhase.ENDED && dismissedSince >= 0L)
+    if (!visible) return
+    Box(
+        modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        GeminiLiveStatusCard(
+            state = state,
+            onStop = IosGeminiLive::stop,
+            onDismiss = { dismissedSince = platformCurrentTimeMillis() },
+            modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
+        )
+    }
+}
+
+/** Status of one Live session: phase (listening / speaking / ended), what happens, and Stop. */
+@Composable
+fun GeminiLiveStatusCard(
+    state: LiveUiState,
+    onStop: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val phaseColor = when (state.phase) {
+        LivePhase.LISTENING -> colors.primary
+        LivePhase.SPEAKING -> colors.tertiary
+        LivePhase.CONNECTING -> colors.secondary
+        LivePhase.ENDED -> if (state.state == GeminiLiveState.ERROR) colors.error else colors.outline
+        LivePhase.IDLE -> colors.outline
+    }
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerHigh),
+        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(10.dp).background(phaseColor, CircleShape))
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    "Gemini Live",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Spacer(Modifier.weight(1f))
+                state.route?.let { route ->
+                    Text(
+                        routeLabel(route),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    phaseLabel(state),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = if (state.phase == LivePhase.ENDED && state.state == GeminiLiveState.ERROR) colors.error else colors.onSurface,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                Spacer(Modifier.weight(1f))
+                if (state.listeningSinceMs > 0L && state.active) ElapsedText(state.listeningSinceMs)
+            }
+            if (state.detail.isNotBlank() && state.detail != phaseLabel(state)) {
+                Text(state.detail, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            }
+            if (state.userText.isNotBlank()) TranscriptLine("You", state.userText, colors.onSurface)
+            if (state.modelText.isNotBlank()) TranscriptLine("Gemini", state.modelText, colors.onSurface)
+            val facts = buildList {
+                if (state.vision.isNotBlank()) add(state.vision.removePrefix("Glasses vision: ").replaceFirstChar(Char::uppercase))
+                if (state.imagesSent > 0) add("${state.imagesSent} photo${if (state.imagesSent == 1) "" else "s"} sent")
+            }
+            if (facts.isNotEmpty()) {
+                Text(facts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            if (state.audioRoute.isNotBlank()) {
+                Text(
+                    "Audio ${state.audioRoute}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.size(4.dp))
+            if (state.active) {
+                Button(
+                    onClick = onStop,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
+                ) { Text("Stop Live") }
+            } else {
+                OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Close") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TranscriptLine(who: String, text: String, color: Color) {
+    Text(
+        "$who: ${text.trim()}",
+        style = MaterialTheme.typography.bodyMedium,
+        color = color,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun ElapsedText(sinceMs: Long) {
+    var now by remember { mutableLongStateOf(platformCurrentTimeMillis()) }
+    LaunchedEffect(sinceMs) {
+        while (true) {
+            now = platformCurrentTimeMillis()
+            delay(1_000L)
+        }
+    }
+    val seconds = ((now - sinceMs) / 1_000L).coerceAtLeast(0L)
+    Text(
+        "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}",
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+private fun phaseLabel(state: LiveUiState): String = when (state.phase) {
+    LivePhase.IDLE -> "Off"
+    LivePhase.CONNECTING -> if (state.state == GeminiLiveState.RECONNECTING) "Reconnecting…" else "Connecting…"
+    LivePhase.LISTENING -> "Listening"
+    LivePhase.SPEAKING -> "Speaking"
+    LivePhase.ENDED -> if (state.state == GeminiLiveState.ERROR) "Live failed" else "Ended"
+}
+
+private fun routeLabel(route: LiveConnectionRoute): String = when (route) {
+    LiveConnectionRoute.FREE -> "Free"
+    LiveConnectionRoute.ECONOMY -> "Economy"
+    LiveConnectionRoute.PRIVATE -> "Private"
+}
+
+private const val ENDED_VISIBLE_MS = 8_000L

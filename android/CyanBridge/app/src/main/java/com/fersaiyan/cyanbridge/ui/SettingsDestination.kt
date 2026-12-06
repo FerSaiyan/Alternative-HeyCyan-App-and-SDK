@@ -67,6 +67,7 @@ import com.fersaiyan.cyanbridge.ai.speaker.SpeakerModelStore
 import com.fersaiyan.cyanbridge.ai.speaker.SpeakerModels
 import com.fersaiyan.cyanbridge.ai.speaker.VoiceProfile
 import com.fersaiyan.cyanbridge.ui.voiceprofile.VoiceEnrollmentDestination
+import com.fersaiyan.cyanbridge.shared.accessibility.AccessibleMode
 import com.fersaiyan.cyanbridge.shared.accessibility.VisionAssistancePreferences
 import com.fersaiyan.cyanbridge.ui.accessibility.visionAssistancePreferences
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesSyncFlow
@@ -264,7 +265,7 @@ class SettingsDestination : NavScreen(), SettingsScreenActions {
     }
 
     override fun setVisionAssistanceEnabled(enabled: Boolean) {
-        VisionAssistancePreferences.setEnabled(visionAssistancePreferences(), enabled)
+        AccessibleMode.setEnabled(enabled)
         settingsUiState = settingsUiState.copy(visionAssistanceEnabled = enabled)
     }
 

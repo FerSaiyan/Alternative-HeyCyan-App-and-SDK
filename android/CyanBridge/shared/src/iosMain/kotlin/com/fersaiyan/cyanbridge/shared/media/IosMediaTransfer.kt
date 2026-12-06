@@ -35,18 +35,7 @@ class IosMediaTransfer(
         onProgress: ((completed: Int, total: Int) -> Unit)? = null,
     ): IosMediaSyncResult {
         val baseUrl = normalizeBaseUrl(glassesIpAddress)
-        val configResponse = httpClient.get("$baseUrl/files/media.config")
-        check(configResponse.isSuccessful) {
-            "media.config request failed with HTTP ${configResponse.statusCode}"
-        }
-
-        val filenames = configResponse.body
-            .lineSequence()
-            .map(String::trim)
-            .filter { it.isNotEmpty() }
-            .mapNotNull(::safeFilename)
-            .distinct()
-            .toList()
+        val filenames = fetchMediaListFrom(baseUrl)
         val destinationDirectory = PlatformFilePaths.dataDirectory() + "/CyanBridgeMedia"
         NSFileManager.defaultManager.createDirectoryAtPath(
             path = destinationDirectory,
@@ -99,6 +88,30 @@ class IosMediaTransfer(
         return IosMediaSyncResult(records = downloaded, newRecords = newRecords)
     }
 
+    /** The filenames the glasses list in media.config ([GlassesMediaList.parse]). */
+    suspend fun fetchMediaList(glassesIpAddress: String): List<String> =
+        fetchMediaListFrom(normalizeBaseUrl(glassesIpAddress))
+
+    /**
+     * One file's bytes, kept in memory only: nothing is stored or recorded, so a later [sync]
+     * still downloads, saves and offers to delete it like any other new file.
+     */
+    suspend fun downloadBytes(glassesIpAddress: String, filename: String): ByteArray {
+        val response = httpClient.get("${normalizeBaseUrl(glassesIpAddress)}/files/${filename.encodePathSegment()}")
+        check(response.isSuccessful) { "Media download failed for $filename with HTTP ${response.statusCode}" }
+        val bytes = response.bodyBytes
+        check(bytes != null && bytes.isNotEmpty()) { "Media download returned no data for $filename" }
+        return bytes
+    }
+
+    private suspend fun fetchMediaListFrom(baseUrl: String): List<String> {
+        val configResponse = httpClient.get("$baseUrl/files/media.config")
+        check(configResponse.isSuccessful) {
+            "media.config request failed with HTTP ${configResponse.statusCode}"
+        }
+        return GlassesMediaList.parse(configResponse.body)
+    }
+
     /** True when the glasses HTTP server answers, i.e. the phone is on their hotspot. */
     suspend fun isReachable(glassesIpAddress: String): Boolean = withTimeoutOrNull(4_000L) {
         runCatching { httpClient.get("${normalizeBaseUrl(glassesIpAddress)}/files/media.config").isSuccessful }
@@ -116,12 +129,6 @@ class IosMediaTransfer(
 
     companion object {
         private const val TAG = "IosMediaTransfer"
-
-        private fun safeFilename(value: String): String? {
-            if (value == "." || value == "..") return null
-            if (value.contains('/') || value.contains('\\') || value.contains("..")) return null
-            return value
-        }
 
         private fun mimeTypeFor(filename: String): String = when {
             filename.endsWith(".jpg", ignoreCase = true) || filename.endsWith(".jpeg", ignoreCase = true) -> "image/jpeg"
