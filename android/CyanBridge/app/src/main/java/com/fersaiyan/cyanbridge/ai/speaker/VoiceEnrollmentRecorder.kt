@@ -15,8 +15,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 
-data class RecordedPhrase(val pcm: ShortArray, val inputRoute: String)
-
 /**
  * Records one enrollment phrase into memory. Uses the same source, rate and voiced threshold as
  * AudioQuestionRecorder, so enrollment audio goes through the same capture chain as questions.

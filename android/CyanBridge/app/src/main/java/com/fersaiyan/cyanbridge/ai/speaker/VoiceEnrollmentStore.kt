@@ -8,22 +8,6 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Properties
 
-data class EnrollmentInfo(
-    val languageTag: String,
-    val inputRoute: String,
-    val phraseCount: Int,
-    val consentAtMs: Long,
-    val completedAtMs: Long,
-)
-
-data class SpeakerTemplate(
-    val modelId: String,
-    val vector: FloatArray,
-    val windows: Int,
-    val minLeaveOneOut: Float,
-    val createdAtMs: Long,
-)
-
 /**
  * The wearer's voice profile. It is biometric data: it stays in [Context.getNoBackupFilesDir]
  * (excluded from auto-backup and device transfer), is never synced, sent to a model provider or
