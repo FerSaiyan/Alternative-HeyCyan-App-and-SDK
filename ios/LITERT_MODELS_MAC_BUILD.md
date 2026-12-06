@@ -121,3 +121,58 @@ style method that this bundle type can't run.
 - **The test:** `CyanBridgeKMPHostTests.testLiteRtModelsDownloadAndRun`. You can also run the app with the
   environment variable `CYANBRIDGE_LITERT_SELFTEST=1`. Either way, the report goes to
   `Documents/litert-selftest.txt`.
+
+## Round 3: voice profile (branch `feat/voice-filter-ios`)
+
+This round adds "Teach CyanBridge your voice" and "Answer only my voice" to the iOS app. The same two scripts now
+run a second test, `testVoiceProfileEnrollAndCheck`. Nothing else changes in what you need or send.
+
+```bash
+git fetch origin feat/voice-filter-ios
+git checkout feat/voice-filter-ios
+
+# 1. Simulator: builds the app and runs both tests (LiteRT self-test + voice profile).
+ios/scripts/host_litert_sim_test.sh
+
+# 2. The signed device archive (now limited to the same two tests).
+DEVELOPMENT_TEAM=MZ7DJZ88T2 ios/scripts/build_host_xctest_zip.sh
+```
+
+**Step 1** must end with `** TEST SUCCEEDED **`. Besides the `LITERT_SELFTEST` lines, it prints
+`VOICEPROFILE_SELFTEST` lines: `PASS voice profile self-test`, then two blocks of `OK` lines, one per model
+(`wespeaker-resnet34-lm-2s-npu` = GPU split model, `wespeaker-resnet34-lm-2s-int8w` = int8 CPU model):
+- `enroll A: DONE DONE_READY windows=7 minLeaveOneOut=0.7..`
+- `A_q1`, `A_q2`, `A_q3`: `answer=true reason=wearer`, score close to `host=`
+- `A_noisy`: `answer=true`; `A_short`: `reason=too_short`
+- `B_q2`: `answer=false reason=not_wearer`; `B_q1`: `not_wearer` or `uncertain` (it sits 0.01 under the threshold)
+
+A `FAIL` line names the clip, the verdict and both scores. Send the lines as they are.
+
+What the test does:
+- It downloads the WeSpeaker files Android uses (same Hugging Face URLs and SHA-256, about 26 MB) next to the round-2
+  models, so it needs huggingface.co.
+- It enrolls LibriSpeech speaker 2961 from three bundled clips (`ios/CyanBridgeKMPHostTests/voice_clips`, public,
+  CC BY 4.0, see `SOURCE.txt`) through the same enrollment code the screen uses, then checks speaker 2961's and
+  speaker 4507's questions. Each score must be within 0.05 of the host score of the same clip.
+- It uses a temporary profile and never touches the app's own voice profile or settings.
+
+**Step 2** also checks that `voice_clips/A_enroll1.wav` is inside the test bundle (exit code 2 if not). The
+project file gained one folder reference, `voice_clips`, in the `CyanBridgeKMPHostTests` target's Resources phase.
+If Xcode shows it red or the test reports `voice_clips is missing from the test bundle`, drag
+`ios/CyanBridgeKMPHostTests/voice_clips` into the test target as a **folder reference** (blue folder, "Create folder
+references"), test target only, and report the edit.
+
+Allowed edits are the same as round 2, plus Kotlin in `android/CyanBridge/shared/src/iosMain/**/voiceprofile/` and
+`.../platform/IosVoiceAssistant.kt`, and `ios/QCSDKDemo.xcodeproj` only for the folder reference above.
+
+### Optional: try it by hand (Akio, on a real iPhone)
+
+1. On an existing install open Settings ▸ Voice profile ▸ Enroll my voice. A new install shows the same screen as a
+   setup step, after "Voice questions".
+2. Allow the microphone, tap "Agree and record", say the three phrases. The last step shows "Done. CyanBridge now
+   answers only your voice." (or "Saved..." while the model still downloads).
+3. Settings ▸ Voice profile shows "Set up on <date>" and the model line; "Answer only my voice" is on.
+4. Ask a question through the glasses (or Glasses ▸ Test voice): answered. Let someone else ask: the glasses say
+   "Not your voice." and nothing is sent. Turn the switch off: everyone is answered. Delete: the profile is gone.
+5. The numbers-only log lines (`SPEAKER_GATE flow= model= answer= reason= score= ...`) are in Settings ▸ Send debug
+   logs.

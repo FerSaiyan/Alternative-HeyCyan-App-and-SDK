@@ -43,6 +43,7 @@
 		CB4000172F00000100CB0001 /* MWDATCamera in Frameworks */ = {isa = PBXBuildFile; productRef = CB4000132F00000100CB0001 /* MWDATCamera */; };
 		CB4000192F00000100CB0001 /* MentraBluetoothSDK in Frameworks */ = {isa = PBXBuildFile; productRef = CB4000152F00000100CB0001 /* MentraBluetoothSDK */; };
 		CT3000012F00000100CT0001 /* CyanBridgeKMPHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CT3000022F00000100CT0001 /* CyanBridgeKMPHostTests.swift */; };
+		CT3000102F00000100CT0001 /* voice_clips in Resources */ = {isa = PBXBuildFile; fileRef = CT3000112F00000100CT0001 /* voice_clips */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -99,6 +100,7 @@
 		CB4000052F00000100CB0001 /* MentraGlassesBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MentraGlassesBridge.swift; sourceTree = "<group>"; };
 		CB4000072F00000100CB0001 /* SdkGlassesSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SdkGlassesSetup.swift; sourceTree = "<group>"; };
 		CT3000022F00000100CT0001 /* CyanBridgeKMPHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CyanBridgeKMPHostTests.swift; sourceTree = "<group>"; };
+		CT3000112F00000100CT0001 /* voice_clips */ = {isa = PBXFileReference; lastKnownFileType = folder; path = voice_clips; sourceTree = "<group>"; };
 		CT3000032F00000100CT0001 /* CyanBridgeKMPHostTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = file; path = CyanBridgeKMPHostTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -250,6 +252,7 @@
 			isa = PBXGroup;
 			children = (
 				CT3000022F00000100CT0001 /* CyanBridgeKMPHostTests.swift */,
+				CT3000112F00000100CT0001 /* voice_clips */,
 			);
 			path = CyanBridgeKMPHostTests;
 			sourceTree = "<group>";
@@ -408,6 +411,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CT3000102F00000100CT0001 /* voice_clips in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
