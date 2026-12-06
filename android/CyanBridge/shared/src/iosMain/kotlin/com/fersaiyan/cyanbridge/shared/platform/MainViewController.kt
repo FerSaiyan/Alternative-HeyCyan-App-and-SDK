@@ -33,6 +33,8 @@ import com.fersaiyan.cyanbridge.shared.ui.SystemBackHandler
 import com.fersaiyan.cyanbridge.shared.ui.localmodels.LocalModelsConfigureScreen
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingScreen
 import com.fersaiyan.cyanbridge.shared.ui.theme.CyanBridgeMaterialTheme
+import com.fersaiyan.cyanbridge.shared.voiceprofile.IosVoiceEnrollment
+import com.fersaiyan.cyanbridge.shared.voiceprofile.IosVoiceEnrollmentScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import platform.UIKit.UIAccessibilityIsVoiceOverRunning
@@ -176,6 +178,15 @@ private fun IosCyanBridgeApp(
                     onAction = IosLocalModels::handle,
                     features = LocalModelsPlatformFeatures(studioBridge = false, mtp = false, runtimeTuning = false),
                     onCatalogSearchQueryChange = IosLocalModels::onCatalogSearchQueryChange,
+                )
+            }
+            // Settings ▸ Voice profile ▸ Enroll: the enrollment screen over the app.
+            if (IosVoiceEnrollment.isOpen) {
+                IosVoiceEnrollmentScreen(
+                    stepIndex = null,
+                    stepCount = null,
+                    onBack = IosVoiceEnrollment::close,
+                    onNext = IosVoiceEnrollment::close,
                 )
             }
             // VoiceOver came on after setup: the vision-assistance offer, once, over the app.

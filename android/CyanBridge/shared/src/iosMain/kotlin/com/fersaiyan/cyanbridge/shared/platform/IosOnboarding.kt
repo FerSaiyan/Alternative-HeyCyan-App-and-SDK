@@ -27,6 +27,8 @@ import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingScreen
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingStep
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.VisionAssistanceScreen
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.WelcomeScreen
+import com.fersaiyan.cyanbridge.shared.voiceprofile.IosVoiceEnrollmentScreen
+import com.fersaiyan.cyanbridge.shared.voiceprofile.IosVoiceProfile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.jetbrains.compose.resources.stringResource
@@ -54,14 +56,15 @@ private const val GITHUB_REPOSITORY_URL = "https://github.com/FerSaiyan/Alternat
 internal enum class IosPermissionState { NOT_ASKED, ALLOWED, DENIED }
 
 /**
- * iOS setup: no Plugins tab, Tasker or speaker model; microphone and speech recognition are asked
- * in one step. The model step needs the on-device runtimes the Swift host registers.
+ * iOS setup: no Plugins tab or Tasker; microphone and speech recognition are asked in one step, then the voice
+ * profile is recorded. The model step needs the on-device runtimes the Swift host registers, the voice profile its
+ * LiteRT bridge (the speaker model).
  */
 internal fun iosOnboardingFeatures() = OnboardingFeatures(
     localModels = LocalModelRegistry.bridge != null,
     voicePermissions = true,
     pluginsTab = false,
-    voiceEnrollment = false,
+    voiceEnrollment = IosVoiceProfile.available,
 )
 
 internal fun iosOnboardingFlow() = OnboardingFlowViewModel(
@@ -141,7 +144,16 @@ internal fun IosOnboardingFlow(flow: OnboardingFlowViewModel, controller: IosApp
             onStartSetup = flow::startSetup,
             durationNote = stringResource(Res.string.onboarding_duration_note_short),
         )
-        is OnboardingScreen.Step -> IosOnboardingStep(flow, screen, controller)
+        is OnboardingScreen.Step -> if (screen.step == OnboardingStep.VOICE_ENROLLMENT) {
+            IosVoiceEnrollmentScreen(
+                stepIndex = screen.index,
+                stepCount = screen.count,
+                onBack = flow::back,
+                onNext = { flow.next() },
+            )
+        } else {
+            IosOnboardingStep(flow, screen, controller)
+        }
         OnboardingScreen.Done -> Unit
     }
 }

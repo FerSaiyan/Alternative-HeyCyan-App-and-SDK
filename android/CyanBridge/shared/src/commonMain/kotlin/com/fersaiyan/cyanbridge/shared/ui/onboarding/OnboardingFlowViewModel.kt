@@ -18,7 +18,7 @@ enum class OnboardingStep {
     VOICE_QUESTIONS,
     /** AutoDiary, Auto Audio, Local Agent and Pro live in the Plugins tab. */
     OPTIONAL_FEATURES,
-    /** Speaker-profile recording; the speaker model ships only in the Android app. */
+    /** Speaker-profile recording ("Teach CyanBridge your voice"). */
     VOICE_ENROLLMENT,
     FINISH,
 }
@@ -26,7 +26,7 @@ enum class OnboardingStep {
 /**
  * What a platform's setup can include. Android's OnboardingFeatureDestination shows
  * GLASSES_CONNECTION, LOCAL_MODEL, OPTIONAL_FEATURES, VOICE_ENROLLMENT and FINISH; iOS has no
- * Plugins tab, Tasker or speaker model, and asks for its voice permissions in one step.
+ * Plugins tab or Tasker, and asks for its voice permissions in one step before VOICE_ENROLLMENT.
  */
 data class OnboardingFeatures(
     val localModels: Boolean,

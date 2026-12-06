@@ -29,6 +29,8 @@ class OnboardingFlowViewModelTest {
         val cases = listOf(
             ios to listOf(GLASSES_CONNECTION, LOCAL_MODEL, VOICE_QUESTIONS, FINISH),
             ios.copy(localModels = false) to listOf(GLASSES_CONNECTION, VOICE_QUESTIONS, FINISH),
+            // iOS with the LiteRT bridge (speaker model): the voice profile follows the voice permissions.
+            ios.copy(voiceEnrollment = true) to listOf(GLASSES_CONNECTION, LOCAL_MODEL, VOICE_QUESTIONS, VOICE_ENROLLMENT, FINISH),
             // Android's OnboardingFeatureDestination order.
             OnboardingFeatures(localModels = true, voicePermissions = false, pluginsTab = true, voiceEnrollment = true) to
                 listOf(GLASSES_CONNECTION, LOCAL_MODEL, OPTIONAL_FEATURES, VOICE_ENROLLMENT, FINISH),
