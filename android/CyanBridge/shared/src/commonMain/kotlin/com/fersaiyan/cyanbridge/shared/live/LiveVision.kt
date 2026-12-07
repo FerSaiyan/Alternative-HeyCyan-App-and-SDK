@@ -3,13 +3,14 @@ package com.fersaiyan.cyanbridge.shared.live
 /**
  * Chooses how a photo question goes out: as one ordered `clientContent` turn (image, then text) or
  * as the realtime frame + [LiveSessionPolicy.IMAGE_INGEST_WAIT_MS] wait + text turn. Port of
- * Android's `GeminiLiveImageTurns` (app/.../ai/live/GeminiLiveImageTurns.kt).
+ * Android 2.6.0's `GeminiLiveImageTurns` (app/.../ai/live/GeminiLiveImageTurns.kt).
  *
- * The single turn is used only on a connection whose server announced
- * [LiveServerEvent.ProxyCapabilities] (CyanBridge's Free/Economy proxy, asked with
- * `client_turns=image`) and only for an image within the announced size. If a connection closes as
- * refused (1008 "Unsupported Live message", or 1007) while a single turn is unanswered, single turns
- * are switched off for the rest of the process ([Rejection.PROCESS]).
+ * The single turn is used on direct Google sessions (every mode with a direct token; measured to
+ * answer from the image with no wait) for an image up to [DIRECT_MAX_IMAGE_BYTES], and on an old
+ * proxy connection whose server announced [LiveServerEvent.ProxyCapabilities] (asked with
+ * `client_turns=image`) for an image within the announced size. If a connection closes as refused
+ * (1008 "Unsupported Live message", or 1007 invalid argument from Google) while a single turn is
+ * unanswered, single turns are switched off for the rest of the process ([Rejection.PROCESS]).
  */
 class LiveImageTurns(private val rejection: Rejection = Rejection.PROCESS) {
     /** Process-wide memory of a refused single turn; tests pass their own instance. */
@@ -28,11 +29,20 @@ class LiveImageTurns(private val rejection: Rejection = Rejection.PROCESS) {
     /** Whether the next connection should ask the proxy for its capabilities. */
     val requestCapabilities: Boolean get() = !rejection.rejected
 
-    /** A new socket: nothing is known about the server yet. */
-    fun onConnecting() {
-        maxImageBytes = 0
+    /**
+     * A new socket. A [direct] Google session accepts single turns at once; a proxy is unknown
+     * until it announces its capabilities.
+     */
+    fun onConnecting(direct: Boolean = false) {
+        maxImageBytes = if (direct) DIRECT_MAX_IMAGE_BYTES else 0
         awaitingAnswer = false
     }
+
+    /**
+     * Whether this connection takes an image inside `clientContent` (a single turn, or a labelled
+     * per-turn still): direct sessions, or a proxy that announced it, for an image within the size.
+     */
+    fun acceptsClientImage(imageBytes: Int): Boolean = !rejection.rejected && imageBytes in 1..maxImageBytes
 
     fun onCapabilities(event: LiveServerEvent.ProxyCapabilities) {
         maxImageBytes = if (event.clientImageTurns && event.maxImagesPerTurn >= 1) event.maxImageBytes.coerceAtLeast(0) else 0
@@ -61,97 +71,110 @@ class LiveImageTurns(private val rejection: Rejection = Rejection.PROCESS) {
         if (refused) rejection.rejected = true
         return refused
     }
+
+    companion object {
+        /** Larger photos on a direct session keep the frame + wait + text path. */
+        const val DIRECT_MAX_IMAGE_BYTES = 2_000_000
+    }
 }
 
 /**
- * Short outgoing-audio delay line that can hold a turn's trailing silence back from Gemini's server
- * VAD until a fresh visual context has been sent, so the turn is not finalized without its image.
- * Port of Android's `GeminiLiveVisualAudioHold` (app/.../ai/live/GeminiLiveVisualAudioHold.kt).
+ * Keeps a turn's trailing silence away from Gemini's server VAD while a fresh photo for that turn
+ * is pending, so the turn is not finalized without its image. Nothing is ever delayed while the
+ * user speaks: while a hold is armed ([defer]) every voiced chunk streams at once, and only quiet
+ * chunks are held. A voiced chunk first sends the quiet chunks held before it (a pause inside the
+ * sentence arrives as a short burst). Once the photo is queued ([onFrameQueued]) the hold still
+ * lasts [ingestMarginMs], because Gemini needs that long to take in a frame before the turn may
+ * end. Without a hold, audio streams as captured. Port of Android 2.6.0's
+ * `GeminiLiveVisualAudioHold` (app/.../ai/live/GeminiLiveVisualAudioHold.kt).
  *
  * Not thread-safe: [LiveSessionEngine] calls it only from its confined scope (Android serialized it
  * with a lock because AudioRecord ran on its own thread).
  */
-class LiveVisualAudioHold {
-    private val delayedAudio = ArrayDeque<ByteArray>()
-    private var audioDeferredForVisualContext = false
-    private var visualAudioHoldStarted = false
-    private var heldVisualSilenceChunks = 0
+class LiveVisualAudioHold(private val ingestMarginMs: Long = IMAGE_INGEST_MARGIN_MS) {
+    private val heldQuiet = ArrayDeque<ByteArray>()
+    private var armed = false
+    private var frameQueuedAtMs = NO_FRAME
+    private var releaseRequested = false
 
-    val isHolding: Boolean get() = audioDeferredForVisualContext
-    val queuedChunks: Int get() = delayedAudio.size
+    val isHolding: Boolean get() = armed
+    val queuedChunks: Int get() = heldQuiet.size
 
     /** Arms the hold while [isLive]; [onArmed] runs only when a new hold starts. */
     fun defer(isLive: () -> Boolean, onArmed: () -> Unit) {
-        if (!isLive()) return
-        if (!audioDeferredForVisualContext) {
-            audioDeferredForVisualContext = true
-            visualAudioHoldStarted = false
-            heldVisualSilenceChunks = 0
-            onArmed()
-        }
+        if (!isLive() || armed) return
+        armed = true
+        frameQueuedAtMs = NO_FRAME
+        releaseRequested = false
+        onArmed()
     }
 
-    /** Releases a held tail through [send]; [onReleased] receives the released chunk count. */
-    fun release(isLive: () -> Boolean, send: (ByteArray) -> Unit, onReleased: (Int) -> Unit) {
-        if (!audioDeferredForVisualContext) return
-        audioDeferredForVisualContext = false
-        visualAudioHoldStarted = false
-        heldVisualSilenceChunks = 0
-        if (!isLive()) {
-            delayedAudio.clear()
+    /** The turn's photo was queued at [nowMs]: the hold ends no sooner than [ingestMarginMs] later. */
+    fun onFrameQueued(nowMs: Long) {
+        if (armed) frameQueuedAtMs = nowMs
+    }
+
+    /**
+     * Ends the hold: at once when no frame was queued, else at the frame's ingest deadline. Returns
+     * 0 when the hold ended (held chunks went to [send] while [isLive], else were dropped, and
+     * [onReleased] got their count) or the milliseconds until the deadline; call again then (a
+     * chunk captured past the deadline also ends it).
+     */
+    fun release(isLive: () -> Boolean, nowMs: Long, send: (ByteArray) -> Unit, onReleased: (Int) -> Unit = {}): Long {
+        if (!armed) return 0L
+        releaseRequested = true
+        val waitMs = releaseDueMs() - nowMs
+        if (waitMs > 0) return waitMs
+        onReleased(endHold(isLive, send))
+        return 0L
+    }
+
+    /**
+     * One captured packet: streamed at once without a hold, or when [voiced] (after the quiet
+     * chunks held before it); held while a hold is armed and it is quiet.
+     */
+    fun offer(bytes: ByteArray, voiced: Boolean, nowMs: Long, send: (ByteArray) -> Unit) {
+        if (armed && releaseRequested && nowMs >= releaseDueMs()) endHold({ true }, send)
+        if (armed && !voiced) {
+            heldQuiet.addLast(bytes.copyOf())
             return
         }
-        val chunks = delayedAudio.size
-        while (delayedAudio.isNotEmpty()) send(delayedAudio.removeFirst())
-        onReleased(chunks)
+        while (heldQuiet.isNotEmpty()) send(heldQuiet.removeFirst())
+        send(bytes)
     }
 
-    /** Queues one captured packet and streams the oldest one once the delay line is full. */
-    fun offer(bytes: ByteArray, isSpeaking: () -> Boolean, send: (ByteArray) -> Unit) {
-        val speaking = isSpeaking()
-        if (audioDeferredForVisualContext && visualAudioHoldStarted && speaking) {
-            repeat(heldVisualSilenceChunks.coerceAtMost(delayedAudio.size)) { delayedAudio.removeLast() }
-            heldVisualSilenceChunks = 0
-            visualAudioHoldStarted = false
-        }
-        if (!audioDeferredForVisualContext || !visualAudioHoldStarted || speaking) {
-            delayedAudio.addLast(bytes.copyOf())
-        }
-        if (audioDeferredForVisualContext && !speaking && !visualAudioHoldStarted) {
-            visualAudioHoldStarted = true
-            // The detector changes state on the fifteenth silent chunk. Those chunks are already
-            // inside the delayed tail, so retain exactly that tail and no more.
-            heldVisualSilenceChunks = VISUAL_TRAILING_SILENCE_CHUNKS.coerceAtMost(delayedAudio.size)
-        }
-        val canStream = !audioDeferredForVisualContext || (!visualAudioHoldStarted && speaking)
-        if (canStream && delayedAudio.size > AUDIO_DELAY_CHUNKS) send(delayedAudio.removeFirst())
-    }
-
-    /** Drops any hold and sends everything queued while [isLive]; otherwise discards it. */
+    /** Drops any hold and sends everything held while [isLive]; otherwise discards it. */
     fun flush(isLive: () -> Boolean, send: (ByteArray) -> Unit) {
-        audioDeferredForVisualContext = false
-        visualAudioHoldStarted = false
-        heldVisualSilenceChunks = 0
-        if (isLive()) {
-            while (delayedAudio.isNotEmpty()) send(delayedAudio.removeFirst())
-        } else {
-            delayedAudio.clear()
-        }
+        endHold(isLive, send)
     }
 
-    /** Drops any hold and discards everything queued. */
+    /** Drops any hold and discards everything held. */
     fun clear() {
-        audioDeferredForVisualContext = false
-        visualAudioHoldStarted = false
-        heldVisualSilenceChunks = 0
-        delayedAudio.clear()
+        endHold({ false }) {}
+    }
+
+    private fun releaseDueMs(): Long = if (frameQueuedAtMs == NO_FRAME) 0L else frameQueuedAtMs + ingestMarginMs
+
+    private fun endHold(isLive: () -> Boolean, send: (ByteArray) -> Unit): Int {
+        armed = false
+        frameQueuedAtMs = NO_FRAME
+        releaseRequested = false
+        val count = heldQuiet.size
+        if (isLive()) {
+            while (heldQuiet.isNotEmpty()) send(heldQuiet.removeFirst())
+        } else {
+            heldQuiet.clear()
+        }
+        return count
     }
 
     companion object {
-        // More than the detector's 600 ms trailing-silence window. During a still transfer, speech
-        // streams normally while this tail is held back from Gemini's 500 ms server VAD.
-        const val AUDIO_DELAY_CHUNKS = 16
-        const val VISUAL_TRAILING_SILENCE_CHUNKS = 15
+        /**
+         * Measured 2026-12-01 on production (Android): a realtime frame followed by the end of the
+         * turn 300 ms later was not seen, 600 ms later it was; 800 ms leaves a margin.
+         */
+        const val IMAGE_INGEST_MARGIN_MS = 800L
+        private const val NO_FRAME = -1L
     }
 }
 
@@ -159,31 +182,33 @@ class LiveVisualAudioHold {
  * When Live takes glasses photos on its own. HeyCyan photos are AI photos over BLE: each one makes
  * the glasses' shutter sound and takes about 4 s, so there is no continuous video on iOS.
  *
- * Android equivalents (GeminiLiveVisionPreferences.imageDelaySeconds): 0 = only the initial image
- * ([OPENING]), 2 = a fresh still on every significant speech turn ([EVERY_TURN]), 3 = live video
- * (the glasses' Wi-Fi Direct stream; the newest frame on each speech start). iOS has no glasses
- * video stream, so live video becomes [INTERVAL]: one photo every [LiveVisionSettings.intervalMs]
- * (at least [LiveVisionSettings.MIN_INTERVAL_MS]) while the session listens.
+ * Android 2.6.0 equivalents (GeminiLiveVisionPreferences.imageDelaySeconds, see [LiveVisionChoice]):
+ * 2 = a fresh still on every significant speech turn ([EVERY_TURN], HeyCyan's default), 3 = live
+ * video (the glasses' Wi-Fi Direct stream; everyone else's default). "Only the first image" (0) is
+ * no longer offered. iOS has no glasses video stream, so live video becomes [INTERVAL]: one photo
+ * every [LiveVisionSettings.intervalMs] (at least [LiveVisionSettings.MIN_INTERVAL_MS]) while the
+ * session listens. [OFF] and [OPENING] remain for the engine's own use and tests.
  */
 enum class LiveVisionMode {
     /** No photo is taken by Live; photos the user takes with the glasses' button still go in. */
     OFF,
 
-    /** One photo when the session starts (the default), plus button photos. */
+    /** One photo when the session starts, plus button photos (no longer chosen by [LiveVisionChoice]). */
     OPENING,
 
     /**
-     * A fresh still whenever the wearer starts speaking (Android mode 2), the turn's end held until
-     * it is in (up to 6 s). No separate opening photo: the first utterance takes one.
+     * A fresh still whenever the wearer starts speaking (Android mode 2), sent as a labelled
+     * in-order note, the turn's quiet tail held until it is in (3 s after speech stops, 6.5 s on
+     * HeyCyan, 20 s at most). No separate opening photo: the first utterance takes one.
      */
     EVERY_TURN,
 
-    /** Opening photo plus one photo every interval while listening (opt-in; replaces Android's live video). */
+    /** Opening photo plus one photo every interval while listening (replaces Android's live video). */
     INTERVAL,
 }
 
 data class LiveVisionSettings(
-    val mode: LiveVisionMode = LiveVisionMode.OPENING,
+    val mode: LiveVisionMode = LiveVisionMode.EVERY_TURN,
     /** Only for [LiveVisionMode.INTERVAL]; raised to [MIN_INTERVAL_MS]. */
     val intervalMs: Long = DEFAULT_INTERVAL_MS,
     /**
@@ -233,6 +258,19 @@ object LiveVisionPolicy {
     /** The refresh interval for a speech-start still: 0 (every turn) or none. */
     fun speechRefreshIntervalMs(mode: LiveVisionMode): Long? = if (mode == LiveVisionMode.EVERY_TURN) 0L else null
 }
+
+/**
+ * A photo a Live start waits for: a photo question chose `[live]` before its photo was in (Android
+ * GeminiLiveOpeningImage.Pending, from the shared `LivePhoto`). Live starts at once; the photo opens
+ * the session with [promptWithPhoto] when it comes within [waitMs] of the start, else
+ * [promptWithoutPhoto] goes alone. [photo] returns the JPEG, or null when the photo failed.
+ */
+class LiveOpeningPhoto(
+    val waitMs: Long,
+    val promptWithPhoto: String?,
+    val promptWithoutPhoto: String?,
+    val photo: suspend () -> ByteArray?,
+)
 
 /** One question handed to Live: an optional still image, then an optional text turn (Android LiveQuestionTurn). */
 class LiveQuestionTurn(val image: ByteArray?, val prompt: String?) {

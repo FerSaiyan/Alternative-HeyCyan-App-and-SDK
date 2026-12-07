@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.live
 
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -41,11 +42,53 @@ class LivePoliciesTest {
     fun sessionLimitsAndBackoff() {
         assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L, 15_000L), (1..6).map(LiveSessionPolicy::reconnectDelayMs))
         assertEquals(60_000L, LiveSessionPolicy.POST_RESPONSE_IDLE_MS)
-        assertEquals(10, LiveSessionPolicy.visualInputLimit(free))
-        assertEquals(10, LiveSessionPolicy.visualInputLimit(economy))
-        assertEquals(540, LiveSessionPolicy.visualInputLimit(private))
-        assertTrue(LiveSessionPolicy.requiresExplicitRestart(freeTier = false, economy = true))
-        assertFalse(LiveSessionPolicy.requiresExplicitRestart(freeTier = false, economy = false))
+        // The old proxy closes after its tenth image; every direct session takes 20 (or the token's cap).
+        assertEquals(10, LiveSessionPolicy.imageLimit(free))
+        assertEquals(10, LiveSessionPolicy.imageLimit(economy))
+        assertEquals(20, LiveSessionPolicy.imageLimit(private))
+        assertEquals(20, LiveSessionPolicy.imageLimit(null))
+        assertEquals(12, LiveSessionPolicy.imageLimit(private.copy(maxImagesPerSession = 12)))
+        assertEquals(20, LiveSessionPolicy.visualInputLimit(private))
+        // Only the old proxy needs a new user action after it ends; direct tokens renew every window.
+        assertTrue(LiveSessionPolicy.requiresExplicitRestart(free))
+        assertTrue(LiveSessionPolicy.requiresExplicitRestart(economy))
+        assertFalse(LiveSessionPolicy.requiresExplicitRestart(private))
+        assertFalse(LiveSessionPolicy.requiresExplicitRestart(private.copy(freeTier = true, renewable = true)))
+        assertEquals(800L, LiveSessionPolicy.IMAGE_INGEST_WAIT_MS)
+    }
+
+    @Test
+    fun windowEndsRenewAtOnceAndOtherClosesReportAConnectError() {
+        // GeminiLiveDirectTokenTest
+        assertTrue(LiveSessionPolicy.closedForExpiry(1011, "The auth token has expired.", expiresAtMs = Long.MAX_VALUE, nowMs = 0L))
+        assertTrue(LiveSessionPolicy.closedForExpiry(1000, "", expiresAtMs = 10_000L, nowMs = 9_000L))
+        assertFalse(LiveSessionPolicy.closedForExpiry(1011, "prepayment credits are depleted", expiresAtMs = Long.MAX_VALUE, nowMs = 0L))
+        assertEquals("close 1011: prepayment credits are depleted", LiveSessionPolicy.connectError(1011, "prepayment credits are depleted"))
+        assertEquals("socket failed", LiveSessionPolicy.connectError(null, " "))
+        assertEquals("close 1006", LiveSessionPolicy.connectError(1006, null))
+    }
+
+    @Test
+    fun theNextWindowTokenIsPrefetched25sAheadAndUsedOnlyWhileItCanStillOpenASocket() {
+        assertEquals(285_000L, LiveSessionPolicy.windowRotationDelayMs(expiresAtMs = 300_000L, nowMs = 0L))
+        assertEquals(0L, LiveSessionPolicy.windowRotationDelayMs(expiresAtMs = 10_000L, nowMs = 0L))
+        assertEquals(275_000L, LiveSessionPolicy.renewalPrefetchDelayMs(expiresAtMs = 300_000L, nowMs = 0L))
+        assertEquals(0L, LiveSessionPolicy.renewalPrefetchDelayMs(expiresAtMs = 20_000L, nowMs = 0L))
+        // Prefetched at expiry - 25 s, used at the rotation (expiry - 15 s): 10 s old; a rotation
+        // delayed past 50 s (a long answer) fetches a fresh token.
+        assertTrue(LiveSessionPolicy.prefetchedTokenUsable(requestedAtMs = 275_000L, nowMs = 285_000L))
+        assertFalse(LiveSessionPolicy.prefetchedTokenUsable(requestedAtMs = 275_000L, nowMs = 325_001L))
+    }
+
+    @Test
+    fun directTokenFailuresClassifyBeforeTheProxyRules() {
+        val direct = private.copy(freeTier = true, renewable = true)
+        // A direct Google handshake is never the proxy's queue or daily limit.
+        assertEquals(LiveSocketFailurePolicy.Outcome.Retryable, LiveSocketFailurePolicy.classify(direct, 429, "live_free_daily_limit", null))
+        assertEquals(LiveSocketFailurePolicy.Outcome.Retryable, LiveSocketFailurePolicy.classify(direct.copy(freeTier = false, economy = true), 403, "", null))
+        assertFalse(LiveAnnouncement.ECONOMY_FALLBACK_PRIVATE.terminal)
+        assertTrue(LiveAnnouncementMessages.text(LiveAnnouncement.ECONOMY_FALLBACK_PRIVATE, "pt-BR").startsWith("O Live Econômico está ocupado"))
+        assertTrue(LiveAnnouncementMessages.text(LiveAnnouncement.ECONOMY_FALLBACK_PRIVATE, "en").startsWith("Economy Live is busy"))
     }
 
     @Test
@@ -102,25 +145,100 @@ class LivePoliciesTest {
         assertFalse(answered.onSocketClosed(1008, "Unsupported Live message"))
     }
 
-    @Test
-    fun visualHoldKeepsTheTurnTailUntilReleased() {
-        val hold = LiveVisualAudioHold()
+    // GeminiLiveVisualAudioHoldTest (Android 2.6.0)
+
+    private class HoldHarness {
+        val hold = LiveVisualAudioHold(ingestMarginMs = 800)
         val sent = mutableListOf<Int>()
-        var speaking = true
-        // The delay line streams the oldest packet once more than 16 are queued.
-        repeat(20) { i -> hold.offer(byteArrayOf(i.toByte()), { speaking }) { sent += it[0].toInt() } }
-        assertEquals(listOf(0, 1, 2, 3), sent)
-        hold.defer(isLive = { true }) {}
-        assertTrue(hold.isHolding)
-        speaking = false
-        repeat(20) { i -> hold.offer(byteArrayOf((20 + i).toByte()), { speaking }) { sent += it[0].toInt() } }
-        assertEquals(4, sent.size, "nothing streams while the silent tail is held")
-        hold.release(isLive = { true }, send = { sent += it[0].toInt() }) {}
-        assertEquals((0..20).toList(), sent.take(21))
-        assertFalse(hold.isHolding)
-        hold.offer(byteArrayOf(99), { true }) { sent += it[0].toInt() }
-        hold.clear()
-        assertEquals(0, hold.queuedChunks)
+        var live = true
+
+        fun offer(id: Int, voiced: Boolean, nowMs: Long = 0) =
+            hold.offer(byteArrayOf(id.toByte()), voiced = voiced, nowMs = nowMs, send = { sent += it[0].toInt() })
+
+        fun release(nowMs: Long): Long = hold.release(isLive = { live }, nowMs = nowMs, send = { sent += it[0].toInt() })
+    }
+
+    @Test
+    fun withoutAHoldEveryChunkStreamsAtOnce() {
+        val h = HoldHarness()
+        h.offer(1, voiced = false)
+        h.offer(2, voiced = true)
+        assertEquals(listOf(1, 2), h.sent)
+    }
+
+    @Test
+    fun whileDeferredVoicedChunksStreamAtOnceAndQuietOnesWaitForTheNextVoicedChunk() {
+        val h = HoldHarness()
+        h.hold.defer(isLive = { h.live }) {}
+        h.offer(1, voiced = true)
+        assertEquals(listOf(1), h.sent)
+        h.offer(2, voiced = false) // a pause inside the sentence
+        h.offer(3, voiced = false)
+        assertEquals(listOf(1), h.sent)
+        h.offer(4, voiced = true) // speech returns: the pause goes first, then the voice
+        assertEquals(listOf(1, 2, 3, 4), h.sent)
+        h.offer(5, voiced = false) // trailing silence stays held
+        assertEquals(listOf(1, 2, 3, 4), h.sent)
+        assertEquals(1, h.hold.queuedChunks)
+    }
+
+    @Test
+    fun afterTheFrameIsQueuedTheQuietTailIsHeldUntilTheIngestMargin() {
+        val h = HoldHarness()
+        var armed = 0
+        h.hold.defer(isLive = { h.live }) { armed++ }
+        h.hold.defer(isLive = { h.live }) { armed++ }
+        assertEquals(1, armed)
+        h.offer(1, voiced = false, nowMs = 0)
+        h.hold.onFrameQueued(nowMs = 1_000)
+        assertEquals(800L, h.release(nowMs = 1_000))
+        h.offer(2, voiced = false, nowMs = 1_400)
+        assertEquals(emptyList<Int>(), h.sent)
+        // A chunk past the deadline ends the hold (the timer would too).
+        h.offer(3, voiced = false, nowMs = 1_800)
+        assertEquals(listOf(1, 2, 3), h.sent)
+        h.offer(4, voiced = false, nowMs = 1_840)
+        assertEquals(listOf(1, 2, 3, 4), h.sent)
+        assertFalse(h.hold.isHolding)
+    }
+
+    @Test
+    fun withoutAQueuedFrameTheReleaseIsImmediateAndTheTimerPathReleasesAtTheDeadline() {
+        val h = HoldHarness()
+        h.hold.defer(isLive = { h.live }) {}
+        h.offer(1, voiced = false)
+        assertEquals(0L, h.release(nowMs = 6_000)) // capture failed or timed out: no frame
+        assertEquals(listOf(1), h.sent)
+
+        h.hold.defer(isLive = { h.live }) {}
+        h.offer(2, voiced = false)
+        h.hold.onFrameQueued(nowMs = 100)
+        assertEquals(500L, h.release(nowMs = 400))
+        assertEquals(0L, h.release(nowMs = 900))
+        assertEquals(listOf(1, 2), h.sent)
+    }
+
+    @Test
+    fun offeredPacketsAreCopiedAndNotLiveOrClearedDiscardsTheHeldTail() {
+        val h = HoldHarness()
+        h.hold.defer(isLive = { h.live }) {}
+        val packet = byteArrayOf(5)
+        h.hold.offer(packet, voiced = false, nowMs = 0, send = {})
+        packet[0] = 6
+        h.hold.flush(isLive = { true }, send = { h.sent += it[0].toInt() })
+        assertEquals(listOf(5), h.sent)
+
+        h.hold.defer(isLive = { false }) {}
+        h.offer(7, voiced = false) // not armed while not live: streams
+        h.hold.defer(isLive = { true }) {}
+        h.offer(8, voiced = false)
+        h.live = false
+        assertEquals(0L, h.release(nowMs = 0))
+        h.hold.defer(isLive = { true }) {}
+        h.offer(9, voiced = false)
+        h.hold.clear()
+        h.hold.flush(isLive = { true }, send = { h.sent += it[0].toInt() })
+        assertEquals(listOf(5, 7), h.sent)
     }
 
     @Test
@@ -131,14 +249,130 @@ class LivePoliciesTest {
         val quiet = ByteArray(1_280)
         detector.offerPcm16Le(loud)
         assertTrue(changes.isEmpty())
+        assertTrue(detector.lastChunkSpeechLike)
         detector.offerPcm16Le(loud)
         assertEquals(listOf(true), changes)
         repeat(14) { detector.offerPcm16Le(quiet) }
+        assertFalse(detector.lastChunkSpeechLike)
         assertEquals(listOf(true), changes)
         detector.offerPcm16Le(quiet)
         assertEquals(listOf(true, false), changes)
         assertEquals(2_000, LiveSpeechActivityDetector.meanAbsPcm16Le(loud))
     }
+
+    @Test
+    fun speechDetectorThresholdFollowsTheBackgroundLevel() {
+        val changes = mutableListOf<Boolean>()
+        val detector = LiveSpeechActivityDetector { changes += it }
+        fun tone(level: Int) = LivePcm.toLittleEndianBytes(ShortArray(640) { if (it % 2 == 0) level.toShort() else (-level).toShort() })
+        // Until a background level is known the ceiling (900) applies.
+        assertEquals(900, detector.currentThreshold)
+        // A quiet HFP link (background 40): 4 x 40 = 160, raised to the 250 minimum.
+        repeat(5) { detector.offerPcm16Le(tone(40)) }
+        assertEquals(250, detector.currentThreshold)
+        // Quiet speech at 400 counts there, though under Android's old fixed 900.
+        detector.offerPcm16Le(tone(400))
+        detector.offerPcm16Le(tone(400))
+        assertEquals(listOf(true), changes)
+
+        // A noisy input (background 300): 4 x 300 = 1200, capped at the 900 ceiling; 600 is not speech.
+        val noisy = LiveSpeechActivityDetector { }
+        repeat(40) { noisy.offerPcm16Le(tone(300)) }
+        assertEquals(900, noisy.currentThreshold)
+        noisy.offerPcm16Le(tone(600))
+        assertFalse(noisy.lastChunkSpeechLike)
+        assertFalse(noisy.isActive)
+    }
+
+    @Test
+    fun echoGateSilencesTheRepliesEchoButLetsLouderSpeechThrough() {
+        // GeminiLiveInputRouteTest
+        var now = 0L
+        val gate = PlaybackEchoGate(clock = { now })
+        val echo = gateTone(1_000)
+        assertContentEquals(echo, gate.filter(echo)) // Nothing playing.
+        gate.onPlayback(durationMs = 1_000)
+        assertContentEquals(ByteArray(echo.size), gate.filter(echo))
+        val speech = gateTone(8_000)
+        assertContentEquals(speech, gate.filter(speech))
+        now = 1_000 + 500
+        assertContentEquals(echo, gate.filter(echo)) // Played out plus the tail.
+    }
+
+    @Test
+    fun theHeadsetEchoGateNeverLetsSpeechThroughAndHoldsOneSecondAfterTheReply() {
+        var now = 0L
+        val gate = PlaybackEchoGate(clock = { now }, tailMs = LiveSessionPolicy.HEADSET_ECHO_TAIL_MS, minBargeInRms = Double.MAX_VALUE)
+        val echo = gateTone(1_000)
+        val speech = gateTone(16_000)
+        gate.onPlayback(durationMs = 400)
+        gate.onPlayback(durationMs = 400) // queued back to back: plays out at 800 ms
+        assertEquals(800L, gate.playbackEndsAt())
+        assertContentEquals(ByteArray(echo.size), gate.filter(echo))
+        assertContentEquals(ByteArray(speech.size), gate.filter(speech), "no barge-in over the headset")
+        now = 1_700
+        assertTrue(gate.gating())
+        assertContentEquals(ByteArray(speech.size), gate.filter(speech))
+        now = 1_800
+        assertFalse(gate.gating())
+        assertContentEquals(speech, gate.filter(speech))
+        // The platform still plays (started late): gated whatever the clock says.
+        assertContentEquals(ByteArray(echo.size), gate.filter(echo, playingNow = true))
+        // An interruption drops the queued reply: only the tail is left.
+        now = 2_000
+        gate.onPlayback(durationMs = 5_000)
+        gate.onPlaybackFlushed()
+        now = 3_000
+        assertFalse(gate.gating())
+    }
+
+    @Test
+    fun audioBeforeSetupIsKeptInOrderCopiedAndCappedToTheNewestPackets() {
+        // GeminiLiveAudioTest
+        val buffer = LivePreSetupAudio(maxBytes = 4)
+        val sent = mutableListOf<Int>()
+        val reused = byteArrayOf(1, 1)
+        buffer.add(reused)
+        reused.fill(9) // capture buffers are reused
+        buffer.add(byteArrayOf(3, 3))
+        buffer.drain { sent += it[0].toInt() }
+        assertEquals(listOf(1, 3), sent)
+
+        sent.clear()
+        listOf(5, 6, 7).forEach { buffer.add(byteArrayOf(it.toByte(), 0)) }
+        assertEquals(2, buffer.size)
+        buffer.drain { sent += it[0].toInt() }
+        assertEquals(listOf(6, 7), sent)
+        assertTrue(buffer.isEmpty)
+        // The default keeps about 5 s of 16 kHz PCM16.
+        assertEquals(160_000, LivePreSetupAudio.MAX_BYTES)
+    }
+
+    @Test
+    fun directSessionsUseTheSingleTurnAtOnceUntilRefused() {
+        // GeminiLiveImageTurnsTest
+        val rejection = LiveImageTurns.Rejection()
+        val turns = LiveImageTurns(rejection)
+        turns.onConnecting(direct = true)
+        assertTrue(turns.useSingleTurn(500, hasPrompt = true))
+        assertTrue(turns.acceptsClientImage(500))
+        assertFalse(turns.useSingleTurn(LiveImageTurns.DIRECT_MAX_IMAGE_BYTES + 1, hasPrompt = true))
+        assertFalse(turns.useSingleTurn(500, hasPrompt = false))
+
+        turns.onSingleTurnSent()
+        assertTrue(turns.onSocketClosed(1007, "Request contains an invalid argument."), "Google invalid argument")
+        turns.onConnecting(direct = true)
+        assertFalse(turns.useSingleTurn(500, hasPrompt = true))
+        assertFalse(turns.acceptsClientImage(500))
+
+        // A proxy is unknown until it announces its capabilities.
+        val proxy = LiveImageTurns(LiveImageTurns.Rejection())
+        proxy.onConnecting(direct = false)
+        assertFalse(proxy.acceptsClientImage(500))
+    }
+
+    private fun gateTone(amplitude: Int) =
+        ByteArray(640) { i -> if (i % 4 < 2) (if (i % 2 == 0) amplitude and 0xFF else amplitude shr 8).toByte() else 0 }
 
     @Test
     fun resamplerKeepsTheRateAcrossBuffers() {

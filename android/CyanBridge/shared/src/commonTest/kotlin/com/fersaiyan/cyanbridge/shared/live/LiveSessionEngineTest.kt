@@ -1,9 +1,12 @@
 package com.fersaiyan.cyanbridge.shared.live
 
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -13,10 +16,14 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
+@OptIn(ExperimentalEncodingApi::class)
 private class FakeSocket : LiveSocket {
     val sent = mutableListOf<String>()
     var closedWith: Pair<Int, String>? = null
@@ -40,14 +47,32 @@ private class FakeSocket : LiveSocket {
 
     fun audioFrames(): Int = frames().count { it["realtimeInput"]?.jsonObject?.containsKey("audio") == true }
 
+    /** The PCM of every audio frame, in order. */
+    fun audioPayloads(): List<ByteArray> = frames().mapNotNull { frame ->
+        frame["realtimeInput"]?.jsonObject?.get("audio")?.jsonObject?.get("data")?.jsonPrimitive?.content?.let { Base64.decode(it) }
+    }
+
+    fun silentAudioFrames(): Int = audioPayloads().count { packet -> packet.all { it == 0.toByte() } }
+
     fun videoFrames(): Int = frames().count { it["realtimeInput"]?.jsonObject?.containsKey("video") == true }
+
+    fun audioStreamEnds(): Int = frames().count { it["realtimeInput"]?.jsonObject?.containsKey("audioStreamEnd") == true }
 
     fun textTurns(): List<String> = frames().mapNotNull { frame ->
         frame["clientContent"]?.jsonObject?.get("turns")?.let {
-            (it as kotlinx.serialization.json.JsonArray)[0].jsonObject["parts"]
-                ?.let { parts -> (parts as kotlinx.serialization.json.JsonArray).last().jsonObject["text"]?.jsonPrimitive?.content }
+            (it as JsonArray)[0].jsonObject["parts"]
+                ?.let { parts -> (parts as JsonArray).last().jsonObject["text"]?.jsonPrimitive?.content }
         }
     }
+
+    /** Labelled per-turn stills: open `clientContent` turns (text, then the image). */
+    fun stillNotes(): List<String> = frames().mapNotNull { frame ->
+        val content = frame["clientContent"]?.jsonObject ?: return@mapNotNull null
+        if (content["turnComplete"]?.jsonPrimitive?.boolean != false) return@mapNotNull null
+        content.getValue("turns").jsonArray[0].jsonObject.getValue("parts").jsonArray[0].jsonObject["text"]?.jsonPrimitive?.content
+    }
+
+    fun index(predicate: (JsonObject) -> Boolean): Int = frames().indexOfFirst(predicate)
 }
 
 private class FakeSockets : LiveSocketFactory {
@@ -109,9 +134,12 @@ private class FakeAudio : LiveAudioPort {
 private class Recorder : LiveEngineListener {
     val announcements = mutableListOf<LiveAnnouncement>()
     val ended = mutableListOf<Pair<GeminiLiveState, String>>()
+    /** How long each spoken notice takes (the "Initializing Live" cue, for example). */
+    val speakingMs = mutableMapOf<LiveAnnouncement, Long>()
 
     override suspend fun announce(kind: LiveAnnouncement) {
         announcements += kind
+        speakingMs[kind]?.let { delay(it) }
     }
 
     override fun onEnded(state: GeminiLiveState, detail: String) {
@@ -140,13 +168,26 @@ private class FakeRelay : LiveRelayReporter {
     }
 }
 
-@OptIn(ExperimentalCoroutinesApi::class)
+/** Grants direct-token windows: call n gets token "t<n>"; [failures] makes call n throw instead. */
+private class FakeTokens(private val window: (Int) -> LiveSessionConfig) : LiveTokenSource {
+    val renewals = mutableListOf<LiveTokenRenewal?>()
+    val failures = mutableMapOf<Int, Throwable>()
+
+    override suspend fun requestSession(language: String, imagePrompt: String, tools: List<String>, renewal: LiveTokenRenewal?): LiveSessionConfig {
+        renewals += renewal
+        failures[renewals.size]?.let { throw it }
+        return window(renewals.size)
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class, ExperimentalEncodingApi::class)
 class LiveSessionEngineTest {
     private val sockets = FakeSockets()
     private val audio = FakeAudio()
     private val recorder = Recorder()
     private val relay = FakeRelay()
 
+    /** The old server's Free proxy session (explicit restart, five-minute cap, ten images). */
     private fun TestScope.freeConfig() = LiveSessionConfig(
         token = "",
         model = LiveProtocol.PROXY_MODEL,
@@ -157,6 +198,7 @@ class LiveSessionEngineTest {
         freeTier = true,
     )
 
+    /** An old server's Private token: direct, but not renewable (session resumption at nine minutes). */
     private fun TestScope.privateConfig() = LiveSessionConfig(
         token = "ephemeral",
         model = "models/live",
@@ -165,10 +207,33 @@ class LiveSessionEngineTest {
         reservationId = "res-1",
     )
 
+    /** A current server's direct token for one five-minute window (every mode). */
+    private fun TestScope.directConfig(
+        n: Int,
+        mode: String = LiveTokenModes.FREE,
+        fallbackFrom: String? = null,
+        maxImages: Int = 20,
+    ) = LiveSessionConfig(
+        token = "t$n",
+        model = "models/live",
+        websocketUrl = "wss://google.example/ws?access_token=t$n",
+        expiresAtMs = currentTime + 5 * 60_000L,
+        reservationId = "res-1",
+        economy = mode == LiveTokenModes.ECONOMY,
+        freeTier = mode == LiveTokenModes.FREE,
+        mode = mode,
+        fallbackFrom = fallbackFrom,
+        renewable = true,
+        maxImagesPerSession = maxImages,
+    )
+
+    private fun TestScope.directTokens(mode: String = LiveTokenModes.FREE, fallbackFrom: String? = null, maxImages: Int = 20) =
+        FakeTokens { n -> directConfig(n, mode, fallbackFrom, maxImages) }
+
     private fun TestScope.engine(
         settings: LiveEngineSettings = LiveEngineSettings(),
         images: LiveImageSource? = null,
-        tokens: LiveTokenSource = LiveTokenSource { _, _, _ -> freeConfig() },
+        tokens: LiveTokenSource = LiveTokenSource { _, _, _, _ -> freeConfig() },
     ) = LiveSessionEngine(
         scope = backgroundScope,
         tokens = tokens,
@@ -191,13 +256,27 @@ class LiveSessionEngineTest {
         runCurrent()
     }
 
+    /** Quiet 40 ms packets (digital silence). */
     private fun TestScope.speak(packets: Int) {
         repeat(packets) { audio.pcm!!(ByteArray(LiveProtocol.INPUT_CHUNK_BYTES)) }
         runCurrent()
     }
 
+    private val loud = LivePcm.toLittleEndianBytes(ShortArray(640) { if (it % 2 == 0) 3_000 else -3_000 })
+
+    /** Voiced 40 ms packets. */
+    private fun TestScope.speakLoud(packets: Int) {
+        repeat(packets) { audio.pcm!!(loud) }
+        runCurrent()
+    }
+
+    private val openingOnly = LiveEngineSettings(vision = LiveVisionSettings(LiveVisionMode.OPENING))
     private val modelAudio = """{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm;rate=24000","data":"AQIDBA=="}}]}}}"""
     private val turnComplete = """{"serverContent":{"turnComplete":true}}"""
+
+    private fun isAudio(frame: JsonObject) = frame["realtimeInput"]?.jsonObject?.containsKey("audio") == true
+
+    private fun isVideo(frame: JsonObject) = frame["realtimeInput"]?.jsonObject?.containsKey("video") == true
 
     @Test
     fun freeSessionListensStreamsSpeaksAndClosesAfterSixtyIdleSeconds() = runTest {
@@ -220,9 +299,9 @@ class LiveSessionEngineTest {
         assertEquals(LivePhase.LISTENING, live.ui.value.phase)
         assertEquals("in=[Glasses (HFP)] out=[Glasses (HFP)]", live.ui.value.audioRoute)
 
-        // A 16-packet delay line (Android's visual hold) sits between the microphone and Gemini.
+        // No delay line any more (Android 2.6.0): every packet streams as captured.
         speak(20)
-        assertEquals(4, sockets.socket.audioFrames())
+        assertEquals(20, sockets.socket.audioFrames())
 
         sockets.listener.onMessage("""{"serverContent":{"inputTranscription":{"text":"o que "}}}""")
         sockets.listener.onMessage("""{"serverContent":{"inputTranscription":{"text":"é isso"}}}""")
@@ -270,9 +349,7 @@ class LiveSessionEngineTest {
         runCurrent()
         openAndSetUp()
         advanceTimeBy(50_000L)
-        val loud = LivePcm.toLittleEndianBytes(ShortArray(640) { if (it % 2 == 0) 3_000 else -3_000 })
-        repeat(3) { audio.pcm!!(loud) }
-        runCurrent()
+        speakLoud(3)
         assertTrue(live.ui.value.userSpeaking)
         advanceTimeBy(30_000L)
         runCurrent()
@@ -339,7 +416,7 @@ class LiveSessionEngineTest {
     @Test
     fun openingPhotoGoesInAsAVideoFrameOnceSetUp() = runTest {
         val photo = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2)
-        val live = engine(images = LiveImageSource { reason -> photo.takeIf { reason == "opening" } })
+        val live = engine(settings = openingOnly, images = LiveImageSource { reason -> photo.takeIf { reason == "opening" } })
         live.start(LiveStartRequest("en", "Describe", openingPrompt = "What is in front of me?"))
         runCurrent()
         assertEquals(0, sockets.socket.videoFrames())
@@ -354,8 +431,21 @@ class LiveSessionEngineTest {
     }
 
     @Test
+    fun aDirectSessionSendsThePhotoQuestionAsOneOrderedTurn() = runTest {
+        val photo = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 9)
+        val live = engine(settings = openingOnly, images = LiveImageSource { photo }, tokens = directTokens())
+        live.start(LiveStartRequest("en", "Describe", openingPrompt = "What is in front of me?"))
+        runCurrent()
+        openAndSetUp()
+        assertEquals(0, sockets.socket.videoFrames(), "direct Google sessions take the image inside the turn")
+        assertEquals(listOf("What is in front of me?"), sockets.socket.textTurns())
+        assertEquals(1, live.ui.value.imagesSent)
+    }
+
+    @Test
     fun aLateOpeningPhotoHoldsTheFirstTurnUntilItArrives() = runTest {
         val live = engine(
+            settings = openingOnly.copy(visualHoldAfterSpeechMs = LiveSessionPolicy.HEYCYAN_VISUAL_HOLD_TIMEOUT_MS),
             images = LiveImageSource {
                 delay(3_000L)
                 byteArrayOf(1, 2, 3)
@@ -364,21 +454,25 @@ class LiveSessionEngineTest {
         live.start(LiveStartRequest("en", "Describe"))
         runCurrent()
         openAndSetUp()
-        val loud = LivePcm.toLittleEndianBytes(ShortArray(640) { if (it % 2 == 0) 3_000 else -3_000 })
-        repeat(10) { audio.pcm!!(loud) }
+        speakLoud(10)
         speak(30)
-        assertEquals(7, sockets.socket.audioFrames(), "speech streams, the silent tail is held")
+        assertEquals(10, sockets.socket.audioFrames(), "speech streams at once, the silent tail is held")
         advanceTimeBy(3_100L)
         runCurrent()
         assertEquals(1, sockets.socket.videoFrames())
+        assertEquals(10, sockets.socket.audioFrames(), "the tail waits until Gemini took the frame in")
+        advanceTimeBy(LiveSessionPolicy.IMAGE_INGEST_WAIT_MS)
+        runCurrent()
+        assertEquals(40, sockets.socket.audioFrames())
         val frames = sockets.socket.frames()
-        val videoIndex = frames.indexOfFirst { it["realtimeInput"]?.jsonObject?.containsKey("video") == true }
-        assertTrue(frames.drop(videoIndex + 1).any { it["realtimeInput"]?.jsonObject?.containsKey("audio") == true }, "held audio follows the photo")
+        val videoIndex = frames.indexOfFirst(::isVideo)
+        assertEquals(30, frames.drop(videoIndex + 1).count(::isAudio), "held audio follows the photo")
     }
 
     @Test
     fun anOpeningPhotoAfterTheSixSecondWaitStillGoesInAsVisualContext() = runTest {
         val live = engine(
+            settings = openingOnly,
             images = LiveImageSource {
                 delay(9_000L)
                 byteArrayOf(4, 4, 4)
@@ -400,7 +494,77 @@ class LiveSessionEngineTest {
     }
 
     @Test
-    fun losingEchoCancellationMutesTheMicrophoneWhileGeminiSpeaks() = runTest {
+    fun aHandedOverPhotoOpensTheSessionWithItsOwnPromptAndNoSecondShutter() = runTest {
+        var captures = 0
+        val live = engine(settings = openingOnly, images = LiveImageSource { captures++; byteArrayOf(7) }, tokens = directTokens())
+        live.start(
+            LiveStartRequest(
+                "en",
+                "Describe",
+                openingPrompt = "Greet the user",
+                openingPhoto = LiveOpeningPhoto(waitMs = 7_000L, promptWithPhoto = "What is this?", promptWithoutPhoto = "Greet the user") {
+                    delay(2_000L)
+                    byteArrayOf(1, 2, 3)
+                },
+            ),
+        )
+        runCurrent()
+        openAndSetUp()
+        assertTrue(sockets.socket.textTurns().isEmpty(), "the opening turn waits for its photo")
+        advanceTimeBy(2_100L)
+        runCurrent()
+        assertEquals(listOf("What is this?"), sockets.socket.textTurns())
+        assertEquals(1, live.ui.value.imagesSent)
+        assertEquals(0, captures, "the question's photo is the opening photo")
+    }
+
+    @Test
+    fun aHandedOverPhotoThatNeverComesLeavesThePlainPrompt() = runTest {
+        val live = engine(tokens = directTokens())
+        live.start(
+            LiveStartRequest(
+                "en",
+                "Describe",
+                openingPhoto = LiveOpeningPhoto(waitMs = 7_000L, promptWithPhoto = "What is this?", promptWithoutPhoto = "Greet the user") {
+                    delay(60_000L)
+                    null
+                },
+            ),
+        )
+        runCurrent()
+        openAndSetUp()
+        advanceTimeBy(7_100L)
+        runCurrent()
+        assertEquals(listOf("Greet the user"), sockets.socket.textTurns())
+        assertEquals(0, live.ui.value.imagesSent)
+    }
+
+    @Test
+    fun aHandedOverPhotoIsAddedToARunningSessionWhenItArrives() = runTest {
+        val live = engine(tokens = directTokens())
+        live.start(LiveStartRequest("en", "Describe"))
+        runCurrent()
+        openAndSetUp()
+        live.start(
+            LiveStartRequest(
+                "en",
+                "Describe",
+                openingPrompt = "Greet the user",
+                openingPhoto = LiveOpeningPhoto(waitMs = 7_000L, promptWithPhoto = "And this?", promptWithoutPhoto = "Greet the user") {
+                    delay(1_000L)
+                    byteArrayOf(5)
+                },
+            ),
+        )
+        runCurrent()
+        assertEquals(1, sockets.requests.size)
+        advanceTimeBy(1_100L)
+        runCurrent()
+        assertEquals(listOf("And this?"), sockets.socket.textTurns())
+    }
+
+    @Test
+    fun losingEchoCancellationGatesTheMicrophoneWhileGeminiSpeaks() = runTest {
         val live = engine()
         live.start(LiveStartRequest("en", "Describe"))
         runCurrent()
@@ -410,11 +574,14 @@ class LiveSessionEngineTest {
         runCurrent()
         assertEquals("Using the iPhone microphone: the glasses microphone sent no audio", live.ui.value.detail)
         audio.playing = true
-        speak(40)
-        assertEquals(0, sockets.socket.audioFrames())
+        speakLoud(40)
+        // The stream stays continuous for Gemini's VAD: silence of the same length, never Gemini's own voice.
+        assertEquals(40, sockets.socket.audioFrames())
+        assertEquals(40, sockets.socket.silentAudioFrames())
         audio.playing = false
-        speak(20)
-        assertEquals(4, sockets.socket.audioFrames())
+        speakLoud(20)
+        assertEquals(60, sockets.socket.audioFrames())
+        assertEquals(40, sockets.socket.silentAudioFrames())
     }
 
     @Test
@@ -429,7 +596,7 @@ class LiveSessionEngineTest {
         assertEquals(0, sockets.socket.audioFrames())
         assertEquals(GeminiLiveState.LISTENING, live.ui.value.state)
         speak(40)
-        assertEquals(24, sockets.socket.audioFrames(), "packets_sent grows once buffers flow")
+        assertEquals(40, sockets.socket.audioFrames(), "packets_sent grows once buffers flow")
     }
 
     @Test
@@ -450,7 +617,7 @@ class LiveSessionEngineTest {
 
     @Test
     fun aMissingOpeningPhotoStillSendsThePrompt() = runTest {
-        val live = engine(images = LiveImageSource { null })
+        val live = engine(settings = openingOnly, images = LiveImageSource { null })
         live.start(LiveStartRequest("en", "Describe", openingPrompt = "Hello"))
         runCurrent()
         openAndSetUp()
@@ -490,16 +657,67 @@ class LiveSessionEngineTest {
         runCurrent()
         openAndSetUp()
         assertEquals(0, captures, "EVERY_TURN takes no opening photo")
-        val loud = LivePcm.toLittleEndianBytes(ShortArray(640) { if (it % 2 == 0) 3_000 else -3_000 })
-        repeat(4) { audio.pcm!!(loud) }
-        runCurrent()
+        speakLoud(4)
         assertEquals(1, captures)
-        repeat(4) { audio.pcm!!(loud) }
-        runCurrent()
+        speakLoud(4)
         assertEquals(1, captures, "one capture at a time")
         advanceTimeBy(1_100L)
         runCurrent()
+        // The old proxy never announced client images: a realtime frame.
         assertEquals(1, sockets.socket.videoFrames())
+        assertTrue(sockets.socket.stillNotes().isEmpty())
+    }
+
+    @Test
+    fun everyTurnStillsGoAsLabelledNotesOnDirectSessionsAndReleaseTheHeldTail() = runTest {
+        val live = engine(
+            settings = LiveEngineSettings(vision = LiveVisionSettings(LiveVisionMode.EVERY_TURN)),
+            images = LiveImageSource {
+                delay(1_000L)
+                byteArrayOf(7, 7)
+            },
+            tokens = directTokens(),
+        )
+        live.start(LiveStartRequest("en", "Describe"))
+        runCurrent()
+        openAndSetUp()
+        speakLoud(4)
+        speak(20)
+        assertEquals(4, sockets.socket.audioFrames(), "the turn's silent tail waits for its still")
+        advanceTimeBy(1_100L)
+        runCurrent()
+        assertEquals(listOf(LiveProtocol.STILL_NOTE_TEXT), sockets.socket.stillNotes())
+        assertEquals(0, sockets.socket.videoFrames())
+        assertEquals(4, sockets.socket.audioFrames())
+        advanceTimeBy(LiveSessionPolicy.IMAGE_INGEST_WAIT_MS)
+        runCurrent()
+        assertEquals(24, sockets.socket.audioFrames(), "released once Gemini had the still for 800 ms")
+        val noteIndex = sockets.socket.index { it["clientContent"] != null }
+        assertEquals(20, sockets.socket.frames().drop(noteIndex + 1).count(::isAudio))
+    }
+
+    @Test
+    fun aStillThatNeverComesReleasesTheTurnSoonAfterSpeechEnds() = runTest {
+        val live = engine(
+            settings = LiveEngineSettings(vision = LiveVisionSettings(LiveVisionMode.EVERY_TURN)),
+            images = LiveImageSource {
+                delay(60_000L)
+                null
+            },
+        )
+        live.start(LiveStartRequest("en", "Describe"))
+        runCurrent()
+        openAndSetUp()
+        speakLoud(4)
+        // 15 quiet packets end the local speech window: the turn then waits at most 3 s for its still.
+        speak(20)
+        assertEquals(4, sockets.socket.audioFrames())
+        advanceTimeBy(LiveSessionPolicy.VISUAL_HOLD_TIMEOUT_MS - 100)
+        runCurrent()
+        assertEquals(4, sockets.socket.audioFrames())
+        advanceTimeBy(200L)
+        runCurrent()
+        assertEquals(24, sockets.socket.audioFrames())
     }
 
     @Test
@@ -550,6 +768,27 @@ class LiveSessionEngineTest {
         repeat(3) { live.offerManualPhoto(byteArrayOf(1)) }
         runCurrent()
         assertEquals(10, sockets.socket.videoFrames(), "the proxy's ten-image limit")
+        assertEquals(1, recorder.announcements.count { it == LiveAnnouncement.IMAGE_LIMIT_REACHED })
+    }
+
+    @Test
+    fun theImageCapIsAnnouncedOnceAndTheSessionGoesOn() = runTest {
+        val live = engine(tokens = directTokens(maxImages = 2), settings = LiveEngineSettings(idleTimeoutFromSetup = false))
+        live.start(LiveStartRequest("en", "Describe"))
+        runCurrent()
+        openAndSetUp()
+        repeat(4) {
+            live.offerManualPhoto(byteArrayOf(1))
+            runCurrent()
+        }
+        assertEquals(2, sockets.socket.videoFrames(), "the token's max_images_per_session")
+        assertEquals(1, recorder.announcements.count { it == LiveAnnouncement.IMAGE_LIMIT_REACHED })
+        assertEquals(GeminiLiveState.LISTENING, live.ui.value.state)
+        // Past the button photos' ingestion margin, audio goes on.
+        advanceTimeBy(LiveSessionPolicy.IMAGE_INGEST_WAIT_MS + 100)
+        runCurrent()
+        speak(5)
+        assertEquals(5, sockets.socket.audioFrames(), "audio goes on")
     }
 
     @Test
@@ -567,7 +806,7 @@ class LiveSessionEngineTest {
     }
 
     @Test
-    fun aMeteredSessionIsNeverReconnected() = runTest {
+    fun aProxySessionIsNeverReconnected() = runTest {
         val live = engine()
         live.start(LiveStartRequest("en", "Describe"))
         runCurrent()
@@ -582,7 +821,7 @@ class LiveSessionEngineTest {
     }
 
     @Test
-    fun meteredSessionsStopAtFiveMinutes() = runTest {
+    fun proxySessionsStopAtFiveMinutes() = runTest {
         val live = engine(settings = LiveEngineSettings(idleTimeoutFromSetup = false))
         live.start(LiveStartRequest("en", "Describe"))
         runCurrent()
@@ -597,8 +836,219 @@ class LiveSessionEngineTest {
     }
 
     @Test
+    fun aDirectSessionRotatesItsWindowWithThePrefetchedTokenAndKeepsTheMicrophone() = runTest {
+        val tokens = directTokens()
+        val live = engine(tokens = tokens, settings = LiveEngineSettings(idleTimeoutFromSetup = false))
+        live.start(LiveStartRequest("en", "Describe"))
+        runCurrent()
+        assertFalse("vision_session_id" in sockets.requests.single().url, "a direct URL stays as issued")
+        openAndSetUp()
+        sockets.listener.onMessage("""{"sessionResumptionUpdate":{"newHandle":"h1"}}""")
+        runCurrent()
+        // Past the five-minute cap of the old proxy: a direct window has none.
+        advanceTimeBy(275_100L)
+        runCurrent()
+        assertEquals(listOf(null, LiveTokenRenewal("res-1", LiveTokenModes.FREE, null)), tokens.renewals, "next window fetched 25 s ahead")
+        assertEquals(1, sockets.requests.size)
+        speakLoud(2)
+        advanceTimeBy(10_000L)
+        runCurrent()
+        // 15 s before the expiry: the old socket gets the stream end and is retired.
+        val retired = sockets.sockets[0]
+        assertEquals(1000 to "window_renewal", retired.closedWith)
+        assertEquals(1, retired.audioStreamEnds())
+        assertEquals(2, sockets.requests.size)
+        assertEquals(2, tokens.renewals.size, "the prefetched token was used")
+        assertTrue("access_token=t2" in sockets.requests[1].url)
+        assertEquals(LiveWindowDiagnostics(rotations = 1, prefetchedRenewals = 1, fetchedRenewals = 0, lastRotationAtMs = 285_000L), live.windowDiagnostics)
+        // What is said while the next window connects is kept and sent right after its setup.
+        speakLoud(3)
+        sockets.listener.onOpen()
+        runCurrent()
+        val setup = sockets.socket.frames().first().getValue("setup").jsonObject
+        assertEquals("h1", setup.getValue("sessionResumption").jsonObject.getValue("handle").jsonPrimitive.content)
+        sockets.listener.onMessage("""{"setupComplete":{}}""")
+        runCurrent()
+        assertEquals(3, sockets.socket.audioFrames())
+        assertEquals(0, sockets.socket.silentAudioFrames())
+        assertEquals(GeminiLiveState.LISTENING, live.ui.value.state)
+        assertEquals(1, audio.begun)
+        assertEquals(0, audio.ended, "the audio engine keeps running across the rotation")
+    }
+
+    @Test
+    fun goAwayWhileGeminiSpeaksRotatesAfterTheTurnAndARetiredSocketOnlyReportsUsage() = runTest {
+        val tokens = directTokens(mode = LiveTokenModes.PRIVATE)
+        val live = engine(tokens = tokens)
+        live.start(LiveStartRequest("en", "Describe"))
+        runCurrent()
+        assertEquals(LiveConnectionRoute.PRIVATE, live.ui.value.route)
+        openAndSetUp()
+        sockets.listener.onMessage(modelAudio)
+        sockets.listener.onMessage("""{"goAway":{"timeLeft":"10s"}}""")
+        runCurrent()
+        assertEquals(1, sockets.requests.size, "Gemini is still speaking")
+        sockets.listener.onMessage(turnComplete)
+        runCurrent()
+        assertEquals(2, sockets.requests.size)
+        assertEquals(LiveTokenRenewal("res-1", LiveTokenModes.PRIVATE, null), tokens.renewals.last())
+        assertEquals(1, live.windowDiagnostics.fetchedRenewals)
+
+        val played = audio.played.size
+        val reports = relay.usage.size
+        sockets.listeners[0].onMessage(modelAudio)
+        sockets.listeners[0].onMessage("""{"usageMetadata":{"totalTokenCount":77}}""")
+        runCurrent()
+        assertEquals(played, audio.played.size, "the retired window's audio is ignored")
+        assertEquals(reports + 1, relay.usage.size)
+        assertEquals(77, relay.usage.last().first?.get("totalTokenCount")?.jsonPrimitive?.content?.toInt())
+    }
+
+    @Test
+    fun aDroppedDirectSocketRenewsWithItsConnectError() = runTest {
+        val tokens = directTokens()
+        val live = engine(tokens = tokens)
+        live.start(LiveStartRequest("en", "Describe"))
+        runCurrent()
+        openAndSetUp()
+        sockets.listener.onClosed(1011, "prepayment credits are depleted")
+        runCurrent()
+        assertEquals(GeminiLiveState.RECONNECTING, live.ui.value.state)
+        advanceTimeBy(1_100L)
+        runCurrent()
+        assertEquals(LiveTokenRenewal("res-1", LiveTokenModes.FREE, "close 1011: prepayment credits are depleted"), tokens.renewals.last())
+        assertEquals(2, sockets.requests.size)
+        openAndSetUp()
+        assertEquals(GeminiLiveState.LISTENING, live.ui.value.state)
+        assertTrue(recorder.announcements.none { it == LiveAnnouncement.FREE_SESSION_RESTARTING }, "no proxy restart notice")
+    }
+
+    @Test
+    fun anExpiredWindowRenewsAtOnce() = runTest {
+        val tokens = directTokens()
+        val live = engine(tokens = tokens)
+        live.start(LiveStartRequest("en", "Describe"))
+        runCurrent()
+        openAndSetUp()
+        sockets.listener.onClosed(1011, "The auth token has expired.")
+        runCurrent()
+        assertEquals(2, sockets.requests.size, "no backoff")
+        assertNull(tokens.renewals.last()?.connectError)
+        assertEquals(GeminiLiveState.CONNECTING, live.ui.value.state)
+    }
+
+    @Test
+    fun directSocketsThatKeepFailingBeforeSetupEndTheSession() = runTest {
+        val live = engine(tokens = directTokens())
+        live.start(LiveStartRequest("en", "Describe"))
+        runCurrent()
+        sockets.listener.onFailure(null, "timed out", null)
+        runCurrent()
+        advanceTimeBy(1_100L)
+        runCurrent()
+        assertEquals(2, sockets.requests.size)
+        sockets.listener.onFailure(null, "timed out", null)
+        runCurrent()
+        advanceTimeBy(2_100L)
+        runCurrent()
+        assertEquals(3, sockets.requests.size)
+        sockets.listener.onFailure(null, "timed out", null)
+        runCurrent()
+        assertEquals(GeminiLiveState.ERROR, live.ui.value.state)
+        assertEquals(LiveAnnouncement.GENERIC_FAILURE, recorder.announcements.last())
+        assertEquals(listOf("res-1"), relay.released)
+    }
+
+    @Test
+    fun aBusyRenewalIsRetriedAndARefusedOneEndsTheSessionWithItsNotice() = runTest {
+        val tokens = directTokens().apply {
+            failures[2] = LiveTokenRejection("live_usage_busy", 409)
+            failures[3] = LiveTokenRejection("live_free_daily_limit", 429)
+        }
+        val live = engine(tokens = tokens)
+        live.start(LiveStartRequest("en", "Describe"))
+        runCurrent()
+        openAndSetUp()
+        sockets.listener.onClosed(1006, "")
+        runCurrent()
+        advanceTimeBy(1_100L)
+        runCurrent()
+        assertEquals(2, tokens.renewals.size)
+        assertEquals(GeminiLiveState.RECONNECTING, live.ui.value.state)
+        advanceTimeBy(2_100L)
+        runCurrent()
+        assertEquals(3, tokens.renewals.size)
+        assertEquals(GeminiLiveState.ERROR, live.ui.value.state)
+        assertEquals(LiveAnnouncement.FREE_DAILY_LIMIT_REACHED, recorder.announcements.last())
+        assertTrue(live.ui.value.detail.startsWith("You've used your 25 free Live minutes"))
+        assertEquals(1, sockets.requests.size)
+    }
+
+    @Test
+    fun anEconomyFallbackIsAnnouncedOncePerSession() = runTest {
+        val live = engine(tokens = directTokens(mode = LiveTokenModes.PRIVATE, fallbackFrom = LiveTokenModes.ECONOMY))
+        live.start(LiveStartRequest("en", "Describe"))
+        runCurrent()
+        openAndSetUp()
+        assertEquals(listOf(LiveAnnouncement.INITIALIZING, LiveAnnouncement.ECONOMY_FALLBACK_PRIVATE), recorder.announcements)
+        sockets.listener.onMessage("""{"goAway":{"timeLeft":"10s"}}""")
+        runCurrent()
+        assertEquals(2, sockets.requests.size)
+        openAndSetUp()
+        assertEquals(1, recorder.announcements.count { it == LiveAnnouncement.ECONOMY_FALLBACK_PRIVATE })
+        assertEquals(GeminiLiveState.LISTENING, live.ui.value.state)
+    }
+
+    @Test
+    fun theMicrophoneBeforeSetupIsSentRightAfterItButNeverTheInitializingCue() = runTest {
+        recorder.speakingMs[LiveAnnouncement.INITIALIZING] = 1_500L
+        engine().start(LiveStartRequest("en", "Describe"))
+        runCurrent()
+        speakLoud(10) // the cue playing through the glasses: its echo must not become the first question
+        advanceTimeBy(1_500L)
+        runCurrent()
+        speakLoud(10) // the cue's echo tail
+        advanceTimeBy(1_100L)
+        runCurrent()
+        speakLoud(5) // the wearer asks while Live still connects
+        openAndSetUp()
+        assertEquals(5, sockets.socket.audioFrames())
+        assertEquals(0, sockets.socket.silentAudioFrames())
+    }
+
+    @Test
+    fun theMicrophoneBeforeSetupKeepsOnlyTheNewestFiveSeconds() = runTest {
+        engine().start(LiveStartRequest("en", "Describe"))
+        runCurrent()
+        speakLoud(200) // 8 s before setup
+        openAndSetUp()
+        assertEquals(125, sockets.socket.audioFrames())
+    }
+
+    @Test
+    fun theEchoGateKeepsSilencingForItsTailAfterTheReply() = runTest {
+        val live = engine(settings = LiveEngineSettings(echo = LiveEchoMode.HALF_DUPLEX, idleTimeoutFromSetup = false))
+        live.start(LiveStartRequest("en", "Describe"))
+        runCurrent()
+        openAndSetUp()
+        // 100 ms of reply audio at 24 kHz.
+        val reply = Base64.encode(ByteArray(4_800))
+        sockets.listener.onMessage("""{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm;rate=24000","data":"$reply"}}]}}}""")
+        sockets.listener.onMessage(turnComplete)
+        runCurrent()
+        speakLoud(5)
+        assertEquals(5, sockets.socket.silentAudioFrames(), "the reply plus its 1 s tail")
+        advanceTimeBy(1_200L)
+        runCurrent()
+        speakLoud(5)
+        assertEquals(10, sockets.socket.audioFrames())
+        assertEquals(5, sockets.socket.silentAudioFrames())
+        assertEquals(GeminiLiveState.LISTENING, live.ui.value.state)
+    }
+
+    @Test
     fun privateSessionReconnectsWithItsResumptionHandleAndReportsUsage() = runTest {
-        val live = engine(tokens = { _, _, _ -> privateConfig() })
+        val live = engine(tokens = { _, _, _, _ -> privateConfig() })
         live.start(LiveStartRequest("en", "Describe"))
         runCurrent()
         assertEquals(LiveConnectionRoute.PRIVATE, live.ui.value.route)
@@ -612,7 +1062,7 @@ class LiveSessionEngineTest {
         sockets.listener.onMessage("""{"usageMetadata":{"totalTokenCount":42}}""")
         runCurrent()
         assertEquals(2, relay.usage.size)
-        assertEquals(160L, relay.usage[0].second, "4 packets of 40 ms reached Gemini")
+        assertEquals(800L, relay.usage[0].second, "20 packets of 40 ms reached Gemini")
         assertEquals(42, relay.usage[1].first?.get("totalTokenCount")?.jsonPrimitive?.content?.toInt())
 
         sockets.listener.onClosed(1011, "internal error")
@@ -632,8 +1082,32 @@ class LiveSessionEngineTest {
     }
 
     @Test
+    fun usageMetadataReplacesTheAudioEstimateForItsTurn() = runTest {
+        val live = engine(tokens = directTokens())
+        live.start(LiveStartRequest("en", "Describe"))
+        runCurrent()
+        openAndSetUp()
+        speak(10)
+        sockets.listener.onMessage(modelAudio)
+        sockets.listener.onMessage("""{"usageMetadata":{"totalTokenCount":9}}""")
+        sockets.listener.onMessage(turnComplete)
+        runCurrent()
+        assertEquals(1, relay.usage.size, "no audio-ms estimate on top of Google's usage")
+        assertEquals(9, relay.usage.single().first?.get("totalTokenCount")?.jsonPrimitive?.content?.toInt())
+        speak(10)
+        sockets.listener.onMessage(modelAudio)
+        sockets.listener.onMessage(turnComplete)
+        runCurrent()
+        assertEquals(2, relay.usage.size)
+        assertEquals(400L, relay.usage.last().second, "the next turn without usage is estimated from its own audio only")
+        live.stop()
+        runCurrent()
+        assertEquals(listOf("res-1"), relay.released, "a direct Free reservation is released too")
+    }
+
+    @Test
     fun privateSessionRenewsItsSocketAtNineMinutes() = runTest {
-        val live = engine(tokens = { _, _, _ -> privateConfig() }, settings = LiveEngineSettings(idleTimeoutFromSetup = false))
+        val live = engine(tokens = { _, _, _, _ -> privateConfig() }, settings = LiveEngineSettings(idleTimeoutFromSetup = false))
         live.start(LiveStartRequest("en", "Describe"))
         runCurrent()
         openAndSetUp()
@@ -653,7 +1127,7 @@ class LiveSessionEngineTest {
 
     @Test
     fun privateFailureBeforeSetupReleasesTheReservation() = runTest {
-        val live = engine(tokens = { _, _, _ -> privateConfig() })
+        val live = engine(tokens = { _, _, _, _ -> privateConfig() })
         live.start(LiveStartRequest("en", "Describe"))
         runCurrent()
         sockets.listener.onFailure(null, "timed out", null)
@@ -666,7 +1140,7 @@ class LiveSessionEngineTest {
     @Test
     fun quotaExhaustedMidSessionStops() = runTest {
         relay.result = LiveUsageResult.QUOTA_EXHAUSTED
-        val live = engine(tokens = { _, _, _ -> privateConfig() })
+        val live = engine(tokens = { _, _, _, _ -> privateConfig() })
         live.start(LiveStartRequest("en", "Describe"))
         runCurrent()
         openAndSetUp()
@@ -678,7 +1152,7 @@ class LiveSessionEngineTest {
 
     @Test
     fun tokenRejectionsAreSpokenAndEndTheSession() = runTest {
-        val live = engine(tokens = { _, _, _ -> throw LiveTokenRejection("live_concurrent_session", 409, retryAfterMs = 30_000L, activeMode = "Economy") })
+        val live = engine(tokens = { _, _, _, _ -> throw LiveTokenRejection("live_concurrent_session", 409, retryAfterMs = 30_000L, activeMode = "Economy") })
         live.start(LiveStartRequest("en", "Describe"))
         runCurrent()
         assertEquals(GeminiLiveState.ERROR, live.ui.value.state)
@@ -689,8 +1163,17 @@ class LiveSessionEngineTest {
     }
 
     @Test
+    fun aQueuedFreeStartWithoutAMessageIsLocalized() = runTest {
+        val live = engine(tokens = { _, _, _, _ -> throw LiveTokenRejection("live_free_queued", 429) })
+        live.start(LiveStartRequest("pt-BR", "Describe"))
+        runCurrent()
+        assertEquals(LiveSocketFailurePolicy.freeQueueMessage("pt-BR"), live.ui.value.detail)
+        assertEquals(LiveAnnouncement.FREE_BUSY, recorder.announcements.last())
+    }
+
+    @Test
     fun signInIsRequired() = runTest {
-        val live = engine(tokens = { _, _, _ -> error(LiveTokenClient.SIGN_IN_REQUIRED) })
+        val live = engine(tokens = { _, _, _, _ -> error(LiveTokenClient.SIGN_IN_REQUIRED) })
         live.start(LiveStartRequest("en", "Describe"))
         runCurrent()
         assertEquals(LiveTokenClient.SIGN_IN_REQUIRED, live.ui.value.detail)
@@ -725,17 +1208,18 @@ class LiveSessionEngineTest {
     }
 
     @Test
-    fun halfDuplexDropsTheMicrophoneWhileGeminiPlays() = runTest {
+    fun halfDuplexSilencesTheMicrophoneWhileGeminiPlays() = runTest {
         val live = engine(settings = LiveEngineSettings(echo = LiveEchoMode.HALF_DUPLEX))
         live.start(LiveStartRequest("en", "Describe"))
         runCurrent()
         openAndSetUp()
         audio.playing = true
-        speak(40)
-        assertEquals(0, sockets.socket.audioFrames())
+        speakLoud(40)
+        assertEquals(40, sockets.socket.silentAudioFrames(), "silence of the same length instead of drops")
         audio.playing = false
-        speak(40)
-        assertEquals(24, sockets.socket.audioFrames())
+        speakLoud(40)
+        assertEquals(80, sockets.socket.audioFrames())
+        assertEquals(40, sockets.socket.silentAudioFrames())
         assertEquals(GeminiLiveState.LISTENING, live.ui.value.state)
     }
 
@@ -749,11 +1233,11 @@ class LiveSessionEngineTest {
         runCurrent()
         speak(40)
         assertEquals(0, sockets.socket.audioFrames())
-        assertEquals(1, sockets.socket.frames().count { it.toString().contains("audioStreamEnd") }, "Gemini flushes its cached audio")
+        assertEquals(1, sockets.socket.audioStreamEnds(), "Gemini flushes its cached audio")
         audio.events!!.onInterruption(began = false)
         runCurrent()
         speak(20)
-        assertEquals(4, sockets.socket.audioFrames())
+        assertEquals(20, sockets.socket.audioFrames())
         assertEquals(GeminiLiveState.LISTENING, live.ui.value.state)
     }
 
@@ -804,7 +1288,7 @@ class LiveSessionEngineTest {
 
     @Test
     fun anExpiredGrantIsNotConnected() = runTest {
-        val live = engine(tokens = { _, _, _ -> freeConfig().copy(expiresAtMs = 0L) })
+        val live = engine(tokens = { _, _, _, _ -> freeConfig().copy(expiresAtMs = 0L) })
         live.start(LiveStartRequest("en", "Describe"))
         runCurrent()
         assertTrue(sockets.requests.isEmpty())

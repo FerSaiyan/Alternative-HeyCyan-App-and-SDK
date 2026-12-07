@@ -159,6 +159,12 @@ data class LiveStartRequest(
     val openingImage: ByteArray? = null,
     /** Take a glasses photo for the opening turn now ([LiveVisionSettings.takesOpeningPhoto]). */
     val captureOpeningPhoto: Boolean = true,
+    /**
+     * A photo question routed to Live before its photo was in (Android GeminiLiveOpeningImage): the
+     * session starts at once and the photo opens it when it comes within [LiveOpeningPhoto.waitMs].
+     * Takes the place of [captureOpeningPhoto]. While a session runs, the photo is added to it.
+     */
+    val openingPhoto: LiveOpeningPhoto? = null,
 )
 
 /** How echo of Gemini's own voice is kept out of the microphone stream. */
@@ -166,7 +172,12 @@ enum class LiveEchoMode {
     /** Android behaviour: the microphone always streams; the platform's echo cancellation and Gemini's VAD handle barge-in. */
     FULL_DUPLEX,
 
-    /** Microphone audio is dropped while Gemini's speech plays: no barge-in, but no self-interruption by echo. */
+    /**
+     * The microphone has no echo cancellation (the glasses' HFP link): Android 2.6.0's
+     * [PlaybackEchoGate] replaces microphone audio with silence of the same length while Gemini's
+     * reply plays and for [LiveEngineSettings.echoTailMs] after it, with no barge-in pass-through.
+     * The stream stays continuous for Gemini's VAD.
+     */
     HALF_DUPLEX,
 }
 
@@ -175,7 +186,7 @@ data class LiveEngineSettings(
     /** [LiveTools] names to request; iOS has no Local Agent, so only end_session. */
     val tools: List<String> = listOf(LiveTools.END_SESSION),
     val echo: LiveEchoMode = LiveEchoMode.FULL_DUPLEX,
-    /** Android arms the 60 s idle close only after an answer; iOS also arms it when the session is ready. */
+    /** Android arms the 60 s idle close only after an answer; iOS also arms it when the session is first ready. */
     val idleTimeoutFromSetup: Boolean = true,
     val idleTimeoutMs: Long = LiveSessionPolicy.POST_RESPONSE_IDLE_MS,
     val maxSessionMs: Long = LiveSessionPolicy.MAX_SESSION_DURATION_MS,
@@ -183,11 +194,28 @@ data class LiveEngineSettings(
     val announceAutomaticEnd: Boolean = true,
     /** Transcripts are never logged unless this is on (they end up in support logs). */
     val logTranscripts: Boolean = false,
-    /** When the platform turns echo cancellation off, mute the microphone while Gemini speaks instead of risking self-interruption. */
+    /** When the platform turns echo cancellation off, gate the microphone while Gemini speaks instead of risking self-interruption. */
     val halfDuplexWithoutEchoCancellation: Boolean = true,
     /** Microphone level and packet log interval while the session runs. */
     val levelLogIntervalMs: Long = 5_000L,
     val phoneTaskUnavailableMessage: String = "Phone control is not available in the iPhone app. Tell the user it cannot be done from here.",
+    /**
+     * How long after the wearer stops speaking a turn waits for its fresh still (Android
+     * visualHoldTimeoutMs): 3 s, HeyCyan [LiveSessionPolicy.HEYCYAN_VISUAL_HOLD_TIMEOUT_MS] (its AI photo is slower).
+     */
+    val visualHoldAfterSpeechMs: Long = LiveSessionPolicy.VISUAL_HOLD_TIMEOUT_MS,
+    /** Hard cap of a held turn from the start of speech. */
+    val visualHoldMaxMs: Long = LiveSessionPolicy.VISUAL_HOLD_MAX_MS,
+    /** Per-turn stills as labelled, in-order `clientContent` notes where the connection takes client images (Android labelledStills). */
+    val labelledStills: Boolean = true,
+    /**
+     * The microphone streams from the start and across window rotations: what it hears before
+     * Gemini's setupComplete is kept (at most [LivePreSetupAudio.MAX_BYTES]) and sent right after.
+     * Never while Live's own spoken cues play (plus [echoTailMs]).
+     */
+    val captureBeforeSetup: Boolean = true,
+    /** Echo tail after Gemini's reply ([LiveEchoMode.HALF_DUPLEX]) and after Live's own spoken cues. */
+    val echoTailMs: Long = LiveSessionPolicy.HEADSET_ECHO_TAIL_MS,
 )
 
 enum class LivePhase { IDLE, CONNECTING, LISTENING, SPEAKING, ENDED }
@@ -219,15 +247,34 @@ data class LiveUiState(
         }
 }
 
+/** Window rotations of the current (or last) session (Android GeminiLiveClient.WindowDiagnostics). */
+data class LiveWindowDiagnostics(
+    val rotations: Int = 0,
+    /** Renewals that used the token fetched ahead of the rotation. */
+    val prefetchedRenewals: Int = 0,
+    /** Renewals that had to fetch their token when they started. */
+    val fetchedRenewals: Int = 0,
+    /** [LiveSessionEngine]'s clock when the last rotation retired its socket; 0 before the first. */
+    val lastRotationAtMs: Long = 0L,
+)
+
 /**
  * One Gemini Live conversation without platform code: token, socket lifecycle, setup, audio
  * streaming, model speech, images, tools, idle/limit timers, reconnects and billing reports.
  *
- * Ported from Android:
- * - `GeminiLiveClient` (socket, setup, server events, capture gating, reconnect/resumption, metering),
+ * Ported from Android 2.6.0:
+ * - `GeminiLiveClient` (socket, setup, server events, capture gating, direct-token windows and their
+ *   rotation, renewal prefetch, reconnect/resumption, the microphone before setup, the echo gate, metering),
  * - `GeminiLiveSessionState` (flags, counters, billing watermarks),
  * - `GeminiLiveForegroundService` (60 s idle close, 15 min maximum, tool calls, end-after-reply, opening turns),
- * - `GeminiLiveVisionController` (automatic stills, image budget, photo-button images).
+ * - `GeminiLiveVisionController` (automatic stills, labelled stills, image budget, photo-button images).
+ *
+ * Every mode (Free, Economy, Private) runs on a direct Google token from a current server: each
+ * token is single-use and lasts one window ([LiveSessionConfig.renewable]); the session moves to the
+ * next window with a new token and its resumption handle ([LiveSessionPolicy.RENEW_LEAD_MS] before
+ * the expiry, or at Google's goAway, after Gemini's turn). The microphone and the platform audio keep
+ * running across a rotation. An old server's proxy session ([LiveSessionConfig.viaProxy]) keeps the
+ * explicit restart and the five-minute cap.
  *
  * Threading: every method may be called from any thread; work runs on [scope], which must be
  * confined to one thread at a time (e.g. `Dispatchers.Default.limitedParallelism(1)`), so the
@@ -252,6 +299,10 @@ class LiveSessionEngine(
     private val _ui = MutableStateFlow(LiveUiState())
     val ui: StateFlow<LiveUiState> = _ui.asStateFlow()
 
+    /** Window rotations of the current (or last) session, for logs and tests. */
+    var windowDiagnostics: LiveWindowDiagnostics = LiveWindowDiagnostics()
+        private set
+
     // Lifecycle (GeminiLiveSessionState)
     private var active = false
     private var stopping = false
@@ -268,7 +319,30 @@ class LiveSessionEngine(
     private var reconnectAttempt = 0
     private var listeningStartedAtMs = 0L
     private var socket: LiveSocket? = null
+    /** Bumped for every new socket, a window rotation and the end: callbacks of older sockets are ignored. */
     private var socketGeneration = 0
+
+    // Direct-token windows (GeminiLiveSessionState / GeminiLiveClient 2.6.0)
+    /** The current direct token already opened a socket (tokens are single-use): the next connect renews it. */
+    private var tokenSpent = false
+    /** Why the last window's socket failed (not an expiry), sent with the next renewal. */
+    private var pendingConnectError: String? = null
+    /** Consecutive sockets that failed before Gemini's setupComplete. */
+    private var preSetupFailures = 0
+    /** Google asked to go away (or the window ends) while Gemini was speaking: rotate after the turn. */
+    private var rotationPending = false
+    private var fallbackAnnounced = false
+    private var imageLimitAnnounced = false
+    /** Google's usageMetadata was reported since the last billed turn (no audio-ms estimate needed). */
+    private var usageReportedThisTurn = false
+    /** The session reached its first setupComplete (later ones are window rotations or reconnects). */
+    private var firstSetupDone = false
+    private var prefetchedRenewal: PrefetchedRenewal? = null
+    /** True while [renewalPrefetchJob] waits for the relay (not while it waits for its time). */
+    private var renewalPrefetchFetching = false
+
+    /** A renewal token for the window after [forConfig]; [requestedAtMs] bounds its age. */
+    private class PrefetchedRenewal(val forConfig: LiveSessionConfig, val requestedAtMs: Long, val next: LiveSessionConfig)
 
     // Metering (GeminiLiveSessionState)
     private var inputAudioMs = 0L
@@ -278,6 +352,8 @@ class LiveSessionEngine(
     /** 40 ms microphone packets that reached the engine, and those sent to Gemini (input_ms counts the sent ones). */
     private var micPackets = 0L
     private var packetsSent = 0L
+    /** Packets the echo gate (or a spoken cue) replaced with silence. */
+    private var packetsSilenced = 0L
     private var modelTurns = 0
     private var interruptions = 0
     /** [LiveEngineSettings.echo], switched to half duplex when the platform loses echo cancellation. */
@@ -291,6 +367,9 @@ class LiveSessionEngine(
     // Jobs
     private var tokenJob: Job? = null
     private var reconnectJob: Job? = null
+    private var renewJob: Job? = null
+    private var windowRotationJob: Job? = null
+    private var renewalPrefetchJob: Job? = null
     private var sessionResumptionJob: Job? = null
     private var meteredLimitJob: Job? = null
     private var maxDurationJob: Job? = null
@@ -311,6 +390,9 @@ class LiveSessionEngine(
     private val chunker = LivePcmChunker()
     private val questions = LiveQuestionTurnQueue()
     private val detector = LiveSpeechActivityDetector { speaking -> onLocalSpeech(speaking) }
+    private val preSetupAudio = LivePreSetupAudio()
+    /** Android's headset setting: the HFP microphone has no echo canceller, so no barge-in pass-through. */
+    private val echoGate = PlaybackEchoGate(clock, tailMs = settings.echoTailMs, minBargeInRms = Double.MAX_VALUE)
     private val captureLock = Mutex()
 
     /** Serializes a start (which suspends while the audio route opens) with the audio release of a teardown. */
@@ -318,6 +400,12 @@ class LiveSessionEngine(
     private var captureInProgress = false
     private var openingPhotoPending = false
     private var visionUserSpeaking = false
+    private var visualHoldArmed = false
+    /** True while the microphone runs before `setupComplete` (session start, window rotation): packets go to [preSetupAudio]. */
+    private var captureBeforeSetup = false
+    /** Live's own spoken cues playing now, and the end of their echo tail ([cueGating]). */
+    private var cuesSpeaking = 0
+    private var cueGateUntilMs = 0L
     private var lastAutomaticStillMs = 0L
     private var lastManualImageMs = 0L
     private var budgetNoticeShown = false
@@ -357,7 +445,7 @@ class LiveSessionEngine(
             scope.launch {
                 if (!available && echoMode == LiveEchoMode.FULL_DUPLEX && settings.halfDuplexWithoutEchoCancellation) {
                     echoMode = LiveEchoMode.HALF_DUPLEX
-                    PlatformLogger.w(TAG, "Echo cancellation is off: microphone muted while Gemini speaks (half duplex) for this session")
+                    PlatformLogger.w(TAG, "Echo cancellation is off: microphone gated while Gemini speaks (echo gate) for this session")
                 }
             }
         }
@@ -366,8 +454,9 @@ class LiveSessionEngine(
     // ── Public API (any thread) ──
 
     /**
-     * Starts a session. While one runs, a start carrying [LiveStartRequest.openingImage] adds that
-     * photo question to it (Android LiveStartDecision.ADD_TO_SESSION); other repeats are ignored.
+     * Starts a session. While one runs, a start carrying [LiveStartRequest.openingImage] (or an
+     * [LiveStartRequest.openingPhoto] that arrives) adds that photo question to it (Android
+     * LiveStartDecision.ADD_TO_SESSION); other repeats are ignored.
      */
     fun start(request: LiveStartRequest) {
         scope.launch { handleStart(request) }
@@ -401,10 +490,13 @@ class LiveSessionEngine(
 
     private suspend fun startLocked(next: LiveStartRequest) {
         if (active) {
+            val handed = next.openingPhoto
             if (next.openingImage != null && next.openingImage.isNotEmpty()) {
                 PlatformLogger.i(TAG, "Adding a photo question to the running Live session prompt=${next.openingPrompt != null}")
                 cancelIdle("new photo question")
                 questions.offer(LiveQuestionTurn(next.openingImage, next.openingPrompt))?.let { sendQuestionTurns(listOf(it)) }
+            } else if (handed != null) {
+                addHandedPhotoToSession(handed, next.openingPrompt)
             } else {
                 PlatformLogger.i(TAG, "Ignoring duplicate Live start while a session is active")
             }
@@ -414,12 +506,15 @@ class LiveSessionEngine(
         active = true
         stopping = false
         request = next
+        // The microphone streams from the start; what it hears before setupComplete is sent right after it.
+        captureBeforeSetup = settings.captureBeforeSetup
         setState(GeminiLiveState.REQUESTING_TOKEN, "Requesting secure Live session")
         PlatformLogger.i(
             TAG,
             "Live start requested language=${next.language} prompt_chars=${next.imagePrompt.length} " +
                 "opening_prompt=${next.openingPrompt != null} opening_image=${next.openingImage != null} " +
-                "vision=${settings.vision.mode} echo=${settings.echo} tools=${settings.tools}",
+                "opening_photo=${next.openingPhoto != null} vision=${settings.vision.mode} echo=${settings.echo} " +
+                "tools=${settings.tools} capture_before_setup=$captureBeforeSetup",
         )
         maxDurationJob = scope.launch {
             delay(settings.maxSessionMs)
@@ -452,13 +547,14 @@ class LiveSessionEngine(
         val route = audio.describeRoute()
         PlatformLogger.i(TAG, "Live audio ready route=$route")
         _ui.update { it.copy(audioRoute = route) }
-        // Spoken over the session's route while the socket connects; capture waits for it (the cue is not a question).
-        cueJob = scope.launch { listener.announce(LiveAnnouncement.INITIALIZING) }
+        // Spoken over the session's route while the socket connects. The microphone is gated while
+        // it plays and for its echo tail ([cueGating]): the cue is not a question.
+        cueJob = speakCue(LiveAnnouncement.INITIALIZING)
     }
 
     private suspend fun requestTokenAndConnect(next: LiveStartRequest) {
         val result = try {
-            Result.success(tokens.requestSession(next.language.ifBlank { "en" }, next.imagePrompt, settings.tools))
+            Result.success(tokens.requestSession(next.language.ifBlank { "en" }, next.imagePrompt, settings.tools, null))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -469,57 +565,46 @@ class LiveSessionEngine(
             config = granted
             _ui.update { it.copy(route = granted.route) }
             PlatformLogger.i(TAG, "Live token ok $granted")
+            announceFallbackOnce(granted)
             connectOrReconnect()
         }.onFailure { error ->
             PlatformLogger.e(TAG, "Live token failed: ${error.message}")
             val announcement = when {
-                error is LiveTokenRejection -> error.announcement
                 error.message == LiveTokenClient.SIGN_IN_REQUIRED -> LiveAnnouncement.SIGN_IN_REQUIRED
-                else -> LiveAnnouncement.GENERIC_FAILURE
+                else -> LiveTokenFailures.announcement((error as? LiveTokenRejection)?.errorCode)
             }
-            teardown(GeminiLiveState.ERROR, error.message ?: "Unable to start Gemini Live", announcement)
+            teardown(GeminiLiveState.ERROR, LiveTokenFailures.detail(error, request?.language.orEmpty()), announcement)
         }
+    }
+
+    /** Tells the user once per session that Economy was served with a Private token. */
+    private fun announceFallbackOnce(granted: LiveSessionConfig) {
+        if (granted.fallbackFrom != LiveTokenModes.ECONOMY || fallbackAnnounced) return
+        fallbackAnnounced = true
+        PlatformLogger.i(TAG, "Economy Live was full; this session runs on a Private token at the Economy price")
+        speakCue(LiveAnnouncement.ECONOMY_FALLBACK_PRIVATE)
     }
 
     private fun queueOpeningTurn(next: LiveStartRequest) {
         val given = next.openingImage?.takeIf { it.isNotEmpty() }
+        val handed = next.openingPhoto
         val source = images
         when {
             given != null -> questions.offer(LiveQuestionTurn(given, next.openingPrompt))
-            next.captureOpeningPhoto && settings.vision.takesOpeningPhoto && source != null -> {
-                // GeminiLiveOpeningImage: the session starts at once; the photo opens it when it
-                // comes by the deadline (queued until setup, or sent right away after), else the
-                // plain prompt does.
-                openingPhotoPending = true
-                setVision("Glasses vision: taking the opening photo")
-                openingJob = scope.launch {
-                    val startedAt = clock()
-                    val capture = async { captureForSession(source, "opening") }
-                    val photo = withTimeoutOrNull(settings.vision.openingPhotoWaitMs) { capture.await() }
-                    openingPhotoPending = false
-                    if (!active) return@launch
-                    PlatformLogger.i(TAG, "Live opening turn image=${photo != null} bytes=${photo?.size ?: 0} after ${clock() - startedAt} ms")
-                    val ready = questions.offer(LiveQuestionTurn(photo, next.openingPrompt))
-                    // A held first turn is released right after its photo went out (or at once without one).
-                    if (ready != null) sendQuestionTurns(listOf(ready))
-                    if ((ready == null || photo == null) && hold.isHolding) releaseAudioAfterVisualContext()
-                    if (photo != null) return@launch
-                    setVision("Glasses vision: opening photo still on its way")
-                    PlatformLogger.i(TAG, "Opening photo not in after ${settings.vision.openingPhotoWaitMs} ms; Live goes on and sends it when it arrives")
-                    // The photo still matters as visual context for the next question.
-                    val late = capture.await()
-                    if (late == null) {
-                        setVision("Glasses vision: no opening photo (glasses busy or not connected)")
-                        PlatformLogger.w(TAG, "Opening photo never arrived (${clock() - startedAt} ms)")
-                        return@launch
-                    }
-                    if (!active) return@launch
-                    val lateTurn = questions.offer(LiveQuestionTurn(late, null))
-                    PlatformLogger.i(TAG, "Opening photo arrived late (${clock() - startedAt} ms, ${late.size} bytes); sending it as visual context")
-                    if (lateTurn != null) sendQuestionTurns(listOf(lateTurn))
-                    setVision("Glasses vision: late opening photo sent")
-                }
-            }
+            handed != null -> awaitOpeningPhoto(
+                label = "handed-over",
+                waitMs = handed.waitMs,
+                promptWithPhoto = handed.promptWithPhoto ?: next.openingPrompt,
+                promptWithoutPhoto = handed.promptWithoutPhoto ?: next.openingPrompt,
+                fetch = handed.photo,
+            )
+            next.captureOpeningPhoto && settings.vision.takesOpeningPhoto && source != null -> awaitOpeningPhoto(
+                label = "opening",
+                waitMs = settings.vision.openingPhotoWaitMs,
+                promptWithPhoto = next.openingPrompt,
+                promptWithoutPhoto = next.openingPrompt,
+                fetch = { captureForSession(source, "opening") },
+            )
             else -> {
                 questions.offer(LiveQuestionTurn(null, next.openingPrompt))
                 setVision(
@@ -533,15 +618,94 @@ class LiveSessionEngine(
         }
     }
 
+    /**
+     * GeminiLiveOpeningImage: the session starts at once; the photo opens it when it comes within
+     * [waitMs] (queued until setup, or sent right away after) with [promptWithPhoto], else
+     * [promptWithoutPhoto] does. A photo that comes later still goes in as visual context.
+     */
+    private fun awaitOpeningPhoto(
+        label: String,
+        waitMs: Long,
+        promptWithPhoto: String?,
+        promptWithoutPhoto: String?,
+        fetch: suspend () -> ByteArray?,
+    ) {
+        openingPhotoPending = true
+        setVision(if (label == "opening") "Glasses vision: taking the opening photo" else "Glasses vision: waiting for the question's photo")
+        openingJob = scope.launch {
+            val startedAt = clock()
+            val capture = async { fetchPhoto(label, fetch) }
+            val photo = withTimeoutOrNull(waitMs) { capture.await() }
+            openingPhotoPending = false
+            if (!active) return@launch
+            PlatformLogger.i(TAG, "Live opening turn image=${photo != null} bytes=${photo?.size ?: 0} source=$label after ${clock() - startedAt} ms")
+            val ready = questions.offer(LiveQuestionTurn(photo, if (photo != null) promptWithPhoto else promptWithoutPhoto))
+            // A held first turn is released right after its photo went out (or at once without one).
+            if (ready != null) sendQuestionTurns(listOf(ready))
+            if ((ready == null || photo == null) && hold.isHolding) releaseAudioAfterVisualContext()
+            if (photo != null) return@launch
+            setVision("Glasses vision: opening photo still on its way")
+            PlatformLogger.i(TAG, "Opening photo not in after $waitMs ms; Live goes on and sends it when it arrives")
+            // The photo still matters as visual context for the next question.
+            val late = capture.await()
+            if (late == null) {
+                setVision("Glasses vision: no opening photo (glasses busy or not connected)")
+                PlatformLogger.w(TAG, "Opening photo never arrived (${clock() - startedAt} ms)")
+                return@launch
+            }
+            if (!active) return@launch
+            val lateTurn = questions.offer(LiveQuestionTurn(late, null))
+            PlatformLogger.i(TAG, "Opening photo arrived late (${clock() - startedAt} ms, ${late.size} bytes); sending it as visual context")
+            if (lateTurn != null) sendQuestionTurns(listOf(lateTurn))
+            setVision("Glasses vision: late opening photo sent")
+        }
+    }
+
+    /** A photo question for the running session whose photo is still on its way: added when it arrives. */
+    private fun addHandedPhotoToSession(handed: LiveOpeningPhoto, openingPrompt: String?) {
+        PlatformLogger.i(TAG, "A photo question for the running Live session; adding it when its photo arrives")
+        cancelIdle("new photo question")
+        scope.launch {
+            val photo = fetchPhoto("handed-over", handed.photo)
+            if (!active) return@launch
+            if (photo == null) {
+                PlatformLogger.w(TAG, "The photo question's photo never arrived; nothing added to the running session")
+                return@launch
+            }
+            questions.offer(LiveQuestionTurn(photo, handed.promptWithPhoto ?: openingPrompt))?.let { sendQuestionTurns(listOf(it)) }
+        }
+    }
+
+    private suspend fun fetchPhoto(label: String, fetch: suspend () -> ByteArray?): ByteArray? = try {
+        fetch()?.takeIf { it.isNotEmpty() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        PlatformLogger.w(TAG, "Live $label photo failed: ${e.message}")
+        null
+    }
+
     private fun resetForStart() {
         reconnectAttempt = 0
         meteredConnectionAttempted = false
+        tokenSpent = false
+        pendingConnectError = null
+        preSetupFailures = 0
+        rotationPending = false
+        fallbackAnnounced = false
+        imageLimitAnnounced = false
+        usageReportedThisTurn = false
+        firstSetupDone = false
+        prefetchedRenewal = null
+        renewalPrefetchFetching = false
+        windowDiagnostics = LiveWindowDiagnostics()
         inputAudioMs = 0L
         outputAudioMs = 0L
         imagesQueued = 0
         imageSendFailures = 0
         micPackets = 0L
         packetsSent = 0L
+        packetsSilenced = 0L
         modelTurns = 0
         interruptions = 0
         echoMode = settings.echo
@@ -555,6 +719,7 @@ class LiveSessionEngine(
         modelSpeaking = false
         captureEnabled = false
         capturePaused = false
+        captureBeforeSetup = false
         sessionResumptionHandle = null
         config = null
         listeningStartedAtMs = 0L
@@ -562,9 +727,14 @@ class LiveSessionEngine(
         hold.clear()
         chunker.reset()
         detector.reset()
+        preSetupAudio.clear()
+        echoGate.reset()
         captureInProgress = false
         openingPhotoPending = false
         visionUserSpeaking = false
+        visualHoldArmed = false
+        cuesSpeaking = 0
+        cueGateUntilMs = 0L
         lastAutomaticStillMs = 0L
         lastManualImageMs = 0L
         budgetNoticeShown = false
@@ -579,8 +749,14 @@ class LiveSessionEngine(
     private fun connectOrReconnect() {
         if (!active) return
         val current = config ?: return
-        if (current.metered && meteredConnectionAttempted) {
-            PlatformLogger.i(TAG, "Prevented repeat Free/Economy socket connection without new user request")
+        if (LiveSessionPolicy.requiresExplicitRestart(current) && meteredConnectionAttempted) {
+            PlatformLogger.i(TAG, "Prevented repeat Free/Economy proxy connection without new user request")
+            return
+        }
+        // Direct tokens are single-use and last one window: a reconnect (window end, goAway, a drop)
+        // needs the next window's token first.
+        if (current.renewable && (tokenSpent || clock() >= current.expiresAtMs - LiveSessionPolicy.EXPIRY_GUARD_MS)) {
+            renewToken()
             return
         }
         if (clock() >= current.expiresAtMs) {
@@ -593,11 +769,12 @@ class LiveSessionEngine(
         socket = null
         setState(
             if (reconnectAttempt == 0) GeminiLiveState.CONNECTING else GeminiLiveState.RECONNECTING,
-            if (current.metered) "Connecting to the CyanBridge Live relay" else "Connecting to Google",
+            if (current.viaProxy) "Connecting to the CyanBridge Live relay" else "Connecting to Google",
         )
-        imageTurns.onConnecting()
+        imageTurns.onConnecting(direct = !current.viaProxy)
         val connectRequest = LiveProtocol.buildConnectRequest(current, visionReportId, imageTurns.requestCapabilities, languageTag)
-        if (current.metered) meteredConnectionAttempted = true
+        if (LiveSessionPolicy.requiresExplicitRestart(current)) meteredConnectionAttempted = true
+        if (current.renewable) tokenSpent = true
         val callbacks = SocketCallbacks(++socketGeneration, current)
         PlatformLogger.i(TAG, "Opening Live socket #${callbacks.generation} $connectRequest")
         socket = try {
@@ -615,7 +792,8 @@ class LiveSessionEngine(
         }
 
         override fun onMessage(text: String) {
-            scope.launch { if (generation == socketGeneration) handleServerMessage(text) }
+            // A retired socket's last messages only report usage.
+            scope.launch { handleServerMessage(text, current = generation == socketGeneration) }
         }
 
         override fun onClosed(code: Int, reason: String) {
@@ -653,13 +831,16 @@ class LiveSessionEngine(
             handleFailure(callbacks, null, "Live setup could not be sent", null)
             return
         }
-        if (!callbacks.config.metered) scheduleSessionResumption(callbacks.generation)
+        when {
+            callbacks.config.renewable -> scheduleWindowRotation(callbacks.config)
+            !LiveSessionPolicy.requiresExplicitRestart(callbacks.config) -> scheduleSessionResumption(callbacks.generation)
+        }
         setState(GeminiLiveState.CONNECTING, "Connected; waiting for Gemini setup")
     }
 
     private fun handleClosed(callbacks: SocketCallbacks, code: Int, reason: String) {
         if (callbacks.generation != socketGeneration) {
-            PlatformLogger.d(TAG, "Replaced Live socket #${callbacks.generation} closed code=$code")
+            PlatformLogger.d(TAG, "Retired Live socket #${callbacks.generation} closed code=$code")
             return
         }
         val wasSetupComplete = setupComplete
@@ -670,9 +851,13 @@ class LiveSessionEngine(
         }
         socket = null
         setupComplete = false
+        if (callbacks.config.renewable && active) {
+            renewAfterClose(callbacks.config, wasSetupComplete, code, reason)
+            return
+        }
         if (failedBeforeSetup(callbacks.config, wasSetupComplete, "Gemini Live connection failed ($code). Please try again.")) return
-        if (active && callbacks.config.metered) {
-            PlatformLogger.i(TAG, "Metered Live socket closed; a new connection requires a user action")
+        if (active && LiveSessionPolicy.requiresExplicitRestart(callbacks.config)) {
+            PlatformLogger.i(TAG, "Proxy Live socket closed; a new connection requires a user action")
             teardown(GeminiLiveState.STOPPED, "Live disconnected (${reason.ifBlank { "code $code" }.take(60)})", LiveAnnouncement.SESSION_ENDED)
             return
         }
@@ -681,7 +866,7 @@ class LiveSessionEngine(
 
     private fun handleFailure(callbacks: SocketCallbacks, httpStatus: Int?, message: String?, body: String?) {
         if (callbacks.generation != socketGeneration) {
-            PlatformLogger.d(TAG, "Replaced Live socket #${callbacks.generation} failed: $message")
+            PlatformLogger.d(TAG, "Retired Live socket #${callbacks.generation} failed: $message")
             return
         }
         val wasSetupComplete = setupComplete
@@ -713,10 +898,14 @@ class LiveSessionEngine(
             }
             LiveSocketFailurePolicy.Outcome.Retryable -> Unit
         }
+        if (callbacks.config.renewable && active) {
+            renewAfterClose(callbacks.config, wasSetupComplete, httpStatus, message)
+            return
+        }
         val status = httpStatus?.let { " (HTTP $it)" }.orEmpty()
         if (failedBeforeSetup(callbacks.config, wasSetupComplete, "Gemini Live connection failed$status. Please try again.")) return
-        if (active && callbacks.config.metered) {
-            PlatformLogger.i(TAG, "Metered Live socket failed; not automatically starting another session")
+        if (active && LiveSessionPolicy.requiresExplicitRestart(callbacks.config)) {
+            PlatformLogger.i(TAG, "Proxy Live socket failed; not automatically starting another session")
             val detail = when (httpStatus) {
                 401, 403 -> "The relay refused this account$status. Sign in to CyanBridge again."
                 null -> if (wasSetupComplete) "Live disconnected. Start a new session manually to continue." else "Could not reach the Live relay: ${message.orEmpty().take(80)}"
@@ -728,7 +917,30 @@ class LiveSessionEngine(
         reconnectAfterDrop(callbacks.config, wasSetupComplete, listeningMs, message.orEmpty())
     }
 
-    /** A Private reservation that never reached setupComplete is released and not retried. */
+    /**
+     * A direct window's socket ended. An expiry renews at once; any other failure renews with
+     * `connect_error` (the server moves to another key), after a backoff. Sockets that keep failing
+     * before Gemini's setup end the session.
+     */
+    private fun renewAfterClose(config: LiveSessionConfig, wasSetupComplete: Boolean, code: Int?, reason: String?) {
+        pauseCapture()
+        tokenSpent = true
+        if (LiveSessionPolicy.closedForExpiry(code, reason, config.expiresAtMs, clock())) {
+            PlatformLogger.i(TAG, "Live window ended (code=$code); renewing")
+            preSetupFailures = 0
+            connectOrReconnect()
+            return
+        }
+        pendingConnectError = LiveSessionPolicy.connectError(code, reason)
+        if (!wasSetupComplete && ++preSetupFailures > LiveSessionPolicy.MAX_PRE_SETUP_FAILURES) {
+            PlatformLogger.w(TAG, "Live sockets keep failing before setup; ending the session")
+            teardown(GeminiLiveState.ERROR, "Gemini Live connection failed. Please try again.", LiveAnnouncement.GENERIC_FAILURE)
+            return
+        }
+        scheduleReconnect(null)
+    }
+
+    /** A reservation of a non-renewable direct token that never reached setupComplete is released and not retried. */
     private fun failedBeforeSetup(config: LiveSessionConfig, wasSetupComplete: Boolean, detail: String): Boolean {
         if (wasSetupComplete || !active || !config.hasBilledReservation) return false
         teardown(GeminiLiveState.ERROR, detail, LiveAnnouncement.GENERIC_FAILURE)
@@ -738,13 +950,13 @@ class LiveSessionEngine(
     private fun reconnectAfterDrop(config: LiveSessionConfig, wasSetupComplete: Boolean, listeningMs: Long, reason: String) {
         if (!active) return
         val announcement = LiveReconnectAnnouncementPolicy.resolve(
-            proxySession = config.reservationId == LiveSessionConfig.FREE_PROXY_RESERVATION,
+            proxySession = config.viaProxy,
             freeTier = config.freeTier,
             setupCompleted = wasSetupComplete,
             listeningDurationMs = listeningMs,
             reason = reason,
         )
-        announcement?.let { kind -> scope.launch { listener.announce(kind) } }
+        announcement?.let(::speakCue)
         scheduleReconnect(LiveReconnectAnnouncementPolicy.detail(announcement))
     }
 
@@ -760,7 +972,7 @@ class LiveSessionEngine(
         }
     }
 
-    /** Ephemeral tokens resume a session only with the server-issued handle, before 10 minutes. */
+    /** Ephemeral tokens of an old server resume a session only with the server-issued handle, before 10 minutes. */
     private fun scheduleSessionResumption(generation: Int) {
         sessionResumptionJob?.cancel()
         sessionResumptionJob = scope.launch {
@@ -775,11 +987,174 @@ class LiveSessionEngine(
         }
     }
 
+    // ── Direct-token windows (GeminiLiveClient 2.6.0: renewToken, rotateWindow, prefetch) ──
+
+    /**
+     * Requests the next window's token for the running session (same mode, its reservation_id, and
+     * the last socket failure if any), then connects with it and the last resumption handle.
+     */
+    private fun renewToken() {
+        if (renewJob?.isActive == true) return
+        val previous = config ?: return
+        val renewal = LiveTokenRenewal(previous.reservationId, previous.mode, pendingConnectError)
+        setState(GeminiLiveState.RECONNECTING, "Renewing the Live session")
+        renewJob = scope.launch {
+            // A socket failure (connect_error) asks the server for another key: no prefetched token then.
+            val prefetched = takePrefetchedRenewal(previous, usable = renewal.connectError == null)
+            val result = if (prefetched != null) {
+                Result.success(prefetched)
+            } else {
+                try {
+                    val language = request?.language?.ifBlank { "en" } ?: "en"
+                    Result.success(tokens.requestSession(language, request?.imagePrompt.orEmpty(), settings.tools, renewal))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Result.failure(e)
+                }
+            }
+            if (!active) return@launch
+            result.onSuccess { next ->
+                PlatformLogger.i(TAG, "Live window renewed prefetched=${prefetched != null} $next")
+                windowDiagnostics = windowDiagnostics.let {
+                    if (prefetched != null) it.copy(prefetchedRenewals = it.prefetchedRenewals + 1)
+                    else it.copy(fetchedRenewals = it.fetchedRenewals + 1)
+                }
+                pendingConnectError = null
+                config = next
+                tokenSpent = false
+                _ui.update { it.copy(route = next.route) }
+                announceFallbackOnce(next)
+                connectOrReconnect()
+            }.onFailure { error ->
+                when (val outcome = LiveTokenFailures.renewal(error, reconnectAttempt)) {
+                    LiveTokenFailures.Renewal.Retry -> {
+                        PlatformLogger.w(TAG, "Live renewal failed; retrying: ${error.message}")
+                        scheduleReconnect("Renewing the Live session")
+                    }
+                    is LiveTokenFailures.Renewal.End -> {
+                        PlatformLogger.w(TAG, "Live renewal refused: ${error.message}")
+                        teardown(GeminiLiveState.ERROR, LiveTokenFailures.detail(error, request?.language.orEmpty()), outcome.announcement)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Moves a renewable session to its next window: the current socket is retired (its callbacks are
+     * ignored from now on, except its usage) and the engine connects again with a new token and the
+     * resumption handle. Waits for the end of Gemini's turn when it is speaking. The platform audio
+     * keeps running (on iOS the running engine is what keeps the app alive in the background).
+     */
+    private fun rotateWindow(reason: String) {
+        if (!active) return
+        val current = config ?: return
+        if (!current.renewable) return
+        if (modelSpeaking) {
+            rotationPending = true
+            PlatformLogger.i(TAG, "Live window rotation after the current turn ($reason)")
+            return
+        }
+        rotationPending = false
+        windowRotationJob?.cancel()
+        windowRotationJob = null
+        PlatformLogger.i(TAG, "Rotating the Live window ($reason)")
+        windowDiagnostics = windowDiagnostics.let { it.copy(rotations = it.rotations + 1, lastRotationAtMs = clock()) }
+        val retired = socket
+        if (captureEnabled) {
+            // The microphone keeps running: what is said until the next window's setupComplete is
+            // buffered and sent to it. The old window gets its held audio and the stream end.
+            captureBeforeSetup = settings.captureBeforeSetup
+            flushDelayedAudio()
+            retired?.send(LiveProtocol.buildAudioStreamEnd())
+        } else {
+            pauseCapture()
+        }
+        // Before the close: the iOS socket reports its close synchronously.
+        socketGeneration++
+        socket = null
+        setupComplete = false
+        tokenSpent = true
+        retired?.close(1000, "window_renewal")
+        connectOrReconnect()
+    }
+
+    /** Rotates shortly before the token expires when Google's goAway did not come first. */
+    private fun scheduleWindowRotation(window: LiveSessionConfig) {
+        windowRotationJob?.cancel()
+        val delayMs = LiveSessionPolicy.windowRotationDelayMs(window.expiresAtMs, clock())
+        windowRotationJob = scope.launch {
+            delay(delayMs)
+            if (config === window) rotateWindow("window ends")
+        }
+        scheduleRenewalPrefetch(window)
+    }
+
+    /**
+     * Fetches the next window's token [LiveSessionPolicy.RENEWAL_PREFETCH_LEAD_MS] before [window]
+     * expires (the same renewal request as [renewToken]), so the rotation does not wait for the
+     * relay. A failure only means the rotation fetches it itself.
+     */
+    private fun scheduleRenewalPrefetch(window: LiveSessionConfig) {
+        renewalPrefetchJob?.cancel()
+        prefetchedRenewal = null
+        val delayMs = LiveSessionPolicy.renewalPrefetchDelayMs(window.expiresAtMs, clock())
+        renewalPrefetchJob = scope.launch {
+            delay(delayMs)
+            if (!active || config !== window) return@launch
+            val renewal = LiveTokenRenewal(window.reservationId, window.mode, pendingConnectError)
+            val requestedAtMs = clock()
+            renewalPrefetchFetching = true
+            val result = try {
+                val language = request?.language?.ifBlank { "en" } ?: "en"
+                Result.success(tokens.requestSession(language, request?.imagePrompt.orEmpty(), settings.tools, renewal))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Result.failure(e)
+            } finally {
+                renewalPrefetchFetching = false
+            }
+            result.onSuccess { next ->
+                if (active && config === window) {
+                    prefetchedRenewal = PrefetchedRenewal(window, requestedAtMs, next)
+                    PlatformLogger.i(TAG, "Live next window token prefetched expires=${next.expiresAtMs}")
+                }
+            }.onFailure { error ->
+                PlatformLogger.w(TAG, "Live next window prefetch failed; the rotation fetches it: ${error.message}")
+            }
+        }
+    }
+
+    /**
+     * Ends the prefetch for this renewal: waits for a request already at the relay, cancels one
+     * still waiting for its time, and returns the prefetched token for the window after [current]
+     * when it is [usable] and still fresh enough to open a socket ([LiveSessionPolicy.prefetchedTokenUsable]).
+     */
+    private suspend fun takePrefetchedRenewal(current: LiveSessionConfig, usable: Boolean): LiveSessionConfig? {
+        renewalPrefetchJob?.let { job -> if (renewalPrefetchFetching) job.join() else job.cancel() }
+        renewalPrefetchJob = null
+        val prefetched = prefetchedRenewal ?: return null
+        prefetchedRenewal = null
+        if (!usable || prefetched.forConfig !== current) return null
+        if (!LiveSessionPolicy.prefetchedTokenUsable(prefetched.requestedAtMs, clock())) {
+            PlatformLogger.i(TAG, "Live prefetched token is too old to open a socket; fetching a fresh one")
+            return null
+        }
+        return prefetched.next
+    }
+
     // ── Server messages (GeminiLiveClient.handleServerMessage) ──
 
-    private fun handleServerMessage(raw: String) {
+    /** [current]: from the live socket; a retired socket's last messages only report usage. */
+    private fun handleServerMessage(raw: String, current: Boolean = true) {
         val events = LiveProtocol.parseServerMessage(raw) ?: run {
             PlatformLogger.w(TAG, "Ignoring malformed Gemini Live message chars=${raw.length}")
+            return
+        }
+        if (!current) {
+            if (active) events.filterIsInstance<LiveServerEvent.UsageMetadata>().forEach { handleUsageMetadata(it.usage) }
             return
         }
         for (event in events) {
@@ -798,7 +1173,11 @@ class LiveSessionEngine(
                     onSetupComplete()
                 }
                 is LiveServerEvent.SessionResumptionUpdate -> sessionResumptionHandle = event.newHandle
-                is LiveServerEvent.GoAway -> PlatformLogger.i(TAG, "Gemini Live goAway received; timeLeft=${event.timeLeft}")
+                is LiveServerEvent.GoAway -> {
+                    PlatformLogger.i(TAG, "Gemini Live goAway received; timeLeft=${event.timeLeft}")
+                    // Direct windows move to the next token now (after the current answer).
+                    rotateWindow("goAway")
+                }
                 is LiveServerEvent.UsageMetadata -> handleUsageMetadata(event.usage)
                 is LiveServerEvent.Transcription -> {
                     if (!event.input) imageTurns.onModelResponse()
@@ -825,27 +1204,36 @@ class LiveSessionEngine(
 
     private fun onSetupComplete() {
         listeningStartedAtMs = clock()
+        preSetupFailures = 0
         val current = config
-        PlatformLogger.i(TAG, "Live setup complete route=${current?.route} audio=${audio.describeRoute()}")
-        if (current?.metered == true && meteredLimitJob == null) {
-            // The proxy/economy route can debit a daily allowance. Do not silently renew.
+        val first = !firstSetupDone
+        firstSetupDone = true
+        PlatformLogger.i(
+            TAG,
+            "Live setup complete route=${current?.route} first=$first preSetupPackets=${preSetupAudio.size} audio=${audio.describeRoute()}",
+        )
+        if (current != null && LiveSessionPolicy.requiresExplicitRestart(current) && meteredLimitJob == null) {
+            // The old proxy can debit a daily allowance. Do not silently renew.
             meteredLimitJob = scope.launch {
                 delay(LiveSessionPolicy.METERED_SESSION_LIMIT_MS)
                 if (active) {
-                    PlatformLogger.i(TAG, "Free/Economy Live reached five-minute limit; stopping without renewal")
+                    PlatformLogger.i(TAG, "Free/Economy proxy Live reached five-minute limit; stopping without renewal")
                     teardown(GeminiLiveState.STOPPED, "Free/Economy Live sessions last five minutes", LiveAnnouncement.SESSION_ENDED)
                 }
             }
-            PlatformLogger.i(TAG, "Metered Live five-minute cap armed")
+            PlatformLogger.i(TAG, "Proxy Live five-minute cap armed")
         }
         startCapture()
+        // The first question usually comes right away: hold its end until the opening photo is in
+        // (also the tail of what was said before setup).
+        if (openingPhotoPending) deferAudioForVisualContext()
+        captureBeforeSetup = false
+        drainPreSetupAudio()
         setState(GeminiLiveState.LISTENING, "Gemini Live is listening")
         _ui.update { if (it.listeningSinceMs == 0L) it.copy(listeningSinceMs = listeningStartedAtMs) else it }
         val turns = questions.onSetupComplete()
         sendQuestionTurns(turns)
-        // The first question usually comes right away: hold its end until the opening photo is in.
-        if (openingPhotoPending) deferAudioForVisualContext()
-        if (settings.idleTimeoutFromSetup && turns.none { !it.prompt.isNullOrBlank() }) scheduleIdleTimeout("session ready")
+        if (first && settings.idleTimeoutFromSetup && turns.none { !it.prompt.isNullOrBlank() }) scheduleIdleTimeout("session ready")
         if (settings.vision.mode == LiveVisionMode.INTERVAL && intervalJob == null) startIntervalVision()
         if (levelsJob == null) startLevelLog()
     }
@@ -855,6 +1243,7 @@ class LiveSessionEngine(
         levelsJob = scope.launch {
             var lastSent = 0L
             var lastMic = 0L
+            var lastSilenced = 0L
             while (active) {
                 delay(settings.levelLogIntervalMs)
                 if (!active) break
@@ -862,11 +1251,13 @@ class LiveSessionEngine(
                 PlatformLogger.i(
                     TAG,
                     "Mic ${settings.levelLogIntervalMs / 1000}s: ${stats ?: "no platform stats"} | engine packets=+${micPackets - lastMic} " +
-                        "sent=+${packetsSent - lastSent} (packets_sent=$packetsSent input_ms=$inputAudioMs) capture=$captureEnabled " +
-                        "paused=$capturePaused echo=$echoMode speaking=${modelSpeaking || audio.isPlaying} state=$state",
+                        "sent=+${packetsSent - lastSent} silenced=+${packetsSilenced - lastSilenced} (packets_sent=$packetsSent " +
+                        "input_ms=$inputAudioMs) capture=$captureEnabled beforeSetup=$captureBeforeSetup paused=$capturePaused " +
+                        "echo=$echoMode speaking=${modelSpeaking || audio.isPlaying} vad=${detector.currentThreshold} state=$state",
                 )
                 lastSent = packetsSent
                 lastMic = micPackets
+                lastSilenced = packetsSilenced
             }
         }
     }
@@ -886,6 +1277,7 @@ class LiveSessionEngine(
             _ui.update { it.copy(modelSpeaking = false) }
             if (!runPendingEndAction("goodbye spoken")) scheduleIdleTimeout("model turn completed")
         }
+        if (rotationPending) rotateWindow("after the turn")
     }
 
     private fun onServerInterrupted() {
@@ -894,12 +1286,14 @@ class LiveSessionEngine(
         interruptions++
         PlatformLogger.i(TAG, "Gemini interrupted; local speech energy=$locallyConfirmedSpeech (false repeatedly = echo of Gemini's voice)")
         audio.interruptPlayback()
+        echoGate.onPlaybackFlushed()
         finishModelPlayback()
         playbackWatchJob?.cancel()
         _ui.update { it.copy(modelSpeaking = false, detail = "Gemini was interrupted. Listening for you.") }
         newModelTurn = true
         if (locallyConfirmedSpeech) onUserSpeechActivity(true)
         reportTurnUsageIfNeeded()
+        if (rotationPending) rotateWindow("after the interrupted turn")
     }
 
     private fun onTranscription(input: Boolean, text: String) {
@@ -971,15 +1365,6 @@ class LiveSessionEngine(
 
     private fun startCapture() {
         if (!setupComplete || capturePaused) return
-        val cue = cueJob
-        if (cue != null && cue.isActive) {
-            // The "Initializing Live" cue is still playing; the microphone would send it as a question.
-            scope.launch {
-                cue.join()
-                if (isLive && !capturePaused) startCapture()
-            }
-            return
-        }
         if (!captureEnabled) PlatformLogger.i(TAG, "Live microphone streaming to Gemini (${audio.describeRoute()})")
         captureEnabled = true
     }
@@ -987,6 +1372,8 @@ class LiveSessionEngine(
     private fun pauseCapture() {
         val wasCapturing = captureEnabled
         captureEnabled = false
+        captureBeforeSetup = false
+        preSetupAudio.clear()
         chunker.reset()
         detector.reset()
         speechActive = false
@@ -1002,6 +1389,7 @@ class LiveSessionEngine(
             capturePaused = true
             pauseCapture()
             audio.interruptPlayback()
+            echoGate.onPlaybackFlushed()
             _ui.update { it.copy(detail = "Paused: another app is using the microphone") }
         } else {
             PlatformLogger.i(TAG, "Live microphone available again")
@@ -1013,22 +1401,56 @@ class LiveSessionEngine(
         }
     }
 
+    /** Live setup is complete and capture runs, or the microphone runs ahead of setup ([captureBeforeSetup]). */
+    private fun acceptingPcm(): Boolean =
+        active && !capturePaused && if (setupComplete) captureEnabled else captureBeforeSetup
+
     private fun onPcm(pcm: ByteArray) {
-        if (!active || !setupComplete || !captureEnabled) {
+        if (!acceptingPcm()) {
             chunker.reset()
             return
         }
         chunker.append(pcm, ::sendPcm)
     }
 
+    /**
+     * One 40 ms packet. Live's own spoken cues (and their tail) and, half duplex, Gemini's reply
+     * (and its tail, [PlaybackEchoGate]) become silence of the same length. Before setupComplete the
+     * packet is buffered ([LivePreSetupAudio]), except while a cue plays.
+     */
     private fun sendPcm(packet: ByteArray) {
-        if (!setupComplete || packet.isEmpty()) return
+        if (packet.isEmpty()) return
         micPackets++
-        if (echoMode == LiveEchoMode.HALF_DUPLEX && (modelSpeaking || audio.isPlaying)) return
+        val cueGated = cueGating()
+        val bytes = when {
+            cueGated -> ByteArray(packet.size)
+            echoMode == LiveEchoMode.HALF_DUPLEX -> echoGate.filter(packet, playingNow = modelSpeaking || audio.isPlaying)
+            else -> packet
+        }
+        val silenced = bytes !== packet
+        if (!setupComplete) {
+            // Never the "Initializing Live" cue: it would reach Gemini as the user's first question.
+            if (captureBeforeSetup && active && !cueGated) preSetupAudio.add(bytes)
+            return
+        }
+        drainPreSetupAudio()
+        if (silenced) packetsSilenced++
+        forwardPcm(bytes, silenced)
+    }
+
+    /** Sends audio captured before setupComplete, in order, through the normal packet path. */
+    private fun drainPreSetupAudio() {
+        if (preSetupAudio.isEmpty || !setupComplete) return
+        PlatformLogger.i(TAG, "Sending ${preSetupAudio.size} microphone packets captured before setup")
+        preSetupAudio.drain { forwardPcm(it, silenced = false) }
+    }
+
+    private fun forwardPcm(bytes: ByteArray, silenced: Boolean) {
         // The local detector schedules visual refreshes only; Gemini's server VAD receives the
-        // continuous stream so quiet speech and natural pauses are not discarded.
-        detector.offerPcm16Le(packet)
-        hold.offer(packet, isSpeaking = { speechActive }, send = ::sendAudioPacket)
+        // continuous stream so quiet speech and natural pauses are not discarded. Gated silence is
+        // not offered to it (it would drag the tracked background level to zero).
+        if (!silenced) detector.offerPcm16Le(bytes)
+        hold.offer(bytes, voiced = !silenced && detector.lastChunkSpeechLike, nowMs = clock(), send = ::sendAudioPacket)
     }
 
     private fun sendAudioPacket(bytes: ByteArray) {
@@ -1039,7 +1461,9 @@ class LiveSessionEngine(
     }
 
     private fun onLocalSpeech(speaking: Boolean) {
+        // Always retained: it confirms that a server interruption was backed by local speech.
         speechActive = speaking
+        onSpeechEdgeForVisualHold(speaking)
         if (modelSpeaking || audio.isPlaying) {
             PlatformLogger.d(TAG, "Local speech energy during Gemini playback active=$speaking (callback suppressed)")
         } else {
@@ -1058,6 +1482,31 @@ class LiveSessionEngine(
         if (changedToSpeaking && settings.vision.mode == LiveVisionMode.EVERY_TURN) maybeCaptureAutomaticStill()
     }
 
+    // ── Live's own spoken cues ──
+
+    /**
+     * Speaks [kind] over the session's route. While it plays, and for [LiveEngineSettings.echoTailMs]
+     * after it when something was spoken, the microphone is gated ([cueGating]): the glasses' HFP
+     * microphone has no echo cancellation, so the cue would reach Gemini as speech.
+     */
+    private fun speakCue(kind: LiveAnnouncement): Job = scope.launch {
+        cuesSpeaking++
+        val startedAt = clock()
+        try {
+            listener.announce(kind)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            PlatformLogger.w(TAG, "Live announcement $kind failed: ${e.message}")
+        } finally {
+            cuesSpeaking = (cuesSpeaking - 1).coerceAtLeast(0)
+            val now = clock()
+            if (now - startedAt >= CUE_SPOKEN_MIN_MS) cueGateUntilMs = maxOf(cueGateUntilMs, now + settings.echoTailMs)
+        }
+    }
+
+    private fun cueGating(): Boolean = cuesSpeaking > 0 || clock() < cueGateUntilMs
+
     // ── Model speech ──
 
     private fun playPcm(pcm: ByteArray) {
@@ -1073,7 +1522,9 @@ class LiveSessionEngine(
             if (wasUserSpeaking) onUserSpeechActivity(false)
         }
         audio.play(pcm)
-        outputAudioMs += LivePcm.durationMs(pcm.size, LiveProtocol.OUTPUT_SAMPLE_RATE_HZ)
+        val durationMs = LivePcm.durationMs(pcm.size, LiveProtocol.OUTPUT_SAMPLE_RATE_HZ)
+        echoGate.onPlayback(durationMs)
+        outputAudioMs += durationMs
     }
 
     private fun finishModelPlayback() {
@@ -1098,7 +1549,11 @@ class LiveSessionEngine(
         turnSenderJob = scope.launch {
             previous?.join()
             for (turn in turns) {
-                if (!isLive) return@launch
+                // A window rotation takes a moment: the turn goes to the next window.
+                if (!awaitLive()) {
+                    PlatformLogger.w(TAG, "Live question turn dropped: the session is not connected")
+                    return@launch
+                }
                 PlatformLogger.i(TAG, "Sending Live question turn image=${turn.hasImage} prompt=${turn.prompt != null}")
                 val image = turn.image
                 if (image != null && image.isNotEmpty()) {
@@ -1114,10 +1569,20 @@ class LiveSessionEngine(
         }
     }
 
+    /** Waits (up to [TURN_WAIT_FOR_LIVE_MS]) while a window rotation or a reconnect is under way. */
+    private suspend fun awaitLive(): Boolean {
+        if (isLive) return true
+        withTimeoutOrNull(TURN_WAIT_FOR_LIVE_MS) {
+            while (active && !isLive) delay(PLAYBACK_POLL_MS)
+        }
+        return isLive
+    }
+
     /**
-     * A photo question. Where the proxy announced it, the JPEG and its [prompt] go as one ordered
-     * `clientContent` turn. Otherwise the JPEG goes as a realtime video frame, then the prompt as a
-     * text turn after [LiveSessionPolicy.IMAGE_INGEST_WAIT_MS]. Returns whether the image was queued.
+     * A photo question. Where the connection accepts it ([LiveImageTurns]: direct Google sessions,
+     * or a proxy that announced it), the JPEG and its [prompt] go as one ordered `clientContent`
+     * turn. Otherwise the JPEG goes as a realtime video frame, then the prompt as a text turn after
+     * [LiveSessionPolicy.IMAGE_INGEST_WAIT_MS]. Returns whether the image was queued.
      */
     private suspend fun sendImageQuestion(jpeg: ByteArray, prompt: String?, onImageQueued: () -> Unit = {}): Boolean {
         val text = prompt?.takeIf { it.isNotBlank() }
@@ -1143,12 +1608,37 @@ class LiveSessionEngine(
         socket?.send(LiveProtocol.buildRealtimeBlob(LiveProtocol.REALTIME_VIDEO_FIELD, LiveProtocol.IMAGE_MIME_TYPE, jpeg)) == true
     }
 
-    /** Applies the per-session visual-input limit to one image send. */
+    /**
+     * A per-turn still. Where the connection takes client images, as a labelled, in-order part of
+     * the user's open turn (Android sendLabelledStill: answers followed the new photo every turn,
+     * against realtime frames sometimes answered from an older one); otherwise a realtime frame.
+     */
+    private fun sendStill(jpeg: ByteArray): Boolean {
+        if (!settings.labelledStills || !imageTurns.acceptsClientImage(jpeg.size)) return sendVideoFrame(jpeg)
+        return queueImage(jpeg) {
+            PlatformLogger.i(TAG, "Live still sent as labelled context bytes=${jpeg.size}")
+            socket?.send(LiveProtocol.buildClientImageNote(LiveProtocol.IMAGE_MIME_TYPE, jpeg, LiveProtocol.STILL_NOTE_TEXT)) == true
+        }
+    }
+
+    /** Applies the per-session image limit to one image send; the held turn tail waits for its ingestion. */
     private fun queueImage(jpeg: ByteArray, enqueue: () -> Boolean): Boolean {
-        val limit = LiveSessionPolicy.visualInputLimit(config)
-        if (imagesQueued >= limit) setState(GeminiLiveState.LISTENING, "Live visual-input safety limit reached")
+        val limit = LiveSessionPolicy.imageLimit(config)
+        if (imagesQueued >= limit) {
+            setState(GeminiLiveState.LISTENING, "Live visual-input safety limit reached")
+            // The session goes on with audio; the user hears once why photos stopped.
+            if (!imageLimitAnnounced) {
+                imageLimitAnnounced = true
+                speakCue(LiveAnnouncement.IMAGE_LIMIT_REACHED)
+            }
+        }
         val accepted = isLive && jpeg.isNotEmpty() && imagesQueued < limit && enqueue()
-        if (accepted) imagesQueued++ else imageSendFailures++
+        if (accepted) {
+            imagesQueued++
+            hold.onFrameQueued(clock())
+        } else {
+            imageSendFailures++
+        }
         _ui.update { it.copy(imagesSent = imagesQueued) }
         PlatformLogger.i(TAG, "Live image queued=$accepted bytes=${jpeg.size} sent=$imagesQueued/$limit failures=$imageSendFailures")
         return accepted
@@ -1159,7 +1649,7 @@ class LiveSessionEngine(
         socket?.send(LiveProtocol.buildClientTextTurn(text))
     }
 
-    private fun remainingVisualInputs(): Int = LiveSessionPolicy.visualInputLimit(config) - imagesQueued
+    private fun remainingVisualInputs(): Int = LiveSessionPolicy.imageLimit(config) - imagesQueued
 
     private fun onVisualContextSent() {
         lastAutomaticStillMs = clock()
@@ -1171,6 +1661,8 @@ class LiveSessionEngine(
             return
         }
         cancelIdle("manual glasses image")
+        // The user usually asks right around the button: the turn's end waits until Gemini took the photo in.
+        deferAudioForVisualContext()
         if (sendVideoFrame(jpeg)) {
             lastManualImageMs = clock()
             onVisualContextSent()
@@ -1179,6 +1671,7 @@ class LiveSessionEngine(
         } else {
             setVision("Glasses vision: image was not queued")
         }
+        releaseAudioAfterVisualContext()
     }
 
     private fun automaticImageAllowed(now: Long): Boolean {
@@ -1225,7 +1718,7 @@ class LiveSessionEngine(
                 setVision("Glasses vision: capturing a fresh still while you speak")
                 val photo = captureForSession(source, "speech")
                 if (active && photo != null) {
-                    setVision(if (sendVideoFrame(photo)) "Glasses vision: fresh still queued" else "Glasses vision: image was not queued")
+                    setVision(if (sendStill(photo)) "Glasses vision: fresh still queued" else "Glasses vision: image was not queued")
                 } else if (active) {
                     setVision("Glasses vision: automatic still unavailable")
                 }
@@ -1256,31 +1749,64 @@ class LiveSessionEngine(
         }
     }
 
-    // ── Visual audio hold (GeminiLiveClient.deferAudioForVisualContext / releaseAudioAfterVisualContext) ──
+    // ── Visual audio hold (GeminiLiveClient 2.6.0 deferAudioForVisualContext / releaseAudioAfterVisualContext) ──
 
+    /** Keeps the turn's trailing silence from finalizing it before its fresh image is sent. */
     private fun deferAudioForVisualContext() {
         hold.defer(isLive = { isLive }) {
             PlatformLogger.i(TAG, "Deferring Live turn completion until fresh visual context is ready")
+            visualHoldArmed = true
+            // A capture that stalls must not keep the user's turn from Gemini: a long cap from the start of
+            // speech, and a short one from its end (onSpeechEdgeForVisualHold, on each pause in speech).
             visualHoldTimeoutJob?.cancel()
             visualHoldTimeoutJob = scope.launch {
-                delay(LiveSessionPolicy.VISUAL_HOLD_TIMEOUT_MS)
-                PlatformLogger.w(TAG, "Visual context took over ${LiveSessionPolicy.VISUAL_HOLD_TIMEOUT_MS} ms; releasing the held turn")
+                delay(settings.visualHoldMaxMs)
+                PlatformLogger.w(TAG, "Visual context took over ${settings.visualHoldMaxMs} ms; releasing the held turn")
                 releaseAudioAfterVisualContext()
             }
         }
     }
 
-    private fun releaseAudioAfterVisualContext() {
+    /** The user paused (or resumed): wait at most [LiveEngineSettings.visualHoldAfterSpeechMs] after the end of speech. */
+    private fun onSpeechEdgeForVisualHold(speaking: Boolean) {
+        if (!visualHoldArmed) return
         visualHoldTimeoutJob?.cancel()
-        visualHoldTimeoutJob = null
-        hold.release(isLive = { isLive }, send = ::sendAudioPacket) { chunks ->
-            PlatformLogger.i(TAG, "Released deferred Live audio chunks=$chunks after visual context")
+        val holdMs = if (speaking) settings.visualHoldMaxMs else settings.visualHoldAfterSpeechMs
+        visualHoldTimeoutJob = scope.launch {
+            delay(holdMs)
+            PlatformLogger.w(TAG, "No fresh still $holdMs ms after the ${if (speaking) "turn started" else "user stopped speaking"}; releasing the held turn")
+            releaseAudioAfterVisualContext()
         }
     }
 
-    private fun flushDelayedAudio() = hold.flush(isLive = { isLive }, send = ::sendAudioPacket)
+    /**
+     * Releases the held turn tail after the image: at once when no frame was queued, else once
+     * Gemini has had [LiveVisualAudioHold.IMAGE_INGEST_MARGIN_MS] to take the frame in.
+     */
+    private fun releaseAudioAfterVisualContext() {
+        visualHoldArmed = false
+        visualHoldTimeoutJob?.cancel()
+        visualHoldTimeoutJob = null
+        val waitMs = hold.release(isLive = { isLive }, nowMs = clock(), send = ::sendAudioPacket) { chunks ->
+            PlatformLogger.i(TAG, "Released deferred Live audio chunks=$chunks after visual context")
+        }
+        if (waitMs > 0) {
+            visualHoldTimeoutJob = scope.launch {
+                delay(waitMs)
+                releaseAudioAfterVisualContext()
+            }
+        }
+    }
+
+    private fun flushDelayedAudio() {
+        visualHoldArmed = false
+        visualHoldTimeoutJob?.cancel()
+        visualHoldTimeoutJob = null
+        hold.flush(isLive = { isLive }, send = ::sendAudioPacket)
+    }
 
     private fun clearDelayedAudio() {
+        visualHoldArmed = false
         visualHoldTimeoutJob?.cancel()
         visualHoldTimeoutJob = null
         hold.clear()
@@ -1311,7 +1837,7 @@ class LiveSessionEngine(
         idleJob = null
     }
 
-    // ── Billing (Private reservations only) ──
+    // ── Billing (every direct mode's reservation; the old proxy meters itself) ──
 
     private fun handleUsageMetadata(usage: JsonObject) {
         if (!acceptUsageMetadata(usage)) return
@@ -1329,15 +1855,20 @@ class LiveSessionEngine(
         val totalForDedup = usage.optInt("totalTokenCount", usage.optInt("promptTokenCount", 0) + usage.optInt("responseTokenCount", 0))
         if (totalForDedup == lastUsageTotalTokens && totalForDedup != 0) return false
         lastUsageTotalTokens = totalForDedup
+        usageReportedThisTurn = true
         return true
     }
 
     private fun reportTurnUsageIfNeeded() {
-        val deltaInput = inputAudioMs - lastBilledInputMs
-        val deltaOutput = outputAudioMs - lastBilledOutputMs
-        val deltaImages = imagesQueued - lastBilledImages
-        if (deltaInput <= 0 && deltaOutput <= 0 && deltaImages <= 0) return
-        reportLiveUsage(null, deltaInput, deltaOutput, deltaImages)
+        // Google's usageMetadata already covered this turn: no audio-ms estimate on top of it.
+        if (!usageReportedThisTurn) {
+            val deltaInput = inputAudioMs - lastBilledInputMs
+            val deltaOutput = outputAudioMs - lastBilledOutputMs
+            val deltaImages = imagesQueued - lastBilledImages
+            if (deltaInput <= 0 && deltaOutput <= 0 && deltaImages <= 0) return
+            reportLiveUsage(null, deltaInput, deltaOutput, deltaImages)
+        }
+        usageReportedThisTurn = false
         lastBilledInputMs = inputAudioMs
         lastBilledOutputMs = outputAudioMs
         lastBilledImages = imagesQueued
@@ -1377,7 +1908,7 @@ class LiveSessionEngine(
     /**
      * Ends the session (Android GeminiLiveClient.stop + GeminiLiveForegroundService.stopLive): no
      * more audio or images go out at once; [announcement] is spoken over the still-open route, then
-     * the audio route is given back, a Private reservation is released and [final] is published.
+     * the audio route is given back, the reservation is released and [final] is published.
      */
     private fun teardown(final: GeminiLiveState, detail: String, announcement: LiveAnnouncement? = null) {
         if (stopping) return
@@ -1385,30 +1916,40 @@ class LiveSessionEngine(
         active = false
         setupComplete = false
         captureEnabled = false
+        captureBeforeSetup = false
         modelSpeaking = false
+        rotationPending = false
         val endedConfig = config
         PlatformLogger.i(
             TAG,
-            "Live session summary: state=$final detail=$detail route=${endedConfig?.route} listening_ms=${listeningDurationMs()} " +
-                "mic_packets=$micPackets packets_sent=$packetsSent input_ms=$inputAudioMs output_ms=$outputAudioMs images=$imagesQueued " +
-                "model_turns=$modelTurns interruptions=$interruptions echo=$echoMode capture=[${audio.captureSummary()}]",
+            "Live session summary: state=$final detail=$detail route=${endedConfig?.route} mode=${endedConfig?.mode} " +
+                "renewable=${endedConfig?.renewable} listening_ms=${listeningDurationMs()} mic_packets=$micPackets " +
+                "packets_sent=$packetsSent silenced=$packetsSilenced input_ms=$inputAudioMs output_ms=$outputAudioMs " +
+                "images=$imagesQueued model_turns=$modelTurns interruptions=$interruptions echo=$echoMode " +
+                "windows=$windowDiagnostics capture=[${audio.captureSummary()}]",
         )
         listOf(
-            tokenJob, reconnectJob, sessionResumptionJob, meteredLimitJob, maxDurationJob, idleJob, visualHoldTimeoutJob,
-            openingJob, stillJob, intervalJob, turnSenderJob, playbackWatchJob, pendingEndTimeout, cueJob, levelsJob,
+            tokenJob, reconnectJob, renewJob, windowRotationJob, renewalPrefetchJob, sessionResumptionJob, meteredLimitJob,
+            maxDurationJob, idleJob, visualHoldTimeoutJob, openingJob, stillJob, intervalJob, turnSenderJob, playbackWatchJob,
+            pendingEndTimeout, cueJob, levelsJob,
         ).forEach { it?.cancel() }
-        levelsJob = null
-        tokenJob = null; reconnectJob = null; sessionResumptionJob = null; meteredLimitJob = null; maxDurationJob = null
-        idleJob = null; visualHoldTimeoutJob = null; openingJob = null; stillJob = null; intervalJob = null
-        turnSenderJob = null; playbackWatchJob = null; pendingEndTimeout = null; cueJob = null
+        tokenJob = null; reconnectJob = null; renewJob = null; windowRotationJob = null; renewalPrefetchJob = null
+        sessionResumptionJob = null; meteredLimitJob = null; maxDurationJob = null; idleJob = null; visualHoldTimeoutJob = null
+        openingJob = null; stillJob = null; intervalJob = null; turnSenderJob = null; playbackWatchJob = null
+        pendingEndTimeout = null; cueJob = null; levelsJob = null
         pendingEndAction = null
+        prefetchedRenewal = null
+        visualHoldArmed = false
         hold.clear()
         chunker.reset()
+        preSetupAudio.clear()
+        // Before the close: the iOS socket reports its close synchronously.
+        socketGeneration++
         socket?.close(1000, "user_stopped")
         socket = null
-        socketGeneration++
         sessionResumptionHandle = null
         audio.interruptPlayback()
+        echoGate.reset()
         _ui.update { it.copy(detail = detail, modelSpeaking = false, userSpeaking = false) }
         scope.launch {
             withContext(NonCancellable) {
@@ -1431,6 +1972,7 @@ class LiveSessionEngine(
             }
         }
         audio.end()
+        // Every mode's reservation is ended (it also frees the shared free-queue slot).
         if (endedConfig != null && endedConfig.hasBilledReservation) {
             try {
                 relay?.releaseReservation(endedConfig.reservationId, inputAudioMs, outputAudioMs, imagesQueued)
@@ -1439,6 +1981,8 @@ class LiveSessionEngine(
             }
         }
         config = null
+        cuesSpeaking = 0
+        cueGateUntilMs = 0L
         setState(final, detail, force = true)
         stopping = false
         listener.onEnded(final, detail)
@@ -1450,5 +1994,9 @@ class LiveSessionEngine(
         const val PLAYBACK_POLL_MS = 100L
         /** Longest wait for queued model speech to finish before ending or idling. */
         const val PLAYBACK_DRAIN_LIMIT_MS = 30_000L
+        /** Longest a question turn waits for a rotating (or reconnecting) session. */
+        const val TURN_WAIT_FOR_LIVE_MS = 15_000L
+        /** A cue that returned sooner spoke nothing (spoken cues off): no echo tail then. */
+        const val CUE_SPOKEN_MIN_MS = 50L
     }
 }

@@ -194,14 +194,33 @@ class LiveProtocolTest {
     @Test
     fun sessionConfigRoutesAndBilling() {
         assertEquals(LiveConnectionRoute.FREE, proxy.route)
-        assertTrue(proxy.metered)
+        assertTrue(proxy.viaProxy)
         assertFalse(proxy.hasBilledReservation)
+        assertEquals(LiveTokenModes.FREE, proxy.mode)
         val economy = proxy.copy(freeTier = false, economy = true)
         assertEquals(LiveConnectionRoute.ECONOMY, economy.route)
         val private = proxy.copy(freeTier = false, reservationId = "res")
         assertEquals(LiveConnectionRoute.PRIVATE, private.route)
         assertTrue(private.hasBilledReservation)
-        assertFalse(private.metered)
+        assertFalse(private.viaProxy)
+        // A direct Free token (current servers): billed and released like every direct mode, no proxy query.
+        val directFree = proxy.copy(reservationId = "res-free", token = "t", authorizationHeader = null, renewable = true)
+        assertFalse(directFree.viaProxy)
+        assertTrue(directFree.hasBilledReservation)
+        assertEquals("wss://g.example/ws", LiveProtocol.buildConnectRequest(directFree.copy(websocketUrl = "wss://g.example/ws"), "v", true) { "" }.url)
+        assertFalse(LiveSessionConfig("t", "m", "wss://x", 0L, LiveSessionConfig.DIRECT_RESERVATION).hasBilledReservation)
+    }
+
+    @Test
+    fun aLabelledStillIsAnOpenTurnWithTextThenTheImage() {
+        val note = json(LiveProtocol.buildClientImageNote(LiveProtocol.IMAGE_MIME_TYPE, byteArrayOf(1, 2, 3), LiveProtocol.STILL_NOTE_TEXT))
+        val content = note.getValue("clientContent").jsonObject
+        assertFalse(content.getValue("turnComplete").jsonPrimitive.boolean)
+        val parts = content.getValue("turns").jsonArray[0].jsonObject.getValue("parts").jsonArray
+        assertEquals(LiveProtocol.STILL_NOTE_TEXT, parts[0].jsonObject.getValue("text").jsonPrimitive.content)
+        val inline = parts[1].jsonObject.getValue("inlineData").jsonObject
+        assertEquals(LiveProtocol.IMAGE_MIME_TYPE, inline.getValue("mimeType").jsonPrimitive.content)
+        assertEquals(Base64.encode(byteArrayOf(1, 2, 3)), inline.getValue("data").jsonPrimitive.content)
     }
 
     @Test

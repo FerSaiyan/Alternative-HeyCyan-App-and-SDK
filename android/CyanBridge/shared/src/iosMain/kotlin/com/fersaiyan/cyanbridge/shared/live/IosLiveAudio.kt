@@ -100,7 +100,8 @@ data class IosLiveAudioOptions(
  *   This class is its [LiveCaptureDriver]; notifications only [LiveCaptureSupervisor.poke] it.
  * - The tap converts any Float32/Int16/Int32 buffer (interleaved or not) to 16 kHz PCM16; model speech
  *   (24 kHz) plays through an AVAudioPlayerNode on the same engine. Echo: no voice processing over
- *   HFP, so iOS runs Live half duplex ([IosLiveOptions.echo]); [isPlaying] includes a short tail.
+ *   HFP, so iOS runs Live half duplex ([IosLiveOptions.echo]: the engine's echo gate silences the
+ *   microphone while Gemini speaks, plus its tail); [isPlaying] includes a short tail of its own.
  * - [end]: stops the engine, clears the preferred input, deactivates the session with
  *   NotifyOthersOnDeactivation (the HFP call link closes, so the glasses' camera button and "Hey Cyan"
  *   work again) and sets Ambient like IosChatPlatform.releaseAudioSession; [restoreRoute] replaces that.
@@ -618,7 +619,7 @@ internal class IosLiveAudio(
     private companion object {
         const val TAG = "GeminiLiveAudio"
         const val TAP_FRAMES: UInt = 1024u
-        /** Bluetooth output lags the player's buffer callbacks: still "playing" this long after (half duplex keeps the mic muted). */
+        /** Bluetooth output lags the player's buffer callbacks: still "playing" this long after (the echo gate and the drain waits use it). */
         const val PLAYBACK_TAIL_MS = 400L
 
         fun dbfs(rms: Double): Double = if (rms < 1e-10) -200.0 else 20 * log10(rms)

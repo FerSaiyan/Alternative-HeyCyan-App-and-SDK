@@ -19,20 +19,20 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-/** Which relay route a Live session uses (Android: DefaultGeminiLiveTokenProvider's plan rules). */
+/** Which Live mode a session runs in (Android: the token's `mode`). */
 enum class LiveConnectionRoute {
-    /** No paid plan: CyanBridge's authenticated proxy, daily minutes, ten images per session. */
+    /** No paid plan: a direct token in free mode (daily minutes); the old proxy on older servers. */
     FREE,
 
-    /** Paid plan with "Economy" Live (the default): the same proxy with `mode=economy`. */
+    /** Paid plan with "Economy" Live (the default): a direct token in economy mode; the old proxy on older servers. */
     ECONOMY,
 
-    /** Paid plan, Economy off: a Google ephemeral token, the phone connects to Google directly. */
+    /** Paid plan, Economy off (or Economy served as Private): a direct Google ephemeral token. */
     PRIVATE,
 }
 
 /**
- * One Live session as the relay granted it. Port of Android's `LiveTokenConfig`
+ * One Live session (window) as the relay granted it. Port of Android 2.6.0's `LiveTokenConfig`
  * (app/.../ai/live/GeminiLiveTokenProvider.kt). [toString] never prints a credential.
  */
 data class LiveSessionConfig(
@@ -44,13 +44,25 @@ data class LiveSessionConfig(
     val authorizationHeader: String? = null,
     /** Explicit local/debug providers only; production never receives a Google API key. */
     val apiKey: String? = null,
-    /** The exact `bidiGenerateContentSetup` a Private token was minted with, echoed by [LiveProtocol.buildSetup]. */
+    /** The exact `bidiGenerateContentSetup` a token was minted with, echoed by [LiveProtocol.buildSetup]. */
     val setupJson: String? = null,
     val economy: Boolean = false,
     val freeTier: Boolean = false,
+    /** The mode the server served: "free", "economy" or "private" (old servers: private). */
+    val mode: String = if (economy) LiveTokenModes.ECONOMY else if (freeTier) LiveTokenModes.FREE else LiveTokenModes.PRIVATE,
+    /** "economy" when an Economy request was served with a Private token (the user is told once). */
+    val fallbackFrom: String? = null,
+    /** A direct token of a server that renews windows: each window gets a new single-use token (same mode + reservation_id). */
+    val renewable: Boolean = false,
+    /** The session's image cap from the token response; 0 for the app default ([LiveSessionPolicy.imageLimit]). */
+    val maxImagesPerSession: Int = 0,
 ) {
-    /** Free and Economy debit a daily allowance: never reconnected or renewed without a user action. */
-    val metered: Boolean get() = freeTier || economy
+    /**
+     * The old Free/Economy WebSocket proxy (/api/pro/live/free), kept as the old-server fallback.
+     * Only it keeps the explicit-restart rule, the five-minute cap, CyanBridge query parameters,
+     * handshake classification and the ten-image cap.
+     */
+    val viaProxy: Boolean get() = reservationId == FREE_PROXY_RESERVATION
 
     val route: LiveConnectionRoute
         get() = when {
@@ -59,13 +71,14 @@ data class LiveSessionConfig(
             else -> LiveConnectionRoute.PRIVATE
         }
 
-    /** Reservations the relay bills and must be released (not the proxy, not a direct debug key). */
+    /** Reservations the relay bills and must be released: every direct mode (not the proxy, not a direct debug key). */
     val hasBilledReservation: Boolean
         get() = reservationId != FREE_PROXY_RESERVATION && reservationId != DIRECT_RESERVATION
 
     override fun toString(): String =
-        "LiveSessionConfig(route=$route, model=$model, url=${websocketUrl.substringBefore('?')}, " +
-            "expiresAtMs=$expiresAtMs, reservation=${reservationId.take(12)}, serverSetup=${setupJson != null})"
+        "LiveSessionConfig(route=$route, mode=$mode, fallbackFrom=$fallbackFrom, renewable=$renewable, proxy=$viaProxy, " +
+            "model=$model, url=${websocketUrl.substringBefore('?')}, expiresAtMs=$expiresAtMs, " +
+            "reservation=${reservationId.take(12)}, maxImages=$maxImagesPerSession, serverSetup=${setupJson != null})"
 
     companion object {
         const val FREE_PROXY_RESERVATION = "free-proxy"
@@ -236,6 +249,34 @@ object LiveProtocol {
         },
     )
 
+    /**
+     * A per-turn glasses still placed in the conversation in order, with a label, while the user's
+     * spoken turn is still open (`turnComplete` false): realtime video frames are a separate stream,
+     * so Gemini could answer about an older frame (Android GeminiLiveProtocol.buildClientImageNote).
+     */
+    fun buildClientImageNote(mimeType: String, bytes: ByteArray, text: String): String = buildJsonObject {
+        putJsonObject("clientContent") {
+            putJsonArray("turns") {
+                addJsonObject {
+                    put("role", "user")
+                    putJsonArray("parts") {
+                        addJsonObject { put("text", text.take(500)) }
+                        addJsonObject {
+                            putJsonObject("inlineData") {
+                                put("mimeType", mimeType)
+                                put("data", base64.encode(bytes))
+                            }
+                        }
+                    }
+                }
+            }
+            put("turnComplete", false)
+        }
+    }.toString()
+
+    /** The label of a per-turn still ([buildClientImageNote]), as Android sends it. */
+    const val STILL_NOTE_TEXT = "New photo from the glasses: this is what I am looking at right now. Earlier photos are outdated."
+
     private fun clientTurn(parts: JsonArray): String = buildJsonObject {
         putJsonObject("clientContent") {
             putJsonArray("turns") {
@@ -277,10 +318,11 @@ object LiveProtocol {
     }.toString()
 
     /**
-     * The WebSocket upgrade. Free/Economy proxy URLs get `vision_session_id` (and `client_turns=image`
-     * when [requestImageTurns]); a constrained Google URL already carries its `access_token`, so the
-     * token is never repeated in a header. [languageTag] only adds `Accept-Language` (the proxy
-     * localizes its 429 queue message); a failure omits the header.
+     * The WebSocket upgrade. Only the old Free/Economy proxy URL gets CyanBridge query parameters
+     * (`vision_session_id`, and `client_turns=image` when [requestImageTurns]); a direct Google URL
+     * stays as issued and already carries its `access_token`, so the token is never repeated in a
+     * header. [languageTag] only adds `Accept-Language` (the proxy localizes its 429 queue message);
+     * a failure omits the header.
      */
     fun buildConnectRequest(
         config: LiveSessionConfig,
@@ -288,7 +330,7 @@ object LiveProtocol {
         requestImageTurns: Boolean = false,
         languageTag: () -> String,
     ): LiveConnectRequest {
-        val url = if (config.freeTier || config.economy) {
+        val url = if (config.viaProxy) {
             buildList {
                 add("vision_session_id" to visionReportId)
                 if (requestImageTurns) add(PROXY_CAPABILITIES_QUERY to "image")

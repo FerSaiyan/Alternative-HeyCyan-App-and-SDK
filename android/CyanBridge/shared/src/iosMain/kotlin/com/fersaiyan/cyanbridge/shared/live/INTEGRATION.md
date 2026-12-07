@@ -13,10 +13,15 @@ Add one helper to the class:
 
 ```kotlin
 /** Gemini Live with the selected glasses' AI photo as its camera (HeyCyan: QCSDK AI-photo mode). */
-fun startGeminiLive(openingPrompt: String? = null): Boolean = com.fersaiyan.cyanbridge.shared.live.IosGeminiLive.start(
+fun startGeminiLive(openingPrompt: String? = null, photo: LivePhoto? = null): Boolean = com.fersaiyan.cyanbridge.shared.live.IosGeminiLive.start(
     scope, imageProvider = selectedDevice.takeIf { it.canTakeAiPhoto }?.let { device -> suspend { device.requestAiPhoto() } }, openingPrompt = openingPrompt,
+    openingPhoto = photo, deviceClass = selectedDeviceClass,
 )
 ```
+
+`photo` is the question's photo still on its way (`SpokenQuestions.startLive`): Live starts at once
+and opens with it when it arrives within its wait, without a second shutter. `deviceClass` picks the
+default Live images choice (`LiveVisionChoice`) and the visual hold (6.5 s on HeyCyan).
 
 First line of `answerGlassesPhoto(bytes)` (photos go to Live while it runs, never to a second image question):
 
@@ -91,9 +96,14 @@ Button(onClick = { controller.startGeminiLive() }, enabled = !IosGeminiLive.stat
 The rules mirror Android: Live needs a signed-in CyanBridge account (`IosProAccountPlatform.apiToken()`).
 
 - Without an account, Live says "Sign in to CyanBridge in the app to use Live." and ends.
-- A free account gets the Free proxy: 25 min/day and 5 min per session.
+- Every mode connects to Google directly with a short-lived token for one window (about 5 min).
+  Live fetches the next window's token 25 s ahead and moves to it 15 s before the expiry (or on
+  Google's goAway, after Gemini's turn) with the resumption handle; the microphone keeps running.
+- A free account gets Free: 25 min/day. Older servers without direct Free tokens still get the Free
+  proxy (5 min per session, no reconnect).
 - Paid plans (`cheap`, `standard`, `max`) get Economy by default
-  (`AssistantPrefs.GeminiLive.proEconomy`). They get Private only when Economy is off.
+  (`AssistantPrefs.GeminiLive.proEconomy`). They get Private only when Economy is off. A full
+  Economy is served on a Private token at the Economy price; Live says so once.
 
 To offer Live only to Pro, guard `startGeminiLive()` with:
 
@@ -115,17 +125,22 @@ if (!IosProAccountPlatform.isSignedInAndActive) return false
 
 ## Options (`IosGeminiLive.options`, read at each start)
 
-- `vision`:
-  - `OPENING` (default): one photo when Live starts.
-  - `EVERY_TURN`: a still each time the wearer starts speaking.
-  - `INTERVAL`: one photo every `intervalMs`. The minimum is 20 s, because each HeyCyan AI photo
-    plays the shutter sound and takes about 4 s.
+- `vision` (from the shared Live images choice, `LiveVisionChoice.settings(LiveVisionChoice.stored(deviceClass))`):
+  - `EVERY_TURN` (HeyCyan default, Android value 2): a still each time the wearer starts speaking.
+    On direct sessions it goes in as a labelled part of the user's turn; the end of the turn is held
+    until Gemini had it for 800 ms (at most 3 s, HeyCyan 6.5 s, after speech ends).
+  - `INTERVAL` (default for other glasses, Android value 3 "live video"): one photo every 30 s. The
+    minimum is 20 s, because each HeyCyan AI photo plays the shutter sound and takes about 4 s.
+  - `OPENING`: one photo when Live starts (Android's "only the first image" is retired).
   - `OFF`: no photos.
 
-  Photos from the glasses button always go in. Free and Economy sessions take 10 images, and Live
-  keeps 2 of them for the button.
-- `echo` (iOS default `HALF_DUPLEX`): the microphone is muted while Gemini speaks, plus a 400 ms
-  tail. Over HFP there is no echo cancellation: voice processing switched the session to VoiceChat
+  Photos from the glasses button always go in. A session takes 20 images (the old proxy 10), and
+  Live keeps 2 of them for the button; reaching the cap is announced once.
+- The microphone streams from the start: up to 5 s said before Gemini's setup is sent right after
+  it, never the "Initializing Live" cue or its 1 s tail.
+- `echo` (iOS default `HALF_DUPLEX`): the echo gate turns the microphone into silence of the same
+  length while Gemini's reply plays, plus a 1 s tail, so Gemini's voice never comes back as a
+  question. Over HFP there is no echo cancellation: voice processing switched the session to VoiceChat
   and stopped the engine on the M02. `FULL_DUPLEX` allows interrupting Gemini mid-answer (barge-in).
   If you try it, watch for `Gemini interrupted; local speech energy=false`, which means Gemini is
   interrupting itself.
@@ -165,7 +180,7 @@ Logs (Console or `Documents/cyanbridge-debug.log`):
    `Route change …` and `Audio engine configuration change (ours=…)` lines only wake the supervisor.
 5. Every 5 s, `GeminiLive: Mic 5s: buffers=… usable=… … max=… dBFS mean=… dBFS total=… [input=GLASSES healthy=true engineStarts=… engine=#… running=true vp=off phoneMic=false] | engine packets=+… sent=+… (packets_sent=… input_ms=…) capture=… echo=HALF_DUPLEX speaking=…`.
    - **buffers = 0**: the tap is dead; the supervisor lines say why.
-   - **packets > 0 but sent = 0 while speaking=true**: half duplex is muting the mic while Gemini talks.
+   - **silenced > 0 while speaking=true**: the echo gate sends silence while Gemini talks (and for 1 s after).
 6. At the end: `GeminiLive: Live session summary: … mic_packets=… packets_sent=… input_ms=… output_ms=… images=… model_turns=… interruptions=… echo=… capture=[…]`.
 7. Opening photo:
    - `Live opening turn image=true … after N ms` when it came within 6 s.

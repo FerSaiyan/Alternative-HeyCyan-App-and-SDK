@@ -1,5 +1,9 @@
 package com.fersaiyan.cyanbridge.shared.live
 
+import com.fersaiyan.cyanbridge.shared.assistant.LivePhoto
+import com.fersaiyan.cyanbridge.shared.billing.isActiveLocally
+import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
+import com.fersaiyan.cyanbridge.shared.platform.IosMediaPlatform
 import com.fersaiyan.cyanbridge.shared.platform.IosProAccountPlatform
 import com.fersaiyan.cyanbridge.shared.platform.IosProSettingsStore
 import com.fersaiyan.cyanbridge.shared.platform.PlatformHttpTransport
@@ -33,12 +37,17 @@ import platform.darwin.NSObject
 
 /** What the next [IosGeminiLive.start] uses. */
 data class IosLiveOptions(
-    /** Photos Live takes by itself; see [LiveVisionMode] (default: one photo when Live starts). */
+    /**
+     * Photos Live takes by itself; see [LiveVisionMode]. [IosGeminiLive.start] replaces it with the stored
+     * "Live images" choice ([LiveVisionChoice]: HeyCyan a still every turn, other glasses a photo every 30 s).
+     */
     val vision: LiveVisionSettings = LiveVisionSettings(),
     /**
      * Half duplex by default: over the glasses' HFP link there is no echo cancellation (voice processing
-     * stopped the engine on the M02), so the microphone is muted while Gemini speaks plus a 400 ms tail.
-     * FULL_DUPLEX allows barge-in; watch for "Gemini interrupted; local speech energy=false" (self-interruption).
+     * stopped the engine on the M02, so the HFP microphone keeps running without it). Android 2.6.0's echo
+     * gate replaces the microphone audio with silence while Gemini speaks plus a 1 s tail, so the stream
+     * stays continuous. FULL_DUPLEX allows barge-in; watch for "Gemini interrupted; local speech
+     * energy=false" (self-interruption).
      */
     val echo: LiveEchoMode = LiveEchoMode.HALF_DUPLEX,
     val audio: IosLiveAudioOptions = IosLiveAudioOptions(),
@@ -58,12 +67,14 @@ data class IosLiveOptions(
  * IosGeminiLive.stop()
  * ```
  *
- * Route (same rules as Android): the signed-in account's plan decides Free (CyanBridge proxy),
- * Economy (proxy, `mode=economy`; the default for paid plans) or Private (Google ephemeral token).
- * Without a signed-in account Live says so and ends.
+ * Route (same rules as Android 2.6.0): the signed-in account's plan decides Free, Economy (the
+ * default for paid plans) or Private. A current server answers every mode with a direct Google
+ * token that lasts one window; the session renews it before each window ends and keeps the audio
+ * running. An old server answers Free/Economy with its proxy (five minutes, no renewal). Without a
+ * signed-in account Live says so and ends.
  *
  * The session ends by voice ("tchau", "pode encerrar": Gemini's `end_session` tool, after its
- * goodbye), 60 s after the last exchange, at the Free/Economy five-minute cap or the 15-minute
+ * goodbye), 60 s after the last exchange, at the old proxy's five-minute cap or the 15-minute
  * maximum, on [stop], or on an error. It then gives the audio route back ([IosLiveAudio.end]).
  *
  * Logs: tags GeminiLive (session), GeminiLiveIos (this entry point, app state), GeminiLiveAudio
@@ -110,8 +121,12 @@ object IosGeminiLive {
      * glasses camera, Live is voice-only (button photos still go in). [onStatus] receives every
      * state change on the main thread while [scope] lives. [openingPrompt]/[openingImage] start
      * Live with a question (a photo question routed to Live); while Live runs, a start with an
-     * [openingImage] adds that photo question to the session. Returns false when Live was already
-     * running and nothing was added.
+     * [openingImage] adds that photo question to the session. [openingPhoto]: a photo question routed
+     * to Live before its photo was in (SpokenQuestionFlow's `[live]` route); Live starts at once and the
+     * photo opens it when it comes within [LivePhoto.waitMs] (with [LivePhoto.prompt]), else
+     * [openingPrompt] does; while Live runs, the photo is added once it arrives. [deviceClass]: the
+     * selected glasses, for the "Live images" default and the turn hold (null: HeyCyan). Returns false
+     * when Live was already running and nothing was added.
      */
     fun start(
         scope: CoroutineScope,
@@ -119,28 +134,33 @@ object IosGeminiLive {
         onStatus: (LiveUiState) -> Unit = {},
         openingPrompt: String? = null,
         openingImage: ByteArray? = null,
+        openingPhoto: LivePhoto? = null,
+        deviceClass: DeviceClass? = null,
     ): Boolean {
         val running = engine
+        val handed = openingPhoto?.toOpeningPhoto(openingPrompt)
         if (sessionOpen && running != null) {
-            if (openingImage == null) {
+            if (openingImage == null && handed == null) {
                 PlatformLogger.i(TAG, "Live is already running; start ignored")
                 return false
             }
-            running.start(request(openingPrompt, openingImage, captureOpeningPhoto = false))
+            running.start(request(openingPrompt, openingImage, captureOpeningPhoto = false, openingPhoto = handed))
             return true
         }
         sessionOpen = true
-        // The Live images choice (Glasses ▸ Live images, or accessible Settings ▸ Live mode), as on Android.
-        val current = options.copy(vision = LiveVisionChoice.settings(LiveVisionChoice.stored()))
+        val glasses = deviceClass ?: DeviceClass.HEY_CYAN
+        // The Live images choice (Glasses ▸ Live images, or accessible Settings ▸ Live mode), as on Android 2.6.0.
+        val current = options.copy(vision = LiveVisionChoice.settings(LiveVisionChoice.stored(glasses)))
         PlatformLogger.i(
             TAG,
             "Gemini Live start app=${appStateName()} signedIn=${IosProAccountPlatform.apiToken().isNotBlank()} " +
                 "plan=${IosProAccountPlatform.entitlement.plan} economy=${AssistantPrefs.GeminiLive.proEconomy.get()} " +
-                "camera=${imageProvider != null} vision=${current.vision.mode} echo=${current.echo}",
+                "camera=${imageProvider != null} glasses=$glasses vision=${current.vision.mode} echo=${current.echo} " +
+                "openingPhoto=${handed != null}",
         )
         beginBackgroundTask()
         camera = imageProvider?.let { LiveGlassesPhotoSource(it) }
-        val session = buildEngine(current)
+        val session = buildEngine(current, glasses)
         engine = session
 
         mirrorJob?.cancel()
@@ -159,7 +179,8 @@ object IosGeminiLive {
                 }
             }
         }
-        session.start(request(openingPrompt, openingImage, captureOpeningPhoto = camera != null))
+        // A handed-over photo is the opening photo: no second shutter.
+        session.start(request(openingPrompt, openingImage, captureOpeningPhoto = camera != null && handed == null, openingPhoto = handed))
         return true
     }
 
@@ -190,7 +211,12 @@ object IosGeminiLive {
         engine?.sendText(text)
     }
 
-    private fun request(openingPrompt: String?, openingImage: ByteArray?, captureOpeningPhoto: Boolean): LiveStartRequest {
+    private fun request(
+        openingPrompt: String?,
+        openingImage: ByteArray?,
+        captureOpeningPhoto: Boolean,
+        openingPhoto: LiveOpeningPhoto? = null,
+    ): LiveStartRequest {
         val language = platformLanguageTag()
         return LiveStartRequest(
             language = language,
@@ -199,10 +225,25 @@ object IosGeminiLive {
             openingPrompt = openingPrompt?.takeIf { it.isNotBlank() },
             openingImage = openingImage,
             captureOpeningPhoto = captureOpeningPhoto,
+            openingPhoto = openingPhoto,
         )
     }
 
-    private fun buildEngine(current: IosLiveOptions): LiveSessionEngine {
+    /** SpokenQuestionFlow's pending photo (a file path) as the engine's opening photo (the JPEG bytes). */
+    private fun LivePhoto.toOpeningPhoto(promptWithoutPhoto: String?): LiveOpeningPhoto {
+        val pending = photo
+        return LiveOpeningPhoto(
+            waitMs = waitMs,
+            promptWithPhoto = prompt.takeIf { it.isNotBlank() },
+            promptWithoutPhoto = promptWithoutPhoto?.takeIf { it.isNotBlank() },
+            photo = {
+                val path = pending.await()
+                if (path.isNullOrBlank()) null else withContext(Dispatchers.Default) { IosMediaPlatform.readFile(path) }
+            },
+        )
+    }
+
+    private fun buildEngine(current: IosLiveOptions, glasses: DeviceClass): LiveSessionEngine {
         val transport = PlatformHttpTransport()
         return LiveSessionEngine(
             scope = engineScope,
@@ -212,6 +253,10 @@ object IosGeminiLive {
                 account = ::signedInAccount,
                 economyPreferred = { AssistantPrefs.GeminiLive.proEconomy.get() },
                 systemPrompt = { IosProSettingsStore.systemPrompt },
+                // Android 2.6.0's fast path: a stored token with a locally active paid plan (or any
+                // renewal) asks for the Live token at once; /auth/me only when it is refused or unknown.
+                storedAccount = ::storedAccount,
+                languageTag = ::platformLanguageTag,
             ),
             sockets = IosLiveSocketFactory,
             audio = IosLiveAudio(current.audio, restoreRoute = restoreAudioRoute),
@@ -222,6 +267,12 @@ object IosGeminiLive {
                 echo = current.echo,
                 logTranscripts = current.logTranscripts,
                 announceAutomaticEnd = current.spokenCues,
+                // HeyCyan AI photos take longer (photo + BLE download): its turn waits longer for the still.
+                visualHoldAfterSpeechMs = if (glasses == DeviceClass.HEY_CYAN) {
+                    LiveSessionPolicy.HEYCYAN_VISUAL_HOLD_TIMEOUT_MS
+                } else {
+                    LiveSessionPolicy.VISUAL_HOLD_TIMEOUT_MS
+                },
             ),
             listener = object : LiveEngineListener {
                 override suspend fun announce(kind: LiveAnnouncement) {
@@ -242,7 +293,15 @@ object IosGeminiLive {
         )
     }
 
-    /** The relay account with its current plan (GET /auth/me), like Android's fetchAccountInfo. */
+    /** The account stored on this phone (no network call), for the token fast path; null when signed out. */
+    private fun storedAccount(): LiveAccount? {
+        val token = IosProAccountPlatform.apiToken()
+        if (token.isBlank()) return null
+        val entitlement = IosProAccountPlatform.entitlement
+        return LiveAccount(token, entitlement.plan, activeLocally = entitlement.isActiveLocally())
+    }
+
+    /** The relay account with its current plan (GET /auth/me), like Android's fetchAccountInfo: the fallback of [storedAccount]. */
     private suspend fun signedInAccount(): LiveAccount {
         val stored = IosProAccountPlatform.apiToken()
         if (stored.isBlank()) return LiveAccount("", "none")
