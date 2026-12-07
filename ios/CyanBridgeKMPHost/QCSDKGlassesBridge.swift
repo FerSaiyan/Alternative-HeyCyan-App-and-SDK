@@ -39,10 +39,14 @@ final class QCSDKGlassesBridge: NSObject, VendorGlassesBridge, QCSDKManagerDeleg
         manager.add(peripheral) { [weak self] success in
             if success, let delegate = peripheral.delegate as? NSObject {
                 // QCSDK owns the peripheral delegate; tap its notifications without replacing it.
-                PeripheralNotifyTap.install(on: delegate) { characteristic in
+                PeripheralNotifyTap.install(on: delegate, handler: { characteristic in
                     guard characteristic.uuid == Self.serialNotify, let value = characteristic.value else { return }
                     self?.eventListener?.onRawNotify(data: value)
-                }
+                }, frameHandler: { characteristic, frame in
+                    // Whole frames (the hotspot announcement can span several notifies on a small link).
+                    guard characteristic.uuid == Self.serialNotify, Self.isAppFrame(frame) else { return }
+                    self?.eventListener?.onSerialFrame(data: frame)
+                })
             }
             completion.onResult(success: success)
         }
@@ -254,6 +258,14 @@ final class QCSDKGlassesBridge: NSObject, VendorGlassesBridge, QCSDKManagerDeleg
 
     private static let serialNotify = CBUUID(string: "DE5BF729-D711-4E47-AF26-65E3012A5DC7")
 
+    /// Serial frames the app reads ([0xBC, cmd, ...]: the 0x41 hotspot announcement, 0x73 device notifies). The bulk
+    /// AI-photo blocks (0xFD) and the microphone stream (0x59, 50 frames a second) stay in Swift.
+    private static func isAppFrame(_ frame: Data) -> Bool {
+        guard frame.count >= 6, frame[frame.startIndex] == 0xBC else { return false }
+        let command = frame[frame.startIndex + 1]
+        return command != 0xFD && command != 0x59
+    }
+
     private static func littleEndian(_ value: UInt16) -> Data { Data([UInt8(value & 0xFF), UInt8(value >> 8)]) }
 
     private static func crc16Modbus(_ data: Data) -> UInt16 {
@@ -351,10 +363,17 @@ final class QCSDKGlassesBridge: NSObject, VendorGlassesBridge, QCSDKManagerDeleg
 /// its delegate method is wrapped once per class and always calls the original implementation.
 enum PeripheralNotifyTap {
     private static var handler: ((CBCharacteristic) -> Void)?
+    /// Each whole frame the reassembler produces, before QCSDK gets it (QCSDKGlassesBridge forwards serial frames).
+    private static var frameHandler: ((CBCharacteristic, Data) -> Void)?
     private static var tappedClasses = Set<String>()
 
-    static func install(on delegate: NSObject, handler: @escaping (CBCharacteristic) -> Void) {
+    static func install(
+        on delegate: NSObject,
+        handler: @escaping (CBCharacteristic) -> Void,
+        frameHandler: ((CBCharacteristic, Data) -> Void)? = nil
+    ) {
         self.handler = handler
+        self.frameHandler = frameHandler
         let cls: AnyClass = type(of: delegate)
         let name = NSStringFromClass(cls)
         guard !tappedClasses.contains(name) else { return }
@@ -379,6 +398,7 @@ enum PeripheralNotifyTap {
             let frames = reassembler.accept(value, now: Date().timeIntervalSince1970)
             reassemblers[key] = reassembler
             for frame in frames {
+                PeripheralNotifyTap.frameHandler?(characteristic, frame)
                 let isPhotoBlock = frame.count > 1 && frame[frame.startIndex] == 0xBC && frame[frame.startIndex + 1] == 0xFD
                 if isPhotoBlock { photoBlockDelivered() }
                 // The app's own thumbnail download: QCSDK did not ask for these blocks.

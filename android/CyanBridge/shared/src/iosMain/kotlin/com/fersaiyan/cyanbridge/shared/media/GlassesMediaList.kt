@@ -1,7 +1,5 @@
 package com.fersaiyan.cyanbridge.shared.media
 
-import com.fersaiyan.cyanbridge.shared.platform.IosMediaPlatform
-
 /**
  * The glasses' `media.config` (one filename per line) as the iOS sync reads it, and which entry is
  * the photo the glasses saved last.
@@ -20,11 +18,11 @@ internal object GlassesMediaList {
     /**
      * The newest photo in [filenames]: the latest capture time in the name (Android picks the
      * full-resolution question photo the same way, GlassesMediaLibrary.parseTakenTimeMillisFromFilename),
-     * then the greater name. Null when the list has no image.
+     * then the greater name. Null when the list has no image ([GlassesMediaTypes.isImage]).
      */
     fun newestImage(filenames: List<String>): String? =
         filenames
-            .filter(IosMediaPlatform::isImage)
+            .filter(GlassesMediaTypes::isImage)
             .maxWithOrNull(compareBy<String> { captureTimeKey(it) ?: Long.MIN_VALUE }.thenBy { it })
 
     /**

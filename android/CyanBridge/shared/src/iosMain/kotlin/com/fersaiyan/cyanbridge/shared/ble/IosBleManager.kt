@@ -77,6 +77,9 @@ class IosBleManager : BleManager {
     private val _connectionState = MutableStateFlow(BleConnectionState.DISCONNECTED)
     override val connectionState: Flow<BleConnectionState> = _connectionState.asStateFlow()
 
+    /** The connected peripheral's Bluetooth name (e.g. `M08T_A95F`), or null; iOS never exposes its address. */
+    val connectedDeviceName: String? get() = connectedPeripheral?.name
+
     private val listeners = mutableListOf<BleNotificationListener>()
 
     /** QCSDK bridge from the Swift host; HeyCyan sessions hand the peripheral to it. */

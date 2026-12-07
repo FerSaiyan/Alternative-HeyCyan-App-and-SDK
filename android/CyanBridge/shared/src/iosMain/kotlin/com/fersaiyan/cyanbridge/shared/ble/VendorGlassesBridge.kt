@@ -47,7 +47,11 @@ interface VendorGlassesBridge {
     /** Turns the glasses' onboard "Hey Cyan" detector on or off (Android: aiVoiceWake). */
     fun setVoiceWakeup(enabled: Boolean, completion: VendorResultCallback)
 
-    /** Raw glasses command (Android LargeDataHandler.glassesControl), e.g. AI-photo quality. */
+    /**
+     * Raw glasses command (Android LargeDataHandler.glassesControl), e.g. AI-photo quality, the hotspot transfer mode
+     * `02 01 04 02` and its exit `02 01 09`. The result only says the frame was written; replies arrive as
+     * [VendorGlassesEventListener.onSerialFrame].
+     */
     fun sendGlassesControl(payload: NSData, completion: VendorResultCallback)
 
     /** Thumbnail of the photo at [pocket] (QCSDK getThumbnail); empty data on failure. */
@@ -149,8 +153,19 @@ interface VendorGlassesEventListener {
     fun onMediaCountsChanged(photos: Int, videos: Int, audio: Int)
     fun onAiImage(data: NSData)
 
-    /** Raw serial-port notification ([0xBC, cmd, len LE16, crc LE16, payload]) seen before QCSDK. */
+    /**
+     * Raw serial-port notification seen before QCSDK, as CoreBluetooth delivered it: a frame longer than the link's
+     * notification size arrives here in pieces. Use [onSerialFrame] for anything that reads past the first chunk.
+     */
     fun onRawNotify(data: NSData)
+
+    /**
+     * One whole serial-port frame `[0xBC, cmd, len LE16, crc LE16, payload]`, joined by the host from the pieces it
+     * arrived in (Android: the raw reply channel's reassembled frames). Carries the glasses' delayed hotspot
+     * announcement (command 0x41) and the device notifies (0x73, e.g. type 8 = Wi-Fi IP). The bulk frames, AI-photo
+     * blocks (0xFD) and the microphone stream (0x59), stay in the host.
+     */
+    fun onSerialFrame(data: NSData) {}
 
     /** 16 kHz mono PCM16 from the glasses' microphone stream ([VendorGlassesBridge.startVoiceStream]). */
     fun onVoicePcm(data: NSData) {}
