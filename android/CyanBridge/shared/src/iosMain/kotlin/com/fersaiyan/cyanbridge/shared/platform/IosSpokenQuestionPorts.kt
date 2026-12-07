@@ -3,6 +3,7 @@ package com.fersaiyan.cyanbridge.shared.platform
 import com.fersaiyan.cyanbridge.shared.ai.RelayClient
 import com.fersaiyan.cyanbridge.shared.ai.RelayErrorClassifier
 import com.fersaiyan.cyanbridge.shared.ai.RelayMedia
+import com.fersaiyan.cyanbridge.shared.ai.RelayStreamException
 import com.fersaiyan.cyanbridge.shared.ai.RelayTurn
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantGlassesHooks
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantSpeechStream
@@ -370,6 +371,13 @@ internal class IosProSpokenBrain(
             return Outcome.Reply(reply.trim())
         }
         val error = result.exceptionOrNull()
+        // Android AssistantProviderQueries.relayText: a stream that failed after text arrived keeps that text (it may
+        // already have been spoken); the error is only logged then.
+        val partial = (error as? RelayStreamException)?.partialText.orEmpty()
+        if (partial.isNotBlank()) {
+            PlatformLogger.w(TAG, "Pro $kind stream failed after ${partial.length} chars ($elapsed ms): ${error?.message}")
+            return Outcome.Reply(partial.trim())
+        }
         PlatformLogger.w(TAG, "Pro $kind failed after $elapsed ms: ${error?.message}")
         return when (RelayErrorClassifier.classify(error?.message).kind) {
             RelayErrorClassifier.Kind.QUOTA_EXHAUSTED -> Outcome.Fixed(texts.quotaExhausted)
@@ -484,9 +492,9 @@ internal class IosLocalSpokenBrain(
 
 /**
  * What the routes do on iOS: `[camera]` takes ONE AI photo from the glasses (the SMART photo hook,
- * IosHeyCyanGlasses.captureQuestionPhoto); `[search]` has no web search on iOS, so the model answers from what it
- * knows ([NO_WEB_INFO_BOX]); `[phone]` is not available on iOS (a short apology); `[live]` goes to [startLive], set by
- * the Live integration.
+ * IosHeyCyanGlasses.captureQuestionPhoto); `[search]` reads the web like Android ([IosWebSearch]; the phone's own
+ * weather first; in the background the model answers from what it knows, [NO_WEB_INFO_BOX]); `[phone]` is not
+ * available on iOS (a short apology); `[live]` goes to [startLive], set by the Live integration.
  */
 internal class IosSpokenActions(
     private val questionPhoto: suspend () -> ByteArray?,
@@ -499,6 +507,8 @@ internal class IosSpokenActions(
     private val turn: IosSpokenTurn,
     /** The phone's own weather answer for a `[search]` query about the weather here (null: not a weather query). */
     private val weather: (suspend (String) -> LocalAnswer?)? = null,
+    /** Android 2.6.0 WebSearchAssist on this iPhone; null (or a null result): no web search here. */
+    private val webSearch: (suspend (String) -> IosWebSearch.Result?)? = null,
 ) : SpokenQuestionActions {
     override suspend fun takePhoto(): String? {
         val bytes = questionPhoto() ?: return null.also { PlatformLogger.w(TAG, "[camera]: no photo from the glasses") }
@@ -510,7 +520,7 @@ internal class IosSpokenActions(
         if (!keepsPhoto(path)) deleteFile(path)
     }
 
-    override val webSearchEngine: String = NO_WEB_ENGINE
+    override val webSearchEngine: String get() = IosWebSearchEngine.selected().toString()
 
     override suspend fun searchWeb(query: String): WebSearchOutcome {
         val started = platformElapsedRealtimeMillis()
@@ -530,7 +540,32 @@ internal class IosSpokenActions(
                 elapsedMs = platformElapsedRealtimeMillis() - started,
             )
         }
-        PlatformLogger.i(TAG, "[search] \"$query\": iOS has no web search; the model answers from what it knows")
+        // Android 2.6.0 WebSearchAssist: the engine's results page in an invisible browser on this iPhone. iOS pauses
+        // web views in the background, so there (or without a window) the model answers from what it knows.
+        if (webSearch != null) {
+            val web = try {
+                webSearch.invoke(query)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                PlatformLogger.w(TAG, "[search] web search failed: ${failure.message}")
+                null
+            }
+            if (web != null && web.failure != IosWebSearch.Failure.WEBVIEW_UNAVAILABLE) {
+                return WebSearchOutcome(
+                    engine = web.engine.toString(),
+                    fromGoogle = web.engine == IosWebSearchEngine.GOOGLE,
+                    answer = web.answer,
+                    infoBox = web.infoBox,
+                    snippets = web.snippets,
+                    failure = web.failure?.toString(),
+                    offline = web.failure == IosWebSearch.Failure.NETWORK,
+                    blocked = web.blocked,
+                    elapsedMs = web.elapsedMs,
+                )
+            }
+        }
+        PlatformLogger.i(TAG, "[search] \"$query\": no web search here (background or no window); the model answers from what it knows")
         return WebSearchOutcome(
             engine = NO_WEB_ENGINE,
             fromGoogle = false,

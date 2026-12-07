@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.ui.settings
 
+import com.fersaiyan.cyanbridge.shared.ai.AgentProviderAvailability
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -75,13 +76,18 @@ fun AccessibleSettingsScreen(
             modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
         ) {
             SectionHeading(stringResource(Res.string.a11y_settings_ai))
+            // Same rules as the standard picker (2.6.0): Pro without an active plan opens the subscription instead.
+            val selectedProvider = AgentProviderAvailability.effective(state.providerType, state.availableProviders)
             Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 state.availableProviders.forEach { provider ->
                     OptionCard(
                         title = providerName(provider),
                         body = null,
-                        selected = state.providerType == provider,
-                        onClick = { actions.setProviderType(provider) },
+                        selected = selectedProvider == provider,
+                        onClick = {
+                            if (provider == AgentProviderType.PRO_SUBSCRIPTION && !state.isProSubscribed) actions.openSubscription()
+                            else actions.setProviderType(provider)
+                        },
                         testTag = "a11y_provider_${provider.name.lowercase()}",
                     )
                 }
@@ -148,9 +154,11 @@ fun AccessibleSettingsScreen(
             SectionHeading(stringResource(Res.string.a11y_settings_live))
             var liveImages by rememberSaveable { mutableStateOf(LiveVisionChoice.stored()) }
             Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Android 2.6.0 Live images: a still each turn (HeyCyan default) or video (a photo every 30 s on iOS).
                 listOf(
-                    LiveVisionChoice.ONLY_FIRST to Res.string.a11y_live_first_photo,
                     LiveVisionChoice.EVERY_TURN to Res.string.a11y_live_every_turn,
+                    LiveVisionChoice.VIDEO to
+                        if (state.geminiLivePeriodicPhotos) Res.string.dashboard_live_image_periodic else Res.string.dashboard_live_image_video,
                 ).forEach { (choice, label) ->
                     OptionCard(
                         title = stringResource(label),

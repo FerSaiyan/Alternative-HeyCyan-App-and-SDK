@@ -43,6 +43,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.put
@@ -90,6 +91,8 @@ object IosLocalModels {
     private var downloadingId: String? = null
 
     private const val KEY_SELECTED = "selected_model"
+    /** The catalog id of a download in flight; still set at launch means the app was killed during it. */
+    private const val KEY_PENDING_DOWNLOAD = "pending_download_id"
     private const val KEY_USE_GPU = "use_gpu"
     private const val KEY_SYSTEM_PROMPT = "system_prompt"
     private const val KEYCHAIN_HF_TOKEN = "hugging_face_token"
@@ -181,6 +184,42 @@ object IosLocalModels {
 
     /** True when chats should run on the selected on-device model. */
     val isActive: Boolean get() = bridge != null && selectedName != null
+
+    // ── Readiness (Android LocalModelReadinessMonitor, IosLocalModelReadiness) ──
+
+    /** The catalog id of the download in flight, or null. */
+    internal val downloadingModelId: String? get() = downloadingId
+
+    /** A download was in flight when the app was killed (iOS drops it with the process): nothing runs now. */
+    internal val hasInterruptedDownload: Boolean
+        get() = downloadTask == null && preferences.getString(KEY_PENDING_DOWNLOAD, "").isNotBlank()
+
+    /**
+     * The selected model answers photo questions. Android 2.6.0 (AssistantTestReadiness) wants a Gemma LiteRT model;
+     * iOS runs photos only through LiteRT-LM (no llama.cpp projector), and also counts the catalog's vision models.
+     */
+    internal val selectedSeesPhotos: Boolean
+        get() {
+            val name = selectedName ?: return false
+            if (!name.endsWith(".litertlm", ignoreCase = true)) return false
+            val entry = IosModelCatalog.curated.firstOrNull { it.expectedFilename == name }
+            val hint = "$name ${entry?.id.orEmpty()} ${entry?.displayName.orEmpty()}".lowercase()
+            return "gemma" in hint || entry?.tags?.any { it == "vision" || it == "multimodal" } == true
+        }
+
+    /**
+     * The app came to the front (Android onAppOpened): a download the app was killed during starts again, as
+     * Android restarts the onboarding model's download. Nothing happens with a model selected or a download running.
+     */
+    fun resumeInterruptedDownload() {
+        if (!hasInterruptedDownload || IosRemoteModelSettings.isActive) return
+        val id = preferences.getString(KEY_PENDING_DOWNLOAD, "")
+        preferences.putString(KEY_PENDING_DOWNLOAD, "")
+        if (selectedName != null) return
+        val entry = findEntry(id) ?: return PlatformLogger.i(TAG, "Interrupted download of $id: not in the catalog any more")
+        PlatformLogger.i(TAG, "Restarting the interrupted download of ${entry.id}")
+        startDownload(entry, huggingFaceToken)
+    }
 
     // ── Inference ──
 
@@ -868,33 +907,54 @@ object IosLocalModels {
         }
         setDownload(LocalModelDownloadUiState(isInFlight = true, message = "Downloading ${entry.displayName}…", progressPercent = 0))
         val task = NSURLSession.sharedSession.downloadTaskWithRequest(request) { location, response, error ->
-            // The temporary file disappears when this handler returns, so move it here.
+            // The temporary file disappears when this handler returns, so move it here (to a .part file: Android 2.6.0
+            // checks size, format and checksum before the model counts as installed).
             val status = (response as? NSHTTPURLResponse)?.statusCode?.toInt() ?: 0
-            val installed: Boolean
-            val message = when {
-                error != null -> "Download stopped: ${error.localizedDescription}".also { installed = false }
-                location == null || status !in 200..299 -> (
+            val partial = "$destination.part"
+            var failure: String? = when {
+                error != null -> "Download stopped: ${error.localizedDescription}"
+                location == null || status !in 200..299 ->
                     if (status == 401 || status == 403) "Download refused (HTTP $status). Accept the license and check the token."
                     else "Download failed (HTTP $status)."
-                    ).also { installed = false }
                 else -> {
-                    NSFileManager.defaultManager.removeItemAtPath(destination, null)
-                    installed = NSFileManager.defaultManager.moveItemAtURL(location, NSURL.fileURLWithPath(destination), null)
-                    if (installed) "${entry.displayName} installed." else "Could not save the model file."
+                    NSFileManager.defaultManager.removeItemAtPath(partial, null)
+                    if (NSFileManager.defaultManager.moveItemAtURL(location, NSURL.fileURLWithPath(partial), null)) null
+                    else "Could not save the model file."
                 }
             }
             scope.launch {
                 downloadJob?.cancel()
+                if (failure == null) {
+                    uiState = uiState.copy(
+                        download = LocalModelDownloadUiState(isInFlight = true, message = "Verifying ${entry.displayName}…", progressPercent = 100),
+                    )
+                    IosLocalModelReadiness.verifying(entry.id)
+                    // Hashing a multi-GB file takes a while: off the main thread.
+                    failure = withContext(Dispatchers.Default) { IosModelFileCheck.problem(partial, entry) }
+                    if (failure == null) {
+                        NSFileManager.defaultManager.removeItemAtPath(destination, null)
+                        if (!NSFileManager.defaultManager.moveItemAtPath(partial, destination, null)) failure = "Could not save the model file."
+                    }
+                }
+                // A partial file is never kept (it cannot be resumed).
+                NSFileManager.defaultManager.removeItemAtPath(partial, null)
+                val installed = failure == null
+                val message = failure ?: "${entry.displayName} installed."
                 downloadTask = null
                 downloadingId = null
+                preferences.putString(KEY_PENDING_DOWNLOAD, "")
                 PlatformLogger.i(TAG, message)
                 if (installed && selectedName == null) preferences.putString(KEY_SELECTED, entry.expectedFilename)
+                if (installed) IosLocalModelReadiness.downloadFinished(entry.id, failure = null)
+                else IosLocalModelReadiness.downloadFinished(entry.id, failure = message, retryable = status != 401 && status != 403)
                 uiState = uiState.copy(download = LocalModelDownloadUiState(message = message))
                 refreshUi()
             }
         }
         downloadTask = task
         downloadingId = entry.id
+        preferences.putString(KEY_PENDING_DOWNLOAD, entry.id)
+        IosLocalModelReadiness.downloadStarted(entry.id)
         task.resume()
         refreshUi()
         downloadJob = scope.launch {
@@ -903,6 +963,7 @@ object IosLocalModels {
                 val expected = task.countOfBytesExpectedToReceive
                 val received = task.countOfBytesReceived
                 val percent = if (expected > 0) (received * 100 / expected).toInt() else null
+                IosLocalModelReadiness.progress(entry.id, percent)
                 uiState = uiState.copy(
                     download = LocalModelDownloadUiState(
                         isInFlight = true,
@@ -929,7 +990,10 @@ object IosLocalModels {
             }
             NSFileManager.defaultManager.removeItemAtPath(pathOf(name), null)
             val moved = NSFileManager.defaultManager.moveItemAtURL(source, NSURL.fileURLWithPath(pathOf(name)), null)
-            if (moved) preferences.putString(KEY_SELECTED, name)
+            if (moved) {
+                preferences.putString(KEY_SELECTED, name)
+                IosLocalModelReadiness.modelInstalled()
+            }
             refreshUi(if (moved) "Imported $name." else "Could not import $name.")
         }
         pickerDelegate = delegate // UIDocumentPickerViewController holds its delegate weakly.

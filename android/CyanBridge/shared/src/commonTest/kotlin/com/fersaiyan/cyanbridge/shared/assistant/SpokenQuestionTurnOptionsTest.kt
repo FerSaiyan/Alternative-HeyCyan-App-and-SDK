@@ -94,7 +94,7 @@ class SpokenQuestionTurnOptionsTest {
         heard += CapturedQuestion(null, heardSpeech = true, audioPath = "q1.wav")
         flow(SpokenQuestionSettings()).run()
 
-        assertEquals(listOf("record 5000", "decide q1.wav continue=false", "speak Paris.", "delete q1.wav", "record 5000"), log)
+        assertEquals(listOf("record 5000", "decide q1.wav continue=false", "speak Paris.", "delete q1.wav", "record 4000"), log)
     }
 
     @Test

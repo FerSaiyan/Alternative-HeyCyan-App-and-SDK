@@ -300,7 +300,7 @@ class ProAccountRelayClientTest {
         )
         assertEquals(listOf("economy", "private"), catalog.liveModes.map { it.id })
         assertEquals("Economy 9x", catalog.liveModes[0].displayLabel)
-        assertEquals("Gemini Live Private · 36×", catalog.liveModes[1].displayLabel)
+        assertEquals("Gemini Live Private · 9×", catalog.liveModes[1].displayLabel) // Android 2.6.0: 9×
         assertTrue(transport.requests.all { it.headers["Authorization"] == "Bearer tok" })
     }
 

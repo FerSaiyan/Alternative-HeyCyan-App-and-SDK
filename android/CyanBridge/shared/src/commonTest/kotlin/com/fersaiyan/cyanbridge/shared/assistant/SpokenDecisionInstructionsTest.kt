@@ -49,7 +49,7 @@ class SpokenDecisionInstructionsTest {
         ).trimEnd()
         assertTrue(system.startsWith("You are the voice assistant in the user's smart glasses."))
         assertTrue("(if unsure, in Portuguese)" in system)
-        assertTrue(system.indexOf("Begin every reply") > system.indexOf("voice assistant"))
+        assertTrue(system.indexOf("Start every reply with one tag") > system.indexOf("voice assistant"))
         assertTrue(system.endsWith(SpokenDecisionInstructions.HEARD_INSTRUCTION))
         assertFalse("Current local time" in system)
     }

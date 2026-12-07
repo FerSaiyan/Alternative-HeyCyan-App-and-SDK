@@ -56,9 +56,10 @@ data class ProVerifyAnswer(
 class ProAccountRelayClient(
     private val transport: HttpTransport,
     private val credentials: ProAccountCredentials,
-    private val relayBaseUrl: () -> String = { DEFAULT_RELAY_URL },
     /** The app language for Accept-Language, so the relay localizes its texts (/models' `model_picker_note`). */
     private val languageTag: () -> String = { "" },
+    /** Last, so `ProAccountRelayClient(transport, credentials) { url }` keeps meaning the relay URL. */
+    private val relayBaseUrl: () -> String = { DEFAULT_RELAY_URL },
 ) {
     // ── Account and email sign-in ──
 

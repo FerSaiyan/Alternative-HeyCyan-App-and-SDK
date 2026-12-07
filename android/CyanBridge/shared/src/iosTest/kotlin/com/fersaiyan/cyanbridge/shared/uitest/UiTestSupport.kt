@@ -1,7 +1,9 @@
 package com.fersaiyan.cyanbridge.shared.uitest
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import com.fersaiyan.cyanbridge.shared.ui.theme.CyanBridgeMaterialTheme
+import com.fersaiyan.cyanbridge.shared.ui.theme.LocalReducedMotion
 import platform.Foundation.NSUserDefaults
 
 /*
@@ -19,7 +21,11 @@ import platform.Foundation.NSUserDefaults
 @Composable
 fun IosUiTestTheme(content: @Composable () -> Unit) {
     useEnglishUi()
-    CyanBridgeMaterialTheme(content = content)
+    CyanBridgeMaterialTheme {
+        // Reduced motion, as on test devices with animations off: the 2.6.0 ASCII scenes (status card, warning
+        // dialogs) loop forever otherwise and the screen never goes idle.
+        CompositionLocalProvider(LocalReducedMotion provides true, content = content)
+    }
 }
 
 /** Compose resources and Locale.current read AppleLanguages; set it before the first string is resolved. */

@@ -87,8 +87,10 @@ import com.fersaiyan.cyanbridge.shared.ui.localizedLanguageLabel
 
 data class SettingsUiState(
     val isProSubscribed: Boolean = false,
-    /** Gemini Live is Android-only for now; hosts without it leave this false so Pro is not sold with it. */
+    /** Hosts without Gemini Live leave this false so Pro is not sold with it. */
     val geminiLiveAvailable: Boolean = true,
+    /** Live images: the third choice is a photo every 30 s (iOS) instead of live video. */
+    val geminiLivePeriodicPhotos: Boolean = false,
     val proPlan: String = "Pro",
     val appLanguageLabel: String = "System default",
     val providerType: AgentProviderType = AgentProviderType.LOCAL_AGENT,

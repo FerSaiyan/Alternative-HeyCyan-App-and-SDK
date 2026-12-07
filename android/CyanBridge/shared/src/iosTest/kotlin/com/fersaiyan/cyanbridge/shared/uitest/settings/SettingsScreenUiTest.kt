@@ -50,11 +50,11 @@ class SettingsScreenUiTest {
         onNodeWithTag("settings_appearance").performClick()
         // Android asserted "Custom AI provider" and a "Native Plugins card" hint; both are gone from the
         // shared screen: the hint became the provider picker in 362ed049 and the section was renamed
-        // "AI provider" in b49ff72a. The expanded section now shows the provider description and the
-        // local-models button.
+        // "AI provider" in b49ff72a. The expanded section now shows the provider description (2.6.0: local
+        // model or Pro, Live on request) and the local-models button.
         onNodeWithText("AI provider").performClick()
-        onNodeWithText("Choose the provider used by the Local / Pro", substring = true)
-            .assertTextContains("Glasses screen", substring = true)
+        onNodeWithText("Choose who answers your glasses questions", substring = true)
+            .assertTextContains("Start live", substring = true)
         onNodeWithText("Configure local models").assertExists()
 
         runOnIdle {

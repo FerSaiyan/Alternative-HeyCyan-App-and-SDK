@@ -12,7 +12,7 @@ import com.fersaiyan.cyanbridge.shared.prefs.set
  */
 object SpokenFollowUps {
     /** Android's follow-up window (SpokenQuestionSettings.followUpWindowMs). */
-    const val LISTEN_MS = 5_000L
+    const val LISTEN_MS = 4_000L
 
     fun enabled(): Boolean = AssistantPrefs.QuestionRouting.store()[AssistantPrefs.QuestionRouting.followUps]
 

@@ -64,13 +64,25 @@ internal class IosAssistantBrain(
         get() = IosLocalModels.isActive && !IosRemoteModelSettings.isActive && !IosProRouting.isActive
 
     override suspend fun preload() {
-        if (useLocalModel) IosLocalModels.preload()
+        // Pro: the relay checks the account and warms up while the user is still speaking (Android RelayPrepare).
+        if (useLocalModel) IosLocalModels.preload() else if (IosProRouting.isActive) IosRelayPrepare.start()
     }
 
     override suspend fun answerImage(image: ByteArray, question: String, onToken: (String) -> Unit): String =
         if (useLocalModel) {
             IosQuestionLatency.step("model request: photo + question (on-device)")
             IosLocalModels.describeImage(image, question, firstTokenMarked(onToken))
+        } else if (IosProRouting.isActive) {
+            // Pro streams the answer (Android 2.6.0 ImageQuestionFlow); a whole reply still gets the apology rule.
+            IosQuestionLatency.step("model request: photo (${image.size} bytes) + question (Pro, streamed)")
+            var streamed = false
+            val forward = firstTokenMarked(onToken)
+            IosProRelay.analyzeImage(image, question, "image/jpeg") { delta ->
+                streamed = true
+                forward(delta)
+            }.let { reply ->
+                if (streamed || reply.startsWith("Error:")) reply else VisionReplyPolicy.relayReply(reply, detectVisionFailure = true).spoken
+            }
         } else {
             // Like Android's relay answers: an empty or "please upload the image" reply becomes a short apology.
             IosQuestionLatency.step("model request: photo (${image.size} bytes) + question (cloud)")
@@ -84,6 +96,8 @@ internal class IosAssistantBrain(
         IosQuestionLatency.step("model request: question" + if (useLocalModel) " (on-device)" else " (cloud)")
         return if (useLocalModel) {
             IosLocalModels.chat(messages, onToken = firstTokenMarked(onToken))
+        } else if (IosProRouting.isActive) {
+            IosProRelay.chat(messages, glassesQuestionsModel(), firstTokenMarked(onToken))
         } else {
             chatAiService.chat(messages, glassesQuestionsModel()).message.content
         }.also { IosQuestionLatency.mark(QuestionLatencyStage.FIRST_TOKEN) }
@@ -98,7 +112,12 @@ internal class IosAssistantBrain(
         if (useLocalModel) return answerText(question, onToken)
         val messages = listOf(ChatMessage("system", instruction), ChatMessage("user", question))
         IosQuestionLatency.step("model request: question with the SMART instruction (cloud)")
-        return chatAiService.chat(messages, glassesQuestionsModel()).message.content.also { IosQuestionLatency.mark(QuestionLatencyStage.FIRST_TOKEN) }
+        val reply = if (IosProRouting.isActive) {
+            IosProRelay.chat(messages, glassesQuestionsModel(), firstTokenMarked(onToken))
+        } else {
+            chatAiService.chat(messages, glassesQuestionsModel()).message.content
+        }
+        return reply.also { IosQuestionLatency.mark(QuestionLatencyStage.FIRST_TOKEN) }
     }
 
     /** The model decides `[camera]` / `[live]` with the answer when the relay or Pro answers (not on-device, not a custom server). */

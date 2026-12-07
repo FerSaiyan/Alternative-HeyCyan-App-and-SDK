@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.shared.ble.advertisedServiceUuids
+import com.fersaiyan.cyanbridge.shared.ble.manufacturerData
 import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
 import com.fersaiyan.cyanbridge.bridge.core.GlassesConnectionControl
 import com.fersaiyan.cyanbridge.data.local.iosAppDatabase
@@ -60,12 +62,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import platform.CoreBluetooth.CBAdvertisementDataManufacturerDataKey
-import platform.CoreBluetooth.CBAdvertisementDataServiceUUIDsKey
-import platform.CoreBluetooth.CBUUID
 import platform.Foundation.NSData
 
 private const val IOS_BLE_CONNECT_TIMEOUT_MS = 20_000L
@@ -238,15 +239,25 @@ internal class IosAppController {
     )
 
     init {
-        spokenQuestions.startLive = { prompt, _ -> startGeminiLive(openingPrompt = prompt.ifBlank { null }) }
+        spokenQuestions.startLive = { prompt, photo -> startGeminiLive(openingPrompt = prompt.ifBlank { null }, photo = photo) }
     }
 
     /** Gemini Live with the selected glasses' AI photo as its camera (HeyCyan: QCSDK AI-photo mode). */
-    fun startGeminiLive(openingPrompt: String? = null): Boolean = com.fersaiyan.cyanbridge.shared.live.IosGeminiLive.start(
-        scope,
-        imageProvider = selectedDevice.takeIf { it.canTakeAiPhoto }?.let { device -> suspend { device.requestAiPhoto() } },
-        openingPrompt = openingPrompt,
-    )
+    fun startGeminiLive(openingPrompt: String? = null, photo: com.fersaiyan.cyanbridge.shared.assistant.LivePhoto? = null): Boolean {
+        // Android GeminiLiveQuestions: Live stays off while the walking aid runs (both want the camera and the voice).
+        if (pluginsRuntime.isWalkingAidActive) {
+            PlatformLogger.i(ASSISTANT_TAG, "Gemini Live not started: the walking aid is running")
+            return false
+        }
+        return com.fersaiyan.cyanbridge.shared.live.IosGeminiLive.start(
+            scope,
+            imageProvider = selectedDevice.takeIf { it.canTakeAiPhoto }?.let { device -> suspend { device.requestAiPhoto() } },
+            openingPrompt = openingPrompt,
+            // Android 2.6.0: a photo question routed to Live opens it with that photo when it arrives in time.
+            openingPhoto = photo,
+            deviceClass = selectedDeviceClass.takeIf { it != DeviceClass.UNKNOWN },
+        )
+    }
 
     /** Glasses with a display (MemoMind) also show the answer, as on Android. */
     private fun showAnswerOnGlasses(answer: String) {
@@ -354,6 +365,8 @@ internal class IosAppController {
             showGeminiLiveImageDelay = true,
             geminiLiveImageDelaySeconds = com.fersaiyan.cyanbridge.shared.live.LiveVisionChoice.stored(),
             geminiLivePeriodicPhotos = true,
+            // Android 2.6.0 AssistantModeUiController: "Start Gemini Live now" (questions answer locally; Live on request).
+            showStartGeminiLive = true,
         ),
     )
     val dashboardState: StateFlow<GlassesDashboardUiState> = _dashboardState.asStateFlow()
@@ -367,6 +380,7 @@ internal class IosAppController {
             assistant = assistant,
             meetingRecorder = meetingRecorder,
             pluginsRuntime = pluginsRuntime,
+            launchGeminiLive = { startGeminiLive() },
         ),
     )
 
@@ -528,10 +542,13 @@ internal class IosAppController {
                     val detected = if (isAr99Advertisement(found.advertisementData)) {
                         DeviceClass.XINGYI_AR99
                     } else {
+                        val manufacturerData = found.manufacturerData
                         BleDeviceClassifier.guessDeviceClass(
                             advertisedName = found.name,
-                            serviceUuids = advertisedServiceUuids(found.advertisementData),
+                            serviceUuids = found.advertisedServiceUuids,
+                            manufacturerCompanyIds = manufacturerData.keys,
                             heyCyanServiceUuids = heyCyan.serviceUuids,
+                            manufacturerData = manufacturerData,
                         )
                     }
                     _deviceBindState.value?.let { bind ->
@@ -558,11 +575,6 @@ internal class IosAppController {
         return Ar99Advertisement.parse(byteArrayOf((data.size + 1).toByte(), 0xFF.toByte()) + data + byteArrayOf(0)) != null
     }
 
-    private fun advertisedServiceUuids(advertisementData: Map<String, Any>): List<String> =
-        (advertisementData[CBAdvertisementDataServiceUUIDsKey] as? List<*>)
-            .orEmpty()
-            .mapNotNull { (it as? CBUUID)?.UUIDString }
-
     fun selectDeviceClass(deviceClass: DeviceClass) {
         _deviceBindState.value?.selectDeviceClass(deviceClass)
     }
@@ -583,7 +595,19 @@ internal class IosAppController {
     }
 
     fun confirmManualProtocol(deviceClass: DeviceClass) {
-        _deviceBindState.value?.confirmManualProtocol(deviceClass, canConnect = { true })?.let(::connect)
+        _deviceBindState.value?.confirmManualProtocol(deviceClass, canConnect = { true })?.let(::connectChosenProtocol)
+    }
+
+    /** The AQC chip: HeyCyan protocol with hotspot media sync (Android DeviceBindDestination, aqcMode = true). */
+    fun confirmAqcProtocol() {
+        _deviceBindState.value?.confirmManualProtocol(DeviceClass.HEY_CYAN, canConnect = { true }, aqcMode = true)
+            ?.let(::connectChosenProtocol)
+    }
+
+    /** A protocol the user picked by hand also sets the device's AQC mode, as Android's DeviceProfileStore.setAqcMode. */
+    private fun connectChosenProtocol(connection: DeviceBindConnection) {
+        if (connection.deviceClass == DeviceClass.HEY_CYAN) IosAqcMode.setEnabled(connection.device.macAddress, connection.aqcMode)
+        connect(connection)
     }
 
     /** Runs a pairing chosen in [DeviceBindViewModel] for the classes the iOS host can drive. */
@@ -696,6 +720,10 @@ internal class IosAppController {
             return
         }
         if (assistant.isBusy) return
+        // Android 2.6.0: the same setup check as the other entry points. A local model that isn't ready makes the
+        // glasses say why (after leaving their AI voice mode); the question never goes to the cloud instead.
+        val wakeKind = if (AssistantPrefs.WakeWord.route.get() == AiWakeWordRoute.IMAGE_QUESTION) IosQuestionKind.IMAGE else IosQuestionKind.VOICE
+        if (announceSetupIssue(wakeKind, "wake word", releaseAiMode = true)) return
         // Latency is measured from here (IosQuestionLatency): the press / "Hey Cyan" event.
         val wakeAt = platformElapsedRealtimeMillis()
         // Background time until the turn ends; 10 s more covers an AI photo still arriving over BLE.
@@ -798,10 +826,31 @@ internal class IosAppController {
         IosBackgroundExecution.holdTurn("Glasses photo", scope) { assistant.isBusy }
         if (pluginsRuntime.isWalkingAidActive) {
             pluginsRuntime.onGlassesImage(bytes)
+        } else if (IosAssistantSetupGate.blockingIssue(IosQuestionKind.IMAGE) != null) {
+            // Android onHeyCyanPhotoReady: the glasses' AI photo is a photo question, with the same setup check.
+            scope.launch { announceSetupIssue(IosQuestionKind.IMAGE, "glasses photo", releaseAiMode = false) }
         } else {
             // One image question at a time: a new photo replaces the previous turn.
             assistant.askAboutPhoto(bytes)
         }
+    }
+
+    /**
+     * Android GlassesQuestions.announceSetupIssue at a glasses entry point: when the question can't run (the local model
+     * is downloading, being checked, failed or missing, or can't see photos), the glasses say why and true is returned.
+     */
+    private suspend fun announceSetupIssue(kind: IosQuestionKind, source: String, releaseAiMode: Boolean): Boolean {
+        if (IosAssistantSetupGate.blockingIssue(kind) == null) return false
+        var speaking = true
+        // The cue is spoken in the background too (the mixable speech route); keep the app running until it ends.
+        IosBackgroundExecution.holdTurn("Setup cue", scope) { speaking }
+        try {
+            if (releaseAiMode) vendor?.let { QcsdkAssistantHooks(it).releaseAiMode() }
+            IosAssistantSetupGate.announceIfBlocked(kind, source)
+        } finally {
+            speaking = false
+        }
+        return true
     }
 
     /** Accessible mode: says why a question got no answer, once that question has ended. */
@@ -852,6 +901,14 @@ internal class IosAppController {
         otherGlasses.select(deviceClass)
         memoMindGlasses.select(deviceClass == DeviceClass.MEMOMIND)
         updateState { it.copy(deviceClassLabel = deviceClass.displayName()) }
+        // Android 2.6.0: the Live images default depends on the glasses (HeyCyan a still every turn, others video).
+        _dashboardState.update {
+            it.copy(
+                geminiLiveImageDelaySeconds = com.fersaiyan.cyanbridge.shared.live.LiveVisionChoice.stored(
+                    deviceClass.takeIf { c -> c != DeviceClass.UNKNOWN } ?: DeviceClass.HEY_CYAN,
+                ),
+            )
+        }
         updateConnectionCapabilities()
     }
 

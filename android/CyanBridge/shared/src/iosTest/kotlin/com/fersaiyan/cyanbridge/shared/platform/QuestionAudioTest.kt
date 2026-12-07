@@ -70,8 +70,8 @@ class QuestionAudioTest {
         recorder.append(silence(16_000, 3_000))
         assertEquals(QuestionEndpoint.Decision.COMPLETE, recorder.decision)
         assertTrue(recorder.heardSpeech)
-        // 0.5 s before + 1.2 s speech + 1.8 s of silence that ended it (Android's endpoint).
-        assertEquals(3_500, recorder.pcm().size * 1000 / 16_000)
+        // 0.5 s before + 1.2 s speech + 1 s of silence that ended it (Android 2.6.0's endpoint, QuestionEndpoint).
+        assertEquals(2_700, recorder.pcm().size * 1000 / 16_000)
         assertTrue("endpoint=COMPLETE" in recorder.summary())
     }
 

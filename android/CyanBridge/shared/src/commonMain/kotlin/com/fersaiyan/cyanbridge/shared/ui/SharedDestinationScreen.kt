@@ -558,6 +558,7 @@ private fun loadSharedSettings(preferences: PlatformPreferences): SettingsUiStat
     },
     proPlan = com.fersaiyan.cyanbridge.shared.prefs.ProPrefs.Subscription.plan.get(),
     geminiLiveAvailable = SharedSettingsHooks.platform?.geminiLiveAvailable ?: true,
+    geminiLivePeriodicPhotos = SharedSettingsHooks.platform?.geminiLivePeriodicPhotos ?: false,
     appLanguageLabel = SharedSettingsHooks.platform?.appLanguageLabel() ?: SettingsUiState().appLanguageLabel,
     providerType = AgentProviderType.valueOf(preferences.getString("provider_type", AgentProviderType.LOCAL_AGENT.name)),
     memoryMode = MemoryPrivacyMode.fromRaw(preferences.getString("memory_mode", MemoryPrivacyMode.PRIVATE_LOCAL.name)),

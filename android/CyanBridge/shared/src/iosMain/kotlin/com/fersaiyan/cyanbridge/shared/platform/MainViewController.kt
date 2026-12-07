@@ -53,6 +53,10 @@ private fun ComposeUIViewControllerConfiguration.cyanBridgeDefaults() {
 }
 
 fun MainViewController() = ComposeUIViewController(configure = { cyanBridgeDefaults() }) {
+    // Which curated LiteRT-LM packages this build runs, before onboarding picks a starter model (Android: MyApplication).
+    IosModelCatalog.registerRuntimeVersion()
+    // Android 2.6.0 MyApplication: local first, Gemini Live on request (once).
+    IosLocalFirstMigration.runOnce()
     val controller = remember { IosAppController() }
     if (!CyanBridgeServices.isInitialized()) {
         controller.initializeServices()
@@ -66,6 +70,9 @@ fun MainViewController() = ComposeUIViewController(configure = { cyanBridgeDefau
 
 /** Used only by the simulator screenshot harness to exercise each root route. */
 fun MainViewControllerForDestination(destination: String) = ComposeUIViewController(configure = { cyanBridgeDefaults() }) {
+    IosModelCatalog.registerRuntimeVersion()
+    // Android 2.6.0 MyApplication: local first, Gemini Live on request (once).
+    IosLocalFirstMigration.runOnce()
     val controller = remember { IosAppController() }
     if (!CyanBridgeServices.isInitialized()) {
         controller.initializeServices()
@@ -122,10 +129,23 @@ private fun IosCyanBridgeApp(
 
     // Outside the language key below, so a language change on the welcome card keeps the flow.
     val onboarding = remember { iosOnboardingFlow() }
-    IosAccessibilityAndResumeEvents { onboarding.onScreenReaderChanged(UIAccessibilityIsVoiceOverRunning()) }
     val setupDone = onboarding.isCompleted
+    IosAccessibilityAndResumeEvents {
+        onboarding.onScreenReaderChanged(UIAccessibilityIsVoiceOverRunning())
+        // Android onAppOpened / onGlassesStart: resume a killed download, then the one-time model / Live dialogs.
+        if (onboarding.isCompleted) {
+            IosLocalModels.resumeInterruptedDownload()
+            IosLiveVoiceTip.maybeShow()
+        }
+    }
     // Bluetooth starts (and iOS asks for it) from the glasses step on first run; at once afterwards.
-    LaunchedEffect(setupDone) { if (setupDone) controller.bleManager.activate() }
+    LaunchedEffect(setupDone) {
+        if (setupDone) {
+            controller.bleManager.activate()
+            IosLocalModels.resumeInterruptedDownload()
+            IosLiveVoiceTip.maybeShow()
+        }
+    }
 
     // Re-keying on the language rebuilds the tree so Compose resources pick up the new locale.
     key(IosAppLanguage.selectedId) {
@@ -157,7 +177,7 @@ private fun IosCyanBridgeApp(
                 },
                 useSharedDestinations = true,
                 // Settings ▸ Subscription: Pro account sign-in, status and models (IosProSubscription.kt).
-                proSubscriptionContent = { onBack -> IosProSubscriptionDestination(onBack) },
+                proSubscriptionContent = { onBack -> IosProSubscriptionDestination(onBack, onStartGeminiLive = { controller.startGeminiLive() }) },
                 hiddenDestinations = setOf(AppDestination.PLUGINS),
                 // Accessible mode's "Repeat answer": through the glasses when connected, else the phone speaker.
                 onSpeakText = controller::speakAloud,
@@ -176,6 +196,11 @@ private fun IosCyanBridgeApp(
                     onCatalogSearchQueryChange = IosLocalModels::onCatalogSearchQueryChange,
                 )
             }
+            // Android 2.6.0: "no local model downloaded" (download / Gemini Live / later), else the Live voice tip, once.
+            IosLiveVoiceTip.Dialog(
+                otherDialogShown = IosLocalModels.isOpen || onboarding.screen is OnboardingScreen.VisionOffer,
+                startGeminiLive = { controller.startGeminiLive() },
+            )
             // VoiceOver came on after setup: the vision-assistance offer, once, over the app.
             if (onboarding.screen is OnboardingScreen.VisionOffer) {
                 IosOnboardingFlow(onboarding, controller, onPurposeAnswered = { appearanceSettings = appearanceStore.load() })
@@ -203,6 +228,7 @@ private fun DeviceBindOverlay(controller: IosAppController) {
         onSelectedClassChange = controller::selectDeviceClass,
         onConfirmConnection = controller::confirmConnection,
         onConfirmManualProtocol = controller::confirmManualProtocol,
+        onConfirmAqcProtocol = controller::confirmAqcProtocol,
         onDismissConnection = controller::dismissConnection,
         onBack = { controller.closeDeviceBind() },
     )

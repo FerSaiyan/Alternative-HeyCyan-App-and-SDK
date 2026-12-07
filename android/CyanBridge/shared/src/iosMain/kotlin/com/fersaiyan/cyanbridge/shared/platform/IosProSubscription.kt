@@ -108,7 +108,7 @@ private enum class IosProPage { CHECKOUT, SETTINGS }
  * snackbars and opens links in an in-app Safari sheet.
  */
 @Composable
-internal fun IosProSubscriptionDestination(onBack: () -> Unit) {
+internal fun IosProSubscriptionDestination(onBack: () -> Unit, onStartGeminiLive: () -> Unit = {}) {
     var page by remember {
         mutableStateOf(if (IosProAccountPlatform.entitlement.isActiveLocally()) IosProPage.SETTINGS else IosProPage.CHECKOUT)
     }
@@ -152,7 +152,8 @@ internal fun IosProSubscriptionDestination(onBack: () -> Unit) {
                 message = "This subscription was bought on Google Play. Change or cancel it from the Google Play app on an Android device.",
                 positive = DialogButton("OK"),
             )
-            is StartGeminiLive -> showMessage(UiMessage("Gemini Live is not available on iOS yet.", long = true))
+            // IosGeminiLive picks the mode itself: the free relay without a paid plan, Economy/Private with one.
+            is StartGeminiLive -> onStartGeminiLive()
             is ShowDonationIntro -> effect.onCancel()
             is LaunchStorePurchase -> showMessage(UiMessage("Store purchases are not available on iOS.", long = true))
             PlayClickSound, ReportActivated -> Unit
@@ -288,7 +289,7 @@ private fun IosProSettingsPage(
         onResetSystemPrompt = viewModel::resetSystemPrompt,
         onBack = onBack,
         showChangePlan = IOS_WEB_CHECKOUT_ENABLED,
-        showGeminiLive = false,
+        showGeminiLive = true,
         onSignOut = onSignOut,
     )
 }

@@ -364,11 +364,21 @@ internal interface IosSpokenEnvironment {
 
     /** Back to the answers' playback route after the dialogue listened on the glasses microphone. */
     fun usePlaybackRoute() {}
+
+    /**
+     * A `[search]` query through Android 2.6.0's WebSearchAssist (the engine's results page in an invisible browser);
+     * null where it cannot run, and the model then answers from what it knows.
+     */
+    suspend fun webSearch(query: String): IosWebSearch.Result? = null
 }
 
 @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 internal object IosSystemSpokenEnvironment : IosSpokenEnvironment {
     private const val SPEECH_WAIT_MS = 30_000L
+
+    /** iOS pauses web views in the background, so the search runs only with the app on screen. */
+    override suspend fun webSearch(query: String): IosWebSearch.Result? =
+        if (IosBackgroundExecution.isInBackground) null else IosWebSearch.search(query, languageTag = platformLanguageTag())
     private val transport: HttpTransport get() = IosHttpTransport
 
     override val relay: RelayClient by lazy { RelayClient(IosRelaySettings, transport, RelayCapabilitiesCache(transport)) }
@@ -614,6 +624,7 @@ internal class IosSpokenQuestions(
             texts = texts,
             turn = turn,
             weather = localAnswers?.let { local -> { query -> weatherFor(local, query) } },
+            webSearch = environment::webSearch,
         )
         return SpokenQuestionFlow(
             generationScope = scope,

@@ -9,6 +9,7 @@ import com.fersaiyan.cyanbridge.shared.ai.RelayCapabilitiesCache
 import com.fersaiyan.cyanbridge.shared.ai.RelayClient
 import com.fersaiyan.cyanbridge.shared.ai.RelayMedia
 import com.fersaiyan.cyanbridge.shared.ai.VoiceAiService
+import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelUnavailableException
 import com.fersaiyan.cyanbridge.shared.localmodels.RemoteInferenceUiState
 import com.fersaiyan.cyanbridge.shared.prefs.AssistantPrefs.RemoteOpenAi
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -189,10 +190,14 @@ internal object IosOnDeviceTranscriber {
     private const val TAG = "IosTranscriber"
 }
 
+/** Android LocalModelsProvider's message when the Local provider has no model (the chat shows it as a setup step). */
+internal const val NO_LOCAL_MODEL = "No local model is installed. Open Configure Local Models to download or import a model first."
+
 /**
- * Routing order (Android: AiProviderRouter): Pro (Settings ▸ AI provider is Pro and this iPhone
- * is signed in to an active Pro account) goes straight to the relay with the account token and
- * the chosen Pro model; otherwise remote server, then on-device model, then the relay.
+ * Routing order (Android 2.6.0: GlassesAssistantRoutingPolicy + AiProviderRouter): Pro (Settings ▸ AI provider is Pro
+ * and this iPhone is signed in to an active Pro account) goes straight to the relay with the account token and the
+ * chosen Pro model; otherwise the Local provider: a remote server, else the on-device model, else a setup error
+ * ([LocalModelUnavailableException]). Without Pro nothing goes to the free relay (it serves Gemini Live only).
  */
 internal class IosRoutedChatAiService(private val relay: ChatAiService) : ChatAiService {
     override suspend fun chat(messages: List<ChatMessage>, model: String?): ChatResponse {
@@ -202,7 +207,8 @@ internal class IosRoutedChatAiService(private val relay: ChatAiService) : ChatAi
                 .getOrElse { "Error: ${it.message ?: "remote server failed"}" }
             IosLocalModels.isActive -> runCatching { IosLocalModels.chat(messages) }
                 .getOrElse { "Error: ${it.message ?: "on-device model failed"}" }
-            else -> return relay.chat(messages, model)
+            // Android 2.6.0 (LocalModelsProvider): without Pro the Local provider answers, never the free relay.
+            else -> throw LocalModelUnavailableException(NO_LOCAL_MODEL)
         }
         return ChatResponse(ChatMessage("assistant", reply))
     }
@@ -216,7 +222,7 @@ internal class IosRoutedImageAiService(private val relay: ImageAiService) : Imag
                 return runCatching { IosLocalModels.describeImage(imageData, prompt) }
                     .getOrElse { "Error: ${it.message ?: "on-device model failed"}" }
             }
-            return relay.analyzeImage(imageData, prompt, mimeType)
+            throw LocalModelUnavailableException(NO_LOCAL_MODEL)
         }
         return runCatching { IosRemoteOpenAiClient.chat(listOf(ChatMessage("user", prompt)), imageData, mimeType) }
             .getOrElse { "Error: ${it.message ?: "remote server failed"}" }
@@ -238,13 +244,35 @@ internal object IosProRelay {
     private val transport: HttpTransport = IosHttpTransport
     private val client = RelayClient(IosRelaySettings, transport, RelayCapabilitiesCache(transport))
 
-    suspend fun analyzeImage(imageData: ByteArray, prompt: String, mimeType: String): String {
+    /**
+     * A Pro chat turn; [onDelta] gets the reply as it streams in (Android 2.6.0 VoiceQuestionFlow), so the glasses start
+     * speaking with the first sentence. A stream that broke off keeps the text that already arrived.
+     */
+    suspend fun chat(messages: List<ChatMessage>, model: String?, onDelta: ((String) -> Unit)? = null): String =
+        client.chat(
+            chatId = null,
+            prompt = messages.lastOrNull { it.role.equals("user", ignoreCase = true) }?.content.orEmpty(),
+            messages = messages.map { mapOf("role" to it.role, "content" to it.content) },
+            modelOverride = model ?: IosProSettingsStore.requestsModel,
+            onDelta = onDelta,
+        ).getOrElse {
+            val partial = (it as? com.fersaiyan.cyanbridge.shared.ai.RelayStreamException)?.partialText.orEmpty()
+            if (partial.isNotBlank()) return partial.also { _ -> PlatformLogger.w("IosProRelay", "Pro chat stream failed after ${partial.length} chars: ${it.message}") }
+            PlatformLogger.e("IosProRelay", "Pro chat failed", it)
+            "Error: ${it.message ?: "Pro relay failed"}"
+        }
+
+    suspend fun analyzeImage(imageData: ByteArray, prompt: String, mimeType: String, onDelta: ((String) -> Unit)? = null): String {
         val filename = if (mimeType.equals("image/png", ignoreCase = true)) "image.png" else "image.jpg"
         return client.imageQuery(
             image = RelayMedia(filename) { imageData },
             prompt = prompt,
             modelOverride = IosProSettingsStore.imageQuestionsModel,
+            onDelta = onDelta,
         ).getOrElse {
+            // A stream that failed after text arrived keeps that text (Android AssistantProviderQueries.relayText).
+            val partial = (it as? com.fersaiyan.cyanbridge.shared.ai.RelayStreamException)?.partialText.orEmpty()
+            if (partial.isNotBlank()) return partial.also { _ -> PlatformLogger.w("IosProRelay", "Pro image stream failed after ${partial.length} chars: ${it.message}") }
             PlatformLogger.e("IosProRelay", "Pro image question failed", it)
             "Error: ${it.message ?: "Pro relay failed"}"
         }

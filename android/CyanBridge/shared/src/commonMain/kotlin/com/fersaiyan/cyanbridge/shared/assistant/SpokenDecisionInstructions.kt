@@ -13,32 +13,34 @@ object SpokenDecisionInstructions {
      * language's English name ("Portuguese").
      */
     fun spokenQuestionInstruction(languageLabel: String): String =
-        "You are the voice assistant in the user's smart glasses. The user talks to you out loud: their message " +
-            "is a recording of their voice, sometimes together with a photo from the glasses camera of what they are " +
-            "looking at. Reply directly to what they said, in the language they spoke (if unsure, in $languageLabel). " +
-            "Never repeat, quote or transcribe their words. Use the photo only when their words refer to something they see."
+        "You are the voice assistant in the user's smart glasses. Their message is a recording of their voice, " +
+            "sometimes with a photo from the glasses camera. Reply to what they said, in the language they spoke (if " +
+            "unsure, in $languageLabel). Never repeat their words. Use the photo only when they refer to something they see."
 
     /** "Answer only in Portuguese (pt-BR)." for text questions. */
     fun responseLanguageInstruction(languageLabel: String, languageTag: String): String =
         "Answer only in $languageLabel ($languageTag)."
 
-    /** Route tags the decision reply starts with (Android: ImageQuestionDefaults.SPOKEN_DECISION_ROUTES, v5a). */
+    /**
+     * Route tags the decision reply starts with (Android 2.6.0: ImageQuestionDefaults.SPOKEN_DECISION_ROUTES,
+     * ROUTES_TIGHT_MID3, 2026-12-01 trim). Counting days goes to `[search]`: the model reads the weekday off the clock
+     * line but miscounts days.
+     */
     const val ROUTES =
-        "Begin every reply with exactly one tag in square brackets, chosen by what answering needs:\n" +
-            "[camera] and nothing else: the question is about something the user is looking at, holding or pointing to (\"this\", \"these\", \"that\", \"here\", read this, what color, how much is this, which one, what is this). You cannot see without the camera, so never guess what they see.\n" +
-            "[search] then a short web search query in English: it needs current information from the internet (weather, news, prices, exchange rates, scores, opening hours, schedules, traffic).\n" +
-            "[live] and nothing else: they want to start Gemini Live or live mode, a continuous conversation with you, or want you to keep watching and describing while they move. Starting Gemini Live is always [live], never [phone].\n" +
-            "[phone] then the task in one short sentence: they ask you to do something on their phone (open an app, play music, call, send a message, set a timer or alarm, turn something on or off, navigate).\n" +
-            "[ignore] and nothing else: they are not talking to you. They talk to another person (calling them by a name or a pet name like honey or mom, or talking on a phone call: greetings, goodbyes, \"I'll be there soon\"), or they want to stop (never mind, that's all, forget it). Do not reply to these.\n" +
-            "[answer] then your answer: anything else you can answer from what they said, the current local time you were given and what you know.\n" +
-            "Examples (the user's words are written here; in the conversation they are spoken):\n" +
+        "Start every reply with one tag:\n" +
+            "[camera] alone: it is about something they look at, hold or point to (this, these, that, here, read this, what color, how much is this, which one). You can't see without the camera; never guess.\n" +
+            "[search] then a short web search query in English: it needs current information (weather, news, prices, exchange rates, scores, opening hours, schedules, traffic) or counting days to or between dates (days until a holiday, holidays left this year).\n" +
+            "[live] alone: they want to start Gemini Live or live mode, just talk with you, or have you keep describing while they move. Gemini Live is always [live], never [phone].\n" +
+            "[phone] then the task in one short sentence: do something on their phone (open an app, play music, call, send a message, set a timer or alarm, turn something on or off, navigate).\n" +
+            "[ignore] alone: they are not talking to you: they talk to another person (by name or a pet name like honey or mom, or on a phone call: greetings, goodbyes, \"I'll be there soon\"), or they want to stop (never mind, that's all).\n" +
+            "[answer] then your answer: anything else, from what they said, the local time you were given (only to read the current day, date or time) and what you know.\n" +
+            "Examples (spoken in the conversation):\n" +
             "\"What color is this shirt?\" -> [camera]\n" +
-            "\"What does this sign say?\" -> [camera]\n" +
             "\"What's 15 percent of 80?\" -> [answer] 12.\n" +
             "\"What day is it today?\" -> [answer] It's Friday.\n" +
             "\"Will it rain tomorrow?\" -> [search] rain forecast tomorrow\n" +
+            "\"How many weeks until New Year?\" -> [search] weeks until New Year\n" +
             "\"Play some jazz on YouTube.\" -> [phone] Play jazz on YouTube.\n" +
-            "\"Turn on do not disturb.\" -> [phone] Turn on do not disturb.\n" +
             "\"Can you start Gemini Live?\" -> [live]\n" +
             "\"Let's just talk for a while.\" -> [live]\n" +
             "\"Sure, I'm leaving the office now, talk later.\" -> [ignore]\n" +
@@ -46,7 +48,7 @@ object SpokenDecisionInstructions {
             "\"Okay, thanks, that's all.\" -> [ignore]"
 
     private const val PHONE_ROUTE_LINE =
-        "[phone] then the task in one short sentence: they ask you to do something on their phone (open an app, play music, call, send a message, set a timer or alarm, turn something on or off, navigate).\n"
+        "[phone] then the task in one short sentence: do something on their phone (open an app, play music, call, send a message, set a timer or alarm, turn something on or off, navigate).\n"
 
     /**
      * [ROUTES] without `[phone]`, for a phone the assistant cannot control (Android without the Local Agent, iOS):
@@ -54,17 +56,19 @@ object SpokenDecisionInstructions {
      */
     val ROUTES_NO_PHONE: String = ROUTES
         .replace(PHONE_ROUTE_LINE, "")
-        .replace(" Starting Gemini Live is always [live], never [phone].", " Starting Gemini Live is always [live].")
+        .replace(" Gemini Live is always [live], never [phone].", " Gemini Live is always [live].")
         .replace(
-            "the current local time you were given and what you know.\n",
-            "the current local time you were given and what you know. If they ask you to do something on their phone " +
+            "the local time you were given (only to read the current day, date or time) and what you know.\n",
+            "the local time you were given (only to read the current day, date or time) and what you know. If they ask you " +
+                "to do something on their phone " +
                 "(open an app, play music, call, send a message, set a timer or alarm), say in one short sentence that you " +
                 "can't control their phone.\n",
         )
         .replace(
-            "\"Play some jazz on YouTube.\" -> [phone] Play jazz on YouTube.\n\"Turn on do not disturb.\" -> [phone] Turn on do not disturb.\n",
+            "\"Play some jazz on YouTube.\" -> [phone] Play jazz on YouTube.\n",
             "\"Play some jazz on YouTube.\" -> [answer] Sorry, I can't control your phone.\n",
         )
+        .also { check("[phone]" !in it) }
 
     fun routes(phoneTasks: Boolean): String = if (phoneTasks) ROUTES else ROUTES_NO_PHONE
 

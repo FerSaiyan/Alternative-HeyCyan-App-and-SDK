@@ -100,7 +100,7 @@ internal object IosProAccountPlatform : ProAccountPlatform {
     private const val PURCHASES_OFF = "Purchases are not available in the iOS app. Sign in with the email of an existing Pro subscription instead."
 
     val relayBaseUrl: String get() = DEFAULT_RELAY_URL
-    val client = ProAccountRelayClient(PlatformHttpTransport(), IosProAccountCredentials, { relayBaseUrl }, ::platformLanguageTag)
+    val client = ProAccountRelayClient(PlatformHttpTransport(), IosProAccountCredentials, ::platformLanguageTag) { relayBaseUrl }
 
     override val entitlement = object : ProEntitlementStore {
         private val prefs = ProPrefs.Subscription

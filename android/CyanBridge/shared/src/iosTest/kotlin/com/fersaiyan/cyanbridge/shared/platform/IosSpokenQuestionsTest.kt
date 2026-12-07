@@ -99,6 +99,8 @@ class IosSpokenQuestionsTest {
         override suspend fun transcribe(audioPath: String) = transcript.also { log += "transcribe $audioPath" }
         override suspend fun awaitSpeechDone() {}
         override fun releaseAudio() { log += "release audio" }
+        var webResult: IosWebSearch.Result? = null
+        override suspend fun webSearch(query: String) = webResult.also { log += "web search $query" }
 
         /** What the voice shortcut dialogue hears after its questions. */
         val dialogueAnswers = ArrayDeque<String?>()
@@ -129,7 +131,7 @@ class IosSpokenQuestionsTest {
             maxTokens: Int?,
             onToken: (String) -> Unit,
         ): String {
-            calls += "audio=$audioPath image=$imagePath routes=${"Begin every reply" in systemPrompt} text=$text"
+            calls += "audio=$audioPath image=$imagePath routes=${"Start every reply with one tag" in systemPrompt} text=$text"
             val reply = outputs.removeFirst()
             reply.chunked(4).forEach(onToken)
             return reply
@@ -179,7 +181,7 @@ class IosSpokenQuestionsTest {
         assertEquals("q1.wav", body["filename"]!!.jsonPrimitive.content)
         assertTrue(body["audioBase64"]!!.jsonPrimitive.content.isNotEmpty())
         val context = body["system_context"]!!.jsonPrimitive.content
-        assertTrue("Begin every reply" in context && "[phone] then" !in context, context)
+        assertTrue("Start every reply with one tag" in context && "[phone] then" !in context, context)
         assertTrue(context.endsWith(SpokenDecisionInstructions.HEARD_INSTRUCTION))
         assertFalse("Current local time" in context)
         assertEquals(CLOCK, body["turn_note"]!!.jsonPrimitive.content)
@@ -207,7 +209,7 @@ class IosSpokenQuestionsTest {
         assertTrue(answer["imageBase64"]!!.jsonPrimitive.content.isNotEmpty())
         assertTrue(answer["audioBase64"]!!.jsonPrimitive.content.isNotEmpty())
         val answerContext = answer["system_context"]!!.jsonPrimitive.content
-        assertFalse("Begin every reply" in answerContext)
+        assertFalse("Start every reply with one tag" in answerContext)
         assertTrue(answerContext.endsWith(CLOCK))
         assertNull(answer["history"])
         assertTrue("queue: Vou dar uma olhada." in env.log)
@@ -285,6 +287,25 @@ class IosSpokenQuestionsTest {
         val context = env.body(1)["system_context"]!!.jsonPrimitive.content
         assertTrue(SpokenDecisionInstructions.NO_WEB_ACCESS_INSTRUCTION in context)
         assertTrue("speak: Não consigo ver a previsão agora." in env.log)
+    }
+
+    @Test
+    fun aGoogleAiOverviewIsReadOutWithoutAnotherModelCall() = runTest {
+        env.webResult = IosWebSearch.Result(
+            engine = IosWebSearchEngine.GOOGLE,
+            answer = "Amanhã deve chover em São Paulo.",
+            infoBox = null,
+            snippets = emptyList(),
+            blocked = false,
+            elapsedMs = 900L,
+        )
+        env.recordings += QuestionRecording("q1.wav", heardSpeech = true)
+        env.reply("[search] chuva Sao Paulo amanhã\n[heard] Vai chover amanhã?")
+        questions().ask()
+
+        assertTrue("web search chuva Sao Paulo amanhã" in env.log, env.log.toString())
+        assertEquals(1, env.requests.size)
+        assertTrue("speak: Amanhã deve chover em São Paulo." in env.log, env.log.toString())
     }
 
     @Test

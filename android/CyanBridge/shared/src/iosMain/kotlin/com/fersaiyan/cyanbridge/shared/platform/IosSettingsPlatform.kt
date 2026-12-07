@@ -51,7 +51,9 @@ class IosSettingsPlatform(
     private val meetingRecorder: IosMeetingRecorder,
     private val relayBaseUrl: String,
 ) : SharedSettingsPlatform {
-    override val geminiLiveAvailable: Boolean get() = false
+    override val geminiLiveAvailable: Boolean get() = true
+
+    override val geminiLivePeriodicPhotos: Boolean get() = true
 
     override val voiceShortcuts: com.fersaiyan.cyanbridge.shared.assistant.VoiceShortcutBook get() = IosLocalAnswers.shortcuts
 

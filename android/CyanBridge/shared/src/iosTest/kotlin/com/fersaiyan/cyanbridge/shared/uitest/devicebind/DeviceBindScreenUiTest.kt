@@ -116,7 +116,8 @@ class DeviceBindScreenUiTest {
             }
         }
 
-        onNodeWithText("HeyCyan / EyeVue / TuneBuds / MoYoung").assertExists()
+        // 2.6.0 added AQC (HeyCyan protocol with hotspot sync) to the consumer glasses choice.
+        onNodeWithText("HeyCyan / AQC / EyeVue / TuneBuds / MoYoung").assertExists()
         onNodeWithText("Choose the protocol manually on the next screen").assertExists()
         onNodeWithText("Meta Ray-Ban").performClick()
         runOnIdle { assertEquals(DeviceClass.META_RAYBAN, selected) }
