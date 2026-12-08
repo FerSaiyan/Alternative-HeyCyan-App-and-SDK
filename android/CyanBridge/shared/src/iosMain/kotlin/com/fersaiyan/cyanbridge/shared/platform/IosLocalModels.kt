@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogEntry
+import com.fersaiyan.cyanbridge.localmodels.device.LocalBackendRamDefault
 import com.fersaiyan.cyanbridge.shared.ai.ChatMessage
 import com.fersaiyan.cyanbridge.shared.ai.RelayChatAiService
 import com.fersaiyan.cyanbridge.shared.ai.RelayImageAiService
@@ -169,8 +170,19 @@ object IosLocalModels {
     private val selectedName: String?
         get() = preferences.getString(KEY_SELECTED, "").takeIf { it.isNotBlank() && it in installedFiles() }
 
+    /**
+     * The processor models run on: the user's pick (Settings ▸ Local ▸ Advanced, stored only when chosen), else the
+     * shared RAM rule ([LocalBackendRamDefault], Android LocalBackendDefaults): the CPU below the 8 GB tier, the GPU from
+     * it. A CPU model also answers with the iPhone locked, where iOS refuses GPU (Metal) work.
+     */
     private val useGpu: Boolean
-        get() = (benchUseGpu ?: preferences.getBoolean(KEY_USE_GPU, true)) && bridge?.gpuAvailable() == true
+        get() = (benchUseGpu ?: preferences.getBoolean(KEY_USE_GPU, gpuByDefault)) && bridge?.gpuAvailable() == true
+
+    /** No backend picked: the GPU from the 8 GB tier ([IosDeviceCapability.ramGb], the simulator counts as 8 GB). */
+    internal val gpuByDefault: Boolean get() = LocalBackendRamDefault.gpuByDefault(IosDeviceCapability.ramGb)
+
+    /** The loaded (or, before a load, the chosen) model runs on the GPU. */
+    internal val runsOnGpu: Boolean get() = if (loadedPath != null) bridge?.loadedModelOnGpu() ?: loadedOnGpu else useGpu
 
     /** `-pipelineBench -forceGpu` / `-forceCpu` ([IosPromptCacheBench]) override the saved backend; null: the setting. */
     internal var benchUseGpu: Boolean? = null
@@ -405,7 +417,9 @@ object IosLocalModels {
      * - a CPU model (Settings ▸ Local ▸ CPU) runs on the iPhone as usual;
      * - a GPU run that is in flight when the app leaves the foreground is stopped at once and
      *   the relay answers instead, so a turn never waits on the GPU;
-     * - an on-device failure in the background also falls back to the relay.
+     * - a GPU model's failure in the background also falls back to the relay. A CPU model's failure is reported like
+     *   in the foreground: the relay stands in only for the GPU, which iOS refuses there (Android 2.6.1: CPU questions
+     *   are answered on the phone).
      * Each decision is logged under [IosBackgroundExecution.TAG].
      */
     suspend fun chat(
@@ -435,7 +449,7 @@ object IosLocalModels {
             PlatformLogger.w(BACKGROUND_TAG, "On-device GPU run stopped because the app left the foreground; the relay answers this turn")
             relayFallback(messages, image, onToken)
         } catch (error: Throwable) {
-            if (!IosBackgroundExecution.isInBackground) throw error
+            if (!IosBackgroundExecution.isInBackground || !useGpu) throw error
             PlatformLogger.w(
                 BACKGROUND_TAG,
                 "On-device model failed in the background (${error.message}); the relay answers this turn (${IosBackgroundExecution.describe()})",

@@ -1,18 +1,23 @@
 package com.fersaiyan.cyanbridge.localmodels.session
 
+import com.fersaiyan.cyanbridge.shared.platform.platformCurrentTimeMillis
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
+
 /**
  * Lets a glasses question say "Initializing local model" only when it actually waits for a cold
  * load. [LocalChatSessionManager] reports cold loads; the question flow [arm]s after the question
  * is recorded and [disarm]s when the question finishes. While armed, the listener fires at most
  * once: immediately if a cold load is already running (for example the preload started during
  * the "Ask" cue), or when one starts. Warm requests never start a cold load, so they stay silent.
+ * Shared by Android (LocalChatSessionManager reports loads) and iOS (IosLocalModels).
  */
 class LocalModelLoadAnnouncer(
-    private val clock: () -> Long = System::currentTimeMillis,
+    private val clock: () -> Long = ::platformCurrentTimeMillis,
     /** A question that never disarms (a missed cleanup path) cannot make a later, unrelated load speak. */
     private val armTtlMs: Long = 3 * 60_000L,
 ) {
-    private val lock = Any()
+    private val lock = SynchronizedObject()
     private var armedAtMs = 0L
     private var loadingModelId: String? = null
     private var listener: ((String) -> Unit)? = null

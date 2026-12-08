@@ -1,9 +1,10 @@
 package com.fersaiyan.cyanbridge.localmodels.residency
 
-import com.fersaiyan.cyanbridge.localmodels.settings.LocalBackendDefaults
+import com.fersaiyan.cyanbridge.localmodels.device.LocalBackendRamDefault
 
 /**
- * The timeouts of the resident local model, in one place (owner decisions 2026-12-07).
+ * The timeouts of the resident local model, in one place (owner decisions 2026-12-07). Shared by Android
+ * (app ModelResidency) and iOS (IosModelResidency).
  *
  * - Glasses connected: no idle timeout on any backend. Only memory pressure, a trim of a cached process, or the
  *   glasses foreground service being refused (the process then becomes cached in the background) unload it.
@@ -40,7 +41,8 @@ object ResidencyTimeouts {
 }
 
 /**
- * Resident local model: pure decisions, no Android types ([ModelResidency] feeds it events and applies the actions).
+ * Resident local model: pure decisions, no platform types (Android's ModelResidency and iOS's IosModelResidency feed it
+ * events and apply the actions).
  *
  * Goal: the model is already loaded, warmed up and has its spoken system turn primed when a glasses question
  * starts, without holding gigabytes while nobody is likely to ask.
@@ -185,7 +187,7 @@ class ModelResidencyPolicy(
         const val TRIM_BACKGROUND = 40
 
         /** Owner 2026-12-07: GPU residency from the 8 GB tier, the same tier as the GPU default. */
-        const val GPU_RESIDENT_MIN_RAM_GB = LocalBackendDefaults.GPU_DEFAULT_MIN_RAM_GB
+        const val GPU_RESIDENT_MIN_RAM_GB = LocalBackendRamDefault.GPU_DEFAULT_MIN_RAM_GB
     }
 }
 
