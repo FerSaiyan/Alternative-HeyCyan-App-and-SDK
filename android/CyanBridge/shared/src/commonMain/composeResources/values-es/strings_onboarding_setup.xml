@@ -15,4 +15,20 @@
     <string name="onboarding_optional_features_desc">AutoDiary, Auto Audio, Local Agent y Pro son opcionales. Actívalos en Plugins cuando quieras.</string>
     <string name="onboarding_optional_features_details">Cada plugin pide solo los permisos que necesita, cuando lo activas.</string>
     <string name="onboarding_voice_details">El micrófono se usa cuando haces una pregunta, dices la palabra de activación o grabas una reunión. El reconocimiento de voz de Apple convierte tus palabras en texto. También puedes permitirlo más tarde.</string>
+    <string name="onboarding_device_ram">Dieses Gerät: %1$s GB RAM</string>
+    <string name="onboarding_ram_warning_title">Begrenzter Speicher</string>
+    <string name="onboarding_bluetooth_skip_title">Ohne Bluetooth fortfahren?</string>
+    <string name="onboarding_bluetooth_skip_body">Sie können diese Berechtigung später erteilen. Bis dahin kann CyanBridge Ihre Brille nicht finden, koppeln oder verbinden.</string>
+    <string name="onboarding_bluetooth_skip_confirm">Trotzdem fortfahren</string>
+    <string name="onboarding_bluetooth_skip_cancel">Zurück</string>
+    <string name="onboarding_find_glasses">Verfügbare Brillen suchen</string>
+    <string name="onboarding_duration_note_short">Aproximadamente 1 minuto · Tú tienes el control</string>
+    <string name="onboarding_voice_title">Pregunta en voz alta</string>
+    <string name="onboarding_voice_desc">Haz preguntas por voz a través de tus gafas o de tu teléfono.</string>
+    <string name="onboarding_voice_allowed">El micrófono y el reconocimiento de voz están permitidos</string>
+    <string name="onboarding_voice_denied">No se han permitido el micrófono ni el reconocimiento de voz</string>
+    <string name="onboarding_allow_voice">Permitir micrófono y reconocimiento de voz</string>
+    <string name="onboarding_open_ios_settings">Abrir Ajustes</string>
+    <string name="onboarding_model_none_title">Por ahora, sin modelo en el dispositivo</string>
+    <string name="onboarding_model_none_desc">Descarga o importa un modelo, o conecta tu propio servidor, más tarde en Ajustes.</string>
 </resources>

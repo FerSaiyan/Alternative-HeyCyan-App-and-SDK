@@ -1,0 +1,8 @@
+/* Permission texts shown by iOS (Info.plist usage descriptions). */
+"NSBluetoothAlwaysUsageDescription" = "CyanBridge использует Bluetooth, чтобы находить ваши очки и связываться с ними.";
+"NSLocalNetworkUsageDescription" = "CyanBridge подключается к вашим очкам через их локальную сеть Wi-Fi для передачи данных.";
+"NSLocationWhenInUseUsageDescription" = "CyanBridge использует вашу геопозицию, чтобы сообщать погоду по запросу и проверять подключение очков к Wi-Fi.";
+"NSMicrophoneUsageDescription" = "CyanBridge использует микрофон для голосовых вопросов и разговоров Live, которые вы начинаете через очки или iPhone.";
+"NSSpeechRecognitionUsageDescription" = "CyanBridge преобразует в текст ваши устные вопросы и то, что микрофон очков слышит для субтитров и заметок.";
+"NSPhotoLibraryUsageDescription" = "CyanBridge позволяет прикреплять фото к чатам.";
+"NSPhotoLibraryAddUsageDescription" = "CyanBridge сохраняет фото и видео, импортированные с очков, в вашу медиатеку.";

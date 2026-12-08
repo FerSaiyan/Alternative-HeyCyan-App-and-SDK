@@ -69,4 +69,13 @@
     <string name="meta_setup_path_label">Connexion Meta AI : %1$s</string>
     <string name="meta_setup_path_developer_mode">mode développeur</string>
     <string name="meta_setup_path_release_channel">testeur invité (canal de diffusion)</string>
+    <string name="device_bind_pair_meta">Associer les lunettes Meta</string>
+    <string name="onboarding_language_selector_label">Langue</string>
+    <string name="onboarding_benefit_bridge_title">Un seul pont</string>
+    <string name="onboarding_benefit_bridge_body">Connectez les lunettes connectées prises en charge au même endroit.</string>
+    <string name="onboarding_benefit_ai_title">Une IA qui reste proche</string>
+    <string name="onboarding_benefit_ai_body">Utilisez l'intelligence locale et gardez le contrôle de vos données.</string>
+    <string name="onboarding_benefit_capture_title">Capturez l'instant</string>
+    <string name="onboarding_benefit_capture_body">Transformez photos, audio et idées en souvenirs utiles.</string>
+    <string name="onboarding_duration_note">Environ 2 minutes · Vous gardez le contrôle</string>
 </resources>

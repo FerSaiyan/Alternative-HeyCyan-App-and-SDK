@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="customization_title">Personnalisation des lunettes</string>
+    <string name="customization_subtitle">Sonneries, LED, son d'obturateur et mot d'activation personnalisés</string>
+    <string name="customization_upgrade">Voir Standard et Max</string>
+    <string name="customization_refresh">Revérifier les lunettes</string>
+    <string name="customization_tones">Sonneries</string>
+    <string name="customization_tones_hint">Choisissez un fichier audio pour chaque son que vous voulez remplacer. Laissez les autres tels quels. Les lunettes ne contiennent que des sons courts ; les sons plus longs sont donc raccourcis.</string>
+    <string name="customization_choose_file">Choisir un fichier</string>
+    <string name="customization_remove">Retirer</string>
+    <string name="customization_options">Options</string>
+    <string name="customization_disable_led">Désactiver la LED d'enregistrement</string>
+    <string name="customization_mute_shutter">Désactiver le son d'obturateur</string>
+    <string name="customization_wake_word">Mot d'activation</string>
+    <string name="customization_wake_phrase">Phrase d'activation (facultatif)</string>
+    <string name="customization_wake_language">Langue</string>
+    <string name="customization_wake_guidance">Portez les lunettes. Chaque échantillon enregistre environ 3 secondes via le microphone des lunettes. Dites la phrase une fois par échantillon, dans une pièce calme, comme vous l'utiliserez.</string>
+    <string name="customization_record">Enregistrer un échantillon</string>
+    <string name="customization_stop">Arrêter</string>
+    <string name="customization_samples">Échantillons : %1$d (il en faut de %2$d à %3$d)</string>
+    <string name="customization_sample_row">Échantillon %1$d · %2$s s · crête %3$d dBFS</string>
+    <string name="customization_delete">Supprimer</string>
+    <string name="customization_consent">J'accepte que mes enregistrements et fichiers soient envoyés pour créer ce firmware et supprimés une fois la version envoyée par e-mail ou la demande refusée. Si CyanBridge ne dispose pas encore de la version du firmware de mes lunettes, j'accepte qu'il puisse examiner la demande et créer la version sur la même version officielle du firmware ou sur une version plus récente pour mon modèle ; l'installation du firmware personnalisé met alors mes lunettes à jour vers cette version. Pendant l'examen d'une version, mes enregistrements sont conservés 30 jours au maximum (version du consentement %1$s). J'installe le firmware à mes propres risques.</string>
+    <string name="customization_submit">Envoyer la personnalisation</string>
+    <string name="customization_builds">Vos versions</string>
+    <string name="customization_no_builds">Aucune version pour l'instant.</string>
+    <string name="customization_cancel_build">Annuler</string>
+    <string name="customization_install">Installer le firmware personnalisé</string>
+    <string name="customization_install_hint">Une fois l'e-mail reçu, enregistrez sa pièce jointe et installez-la ici.</string>
+    <string name="customization_request_code">Code de la demande : %1$s</string>
+    <string name="customization_mic_level">Niveau du microphone</string>
+</resources>

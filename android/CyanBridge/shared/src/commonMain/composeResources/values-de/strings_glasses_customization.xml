@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="customization_title">Brillenanpassung</string>
+    <string name="customization_subtitle">Eigene Töne, LED, Auslösegeräusch und Aktivierungswort</string>
+    <string name="customization_upgrade">Standard &amp; Max ansehen</string>
+    <string name="customization_refresh">Brille erneut prüfen</string>
+    <string name="customization_tones">Töne</string>
+    <string name="customization_tones_hint">Wählen Sie für jeden Klang, den Sie ersetzen möchten, eine Audiodatei aus. Die übrigen bleiben unverändert. Die Brille speichert nur kurze Klänge, daher werden längere gekürzt.</string>
+    <string name="customization_choose_file">Datei auswählen</string>
+    <string name="customization_remove">Entfernen</string>
+    <string name="customization_options">Optionen</string>
+    <string name="customization_disable_led">Aufnahme-LED deaktivieren</string>
+    <string name="customization_mute_shutter">Auslösegeräusch deaktivieren</string>
+    <string name="customization_wake_word">Aktivierungswort</string>
+    <string name="customization_wake_phrase">Aktivierungssatz (optional)</string>
+    <string name="customization_wake_language">Sprache</string>
+    <string name="customization_wake_guidance">Tragen Sie die Brille. Jede Aufnahme dauert etwa 3 Sekunden über das Brillenmikrofon. Sprechen Sie den Satz einmal pro Aufnahme, in einem ruhigen Raum, so wie Sie ihn später verwenden werden.</string>
+    <string name="customization_record">Probe aufnehmen</string>
+    <string name="customization_stop">Stopp</string>
+    <string name="customization_samples">Proben: %1$d (benötigt %2$d bis %3$d)</string>
+    <string name="customization_sample_row">Probe %1$d · %2$s s · Spitze %3$d dBFS</string>
+    <string name="customization_delete">Löschen</string>
+    <string name="customization_consent">Ich stimme zu, dass meine Aufnahmen und Dateien zum Erstellen dieser Firmware hochgeladen und gelöscht werden, nachdem der Build per E-Mail gesendet oder die Anfrage abgelehnt wurde. Falls CyanBridge die Firmware-Version meiner Brille noch nicht vorliegt, stimme ich zu, dass die Anfrage geprüft und der Build auf derselben oder einer neueren offiziellen Firmware-Version für mein Modell erstellt werden darf; die Installation der eigenen Firmware aktualisiert meine Brille dann auf diese Version. Während eine Version geprüft wird, werden meine Aufnahmen höchstens 30 Tage aufbewahrt (Einwilligungsversion %1$s). Ich installiere die Firmware auf eigenes Risiko.</string>
+    <string name="customization_submit">Anpassung senden</string>
+    <string name="customization_builds">Ihre Builds</string>
+    <string name="customization_no_builds">Noch keine Builds.</string>
+    <string name="customization_cancel_build">Abbrechen</string>
+    <string name="customization_install">Eigene Firmware installieren</string>
+    <string name="customization_install_hint">Speichern Sie nach Eingang der E-Mail deren Anhang und installieren Sie ihn hier.</string>
+    <string name="customization_request_code">Anfragecode: %1$s</string>
+    <string name="customization_mic_level">Mikrofonpegel</string>
+</resources>

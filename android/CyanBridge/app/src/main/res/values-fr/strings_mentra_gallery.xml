@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_sync_starting">Démarrage du téléchargement de la galerie Mentra Live…</string>
+    <string name="mentra_sync_needs_android_10">Le téléchargement de la galerie Mentra Live nécessite Android 10 ou une version plus récente.</string>
+    <string name="mentra_sync_stop_recording">Arrêtez l\'enregistrement vidéo de Mentra Live avant de synchroniser.</string>
+    <string name="mentra_sync_session_busy">Arrêtez %1$s avant de synchroniser la galerie Mentra Live.</string>
+    <string name="mentra_sync_permission_required">L\'autorisation Appareils à proximité ou Localisation est requise pour rejoindre le point d\'accès de Mentra Live.</string>
+    <string name="mentra_sync_complete">Synchronisation Mentra Live terminée : %1$d nouveaux, %2$d déjà sur ce téléphone.</string>
+    <string name="mentra_sync_complete_with_failures">Synchronisation Mentra Live : %1$d nouveaux, %2$d déjà sur ce téléphone, %3$d échecs.</string>
+    <string name="mentra_sync_deleted">%1$d fichiers sur %2$d supprimés des lunettes.</string>
+    <string name="mentra_sync_failed">Échec de la synchronisation Mentra Live : %1$s</string>
+    <string name="mentra_sync_delete_title">Supprimer des lunettes ?</string>
+    <string name="mentra_sync_delete_message">%1$d fichiers sont maintenant sur ce téléphone. Les supprimer des lunettes pour libérer de l\'espace ?</string>
+    <string name="mentra_sync_delete_confirm">Supprimer</string>
+    <string name="mentra_sync_delete_keep">Conserver</string>
+</resources>

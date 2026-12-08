@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_bind_auto_camera_glasses">HeyCyan / AQC / EyeVue / TuneBuds / MoYoung</string>
+    <string name="device_bind_auto_camera_glasses_hint">Choisissez le protocole manuellement à l'écran suivant</string>
+    <string name="device_bind_unnamed_device">Appareil Bluetooth</string>
+    <string name="device_bind_signal">Signal : %1$d dBm</string>
+    <string name="device_bind_manual_protocol_title">Choisir le protocole des lunettes</string>
+    <string name="device_bind_manual_protocol_hint">Sélectionnez le protocole exact de cet appareil. Vous pouvez refaire l'association pour le changer.</string>
+</resources>

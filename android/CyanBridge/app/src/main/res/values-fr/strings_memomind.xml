@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="memomind_panel_description">MemoMind se connecte via Bluetooth Classic. Associez d\'abord les lunettes dans les paramètres Bluetooth d\'Android et forcez l\'arrêt de l\'application MemoMind officielle : les lunettes n\'acceptent qu\'une connexion d\'application à la fois. Les questions par bouton nécessitent que le plugin Web Bridge s\'exécute sur les lunettes.</string>
+    <string name="memomind_clear_display">Effacer l\'affichage</string>
+    <string name="memomind_test_microphone">Tester le microphone</string>
+    <string name="memomind_forward_notifications_on">Transfert des notifications en cours</string>
+    <string name="memomind_forward_notifications_off">Transférer les notifications</string>
+    <string name="memomind_detail">Modèle %1$s  Firmware %2$s</string>
+    <string name="memomind_test_notification_title">CyanBridge</string>
+    <string name="memomind_test_notification_body">La connexion à MemoMind fonctionne.</string>
+    <string name="memomind_test_text">CyanBridge est connecté à MemoMind.\nLes réponses de l\'assistant et le texte des plugins s\'affichent ici.</string>
+    <string name="memomind_microphone_listening">Microphone : écoute pendant 3 secondes…</string>
+    <string name="memomind_microphone_result">Microphone : %1$d trames Opus, niveau de crête %2$d %%</string>
+    <string name="memomind_microphone_failed">Échec du test du microphone : %1$s</string>
+    <string name="memomind_microphone_busy">Le microphone est utilisé par %1$s</string>
+    <string name="memomind_select_first">Sélectionnez d\'abord des lunettes MemoMind depuis Rechercher</string>
+    <string name="memomind_connecting_toast">Connexion à MemoMind. Forcez l\'arrêt de l\'application MemoMind officielle pendant l\'utilisation de CyanBridge.</string>
+    <string name="memomind_pair_first_title">Associez d\'abord MemoMind dans Android</string>
+    <string name="memomind_pair_first_message">MemoMind communique via Bluetooth Classic (SPP). Associez les lunettes dans les paramètres Bluetooth d\'Android, puis forcez l\'arrêt de l\'application MemoMind officielle, qui détient la seule connexion d\'application.</string>
+    <string name="memomind_bluetooth_settings">Paramètres Bluetooth</string>
+    <string name="memomind_connect_anyway">Se connecter quand même</string>
+    <string name="memomind_notification_access_needed">Autorisez l\'accès de CyanBridge aux notifications pour transférer les notifications du téléphone vers MemoMind.</string>
+    <string name="memomind_no_camera">Indisponible pour MemoMind : l\'appareil n\'a pas de caméra.</string>
+    <string name="memomind_no_onboard_audio">Indisponible pour MemoMind : l\'appareil n\'a pas de stockage audio embarqué.</string>
+    <string name="memomind_live_caption_description">Sous-titre la parole en direct et affiche le texte sur l\'affichage tête haute de votre MemoMind.</string>
+    <string name="memomind_translator_description">Traduit en continu la parole en direct et affiche les sous-titres traduits sur l\'affichage tête haute de votre MemoMind.</string>
+</resources>

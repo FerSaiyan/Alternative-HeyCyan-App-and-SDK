@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_display_status_connected">Conectado - %1$s</string>
+    <string name="mentra_display_status_connecting">Conectando a %1$s…</string>
+    <string name="mentra_display_status_disconnected">%1$s desconectado</string>
+    <string name="mentra_display_connecting">Procurando seu %1$s para conectar.</string>
+    <string name="mentra_display_connect_failed">Não foi possível conectar a %1$s: %2$s</string>
+    <string name="mentra_display_not_found">%1$s não encontrado. Ligue os óculos, feche outros apps que os usam e tente de novo.</string>
+    <string name="mentra_display_several_found">Há mais de um %1$s por perto. Desligue os outros e tente de novo.</string>
+    <string name="mentra_display_reconnect_busy">%1$s já está conectado ou conectando.</string>
+    <string name="mentra_display_battery">Bateria de %1$s: %2$d%%</string>
+    <string name="mentra_display_battery_unknown">%1$s ainda não informou a bateria.</string>
+    <string name="mentra_display_panel_description">As respostas do assistente, os plugins e as notificações do celular encaminhadas aparecem nos óculos.</string>
+    <string name="mentra_display_show_test_text">Mostrar texto de teste</string>
+    <string name="mentra_display_clear_display">Limpar tela</string>
+    <string name="mentra_display_forward_notifications_on">Encaminhando notificações</string>
+    <string name="mentra_display_forward_notifications_off">Encaminhar notificações</string>
+    <string name="mentra_display_test_text">O CyanBridge está conectado a %1$s.\nAs respostas do assistente e as notificações aparecem aqui.</string>
+    <string name="mentra_display_notification_access_needed">Permita que o CyanBridge acesse as notificações para encaminhar as notificações do celular a %1$s.</string>
+</resources>

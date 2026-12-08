@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="walking_aid_periodic_photos">Периодические фото</string>
+    <string name="walking_aid_heycyan_video">Непрерывное видео HeyCyan</string>
+    <string name="walking_aid_eyevue_video">Непрерывное видео EyeVue</string>
+    <string name="walking_aid_meta_video">Непрерывное видео Meta Ray-Ban</string>
+    <string name="walking_aid_mentra_video">Непрерывное видео Mentra Live</string>
+    <string name="walking_aid_tunebuds_video">Непрерывное видео TuneBuds</string>
+    <string name="walking_aid_video_source_help">Выберите источник камеры, затем включите «Помощник ходьбы». Перед сменой источника остановите «Помощник ходьбы». Живое видео обрабатывается YOLO локально по последнему кадру; интервал фото относится только к периодическим фото.</string>
+    <string name="walking_aid_meta_setup_title">Настройка камеры очков Meta</string>
+    <string name="walking_aid_meta_setup_message">Подключите очки, зарегистрируйте CyanBridge и разрешите доступ к камере в настройке Meta. Затем вернитесь сюда и включите «Помощник ходьбы».</string>
+    <string name="walking_aid_open_meta_setup">Открыть настройку Meta</string>
+    <string name="walking_aid_wifi_permission_title">Разрешите видео по Wi-Fi с очков</string>
+    <string name="walking_aid_wifi_permission_message">Для получения непрерывного видео с очков EyeVue, HeyCyan, Mentra Live или TuneBuds нужно разрешение «Устройства Wi-Fi поблизости» (или «Местоположение» в старых версиях Android).</string>
+    <string name="walking_aid_bluetooth_permission_title">Разрешите Bluetooth для очков</string>
+    <string name="walking_aid_bluetooth_permission_message">Для подключения к камере очков нужно разрешение «Устройства поблизости».</string>
+    <string name="walking_aid_grant_permission">Выдать разрешение</string>
+    <string name="walking_aid_permission_required">Нужно разрешение</string>
+    <string name="walking_aid_permission_required_message">Выдайте запрошенное разрешение, чтобы использовать «Помощник ходьбы» с вашими очками.</string>
+    <string name="walking_aid_open_app_settings">Открыть настройки приложения</string>
+    <string name="walking_aid_try_again">Повторить</string>
+    <string name="walking_aid_stopped">«Помощник ходьбы» остановлен</string>
+</resources>

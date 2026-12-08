@@ -69,4 +69,13 @@
     <string name="translator_two_way_needs_android13">Benötigt Android 13 oder neuer.</string>
     <string name="translator_two_way_needs_recognizer">Benötigt Spracherkennung auf dem Gerät für beide Sprachen.</string>
     <string name="translator_two_way_needs_language">Wähle ihre Sprache (automatische Erkennung aus).</string>
+    <string name="onboarding_device_ram">Dieses Gerät: %.1f GB RAM</string>
+    <string name="onboarding_ram_warning_title">Begrenzter Speicher</string>
+    <string name="onboarding_ram_limited">Dieses Gerät hat %.1f GB RAM. Es werden nur kompakte lokale KI-Modelle empfohlen; größere Modelle können langsam sein oder unerwartet schließen.</string>
+    <string name="onboarding_ram_too_low">Dieses Gerät hat nur %.1f GB RAM. Lokale KI benötigt mindestens 4 GB, daher ist derzeit kein lokales Modell kompatibel. Sie können fortfahren und später einen Cloud- oder Remote-Anbieter einrichten.</string>
+    <string name="onboarding_bluetooth_skip_title">Ohne Bluetooth fortfahren?</string>
+    <string name="onboarding_bluetooth_skip_body">Sie können diese Berechtigung später erteilen. Bis dahin kann CyanBridge Ihre Brille nicht finden, koppeln oder verbinden.</string>
+    <string name="onboarding_bluetooth_skip_confirm">Trotzdem fortfahren</string>
+    <string name="onboarding_bluetooth_skip_cancel">Zurück</string>
+    <string name="onboarding_find_glasses">Verfügbare Brillen suchen</string>
 </resources>

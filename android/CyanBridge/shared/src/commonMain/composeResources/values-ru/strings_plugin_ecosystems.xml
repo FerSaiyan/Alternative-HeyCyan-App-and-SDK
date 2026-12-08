@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugins_ecosystem_memomind_title">Веб-плагины MemoMind</string>
+    <string name="plugins_ecosystem_memomind_body">Веб-плагины, созданные с помощью MemoMind PhoneSDK (.mmpkg). CyanBridge запускает их в песочнице только с разрешёнными вами правами.</string>
+    <string name="plugins_ecosystem_mentra_title">Мини-приложения Mentra</string>
+    <string name="plugins_ecosystem_mentra_body">Мини-приложения из Mentra Miniapp Store или по URL разработчика отображаются на дисплее ваших очков. Субтитры и телесуфлёр работают; функции, требующие облака Mentra, недоступны.</string>
+    <string name="plugins_ecosystem_experimental">Экспериментально</string>
+    <string name="plugins_ecosystem_open">Открыть</string>
+    <string name="plugins_ecosystem_enable">Включить мини-приложения Mentra</string>
+    <string name="plugins_ecosystem_installed">Установлено: %1$d</string>
+</resources>

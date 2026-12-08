@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_bind_auto_camera_glasses">HeyCyan / AQC / EyeVue / TuneBuds / MoYoung</string>
+    <string name="device_bind_auto_camera_glasses_hint">Выберите протокол вручную на следующем экране</string>
+    <string name="device_bind_unnamed_device">Устройство Bluetooth</string>
+    <string name="device_bind_signal">Сигнал: %1$d дБм</string>
+    <string name="device_bind_manual_protocol_title">Выберите протокол очков</string>
+    <string name="device_bind_manual_protocol_hint">Выберите точный протокол для этого устройства. Чтобы изменить его, можно выполнить сопряжение заново.</string>
+</resources>

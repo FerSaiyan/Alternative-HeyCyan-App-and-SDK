@@ -69,4 +69,13 @@
     <string name="meta_setup_path_label">Conexión con Meta AI: %1$s</string>
     <string name="meta_setup_path_developer_mode">modo de desarrollador</string>
     <string name="meta_setup_path_release_channel">tester invitado (canal de versión)</string>
+    <string name="device_bind_pair_meta">Meta-Brille koppeln</string>
+    <string name="onboarding_language_selector_label">Sprache</string>
+    <string name="onboarding_benefit_bridge_title">Eine Brücke</string>
+    <string name="onboarding_benefit_bridge_body">Unterstützte Smart Glasses an einem Ort verbinden.</string>
+    <string name="onboarding_benefit_ai_title">KI ganz in der Nähe</string>
+    <string name="onboarding_benefit_ai_body">Nutzen Sie lokale Intelligenz und behalten Sie die Kontrolle über Ihre Daten.</string>
+    <string name="onboarding_benefit_capture_title">Den Moment festhalten</string>
+    <string name="onboarding_benefit_capture_body">Verwandeln Sie Fotos, Audio und Ideen in nützliche Erinnerungen.</string>
+    <string name="onboarding_duration_note">Etwa 2 Minuten · Sie behalten die Kontrolle</string>
 </resources>

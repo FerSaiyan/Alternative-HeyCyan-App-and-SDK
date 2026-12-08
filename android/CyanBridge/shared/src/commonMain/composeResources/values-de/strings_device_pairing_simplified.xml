@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_bind_auto_camera_glasses">HeyCyan / AQC / EyeVue / TuneBuds / MoYoung</string>
+    <string name="device_bind_auto_camera_glasses_hint">Wählen Sie das Protokoll auf dem nächsten Bildschirm manuell aus</string>
+    <string name="device_bind_unnamed_device">Bluetooth-Gerät</string>
+    <string name="device_bind_signal">Signal: %1$d dBm</string>
+    <string name="device_bind_manual_protocol_title">Brillenprotokoll auswählen</string>
+    <string name="device_bind_manual_protocol_hint">Wählen Sie das genaue Protokoll für dieses Gerät aus. Sie können die Kopplung erneut durchführen, um es zu ändern.</string>
+</resources>

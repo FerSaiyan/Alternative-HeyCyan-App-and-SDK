@@ -1,0 +1,8 @@
+/* Permission texts shown by iOS (Info.plist usage descriptions). */
+"NSBluetoothAlwaysUsageDescription" = "CyanBridge utilise le Bluetooth pour trouver vos lunettes et communiquer avec elles.";
+"NSLocalNetworkUsageDescription" = "CyanBridge se connecte à vos lunettes via leur réseau Wi-Fi local de transfert.";
+"NSLocationWhenInUseUsageDescription" = "CyanBridge utilise votre position pour vous donner la météo quand vous la demandez et pour vérifier la connexion Wi-Fi des lunettes.";
+"NSMicrophoneUsageDescription" = "CyanBridge utilise le micro pour les questions vocales et les conversations Live que vous lancez, avec vos lunettes ou votre iPhone.";
+"NSSpeechRecognitionUsageDescription" = "CyanBridge transcrit en texte vos questions orales et ce que le micro des lunettes entend pour les sous-titres et les notes.";
+"NSPhotoLibraryUsageDescription" = "CyanBridge vous permet de joindre des photos aux discussions.";
+"NSPhotoLibraryAddUsageDescription" = "CyanBridge enregistre dans votre photothèque les photos et vidéos importées de vos lunettes.";

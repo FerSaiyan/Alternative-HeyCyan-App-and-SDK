@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="customization_title">Настройка очков</string>
+    <string name="customization_subtitle">Свои звуки, светодиод, звук затвора и слово активации</string>
+    <string name="customization_upgrade">Смотреть Standard и Max</string>
+    <string name="customization_refresh">Проверить очки снова</string>
+    <string name="customization_tones">Звуки</string>
+    <string name="customization_tones_hint">Выберите аудиофайл для любого звука, который хотите заменить. Остальные оставьте как есть. В очках помещаются только короткие звуки, поэтому длинные будут обрезаны.</string>
+    <string name="customization_choose_file">Выбрать файл</string>
+    <string name="customization_remove">Убрать</string>
+    <string name="customization_options">Параметры</string>
+    <string name="customization_disable_led">Отключить светодиод записи</string>
+    <string name="customization_mute_shutter">Отключить звук затвора</string>
+    <string name="customization_wake_word">Слово активации</string>
+    <string name="customization_wake_phrase">Фраза активации (необязательно)</string>
+    <string name="customization_wake_language">Язык</string>
+    <string name="customization_wake_guidance">Наденьте очки. Каждый образец записывается около 3 секунд через микрофон очков. Произнесите фразу один раз на образец, в тихой комнате, так, как вы будете её использовать.</string>
+    <string name="customization_record">Записать образец</string>
+    <string name="customization_stop">Стоп</string>
+    <string name="customization_samples">Образцов: %1$d (нужно от %2$d до %3$d)</string>
+    <string name="customization_sample_row">Образец %1$d · %2$s с · пик %3$d дБFS</string>
+    <string name="customization_delete">Удалить</string>
+    <string name="customization_consent">Я соглашаюсь, что мои записи и файлы будут загружены для сборки этой прошивки и удалены после отправки сборки по электронной почте или после отклонения запроса. Если CyanBridge ещё не знает версию прошивки моих очков, я соглашаюсь, что запрос может быть рассмотрен, а сборка выполнена на той же или более новой официальной версии прошивки для моей модели; установка пользовательской прошивки тогда обновит мои очки до этой версии. Пока версия рассматривается, мои записи хранятся не более 30 дней (версия согласия %1$s). Я устанавливаю прошивку на свой страх и риск.</string>
+    <string name="customization_submit">Отправить настройку</string>
+    <string name="customization_builds">Ваши сборки</string>
+    <string name="customization_no_builds">Сборок пока нет.</string>
+    <string name="customization_cancel_build">Отмена</string>
+    <string name="customization_install">Установить пользовательскую прошивку</string>
+    <string name="customization_install_hint">Когда придёт письмо, сохраните вложение и установите его здесь.</string>
+    <string name="customization_request_code">Код запроса: %1$s</string>
+    <string name="customization_mic_level">Уровень микрофона</string>
+</resources>

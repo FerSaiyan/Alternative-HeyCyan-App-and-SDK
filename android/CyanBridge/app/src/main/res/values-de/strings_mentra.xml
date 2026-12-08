@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_status_connected">Verbunden – %1$s</string>
+    <string name="mentra_status_connecting">Verbindung mit Mentra Live wird hergestellt…</string>
+    <string name="mentra_status_disconnected">Mentra Live getrennt</string>
+    <string name="mentra_connecting">Verbindung mit Mentra Live wird hergestellt.</string>
+    <string name="mentra_connect_failed">Verbindung mit Mentra Live nicht möglich: %1$s</string>
+    <string name="mentra_reconnect_busy">Mentra Live ist bereits verbunden oder verbindet sich gerade.</string>
+    <string name="mentra_not_ready">Verbinden Sie zuerst Mentra Live.</string>
+    <string name="mentra_photo_saved">Foto auf der Mentra-Live-Brille gespeichert.</string>
+    <string name="mentra_photo_failed">Mentra-Live-Foto fehlgeschlagen: %1$s</string>
+    <string name="mentra_video_started">Mentra Live nimmt ein Video auf.</string>
+    <string name="mentra_video_stopped">Mentra-Live-Video auf der Brille gespeichert.</string>
+    <string name="mentra_video_failed">Mentra-Live-Video fehlgeschlagen: %1$s</string>
+    <string name="mentra_no_audio_recording">Mentra Live hat keine interne Audioaufnahme. Verwenden Sie stattdessen die Meeting-Aufnahme.</string>
+    <string name="mentra_media_count">Mentra-Live-Galerie: %1$d Fotos, %2$d Videos</string>
+    <string name="mentra_battery">Mentra-Live-Akku: %1$d%%</string>
+    <string name="mentra_battery_charging">Mentra-Live-Akku: %1$d%% (wird geladen)</string>
+    <string name="mentra_battery_unknown">Mentra Live hat den Akkustand noch nicht gemeldet.</string>
+    <string name="mentra_version">Mentra-Live-Firmware %1$s</string>
+    <string name="mentra_time_synced">Mentra-Live-Uhr synchronisiert.</string>
+    <string name="mentra_volume">Mentra-Live-Lautstärke: %1$d von 15</string>
+    <string name="mentra_request_failed">Mentra Live hat nicht geantwortet: %1$s</string>
+</resources>

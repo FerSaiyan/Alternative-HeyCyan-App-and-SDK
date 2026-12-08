@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_live_preview_title">Fotocamera Mentra Live</string>
+    <string name="mentra_live_preview_description">Trasmette la fotocamera degli occhiali a questo telefono. Mentra Live attiva il proprio hotspot e il telefono vi si collega, a meno che entrambi non siano già sulla stessa rete Wi-Fi. Senza audio.</string>
+    <string name="mentra_live_preview_needs_android_10">L\'anteprima di Mentra Live richiede Android 10 o successivo.</string>
+    <string name="mentra_live_preview_busy">Mentra Live è occupato con %1$s. Fermalo prima.</string>
+    <string name="mentra_live_preview_broadcasting">Interrompi la trasmissione prima di avviare l\'anteprima.</string>
+    <string name="mentra_broadcast_open">Trasmetti al mio server</string>
+    <string name="mentra_broadcast_dashboard_status">Trasmissione verso %1$s</string>
+    <string name="mentra_broadcast_title">Trasmissione Mentra Live</string>
+    <string name="mentra_broadcast_intro">Mentra Live trasmette fotocamera e microfono direttamente al tuo server RTMP o SRT tramite il Wi-Fi degli occhiali. Gli occhiali richiedono una rete Wi-Fi con internet; questo telefono si limita ad avviare, controllare e fermare la trasmissione.</string>
+    <string name="mentra_broadcast_url_label">URL del server</string>
+    <string name="mentra_broadcast_url_hint">rtmp://server/app/stream-key o srt://server:port</string>
+    <string name="mentra_broadcast_start">Avvia trasmissione</string>
+    <string name="mentra_broadcast_stop">Ferma trasmissione</string>
+    <string name="mentra_broadcast_close">Chiudi</string>
+    <string name="mentra_broadcast_wifi">Wi-Fi degli occhiali: %1$s</string>
+    <string name="mentra_broadcast_wifi_none">Wi-Fi degli occhiali: non connesso</string>
+    <string name="mentra_broadcast_wifi_setup">Configura il Wi-Fi degli occhiali</string>
+    <string name="mentra_broadcast_destination">Destinazione: %1$s</string>
+    <string name="mentra_broadcast_video">Video: %1$s</string>
+    <string name="mentra_broadcast_stats">Ora: %1$s</string>
+    <string name="mentra_broadcast_audio_on">Audio: microfono degli occhiali</string>
+    <string name="mentra_broadcast_audio_off">Audio: disattivato (un\'altra registrazione sta usando il microfono)</string>
+    <string name="mentra_broadcast_phase_idle">Nessuna trasmissione</string>
+    <string name="mentra_broadcast_phase_starting">Avvio…</string>
+    <string name="mentra_broadcast_phase_live">In diretta</string>
+    <string name="mentra_broadcast_phase_reconnecting">Riconnessione…</string>
+    <string name="mentra_broadcast_phase_stopping">Arresto…</string>
+    <string name="mentra_broadcast_phase_stopped">Fermata</string>
+    <string name="mentra_broadcast_phase_failed">Non riuscita</string>
+    <string name="mentra_broadcast_status">Stato: %1$s</string>
+    <string name="mentra_broadcast_url_empty">Inserisci l\'URL del tuo server.</string>
+    <string name="mentra_broadcast_url_scheme">Usa un URL rtmp://, rtmps:// o srt://.</string>
+    <string name="mentra_broadcast_url_host">L\'URL non contiene il nome del server.</string>
+    <string name="mentra_broadcast_url_local">Gli occhiali non possono raggiungere localhost. Usa l\'indirizzo di rete del tuo server.</string>
+    <string name="mentra_broadcast_url_path">Gli URL RTMP richiedono un\'app e una chiave di stream, ad esempio rtmp://server/live/key.</string>
+    <string name="mentra_broadcast_url_port">Gli URL SRT richiedono una porta, ad esempio srt://server:8890.</string>
+    <string name="mentra_broadcast_not_ready">Connetti prima Mentra Live.</string>
+    <string name="mentra_broadcast_no_wifi">Connetti prima Mentra Live a una rete Wi-Fi con internet.</string>
+    <string name="mentra_broadcast_firmware_update">Mentra Live sta aggiornando il firmware.</string>
+    <string name="mentra_broadcast_busy">Gli occhiali sono occupati con %1$s. Fermalo prima.</string>
+    <string name="mentra_broadcast_already_active">Una trasmissione è già in corso.</string>
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_display_status_connected">Connecté - %1$s</string>
+    <string name="mentra_display_status_connecting">Connexion à %1$s…</string>
+    <string name="mentra_display_status_disconnected">%1$s déconnecté</string>
+    <string name="mentra_display_connecting">Recherche de votre %1$s pour la connexion.</string>
+    <string name="mentra_display_connect_failed">Impossible de se connecter à %1$s : %2$s</string>
+    <string name="mentra_display_not_found">%1$s introuvable. Allumez les lunettes, fermez les autres applications qui les utilisent et réessayez.</string>
+    <string name="mentra_display_several_found">Plus d\'un %1$s se trouve à proximité. Éteignez les autres et réessayez.</string>
+    <string name="mentra_display_reconnect_busy">%1$s est déjà connecté ou en cours de connexion.</string>
+    <string name="mentra_display_battery">Batterie de %1$s : %2$d %%</string>
+    <string name="mentra_display_battery_unknown">%1$s n\'a pas encore indiqué son niveau de batterie.</string>
+    <string name="mentra_display_panel_description">Les réponses de l\'assistant, les plugins et les notifications transférées du téléphone s\'affichent sur les lunettes.</string>
+    <string name="mentra_display_show_test_text">Afficher le texte de test</string>
+    <string name="mentra_display_clear_display">Effacer l\'affichage</string>
+    <string name="mentra_display_forward_notifications_on">Transfert des notifications en cours</string>
+    <string name="mentra_display_forward_notifications_off">Transférer les notifications</string>
+    <string name="mentra_display_test_text">CyanBridge est connecté à %1$s.\nLes réponses de l\'assistant et les notifications s\'affichent ici.</string>
+    <string name="mentra_display_notification_access_needed">Autorisez l\'accès de CyanBridge aux notifications pour transférer les notifications du téléphone vers %1$s.</string>
+</resources>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_status_connected">연결됨 - %1$s</string>
+    <string name="mentra_status_connecting">Mentra Live에 연결하는 중…</string>
+    <string name="mentra_status_disconnected">Mentra Live 연결 끊김</string>
+    <string name="mentra_connecting">Mentra Live에 연결하는 중입니다.</string>
+    <string name="mentra_connect_failed">Mentra Live에 연결할 수 없습니다: %1$s</string>
+    <string name="mentra_reconnect_busy">Mentra Live가 이미 연결되었거나 연결 중입니다.</string>
+    <string name="mentra_not_ready">먼저 Mentra Live를 연결하세요.</string>
+    <string name="mentra_photo_saved">Mentra Live 안경에 사진이 저장되었습니다.</string>
+    <string name="mentra_photo_failed">Mentra Live 사진 촬영 실패: %1$s</string>
+    <string name="mentra_video_started">Mentra Live가 동영상을 녹화 중입니다.</string>
+    <string name="mentra_video_stopped">Mentra Live 동영상이 안경에 저장되었습니다.</string>
+    <string name="mentra_video_failed">Mentra Live 동영상 녹화 실패: %1$s</string>
+    <string name="mentra_no_audio_recording">Mentra Live에는 내장 오디오 녹음 기능이 없습니다. 대신 회의 캡처를 사용하세요.</string>
+    <string name="mentra_media_count">Mentra Live 갤러리: 사진 %1$d장, 동영상 %2$d개</string>
+    <string name="mentra_battery">Mentra Live 배터리: %1$d%%</string>
+    <string name="mentra_battery_charging">Mentra Live 배터리: %1$d%% (충전 중)</string>
+    <string name="mentra_battery_unknown">Mentra Live가 아직 배터리 정보를 보고하지 않았습니다.</string>
+    <string name="mentra_version">Mentra Live 펌웨어 %1$s</string>
+    <string name="mentra_time_synced">Mentra Live 시계가 동기화되었습니다.</string>
+    <string name="mentra_volume">Mentra Live 볼륨: 15 중 %1$d</string>
+    <string name="mentra_request_failed">Mentra Live가 응답하지 않았습니다: %1$s</string>
+</resources>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_status_connected">Connecté - %1$s</string>
+    <string name="mentra_status_connecting">Connexion à Mentra Live…</string>
+    <string name="mentra_status_disconnected">Mentra Live déconnecté</string>
+    <string name="mentra_connecting">Connexion à Mentra Live.</string>
+    <string name="mentra_connect_failed">Impossible de se connecter à Mentra Live : %1$s</string>
+    <string name="mentra_reconnect_busy">Mentra Live est déjà connecté ou en cours de connexion.</string>
+    <string name="mentra_not_ready">Connectez d\'abord Mentra Live.</string>
+    <string name="mentra_photo_saved">Photo enregistrée sur les lunettes Mentra Live.</string>
+    <string name="mentra_photo_failed">Échec de la photo Mentra Live : %1$s</string>
+    <string name="mentra_video_started">Mentra Live enregistre une vidéo.</string>
+    <string name="mentra_video_stopped">Vidéo Mentra Live enregistrée sur les lunettes.</string>
+    <string name="mentra_video_failed">Échec de la vidéo Mentra Live : %1$s</string>
+    <string name="mentra_no_audio_recording">Mentra Live n\'a pas d\'enregistrement audio embarqué. Utilisez plutôt la capture de réunion.</string>
+    <string name="mentra_media_count">Galerie Mentra Live : %1$d photos, %2$d vidéos</string>
+    <string name="mentra_battery">Batterie de Mentra Live : %1$d %%</string>
+    <string name="mentra_battery_charging">Batterie de Mentra Live : %1$d %% (en charge)</string>
+    <string name="mentra_battery_unknown">Mentra Live n\'a pas encore indiqué son niveau de batterie.</string>
+    <string name="mentra_version">Firmware Mentra Live %1$s</string>
+    <string name="mentra_time_synced">Horloge de Mentra Live synchronisée.</string>
+    <string name="mentra_volume">Volume de Mentra Live : %1$d sur 15</string>
+    <string name="mentra_request_failed">Mentra Live n\'a pas répondu : %1$s</string>
+</resources>

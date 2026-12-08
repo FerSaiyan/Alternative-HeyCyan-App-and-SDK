@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_sync_starting">Mentra Live 갤러리 다운로드를 시작하는 중…</string>
+    <string name="mentra_sync_needs_android_10">Mentra Live 갤러리를 다운로드하려면 Android 10 이상이 필요합니다.</string>
+    <string name="mentra_sync_stop_recording">동기화하기 전에 Mentra Live 동영상 녹화를 중지하세요.</string>
+    <string name="mentra_sync_session_busy">Mentra Live 갤러리를 동기화하기 전에 %1$s을(를) 중지하세요.</string>
+    <string name="mentra_sync_permission_required">Mentra Live 핫스팟에 연결하려면 주변 기기 또는 위치 권한이 필요합니다.</string>
+    <string name="mentra_sync_complete">Mentra Live 동기화 완료: 신규 %1$d개, 이미 이 휴대전화에 있음 %2$d개.</string>
+    <string name="mentra_sync_complete_with_failures">Mentra Live 동기화: 신규 %1$d개, 이미 이 휴대전화에 있음 %2$d개, 실패 %3$d개.</string>
+    <string name="mentra_sync_deleted">안경에서 파일 %2$d개 중 %1$d개를 삭제했습니다.</string>
+    <string name="mentra_sync_failed">Mentra Live 동기화 실패: %1$s</string>
+    <string name="mentra_sync_delete_title">안경에서 삭제할까요?</string>
+    <string name="mentra_sync_delete_message">파일 %1$d개가 이 휴대전화에 저장되었습니다. 공간을 확보하려면 안경에서 삭제하시겠습니까?</string>
+    <string name="mentra_sync_delete_confirm">삭제</string>
+    <string name="mentra_sync_delete_keep">유지</string>
+</resources>

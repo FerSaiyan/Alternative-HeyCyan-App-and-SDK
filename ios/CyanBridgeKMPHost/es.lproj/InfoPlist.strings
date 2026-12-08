@@ -1,0 +1,8 @@
+/* Permission texts shown by iOS (Info.plist usage descriptions). */
+"NSBluetoothAlwaysUsageDescription" = "CyanBridge usa Bluetooth para encontrar tus gafas y comunicarse con ellas.";
+"NSLocalNetworkUsageDescription" = "CyanBridge se conecta a tus gafas a través de su red Wi-Fi local de transferencia.";
+"NSLocationWhenInUseUsageDescription" = "CyanBridge usa tu ubicación para decirte el tiempo cuando lo preguntas y para comprobar la conexión Wi-Fi de las gafas.";
+"NSMicrophoneUsageDescription" = "CyanBridge usa el micrófono para las preguntas por voz y las conversaciones Live que inicias, con tus gafas o con el iPhone.";
+"NSSpeechRecognitionUsageDescription" = "CyanBridge convierte en texto tus preguntas habladas y lo que oye el micrófono de las gafas para subtítulos y notas.";
+"NSPhotoLibraryUsageDescription" = "CyanBridge te permite adjuntar fotos a los chats.";
+"NSPhotoLibraryAddUsageDescription" = "CyanBridge guarda en tu fototeca las fotos y los vídeos importados de tus gafas.";

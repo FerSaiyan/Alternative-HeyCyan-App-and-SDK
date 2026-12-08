@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_display_status_connected">已连接 - %1$s</string>
+    <string name="mentra_display_status_connecting">正在连接 %1$s…</string>
+    <string name="mentra_display_status_disconnected">%1$s 已断开连接</string>
+    <string name="mentra_display_connecting">正在查找你的 %1$s 以进行连接。</string>
+    <string name="mentra_display_connect_failed">无法连接 %1$s：%2$s</string>
+    <string name="mentra_display_not_found">未找到 %1$s。请打开眼镜，关闭其他使用眼镜的应用，然后重试。</string>
+    <string name="mentra_display_several_found">附近有多台 %1$s。请关闭其他设备后重试。</string>
+    <string name="mentra_display_reconnect_busy">%1$s 已连接或正在连接。</string>
+    <string name="mentra_display_battery">%1$s 电量：%2$d%%</string>
+    <string name="mentra_display_battery_unknown">%1$s 尚未报告电量。</string>
+    <string name="mentra_display_panel_description">助手回答、插件和转发的手机通知会显示在眼镜上。</string>
+    <string name="mentra_display_show_test_text">显示测试文字</string>
+    <string name="mentra_display_clear_display">清除显示</string>
+    <string name="mentra_display_forward_notifications_on">正在转发通知</string>
+    <string name="mentra_display_forward_notifications_off">转发通知</string>
+    <string name="mentra_display_test_text">CyanBridge 已连接到 %1$s。\n助手回答和通知会显示在这里。</string>
+    <string name="mentra_display_notification_access_needed">请允许 CyanBridge 访问通知，以便将手机通知转发到 %1$s。</string>
+</resources>

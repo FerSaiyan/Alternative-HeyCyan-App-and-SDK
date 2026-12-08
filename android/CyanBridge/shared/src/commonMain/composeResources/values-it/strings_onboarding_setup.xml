@@ -15,4 +15,20 @@
     <string name="onboarding_optional_features_desc">AutoDiary, Auto Audio, Local Agent e Pro sono opzionali. Attivali da Plugin quando vuoi.</string>
     <string name="onboarding_optional_features_details">Ogni plugin chiede solo i permessi necessari, quando lo attivi.</string>
     <string name="onboarding_voice_details">Il microfono si usa quando fai una domanda, dici la parola di attivazione o registri una riunione. Il riconoscimento vocale di Apple trasforma le tue parole in testo. Puoi consentirlo anche più tardi.</string>
+    <string name="onboarding_device_ram">Questo dispositivo: %1$s GB di RAM</string>
+    <string name="onboarding_ram_warning_title">Memoria limitata</string>
+    <string name="onboarding_bluetooth_skip_title">Continuare senza Bluetooth?</string>
+    <string name="onboarding_bluetooth_skip_body">Puoi concedere questo permesso più tardi. Fino ad allora, CyanBridge non potrà trovare i tuoi occhiali, associarli né connettersi a essi.</string>
+    <string name="onboarding_bluetooth_skip_confirm">Continua comunque</string>
+    <string name="onboarding_bluetooth_skip_cancel">Indietro</string>
+    <string name="onboarding_find_glasses">Trova occhiali disponibili</string>
+    <string name="onboarding_duration_note_short">Circa 1 minuto · Hai sempre il controllo</string>
+    <string name="onboarding_voice_title">Chiedi a voce</string>
+    <string name="onboarding_voice_desc">Fai domande a voce tramite gli occhiali o il telefono.</string>
+    <string name="onboarding_voice_allowed">Microfono e riconoscimento vocale consentiti</string>
+    <string name="onboarding_voice_denied">Microfono e riconoscimento vocale non consentiti</string>
+    <string name="onboarding_allow_voice">Consenti microfono e riconoscimento vocale</string>
+    <string name="onboarding_open_ios_settings">Apri Impostazioni</string>
+    <string name="onboarding_model_none_title">Nessun modello sul dispositivo per ora</string>
+    <string name="onboarding_model_none_desc">Scarica o importa un modello, oppure connetti il tuo server, più tardi in Impostazioni.</string>
 </resources>

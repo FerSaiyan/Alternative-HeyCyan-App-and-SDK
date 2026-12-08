@@ -69,4 +69,13 @@
     <string name="meta_setup_path_label">Connessione Meta AI: %1$s</string>
     <string name="meta_setup_path_developer_mode">modalità sviluppatore</string>
     <string name="meta_setup_path_release_channel">tester invitato (canale di rilascio)</string>
+    <string name="device_bind_pair_meta">Associa occhiali Meta</string>
+    <string name="onboarding_language_selector_label">Lingua</string>
+    <string name="onboarding_benefit_bridge_title">Un solo ponte</string>
+    <string name="onboarding_benefit_bridge_body">Connetti gli occhiali smart supportati in un unico posto.</string>
+    <string name="onboarding_benefit_ai_title">Un'IA sempre vicina</string>
+    <string name="onboarding_benefit_ai_body">Usa l'intelligenza locale e mantieni il controllo dei tuoi dati.</string>
+    <string name="onboarding_benefit_capture_title">Cattura il momento</string>
+    <string name="onboarding_benefit_capture_body">Trasforma foto, audio e idee in ricordi utili.</string>
+    <string name="onboarding_duration_note">Circa 2 minuti · Hai sempre il controllo</string>
 </resources>

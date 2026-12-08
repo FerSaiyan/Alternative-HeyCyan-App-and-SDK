@@ -15,4 +15,20 @@
     <string name="onboarding_optional_features_desc">AutoDiary, Auto Audio, Local Agent et Pro sont facultatifs. Activez-les dans Plugins quand vous voulez.</string>
     <string name="onboarding_optional_features_details">Chaque plugin ne demande que les autorisations nécessaires, au moment où vous l'activez.</string>
     <string name="onboarding_voice_details">Le micro sert quand vous posez une question, dites le mot d'activation ou enregistrez une réunion. La reconnaissance vocale d'Apple transforme vos paroles en texte. Vous pouvez aussi l'autoriser plus tard.</string>
+    <string name="onboarding_device_ram">Cet appareil : %1$s Go de RAM</string>
+    <string name="onboarding_ram_warning_title">Mémoire limitée</string>
+    <string name="onboarding_bluetooth_skip_title">Continuer sans Bluetooth ?</string>
+    <string name="onboarding_bluetooth_skip_body">Vous pourrez accorder cette autorisation plus tard. D'ici là, CyanBridge ne pourra ni trouver vos lunettes, ni s'y associer, ni s'y connecter.</string>
+    <string name="onboarding_bluetooth_skip_confirm">Continuer quand même</string>
+    <string name="onboarding_bluetooth_skip_cancel">Retour</string>
+    <string name="onboarding_find_glasses">Rechercher des lunettes disponibles</string>
+    <string name="onboarding_duration_note_short">Environ 1 minute · Vous gardez le contrôle</string>
+    <string name="onboarding_voice_title">Posez vos questions à voix haute</string>
+    <string name="onboarding_voice_desc">Posez vos questions à la voix via vos lunettes ou votre téléphone.</string>
+    <string name="onboarding_voice_allowed">Le microphone et la reconnaissance vocale sont autorisés</string>
+    <string name="onboarding_voice_denied">Le microphone et la reconnaissance vocale n'ont pas été autorisés</string>
+    <string name="onboarding_allow_voice">Autoriser le microphone et la reconnaissance vocale</string>
+    <string name="onboarding_open_ios_settings">Ouvrir les Réglages</string>
+    <string name="onboarding_model_none_title">Aucun modèle sur l'appareil pour l'instant</string>
+    <string name="onboarding_model_none_desc">Téléchargez ou importez un modèle, ou connectez votre propre serveur, plus tard dans les Réglages.</string>
 </resources>

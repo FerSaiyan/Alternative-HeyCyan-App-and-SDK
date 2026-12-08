@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="walking_aid_periodic_photos">Foto periodiche</string>
+    <string name="walking_aid_heycyan_video">Video continuo HeyCyan</string>
+    <string name="walking_aid_eyevue_video">Video continuo EyeVue</string>
+    <string name="walking_aid_meta_video">Video continuo Meta Ray-Ban</string>
+    <string name="walking_aid_mentra_video">Video continuo Mentra Live</string>
+    <string name="walking_aid_tunebuds_video">Video continuo TuneBuds</string>
+    <string name="walking_aid_video_source_help">Seleziona una sorgente della fotocamera, poi attiva Walking Aid. Ferma Walking Aid prima di cambiare sorgente. Il video live esegue YOLO in locale sull\'ultimo fotogramma; l\'intervallo delle foto vale solo per le foto periodiche.</string>
+    <string name="walking_aid_meta_setup_title">Configura la fotocamera degli occhiali Meta</string>
+    <string name="walking_aid_meta_setup_message">Connetti gli occhiali, registra CyanBridge e autorizza la fotocamera nella configurazione Meta. Poi torna qui e attiva Walking Aid.</string>
+    <string name="walking_aid_open_meta_setup">Apri configurazione Meta</string>
+    <string name="walking_aid_wifi_permission_title">Consenti video Wi-Fi degli occhiali</string>
+    <string name="walking_aid_wifi_permission_message">Il permesso Dispositivi Wi-Fi nelle vicinanze (o Posizione nelle versioni Android meno recenti) è necessario per ricevere il video continuo dagli occhiali EyeVue, HeyCyan, Mentra Live o TuneBuds.</string>
+    <string name="walking_aid_bluetooth_permission_title">Consenti Bluetooth degli occhiali</string>
+    <string name="walking_aid_bluetooth_permission_message">Il permesso Dispositivi nelle vicinanze è necessario per connettersi alla fotocamera degli occhiali.</string>
+    <string name="walking_aid_grant_permission">Concedi permesso</string>
+    <string name="walking_aid_permission_required">Permesso necessario</string>
+    <string name="walking_aid_permission_required_message">Consenti il permesso richiesto per usare Walking Aid con i tuoi occhiali.</string>
+    <string name="walking_aid_open_app_settings">Apri impostazioni app</string>
+    <string name="walking_aid_try_again">Riprova</string>
+    <string name="walking_aid_stopped">Walking Aid fermato</string>
+</resources>

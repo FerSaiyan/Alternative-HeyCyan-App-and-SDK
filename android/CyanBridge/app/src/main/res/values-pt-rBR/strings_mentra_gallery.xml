@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_sync_starting">Iniciando o download da galeria do Mentra Live…</string>
+    <string name="mentra_sync_needs_android_10">Baixar a galeria do Mentra Live exige Android 10 ou mais recente.</string>
+    <string name="mentra_sync_stop_recording">Pare a gravação de vídeo do Mentra Live antes de sincronizar.</string>
+    <string name="mentra_sync_session_busy">Pare %1$s antes de sincronizar a galeria do Mentra Live.</string>
+    <string name="mentra_sync_permission_required">É necessária a permissão de Dispositivos próximos ou de Localização para entrar no hotspot do Mentra Live.</string>
+    <string name="mentra_sync_complete">Sincronização do Mentra Live concluída: %1$d novos, %2$d já estão neste celular.</string>
+    <string name="mentra_sync_complete_with_failures">Sincronização do Mentra Live: %1$d novos, %2$d já estão neste celular, %3$d com falha.</string>
+    <string name="mentra_sync_deleted">%1$d de %2$d arquivos excluídos dos óculos.</string>
+    <string name="mentra_sync_failed">Falha na sincronização do Mentra Live: %1$s</string>
+    <string name="mentra_sync_delete_title">Excluir dos óculos?</string>
+    <string name="mentra_sync_delete_message">%1$d arquivos agora estão neste celular. Excluí-los dos óculos para liberar espaço?</string>
+    <string name="mentra_sync_delete_confirm">Excluir</string>
+    <string name="mentra_sync_delete_keep">Manter</string>
+</resources>

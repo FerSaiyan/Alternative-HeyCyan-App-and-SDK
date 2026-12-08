@@ -15,4 +15,20 @@
     <string name="onboarding_optional_features_desc">AutoDiary, Auto Audio, Local Agent 및 Pro는 선택 사항입니다. 원할 때 플러그인에서 켜세요.</string>
     <string name="onboarding_optional_features_details">각 플러그인은 켤 때 필요한 권한만 요청합니다.</string>
     <string name="onboarding_voice_details">질문하거나, 호출어를 말하거나, 회의를 녹음할 때 마이크를 사용합니다. Apple 음성 인식이 말을 텍스트로 바꿉니다. 나중에 허용할 수도 있습니다.</string>
+    <string name="onboarding_device_ram">이 기기: RAM %1$s GB</string>
+    <string name="onboarding_ram_warning_title">메모리 부족</string>
+    <string name="onboarding_bluetooth_skip_title">Bluetooth 없이 계속할까요?</string>
+    <string name="onboarding_bluetooth_skip_body">이 권한은 나중에 허용할 수 있습니다. 허용하기 전에는 CyanBridge가 안경을 찾거나 페어링하거나 연결할 수 없습니다.</string>
+    <string name="onboarding_bluetooth_skip_confirm">그래도 계속</string>
+    <string name="onboarding_bluetooth_skip_cancel">뒤로</string>
+    <string name="onboarding_find_glasses">사용 가능한 안경 찾기</string>
+    <string name="onboarding_duration_note_short">약 1분 · 내가 직접 제어합니다</string>
+    <string name="onboarding_voice_title">소리 내어 질문하기</string>
+    <string name="onboarding_voice_desc">안경이나 휴대전화로 음성 질문을 하세요.</string>
+    <string name="onboarding_voice_allowed">마이크와 음성 인식이 허용되었습니다</string>
+    <string name="onboarding_voice_denied">마이크와 음성 인식이 허용되지 않았습니다</string>
+    <string name="onboarding_allow_voice">마이크 및 음성 인식 허용</string>
+    <string name="onboarding_open_ios_settings">설정 열기</string>
+    <string name="onboarding_model_none_title">아직 온디바이스 모델 없음</string>
+    <string name="onboarding_model_none_desc">나중에 설정에서 모델을 다운로드하거나 가져오거나, 자체 서버를 연결하세요.</string>
 </resources>

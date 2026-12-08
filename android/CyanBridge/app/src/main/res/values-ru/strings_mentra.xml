@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_status_connected">Подключено — %1$s</string>
+    <string name="mentra_status_connecting">Подключение к Mentra Live…</string>
+    <string name="mentra_status_disconnected">Mentra Live отключены</string>
+    <string name="mentra_connecting">Подключение к Mentra Live.</string>
+    <string name="mentra_connect_failed">Не удалось подключиться к Mentra Live: %1$s</string>
+    <string name="mentra_reconnect_busy">Mentra Live уже подключены или подключаются.</string>
+    <string name="mentra_not_ready">Сначала подключите Mentra Live.</string>
+    <string name="mentra_photo_saved">Фото сохранено на очках Mentra Live.</string>
+    <string name="mentra_photo_failed">Не удалось сделать фото на Mentra Live: %1$s</string>
+    <string name="mentra_video_started">Mentra Live записывают видео.</string>
+    <string name="mentra_video_stopped">Видео сохранено на очках Mentra Live.</string>
+    <string name="mentra_video_failed">Не удалось записать видео на Mentra Live: %1$s</string>
+    <string name="mentra_no_audio_recording">В Mentra Live нет встроенной записи аудио. Используйте запись встречи.</string>
+    <string name="mentra_media_count">Галерея Mentra Live: фото — %1$d, видео — %2$d</string>
+    <string name="mentra_battery">Заряд Mentra Live: %1$d%%</string>
+    <string name="mentra_battery_charging">Заряд Mentra Live: %1$d%% (заряжаются)</string>
+    <string name="mentra_battery_unknown">Mentra Live ещё не сообщили заряд батареи.</string>
+    <string name="mentra_version">Прошивка Mentra Live %1$s</string>
+    <string name="mentra_time_synced">Часы Mentra Live синхронизированы.</string>
+    <string name="mentra_volume">Громкость Mentra Live: %1$d из 15</string>
+    <string name="mentra_request_failed">Mentra Live не ответили: %1$s</string>
+</resources>

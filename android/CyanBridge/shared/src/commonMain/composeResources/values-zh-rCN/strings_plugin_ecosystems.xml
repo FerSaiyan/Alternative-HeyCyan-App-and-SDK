@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugins_ecosystem_memomind_title">MemoMind Web 插件</string>
+    <string name="plugins_ecosystem_memomind_body">使用 MemoMind PhoneSDK 开发的 Web 插件（.mmpkg）。CyanBridge 在沙盒中运行它们，只授予你允许的权限。</string>
+    <string name="plugins_ecosystem_mentra_title">Mentra 迷你应用</string>
+    <string name="plugins_ecosystem_mentra_body">来自 Mentra 迷你应用商店或开发者迷你应用网址的迷你应用，显示在眼镜屏幕上。字幕和提词器可用；需要 Mentra 云端的功能不可用。</string>
+    <string name="plugins_ecosystem_experimental">实验性</string>
+    <string name="plugins_ecosystem_open">打开</string>
+    <string name="plugins_ecosystem_enable">启用 Mentra 迷你应用</string>
+    <string name="plugins_ecosystem_installed">已安装 %1$d 个</string>
+</resources>

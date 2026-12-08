@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_live_preview_title">Caméra Mentra Live</string>
+    <string name="mentra_live_preview_description">Diffuse la caméra des lunettes vers ce téléphone. Mentra Live active son point d\'accès et le téléphone s\'y connecte, sauf si les deux sont déjà sur le même Wi-Fi. Sans son.</string>
+    <string name="mentra_live_preview_needs_android_10">L\'aperçu Mentra Live nécessite Android 10 ou une version plus récente.</string>
+    <string name="mentra_live_preview_busy">Mentra Live est occupé avec %1$s. Arrêtez-le d\'abord.</string>
+    <string name="mentra_live_preview_broadcasting">Arrêtez la diffusion avant de démarrer l\'aperçu.</string>
+    <string name="mentra_broadcast_open">Diffuser vers mon serveur</string>
+    <string name="mentra_broadcast_dashboard_status">Diffusion vers %1$s</string>
+    <string name="mentra_broadcast_title">Diffusion Mentra Live</string>
+    <string name="mentra_broadcast_intro">Mentra Live diffuse sa caméra et son microphone directement vers votre propre serveur RTMP ou SRT via le Wi-Fi des lunettes. Les lunettes ont besoin d\'un réseau Wi-Fi avec Internet ; ce téléphone ne fait que démarrer, surveiller et arrêter la diffusion.</string>
+    <string name="mentra_broadcast_url_label">URL du serveur</string>
+    <string name="mentra_broadcast_url_hint">rtmp://serveur/app/clé-de-diffusion ou srt://serveur:port</string>
+    <string name="mentra_broadcast_start">Démarrer la diffusion</string>
+    <string name="mentra_broadcast_stop">Arrêter la diffusion</string>
+    <string name="mentra_broadcast_close">Fermer</string>
+    <string name="mentra_broadcast_wifi">Wi-Fi des lunettes : %1$s</string>
+    <string name="mentra_broadcast_wifi_none">Wi-Fi des lunettes : non connecté</string>
+    <string name="mentra_broadcast_wifi_setup">Configurer le Wi-Fi des lunettes</string>
+    <string name="mentra_broadcast_destination">Destination : %1$s</string>
+    <string name="mentra_broadcast_video">Vidéo : %1$s</string>
+    <string name="mentra_broadcast_stats">Actuellement : %1$s</string>
+    <string name="mentra_broadcast_audio_on">Son : microphone des lunettes</string>
+    <string name="mentra_broadcast_audio_off">Son : désactivé (un autre enregistrement utilise le microphone)</string>
+    <string name="mentra_broadcast_phase_idle">Aucune diffusion</string>
+    <string name="mentra_broadcast_phase_starting">Démarrage…</string>
+    <string name="mentra_broadcast_phase_live">En direct</string>
+    <string name="mentra_broadcast_phase_reconnecting">Reconnexion…</string>
+    <string name="mentra_broadcast_phase_stopping">Arrêt…</string>
+    <string name="mentra_broadcast_phase_stopped">Arrêtée</string>
+    <string name="mentra_broadcast_phase_failed">Échec</string>
+    <string name="mentra_broadcast_status">État : %1$s</string>
+    <string name="mentra_broadcast_url_empty">Saisissez l\'URL de votre serveur.</string>
+    <string name="mentra_broadcast_url_scheme">Utilisez une URL rtmp://, rtmps:// ou srt://.</string>
+    <string name="mentra_broadcast_url_host">L\'URL n\'a pas de nom de serveur.</string>
+    <string name="mentra_broadcast_url_local">Les lunettes ne peuvent pas joindre localhost. Utilisez l\'adresse réseau de votre serveur.</string>
+    <string name="mentra_broadcast_url_path">Les URL RTMP nécessitent une application et une clé de diffusion, par exemple rtmp://serveur/live/clé.</string>
+    <string name="mentra_broadcast_url_port">Les URL SRT nécessitent un port, par exemple srt://serveur:8890.</string>
+    <string name="mentra_broadcast_not_ready">Connectez d\'abord Mentra Live.</string>
+    <string name="mentra_broadcast_no_wifi">Connectez d\'abord Mentra Live à un réseau Wi-Fi avec Internet.</string>
+    <string name="mentra_broadcast_firmware_update">Mentra Live met à jour son firmware.</string>
+    <string name="mentra_broadcast_busy">Les lunettes sont occupées avec %1$s. Arrêtez-le d\'abord.</string>
+    <string name="mentra_broadcast_already_active">Une diffusion est déjà en cours.</string>
+</resources>

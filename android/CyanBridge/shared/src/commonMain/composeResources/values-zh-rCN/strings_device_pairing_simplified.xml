@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_bind_auto_camera_glasses">HeyCyan / AQC / EyeVue / TuneBuds / MoYoung</string>
+    <string name="device_bind_auto_camera_glasses_hint">请在下一屏手动选择协议</string>
+    <string name="device_bind_unnamed_device">蓝牙设备</string>
+    <string name="device_bind_signal">信号：%1$d dBm</string>
+    <string name="device_bind_manual_protocol_title">选择眼镜协议</string>
+    <string name="device_bind_manual_protocol_hint">请选择此设备的确切协议。你可以重新配对来更改。</string>
+</resources>

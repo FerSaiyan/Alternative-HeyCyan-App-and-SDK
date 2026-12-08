@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="customization_title">Personalización de las gafas</string>
+    <string name="customization_subtitle">Tonos, LED, sonido del obturador y palabra de activación personalizados</string>
+    <string name="customization_upgrade">Ver Standard y Max</string>
+    <string name="customization_refresh">Volver a comprobar las gafas</string>
+    <string name="customization_tones">Tonos</string>
+    <string name="customization_tones_hint">Elige un archivo de audio para cada sonido que quieras reemplazar. Deja los demás como están. Las gafas solo admiten sonidos cortos, así que los más largos se acortan para que quepan.</string>
+    <string name="customization_choose_file">Elegir archivo</string>
+    <string name="customization_remove">Quitar</string>
+    <string name="customization_options">Opciones</string>
+    <string name="customization_disable_led">Desactivar el LED de grabación</string>
+    <string name="customization_mute_shutter">Desactivar el sonido del obturador</string>
+    <string name="customization_wake_word">Palabra de activación</string>
+    <string name="customization_wake_phrase">Frase de activación (opcional)</string>
+    <string name="customization_wake_language">Idioma</string>
+    <string name="customization_wake_guidance">Ponte las gafas. Cada muestra graba unos 3 segundos con el micrófono de las gafas. Di la frase una vez por muestra, en una habitación silenciosa, como la usarás normalmente.</string>
+    <string name="customization_record">Grabar muestra</string>
+    <string name="customization_stop">Detener</string>
+    <string name="customization_samples">Muestras: %1$d (se necesitan de %2$d a %3$d)</string>
+    <string name="customization_sample_row">Muestra %1$d · %2$s s · pico %3$d dBFS</string>
+    <string name="customization_delete">Eliminar</string>
+    <string name="customization_consent">Acepto que mis grabaciones y archivos se suban para crear este firmware y se eliminen después de enviar la compilación por correo o de rechazar la solicitud. Si CyanBridge aún no dispone de la versión de firmware de mis gafas, acepto que pueda revisar la solicitud y compilar sobre la misma versión oficial de firmware o una más reciente para mi modelo; al instalar el firmware personalizado, mis gafas se actualizarán a esa versión. Mientras se revisa una versión, mis grabaciones se conservan como máximo 30 días (versión del consentimiento %1$s). Instalo el firmware bajo mi propia responsabilidad.</string>
+    <string name="customization_submit">Enviar personalización</string>
+    <string name="customization_builds">Tus compilaciones</string>
+    <string name="customization_no_builds">Aún no hay compilaciones.</string>
+    <string name="customization_cancel_build">Cancelar</string>
+    <string name="customization_install">Instalar firmware personalizado</string>
+    <string name="customization_install_hint">Cuando llegue el correo, guarda su archivo adjunto e instálalo aquí.</string>
+    <string name="customization_request_code">Código de solicitud: %1$s</string>
+    <string name="customization_mic_level">Nivel del micrófono</string>
+</resources>

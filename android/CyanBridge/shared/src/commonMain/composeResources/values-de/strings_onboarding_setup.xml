@@ -15,4 +15,20 @@
     <string name="onboarding_optional_features_desc">AutoDiary, Auto Audio, Local Agent und Pro sind optional. Schalten Sie sie bei Bedarf unter Plugins ein.</string>
     <string name="onboarding_optional_features_details">Jedes Plugin fragt erst beim Einschalten und nur nach den Berechtigungen, die es braucht.</string>
     <string name="onboarding_voice_details">Das Mikrofon wird verwendet, wenn Sie eine Frage stellen, das Aktivierungswort sagen oder ein Meeting aufnehmen. Die Spracherkennung von Apple macht daraus Text. Sie können es auch später erlauben.</string>
+    <string name="onboarding_device_ram">Dieses Gerät: %1$s GB RAM</string>
+    <string name="onboarding_ram_warning_title">Begrenzter Speicher</string>
+    <string name="onboarding_bluetooth_skip_title">Ohne Bluetooth fortfahren?</string>
+    <string name="onboarding_bluetooth_skip_body">Sie können diese Berechtigung später erteilen. Bis dahin kann CyanBridge Ihre Brille nicht finden, koppeln oder verbinden.</string>
+    <string name="onboarding_bluetooth_skip_confirm">Trotzdem fortfahren</string>
+    <string name="onboarding_bluetooth_skip_cancel">Zurück</string>
+    <string name="onboarding_find_glasses">Verfügbare Brillen suchen</string>
+    <string name="onboarding_duration_note_short">Etwa 1 Minute · Sie behalten die Kontrolle</string>
+    <string name="onboarding_voice_title">Laut fragen</string>
+    <string name="onboarding_voice_desc">Stellen Sie Fragen per Sprache über Ihre Brille oder Ihr Handy.</string>
+    <string name="onboarding_voice_allowed">Mikrofon und Spracherkennung sind erlaubt</string>
+    <string name="onboarding_voice_denied">Mikrofon und Spracherkennung wurden nicht erlaubt</string>
+    <string name="onboarding_allow_voice">Mikrofon und Spracherkennung erlauben</string>
+    <string name="onboarding_open_ios_settings">Einstellungen öffnen</string>
+    <string name="onboarding_model_none_title">Vorerst kein Modell auf dem Gerät</string>
+    <string name="onboarding_model_none_desc">Laden Sie später in den Einstellungen ein Modell herunter oder importieren Sie eines, oder verbinden Sie Ihren eigenen Server.</string>
 </resources>

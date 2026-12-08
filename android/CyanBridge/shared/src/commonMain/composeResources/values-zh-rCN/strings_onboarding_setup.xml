@@ -15,4 +15,20 @@
     <string name="onboarding_optional_features_desc">AutoDiary、Auto Audio、Local Agent 和 Pro 都是可选的。需要时可在插件中开启。</string>
     <string name="onboarding_optional_features_details">每个插件只在开启时请求所需的权限。</string>
     <string name="onboarding_voice_details">当您提问、说出唤醒词或录制会议时会使用麦克风。Apple 语音识别会把您的话转成文字。您也可以稍后再允许。</string>
+    <string name="onboarding_device_ram">本设备：%1$s GB 内存</string>
+    <string name="onboarding_ram_warning_title">内存有限</string>
+    <string name="onboarding_bluetooth_skip_title">不开启蓝牙并继续？</string>
+    <string name="onboarding_bluetooth_skip_body">你可以稍后再授予此权限。在此之前，CyanBridge 将无法查找、配对或连接你的眼镜。</string>
+    <string name="onboarding_bluetooth_skip_confirm">仍然继续</string>
+    <string name="onboarding_bluetooth_skip_cancel">返回</string>
+    <string name="onboarding_find_glasses">查找可用的眼镜</string>
+    <string name="onboarding_duration_note_short">约 1 分钟 · 一切由你掌控</string>
+    <string name="onboarding_voice_title">大声提问</string>
+    <string name="onboarding_voice_desc">通过眼镜或手机，用语音提问。</string>
+    <string name="onboarding_voice_allowed">已允许使用麦克风和语音识别</string>
+    <string name="onboarding_voice_denied">尚未允许使用麦克风和语音识别</string>
+    <string name="onboarding_allow_voice">允许使用麦克风和语音识别</string>
+    <string name="onboarding_open_ios_settings">打开“设置”</string>
+    <string name="onboarding_model_none_title">暂无设备端模型</string>
+    <string name="onboarding_model_none_desc">之后可在“设置”中下载或导入模型，或连接你自己的服务器。</string>
 </resources>

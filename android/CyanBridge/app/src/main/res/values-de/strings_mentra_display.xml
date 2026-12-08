@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_display_status_connected">Verbunden – %1$s</string>
+    <string name="mentra_display_status_connecting">Verbindung mit %1$s wird hergestellt…</string>
+    <string name="mentra_display_status_disconnected">%1$s getrennt</string>
+    <string name="mentra_display_connecting">Ihre %1$s wird zum Verbinden gesucht.</string>
+    <string name="mentra_display_connect_failed">Verbindung mit %1$s nicht möglich: %2$s</string>
+    <string name="mentra_display_not_found">%1$s nicht gefunden. Schalten Sie die Brille ein, schließen Sie andere Apps, die sie verwenden, und versuchen Sie es erneut.</string>
+    <string name="mentra_display_several_found">Mehr als eine %1$s in der Nähe. Schalten Sie die anderen aus und versuchen Sie es erneut.</string>
+    <string name="mentra_display_reconnect_busy">%1$s ist bereits verbunden oder verbindet sich gerade.</string>
+    <string name="mentra_display_battery">%1$s-Akku: %2$d%%</string>
+    <string name="mentra_display_battery_unknown">%1$s hat den Akkustand noch nicht gemeldet.</string>
+    <string name="mentra_display_panel_description">Antworten des Assistenten, Plugins und weitergeleitete Handy-Benachrichtigungen erscheinen auf der Brille.</string>
+    <string name="mentra_display_show_test_text">Testtext anzeigen</string>
+    <string name="mentra_display_clear_display">Anzeige leeren</string>
+    <string name="mentra_display_forward_notifications_on">Benachrichtigungen werden weitergeleitet</string>
+    <string name="mentra_display_forward_notifications_off">Benachrichtigungen weiterleiten</string>
+    <string name="mentra_display_test_text">CyanBridge ist mit %1$s verbunden.\nAntworten des Assistenten und Benachrichtigungen erscheinen hier.</string>
+    <string name="mentra_display_notification_access_needed">Erlauben Sie CyanBridge den Benachrichtigungszugriff, um Handy-Benachrichtigungen an %1$s weiterzuleiten.</string>
+</resources>

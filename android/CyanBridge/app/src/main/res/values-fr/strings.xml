@@ -69,4 +69,13 @@
     <string name="translator_two_way_needs_android13">Nécessite Android 13 ou plus récent.</string>
     <string name="translator_two_way_needs_recognizer">Nécessite la reconnaissance vocale sur l’appareil pour les deux langues.</string>
     <string name="translator_two_way_needs_language">Choisissez leur langue (désactivez la détection automatique).</string>
+    <string name="onboarding_device_ram">Cet appareil : %.1f Go de RAM</string>
+    <string name="onboarding_ram_warning_title">Mémoire limitée</string>
+    <string name="onboarding_ram_limited">Cet appareil dispose de %.1f Go de RAM. Seuls les modèles d\'IA locaux compacts sont recommandés ; les modèles plus volumineux peuvent être lents ou se fermer de façon inattendue.</string>
+    <string name="onboarding_ram_too_low">Cet appareil ne dispose que de %.1f Go de RAM. L\'IA locale nécessite au moins 4 Go ; aucun modèle local n\'est donc compatible pour l\'instant. Vous pouvez continuer et configurer un fournisseur cloud ou distant plus tard.</string>
+    <string name="onboarding_bluetooth_skip_title">Continuer sans Bluetooth ?</string>
+    <string name="onboarding_bluetooth_skip_body">Vous pourrez accorder cette autorisation plus tard. D\'ici là, CyanBridge ne pourra ni trouver vos lunettes, ni s\'y associer, ni s\'y connecter.</string>
+    <string name="onboarding_bluetooth_skip_confirm">Continuer quand même</string>
+    <string name="onboarding_bluetooth_skip_cancel">Retour</string>
+    <string name="onboarding_find_glasses">Rechercher des lunettes disponibles</string>
 </resources>
