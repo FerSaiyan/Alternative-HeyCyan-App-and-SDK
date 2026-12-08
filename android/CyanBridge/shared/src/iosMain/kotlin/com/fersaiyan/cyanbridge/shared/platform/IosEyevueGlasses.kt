@@ -43,7 +43,15 @@ internal class IosEyevueGlasses(
             }
         },
         onPhoto = { image -> host.onGlassesPhoto(image) },
+        // The phone answers the AI wake word (Android DeviceConnectionCoordinator.onEyevueWakeWord).
+        onWakeWord = { host.onGlassesWake("eyevue") { stopVoiceRecognition() } },
+        scope = scope,
     )
+
+    /** Ends the recognition the glasses started on their own wake word (Android EyevueManager.stopVoiceRecognition). */
+    private suspend fun stopVoiceRecognition() {
+        session.stopVoiceRecognition()
+    }
 
     override val isLinked: Boolean get() = host.isBleConnected
 

@@ -28,6 +28,7 @@ import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
 import com.fersaiyan.cyanbridge.shared.devices.ScannedDevice
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueProtocol
 import com.fersaiyan.cyanbridge.shared.devices.mentra.Ar99Advertisement
+import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraLiveButton
 import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraSdkModel
 import com.fersaiyan.cyanbridge.shared.devices.memomind.MemoMindDisplayAdapter
 import com.fersaiyan.cyanbridge.shared.devices.memomind.MemoMindSession
@@ -150,14 +151,23 @@ internal class IosAppController {
 
         override fun onGlassesPhoto(bytes: ByteArray) = answerGlassesPhoto(bytes)
 
-        override fun onGlassesButton() {
+        override fun onGlassesButton(gesture: String) {
             if (assistant.isBusy) return
-            // Mentra Live's button is its camera button: ask about what the glasses see.
-            if (selectedDeviceClass == DeviceClass.MENTRA_LIVE) {
-                handle(GlassesDashboardAction.TestImageQuestion)
-            } else {
+            if (selectedDeviceClass != DeviceClass.MENTRA_LIVE) {
                 scope.launch { onGlassesAiVoice() }
+                return
             }
+            // Mentra Live (Android MentraLiveGlasses.onButton): press asks about what the glasses see, long press asks
+            // by voice, any other press does nothing.
+            when (MentraLiveButton.actionFor(gesture)) {
+                MentraLiveButton.Action.IMAGE_QUESTION -> handle(GlassesDashboardAction.TestImageQuestion)
+                MentraLiveButton.Action.VOICE_QUESTION -> handle(GlassesDashboardAction.TestVoiceQuestion)
+                MentraLiveButton.Action.NONE -> PlatformLogger.i(ASSISTANT_TAG, "Mentra Live button $gesture has no assistant action")
+            }
+        }
+
+        override fun onGlassesWake(source: String, release: suspend () -> Unit) {
+            scope.launch { onFamilyWake(source, release) }
         }
 
         override fun onSdkConnectionChanged(connected: Boolean) {
@@ -800,6 +810,35 @@ internal class IosAppController {
             IosQuestionPhotoPrefetch.voiceWake()
         }
         assistant.askByVoice()
+    }
+
+    /**
+     * Android GlassesQuestions.handleAiWakeWordActivation for glasses whose wake arrives in their own protocol (EyeVue's
+     * AI wake word, TuneBuds' AI chat): the phone answers. What the glasses started is ended first ([release]: EyeVue
+     * stopVoiceRecognition, TuneBuds closeAiChat), then the setup check, then "Wake-word action": a voice question, or
+     * a photo question (the family's AI photo while the question is heard).
+     */
+    private suspend fun onFamilyWake(source: String, release: suspend () -> Unit) {
+        if (com.fersaiyan.cyanbridge.shared.live.IosGeminiLive.isRunning) {
+            PlatformLogger.i(ASSISTANT_TAG, "$source wake during Gemini Live: ignored")
+            return
+        }
+        if (assistant.isBusy) return
+        val wakeAt = platformElapsedRealtimeMillis()
+        val image = AssistantPrefs.WakeWord.route.get() == AiWakeWordRoute.IMAGE_QUESTION
+        PlatformLogger.i(ASSISTANT_TAG, "AI wake activation source=$source route=${if (image) "image" else "voice"}")
+        release()
+        if (announceSetupIssue(if (image) IosQuestionKind.IMAGE else IosQuestionKind.VOICE, "$source wake word", releaseAiMode = false)) return
+        IosBackgroundExecution.holdTurn("Glasses wake", scope, lingerMs = 10_000L) { assistant.isBusy }
+        IosQuestionLatency.begin("wake", wakeAt)
+        IosQuestionLatency.step("$source wake received")
+        IosQuestionPhotoPrefetch.voiceWake()
+        val device = selectedDevice
+        when {
+            !image -> assistant.askByVoice()
+            device.canTakeAiPhoto -> assistant.startPhotoQuestion { device.requestAiPhoto() }
+            else -> updateState { it.copy(agentLastError = device.aiPhotoUnavailableMessage) }
+        }
     }
 
     /** The wake's AI-mode release still running while a voice question listens (null once it ended). */
