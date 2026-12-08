@@ -8,6 +8,6 @@
     <string name="onboarding_vision_option_no_body">Você pode ativar depois nas Configurações</string>
     <string name="onboarding_vision_screen_reader_note">Um leitor de tela está ativo, então selecionamos a assistência visual para você.</string>
     <string name="settings_accessibility">Acessibilidade</string>
-    <string name="settings_vision_assistance">Assistência visual</string>
-    <string name="settings_vision_assistance_description">Para pessoas cegas e com baixa visão: respostas faladas, controle pelos botões dos óculos e telas mais simples.</string>
+    <string name="settings_vision_assistance">Modo acessível</string>
+    <string name="settings_vision_assistance_description">Para deficientes visuais e baixa visão: telas simples com botões grandes.</string>
 </resources>

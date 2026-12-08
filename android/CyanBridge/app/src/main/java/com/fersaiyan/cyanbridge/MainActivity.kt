@@ -837,6 +837,7 @@ class MainActivity : AppCompatActivity() {
             },
             appearanceSettings = appearance,
             onOpenDestination = ::navigateToDestination,
+            onSpeakText = { text -> questions.speaker.speak(text) }, // Accessible "Repeat answer" (speakVision would re-record it)
             liveVideoSlot = {
                 GlassesLiveVideoSlot(
                     dashboardState = dashboardState,

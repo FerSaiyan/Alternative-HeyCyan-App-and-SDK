@@ -32,6 +32,7 @@ internal class IosDashboardHost(
     private val assistant: GlassesAssistant,
     private val meetingRecorder: IosMeetingRecorder,
     private val pluginsRuntime: IosPluginsRuntime,
+    private val launchGeminiLive: () -> Boolean,
 ) : GlassesDashboardHost {
     override val selectedDevice: GlassesDevice get() = selectedGlasses()
 
@@ -91,6 +92,9 @@ internal class IosDashboardHost(
         AssistantPrefs.WakeWord.route.set(route)
     }
 
+    override fun saveGeminiLiveImageDelay(seconds: Int): Int? =
+        com.fersaiyan.cyanbridge.shared.live.LiveVisionChoice.save(seconds)
+
     /** Unknown values fall back to Clearer. */
     override fun saveImageThumbnailQuality(sdkValue: Int): ImageThumbnailQuality {
         val quality = ImageThumbnailQuality.entries.firstOrNull { it.sdkValue == sdkValue }
@@ -99,12 +103,22 @@ internal class IosDashboardHost(
         return quality
     }
 
+    /** "Start Gemini Live now" (Android GeminiLiveQuestions.startNow): no opening prompt, the plan picks the mode. */
+    override fun startGeminiLive() {
+        // Already running: the Live card over every screen shows it. Otherwise only the walking aid keeps Live off.
+        if (com.fersaiyan.cyanbridge.shared.live.IosGeminiLive.isRunning) return
+        if (!launchGeminiLive()) updateDashboard { it.copy(agentLastError = "Gemini Live is off while the walking aid runs.") }
+    }
+
+    /** Test voice: Android's setup dialog (and the glasses' cue) first when the local model isn't ready. */
     override fun askVoiceQuestion() {
+        if (IosAssistantSetupGate.showIfBlocked(IosQuestionKind.VOICE) { block -> scope.launch { block() } }) return
         assistant.askByVoice()
     }
 
     /** Asks the selected glasses for a photo and listens for the question while it transfers. */
     override fun askImageQuestion() {
+        if (IosAssistantSetupGate.showIfBlocked(IosQuestionKind.IMAGE) { block -> scope.launch { block() } }) return
         val device = selectedGlasses()
         if (device.canTakeAiPhoto) {
             assistant.startPhotoQuestion { device.requestAiPhoto() }

@@ -1,5 +1,9 @@
 package com.fersaiyan.cyanbridge.shared.ui.onboarding
 
+import com.fersaiyan.cyanbridge.shared.accessibility.UsagePurpose
+import com.fersaiyan.cyanbridge.shared.accessibility.UsagePurposePreferences
+import com.fersaiyan.cyanbridge.shared.accessibility.VisionAssistanceChoice
+import com.fersaiyan.cyanbridge.shared.accessibility.VisionAssistancePreferences
 import com.fersaiyan.cyanbridge.shared.platform.createPlatformPreferences
 import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingStep.FINISH
@@ -40,9 +44,10 @@ class OnboardingFlowViewModelTest {
 
     @Test
     fun completionFlags() {
-        // (onboarding_completed, legacy iOS welcome_done) -> first screen
+        // (onboarding_completed, legacy iOS welcome_done) -> first screen. A fresh setup asks
+        // "How will you use CyanBridge?" first, also without a screen reader.
         val cases = listOf(
-            Triple(false, false, OnboardingScreen.Welcome),
+            Triple(false, false, OnboardingScreen.VisionOffer(duringSetup = true)),
             Triple(true, false, OnboardingScreen.Done),
             Triple(false, true, OnboardingScreen.Done),
         )
@@ -55,6 +60,8 @@ class OnboardingFlowViewModelTest {
 
         val walked = Stores("walk")
         flow(walked).run {
+            answerPurpose(UsagePurpose.STANDARD)
+            assertEquals(OnboardingScreen.Welcome, screen)
             startSetup()
             next(bluetoothAllowed = false)
             assertTrue(showBluetoothSkipWarning)
@@ -65,8 +72,30 @@ class OnboardingFlowViewModelTest {
         assertTrue(AppPrefs.Main.onboardingCompleted.read(walked.main))
 
         val skipped = Stores("skip")
-        flow(skipped).run { startSetup(); skipAll() }
+        flow(skipped).run { answerPurpose(UsagePurpose.NOT_SAID); startSetup(); skipAll() }
         assertTrue(AppPrefs.Main.onboardingCompleted.read(skipped.main))
+    }
+
+    @Test
+    fun purposeQuestionComesFirstForEveryoneAndStoresTheAnswer() {
+        val sighted = Stores("purpose_sighted")
+        flow(sighted, screenReader = false).run {
+            assertEquals(OnboardingScreen.VisionOffer(duringSetup = true), screen)
+            assertEquals(null, purposeSelection, "nothing is chosen for a sighted user")
+            answerPurpose(UsagePurpose.LOW_VISION)
+            assertEquals(OnboardingScreen.Welcome, screen)
+        }
+        assertEquals(UsagePurpose.LOW_VISION, UsagePurposePreferences.purpose(sighted.vision))
+        assertTrue(VisionAssistancePreferences.isEnabled(sighted.vision))
+        // Answered once: a new launch goes straight to the welcome card.
+        assertEquals(OnboardingScreen.Welcome, flow(sighted).screen)
+
+        val blind = Stores("purpose_blind")
+        flow(blind, screenReader = true).run {
+            assertEquals(UsagePurpose.BLIND, purposeSelection, "a screen reader preselects blind; the user still confirms")
+            answerPurpose(UsagePurpose.STANDARD)
+        }
+        assertEquals(VisionAssistanceChoice.DISABLED, VisionAssistancePreferences.choice(blind.vision))
     }
 
     @Test

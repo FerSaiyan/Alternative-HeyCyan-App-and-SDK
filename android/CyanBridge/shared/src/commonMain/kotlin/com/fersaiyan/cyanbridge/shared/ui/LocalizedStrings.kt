@@ -12,6 +12,7 @@ import com.fersaiyan.cyanbridge.shared.generated.resources.accent_peach
 import com.fersaiyan.cyanbridge.shared.generated.resources.accent_rose
 import com.fersaiyan.cyanbridge.shared.generated.resources.accent_sky
 import com.fersaiyan.cyanbridge.shared.generated.resources.Res
+import com.fersaiyan.cyanbridge.shared.generated.resources.language_system_default
 import com.fersaiyan.cyanbridge.shared.generated.resources.device_class_eye_vue
 import com.fersaiyan.cyanbridge.shared.generated.resources.device_class_generic_audio
 import com.fersaiyan.cyanbridge.shared.generated.resources.device_class_heycyan
@@ -201,3 +202,11 @@ fun localizedPluginCategory(category: String): String = stringResource(
         else -> Res.string.plugin_category_other
     },
 )
+
+/** The label hosts use for "follow the phone language" (iOS IosAppLanguage, Settings default). */
+const val SYSTEM_DEFAULT_LANGUAGE_LABEL = "System default"
+
+/** A language picker label in the app language: only "System default" needs translating, the rest are endonyms. */
+@Composable
+fun localizedLanguageLabel(label: String): String =
+    if (label == SYSTEM_DEFAULT_LANGUAGE_LABEL) stringResource(Res.string.language_system_default) else label

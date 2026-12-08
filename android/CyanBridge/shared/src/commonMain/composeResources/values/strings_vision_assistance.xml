@@ -8,6 +8,6 @@
     <string name="onboarding_vision_option_no_body">You can turn it on later in Settings</string>
     <string name="onboarding_vision_screen_reader_note">A screen reader is on, so we selected vision assistance for you.</string>
     <string name="settings_accessibility">Accessibility</string>
-    <string name="settings_vision_assistance">Vision assistance</string>
-    <string name="settings_vision_assistance_description">For blind and low-vision users: spoken feedback, glasses-button control and simpler screens.</string>
+    <string name="settings_vision_assistance">Accessible mode</string>
+    <string name="settings_vision_assistance_description">For visually impaired and low-vision users: simple screens with big buttons.</string>
 </resources>

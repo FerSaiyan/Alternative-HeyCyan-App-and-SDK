@@ -3,12 +3,13 @@
 //
 // - llama: Frameworks/llama.xcframework, built by ios/scripts/build_llama_xcframework.sh (not committed,
 //   because llama.cpp's release zip has no iOS-simulator slice).
-// - LiteRTLM: Google's prebuilt C runtime plus its Apache-2.0 Swift wrapper (Sources/LiteRTLM, copied
-//   from google-ai-edge/LiteRT-LM v0.20.0 swift/, tests/BUILD/apple_fm left out). Depending on that repo
-//   directly makes SwiftPM clone its multi-GB history, so only the wrapper is vendored. The wrapper does
-//   `import CLiteRTLM`; that module comes from the xcframework's own Modules/module.modulemap
-//   (`framework module CLiteRTLM`, umbrella header CLiteRTLM.h), so no shim target is needed. Keep the
-//   wrapper and the xcframework on the same LiteRT-LM tag: the C API changes between releases.
+// - LiteRTLM: our build of Google's LiteRT-LM v0.20.0 C runtime (Frameworks/CLiteRTLM.xcframework, built by
+//   ios/scripts/build_litertlm_xcframework.sh, not committed) plus its Apache-2.0 Swift wrapper (Sources/LiteRTLM).
+//   Both add one option, prefillPrefaceOnInit, which the system-prompt cache needs and Google's release lacks.
+//   Our build cannot compile an LLM's GPU programs (Google's closed code): Google's runtime, renamed CLiteRTLMGoogle
+//   (ios/scripts/fetch_google_litertlm.sh) and embedded unlinked by the app target, compiles them into the shared cache
+//   folder when needed (CyanLocalModels' GoogleGpuWarmup). Depending on the LiteRT-LM repo directly makes SwiftPM
+//   clone its multi-GB history, so only the wrapper is vendored.
 import PackageDescription
 
 let package = Package(
@@ -19,11 +20,7 @@ let package = Package(
     ],
     targets: [
         .binaryTarget(name: "llama", path: "Frameworks/llama.xcframework"),
-        .binaryTarget(
-            name: "CLiteRTLM",
-            url: "https://github.com/google-ai-edge/LiteRT-LM/releases/download/v0.20.0/CLiteRTLM.xcframework.zip",
-            checksum: "ae6b2b2ea3e46964152110ad5bd64b754f39273add2eb4cc417bbbbd72c5e6e7"
-        ),
+        .binaryTarget(name: "CLiteRTLM", path: "Frameworks/CLiteRTLM.xcframework"),
         .target(
             name: "LiteRTLM",
             dependencies: ["CLiteRTLM"],

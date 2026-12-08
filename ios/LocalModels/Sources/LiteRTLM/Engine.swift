@@ -364,6 +364,14 @@ public actor Engine {
           && ExperimentalFlags.enableConversationToolCallStreaming,
         ExperimentalFlags.conversationToolCallStreamingChannelName),
       "litert_lm_conversation_config_set_stream_tool_calls", conversationConfigError)
+    if conversationConfig.prefillPrefaceOnInit {
+      guard let setPrefill = ConversationConfig.setPrefillPrefaceOnInit else {
+        throw conversationConfigError("this LiteRT-LM runtime cannot prefill the preface on init")
+      }
+      try LiteRTLMError.check(
+        setPrefill(cConversationConfig, true),
+        "litert_lm_conversation_config_set_prefill_preface_on_init", conversationConfigError)
+    }
     if let filterChannelContentFromKvCache = ExperimentalFlags.filterChannelContentFromKvCache {
       try LiteRTLMError.check(
         litert_lm_conversation_config_set_filter_channel_content_from_kv_cache(

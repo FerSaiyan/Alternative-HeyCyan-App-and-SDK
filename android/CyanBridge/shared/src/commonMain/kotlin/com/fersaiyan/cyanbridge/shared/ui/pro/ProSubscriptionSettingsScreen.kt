@@ -89,6 +89,12 @@ fun ProSubscriptionSettingsScreen(
     liveModeDescription: String? = null,
     customization: GlassesCustomizationUiState? = null,
     customizationActions: GlassesCustomizationActions? = null,
+    /** False hides "Change plan" (a host that may not sell, e.g. iOS with web checkout off). */
+    showChangePlan: Boolean = true,
+    /** False hides the Gemini Live card (hosts without Live). */
+    showGeminiLive: Boolean = true,
+    /** Shows "Sign out on this device" in the Account card. */
+    onSignOut: (() -> Unit)? = null,
 ) {
     var showChangePlanDialog by remember { mutableStateOf(false) }
     var showCancelDialog by remember { mutableStateOf(false) }
@@ -123,7 +129,7 @@ fun ProSubscriptionSettingsScreen(
                         FilledTonalButton(onClick = onRefreshPlan, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) {
                             Text(stringResource(Res.string.pro_refresh))
                         }
-                        Button(onClick = { showChangePlanDialog = true }, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) {
+                        if (showChangePlan) Button(onClick = { showChangePlanDialog = true }, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) {
                             Text(stringResource(Res.string.pro_change_plan))
                         }
                     }
@@ -143,6 +149,11 @@ fun ProSubscriptionSettingsScreen(
                     Text(state.accountToken, style = MaterialTheme.typography.bodySmall)
                     Text(state.accountSubscription, style = MaterialTheme.typography.bodySmall)
                      OutlinedButton(onClick = onRefreshAccount, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text(stringResource(Res.string.pro_refresh_account)) }
+                    if (onSignOut != null) {
+                        TextButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth().testTag("pro_sign_out"), shapes = ButtonDefaults.shapes()) {
+                            Text("Sign out on this device")
+                        }
+                    }
                 }
             }
             if (customization != null && customizationActions != null) {
@@ -235,7 +246,7 @@ fun ProSubscriptionSettingsScreen(
                      OutlinedButton(onClick = onJoinBeta, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text(stringResource(Res.string.pro_signup_beta)) }
                 }
             }
-            item {
+            if (showGeminiLive) item {
                  ProSettingsCard(stringResource(Res.string.pro_gemini_live_title)) {
                     if (state.liveMode.isNotBlank()) {
                         Text(state.liveMode, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)

@@ -490,6 +490,10 @@ internal class ImageQuestionFlow(
             actions = ports,
             speech = ports,
             events = GlassesQuestionTestHooks::emit,
+            // The shared "Continue conversation" setting (Settings, or the iOS voice command).
+            settings = com.fersaiyan.cyanbridge.shared.assistant.SpokenQuestionSettings(
+                listenForFollowUps = com.fersaiyan.cyanbridge.shared.assistant.SpokenFollowUps.enabled(),
+            ),
         )
         env.scope.launch {
             try {

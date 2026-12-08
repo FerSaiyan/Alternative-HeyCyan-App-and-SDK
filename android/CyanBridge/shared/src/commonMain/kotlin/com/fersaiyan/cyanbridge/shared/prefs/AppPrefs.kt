@@ -267,6 +267,17 @@ object AppPrefs {
     object Accessibility : PrefsFile("cyanbridge_accessibility") {
         /** A VisionAssistanceChoice name. */
         val visionAssistanceChoice = string("vision_assistance_choice", "UNSET")
+
+        /** A UsagePurpose name: what the person answered to "How will you use CyanBridge?" during setup. */
+        val usagePurpose = optionalString("usage_purpose")
+    }
+
+    /**
+     * The latest AI answers spoken through the glasses, newest first, as a JSON array
+     * (reader: shared/assistant/AssistantAnswerLog). Kept on the device only, like the chats.
+     */
+    object AnswerHistory : PrefsFile("assistant_answer_history") {
+        val answersJson = string("answers_json", "[]")
     }
 
     /**
@@ -284,7 +295,7 @@ object AppPrefs {
     val files: List<PrefsFile> = listOf(
         Main, IosOnboarding, Appearance, ChatAppearance, SharedChatAppearance, NoteTags, SharedSettings,
         Analytics, DeviceProfile, VersionCheck, GlassesCatalog, GlassesCensus, RelayServer, MetaPermissionRequests, SettingsSections,
-        LocalModelsSections, MetaRegistration, Accessibility, MentraSdkDevice,
+        LocalModelsSections, MetaRegistration, Accessibility, AnswerHistory, MentraSdkDevice,
     )
 }
 

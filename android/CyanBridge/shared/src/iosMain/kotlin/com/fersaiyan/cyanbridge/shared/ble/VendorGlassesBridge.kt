@@ -47,14 +47,44 @@ interface VendorGlassesBridge {
     /** Turns the glasses' onboard "Hey Cyan" detector on or off (Android: aiVoiceWake). */
     fun setVoiceWakeup(enabled: Boolean, completion: VendorResultCallback)
 
-    /** Raw glasses command (Android LargeDataHandler.glassesControl), e.g. AI-photo quality. */
+    /**
+     * Raw glasses command (Android LargeDataHandler.glassesControl), e.g. AI-photo quality, the hotspot transfer mode
+     * `02 01 04 02` and its exit `02 01 09`. The result only says the frame was written; replies arrive as
+     * [VendorGlassesEventListener.onSerialFrame].
+     */
     fun sendGlassesControl(payload: NSData, completion: VendorResultCallback)
 
     /** Thumbnail of the photo at [pocket] (QCSDK getThumbnail); empty data on failure. */
     fun requestThumbnail(pocket: Int, completion: VendorThumbnailCallback)
 
+    /**
+     * The AI thumbnail downloaded by the app, as Android does (LargeDataHandler.syncPictureThumbnails), not by QCSDK's
+     * AI-photo mode: while [active], the glasses' 0xFD frames go to [VendorGlassesEventListener.onThumbnailFrame]
+     * instead of QCSDK.
+     */
+    fun setThumbnailCapture(active: Boolean)
+
+    /** Asks the glasses for packet [index] of the AI thumbnail (big-data 0xFD, payload [01, index LE16]). */
+    fun requestThumbnailPacket(index: Int, completion: VendorResultCallback)
+
     /** Drives the glasses' AI speaking/thinking indicator (QGAISpeakMode raw values). */
     fun setAiSpeakMode(mode: Int, completion: VendorResultCallback)
+
+    /**
+     * The glasses' microphone over Bluetooth data (QC speech-recognition mode 7, as Android's HeyCyanMicCapture):
+     * Opus on big-data 0x59, decoded by the host and delivered to [VendorGlassesEventListener.onVoicePcm], with the
+     * voice heartbeat every 3 s. Unlike the phone microphone it also works with the screen off.
+     */
+    fun startVoiceStream(completion: VendorResultCallback)
+
+    /** Closes the stream (mode 11) and stops the heartbeat. */
+    fun stopVoiceStream(completion: VendorResultCallback)
+
+    /**
+     * Decodes the stream the glasses opened by themselves (their "Hey Cyan" AI voice mode is the same mode 7) without
+     * changing their mode: no second beep. [stopVoiceStream] still closes it.
+     */
+    fun listenVoiceStream(completion: VendorResultCallback)
 }
 
 fun interface VendorThumbnailCallback {
@@ -123,8 +153,25 @@ interface VendorGlassesEventListener {
     fun onMediaCountsChanged(photos: Int, videos: Int, audio: Int)
     fun onAiImage(data: NSData)
 
-    /** Raw serial-port notification ([0xBC, cmd, len LE16, crc LE16, payload]) seen before QCSDK. */
+    /**
+     * Raw serial-port notification seen before QCSDK, as CoreBluetooth delivered it: a frame longer than the link's
+     * notification size arrives here in pieces. Use [onSerialFrame] for anything that reads past the first chunk.
+     */
     fun onRawNotify(data: NSData)
+
+    /**
+     * One whole serial-port frame `[0xBC, cmd, len LE16, crc LE16, payload]`, joined by the host from the pieces it
+     * arrived in (Android: the raw reply channel's reassembled frames). Carries the glasses' delayed hotspot
+     * announcement (command 0x41) and the device notifies (0x73, e.g. type 8 = Wi-Fi IP). The bulk frames, AI-photo
+     * blocks (0xFD) and the microphone stream (0x59), stay in the host.
+     */
+    fun onSerialFrame(data: NSData) {}
+
+    /** 16 kHz mono PCM16 from the glasses' microphone stream ([VendorGlassesBridge.startVoiceStream]). */
+    fun onVoicePcm(data: NSData) {}
+
+    /** A whole 0xFD frame of the AI thumbnail while [VendorGlassesBridge.setThumbnailCapture] is active. */
+    fun onThumbnailFrame(data: NSData) {}
 }
 
 /** Raw values of QCSDK's QCOperatorDeviceMode. */
@@ -318,6 +365,12 @@ suspend fun VendorGlassesBridge.awaitThumbnail(pocket: Int): NSData? = withTimeo
         }
     }
 }
+
+suspend fun VendorGlassesBridge.awaitThumbnailPacketRequest(index: Int): Boolean = withTimeoutOrNull(VENDOR_COMMAND_TIMEOUT_MS) {
+    suspendCancellableCoroutine { continuation ->
+        requestThumbnailPacket(index) { success -> if (continuation.isActive) continuation.resume(success) }
+    }
+} ?: false
 
 suspend fun VendorGlassesBridge.awaitGlassesControl(payload: ByteArray): Boolean = withTimeoutOrNull(VENDOR_COMMAND_TIMEOUT_MS) {
     suspendCancellableCoroutine { continuation ->

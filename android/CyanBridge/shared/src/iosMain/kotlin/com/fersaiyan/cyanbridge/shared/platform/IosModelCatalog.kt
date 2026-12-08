@@ -29,8 +29,24 @@ import kotlin.math.roundToInt
  * to 4B-parameter ones for 6–8 GB iPhones.
  */
 internal object IosModelCatalog {
+    /**
+     * The LiteRT-LM runtime the app links (ios/LocalModels/Frameworks/CLiteRTLM.version): which curated packages this
+     * build can run (Qwen3.5 needs 0.20.0+). Android sets the same value at startup (MyApplication).
+     */
+    const val LITERT_LM_VERSION = "0.20.0"
+
+    /** Sets [LocalModelCatalogRepository.liteRtLmVersion] (onboarding's starter choice reads it too). */
+    fun registerRuntimeVersion() {
+        if (LocalModelCatalogRepository.liteRtLmVersion == null) LocalModelCatalogRepository.liteRtLmVersion = LITERT_LM_VERSION
+    }
+
+    /**
+     * Android's available list (version-gated, so a package another one replaces is hidden), minus NPU-only packages,
+     * then more phone-sized models.
+     */
     val curated: List<LocalModelCatalogEntry> by lazy {
-        LocalModelCatalogRepository.curatedModels.filter { it.enabled && !it.npuOnly && !it.comingSoon } + extraModels
+        registerRuntimeVersion()
+        LocalModelCatalogRepository.availableModels.filter { it.enabled && !it.npuOnly && !it.comingSoon } + extraModels
     }
 
     private val extraModels = listOf(

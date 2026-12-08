@@ -1,6 +1,8 @@
 package com.fersaiyan.cyanbridge.shared.assistant
 
 import com.fersaiyan.cyanbridge.shared.platform.PlatformLogger
+import com.fersaiyan.cyanbridge.shared.platform.platformElapsedRealtimeMillis
+import com.fersaiyan.cyanbridge.shared.platform.platformLanguageTag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -51,6 +53,23 @@ interface AssistantVoice {
     /** "Ask." in the user's language, said before listening. */
     fun questionCue(): String
 
+    /** Said when a question about the view got no photo from the glasses; it is then answered without one. */
+    fun noPhotoCue(): String = TranscriptVisionIntent.noPhotoCue(platformLanguageTag())
+
+    /** Said when an explicit photo command ("foto") got no photo and asked nothing else. */
+    fun photoFailedCue(): String = TranscriptVisionIntent.photoFailedCue(platformLanguageTag())
+
+    /** Says [text] and returns once it was spoken (the voice shortcut dialogue speaks, then listens). */
+    suspend fun speakAndWait(text: String) {
+        say(text)
+    }
+
+    /** Like [listen], for something up to [maxDurationMs] long (a voice command's prompt). */
+    suspend fun listenFor(initialTimeoutMs: Long, maxDurationMs: Long): String? = listen(initialTimeoutMs)
+
+    /** The follow-up window after an answer ([SpokenFollowUps]): one beep, then listen like [listen]. */
+    suspend fun listenForFollowUp(initialTimeoutMs: Long): String? = listen(initialTimeoutMs)
+
     /** Leaves the Bluetooth call route after listening so the answer plays as normal audio. */
     fun usePlaybackRoute()
 
@@ -79,6 +98,20 @@ interface AssistantBrain {
 
     suspend fun answerText(question: String, onToken: (String) -> Unit): String
 
+    /**
+     * [answerText] with a system [instruction] for this question (the transcript routing tags, the no-web note). A
+     * brain without system turns ignores it.
+     */
+    suspend fun answerTextWithInstruction(question: String, instruction: String, onToken: (String) -> Unit): String =
+        answerText(question, onToken)
+
+    /**
+     * True when a transcript question may be decided by the model in the same request that answers it: the reply is
+     * the answer or a leading `[camera]` / `[live]` ([SpokenDecisionInstructions.transcriptRoutes]). False keeps the
+     * keyword classifier as the only camera check.
+     */
+    fun routesTextQuestions(): Boolean = false
+
     /** The question used when the user says nothing about a photo (Settings ▸ default image question). */
     fun defaultImageQuestion(): String
 }
@@ -98,6 +131,34 @@ interface AssistantGlassesHooks {
 
     /** The user stayed silent after a voice-question cue. */
     suspend fun onNoQuestion() {}
+
+    /**
+     * SMART spoken questions: true when the glasses can take a photo for the transcribed [question]
+     * and it is about what the user sees ([TranscriptVisionIntent]); [photoForQuestion] then takes
+     * it. The default keeps every spoken question a voice question.
+     */
+    fun wantsPhotoFor(question: String): Boolean = false
+
+    /** One photo for a question [wantsPhotoFor] accepted; null when none arrived in time. */
+    suspend fun photoForQuestion(): ByteArray? = null
+
+    /**
+     * What the coming [photoForQuestion] is asked about (a voice command's prompt, the words after a photo keyword):
+     * glasses with several photo sizes pick the sharper one for reading ([QuestionPhotoDetail]).
+     */
+    fun photoQuestionIs(ask: String) {}
+
+    /** "Photo with every question": this question's photo was taken when the glasses woke ([WakePhoto]). */
+    fun photoTakenAtWake(): Boolean = false
+
+    /**
+     * True when these glasses take a photo for a spoken question at all ([photoForQuestion]): explicit photo keywords
+     * ("foto, …"), photo voice commands and a model's `[camera]` reply need it. False keeps them all voice-only.
+     */
+    fun canTakeQuestionPhoto(): Boolean = false
+
+    /** Why the last [photoForQuestion] got nothing, as a sentence to say ("the glasses battery is low"); null: unknown. */
+    fun photoProblemCue(): String? = null
 
     object None : AssistantGlassesHooks
 }
@@ -125,6 +186,8 @@ data class GlassesAssistantSettings(
      * waits 500 ms too (offerFollowUp).
      */
     val speechTailMs: Long = 500L,
+    /** The follow-up window after an answer (Android: 5 s). */
+    val followUpListeningMs: Long = SpokenFollowUps.LISTEN_MS,
 )
 
 /**
@@ -146,6 +209,26 @@ class GlassesAssistant(
      * recording; null keeps [askByVoice] on the transcript flow below.
      */
     private val spokenQuestions: () -> SpokenQuestionFlow? = { null },
+    /**
+     * Runs one [spokenQuestions] turn inside this question's job (one question at a time). A platform wraps it
+     * with what its glasses and audio session need around a turn (iOS: the glasses' AI-mode release, the
+     * audio-session release, the speech tail); the default runs the flow as is.
+     */
+    private val runSpokenQuestion: suspend (SpokenQuestionFlow) -> Unit = { it.run() },
+    /** A transcript that starts Gemini Live instead of being answered; true when Live took over (iOS). */
+    private val liveCommand: ((String) -> Boolean)? = null,
+    /** Questions the phone answers itself (time, date, notifications, weather); null sends every question on. */
+    private val localAnswers: AssistantLocalAnswers? = null,
+    /** Voice shortcuts (photo keywords, commands and managing them by voice); null turns them off. */
+    private val shortcuts: VoiceShortcutBook? = null,
+    /** Starts Live for a model's `[live]` reply on the transcript path; true when Live took over. */
+    private val startLive: (() -> Boolean)? = null,
+    /** The transcript path's decisions: "smart" (a log line) and "route" (a short label for the turn). */
+    private val events: AssistantEvents = AssistantEvents.NONE,
+    /** Whether to listen for a follow-up after an answer ([SpokenFollowUps.enabled] in the app). */
+    private val followUps: () -> Boolean = { false },
+    /** Stores "ligar/desligar continuação" ([SpokenFollowUps.setEnabled] in the app). */
+    private val setFollowUps: (Boolean) -> Unit = {},
 ) {
     private var questionJob: Job? = null
 
@@ -184,7 +267,7 @@ class GlassesAssistant(
         val flow = spokenQuestions()
         if (flow != null) {
             dropPendingImageQuestion()
-            flow.run()
+            runSpokenQuestion(flow)
         } else {
             answerVoiceQuestion()
         }
@@ -243,6 +326,12 @@ class GlassesAssistant(
         }
     }
 
+    /**
+     * A transcript question, in this order: a Live command; voice shortcut management (configurar/apagar/listar), a
+     * voice command, an explicit photo keyword ("foto, …"), a question the phone answers itself (time, notifications,
+     * weather) ([SmartPreChecks]); a web request; the keyword camera check ([AssistantGlassesHooks.wantsPhotoFor]); the
+     * model's own decision ([AssistantBrain.routesTextQuestions]); a plain answer.
+     */
     private suspend fun answerVoiceQuestion() {
         dropPendingImageQuestion()
         scope.launch { brain.preload() }
@@ -250,17 +339,291 @@ class GlassesAssistant(
         val heard = voice.listenChecked(settings.voiceQuestionListeningMs)
         if (heard is HeardQuestion.NotWearer) return notWearer(heard)
         val question = (heard as? HeardQuestion.Text)?.text
+        // Live reconfigures the still-active record session: return before releaseAudio and any answer.
+        if (question != null && liveCommand?.invoke(question) == true) return
         if (question.isNullOrBlank()) {
+            // Photo with every question: the photo was taken at the wake; silence asks for its description, as the
+            // photo question does on Android (the default image question).
+            val hooks = glassesHooks()
+            if (hooks.photoTakenAtWake()) {
+                val ask = brain.defaultImageQuestion()
+                if (answerWithQuestionPhoto(ask, ask, hooks)) return
+            }
             voice.releaseAudio()
-            glassesHooks().onNoQuestion()
+            hooks.onNoQuestion()
             output.status("No question heard. Tap Test voice and speak after \"${voice.questionCue()}\"")
             return
         }
+        var current: String = question
+        while (true) {
+            if (!answerTranscript(current) || !followUps()) return
+            // The follow-up window: one beep (the listening tone, or the glasses opening their microphone), no "Hey Cyan".
+            events.emit("follow-up", "listening ${settings.followUpListeningMs} ms")
+            output.status("Listening for a follow-up…")
+            val next = voice.listenForFollowUp(settings.followUpListeningMs)
+            if (next != null && liveCommand?.invoke(next) == true) return
+            if (next.isNullOrBlank()) {
+                // Silence ends the conversation quietly: no "not heard" tone after a follow-up window.
+                voice.releaseAudio()
+                glassesHooks().onNoQuestion()
+                output.status("Follow-up window closed")
+                return
+            }
+            current = next
+        }
+    }
+
+    /** One transcript question; true when a follow-up may come after it (an answer, not a dialogue, a setting or Live). */
+    private suspend fun answerTranscript(question: String): Boolean {
         output.status("You asked: $question")
+        val hooks = glassesHooks()
+        val check = SmartPreChecks.classify(question, shortcuts, localAnswers, hooks.canTakeQuestionPhoto())
+        check?.let { smart(it.description) }
+        if (check is SmartPreCheck.FollowUps) {
+            route("follow-ups")
+            setFollowUps(check.on)
+            voice.usePlaybackRoute()
+            val reply = speakAnswer { SpokenFollowUps.confirmation(check.on, platformLanguageTag()) }
+            deliverAnswer(question, reply)
+            return false
+        }
+        // The dialogue's questions play on the listening route; it switches to playback for its last sentence.
+        if (check is SmartPreCheck.Manage && shortcuts != null) {
+            runShortcutManagement(question, check.action, shortcuts)
+            return false
+        }
         voice.usePlaybackRoute()
+        when (check) {
+            is SmartPreCheck.Command -> {
+                runVoiceCommand(question, check.match, hooks)
+                return true
+            }
+            is SmartPreCheck.Photo -> {
+                route("explicit-photo")
+                voice.say(voice.waitCue())
+                answerExplicitPhoto(question, check.match, hooks)
+                return true
+            }
+            is SmartPreCheck.Local -> {
+                route("local-${check.intent.label}")
+                answerLocally(question, check.intent)
+                return true
+            }
+            else -> Unit
+        }
         voice.say(voice.waitCue())
+        if (check is SmartPreCheck.Web) {
+            route("web-no-search")
+            val reply = speakAnswer { onToken ->
+                brain.answerTextWithInstruction(question, SpokenDecisionInstructions.NO_WEB_ACCESS_INSTRUCTION, onToken)
+            }
+            deliverAnswer(question, reply)
+            return true
+        }
+        if (answeredAboutPhoto(question)) return true
+        if (brain.routesTextQuestions()) return answerRouted(question, hooks)
+        answerPlainly(question)
+        return true
+    }
+
+    private fun smart(detail: String) = events.emit("smart", detail)
+
+    private fun route(label: String) = events.emit("route", label)
+
+    private suspend fun answerPlainly(question: String) {
         val reply = speakAnswer { onToken -> brain.answerText(question, onToken) }
         deliverAnswer(question, reply)
+    }
+
+    /**
+     * SMART spoken questions: when the glasses want a photo for [question] ("o que estou vendo?"),
+     * they take one and the same question is answered about it, without asking again. False for a
+     * plain question, or when no photo arrived (after a short apology; the caller answers by voice).
+     */
+    private suspend fun answeredAboutPhoto(question: String): Boolean {
+        val hooks = glassesHooks()
+        if (!hooks.wantsPhotoFor(question)) return false
+        if (answerWithQuestionPhoto(question, question, hooks)) return true
+        sayPhotoFailed(hooks)
+        return true
+    }
+
+    /**
+     * A question about what the user sees got no photo: say so and stop. Answering it without the photo made the model
+     * invent a view ("based on the current image of your glasses, you are researching [subject]", 2026-11-29).
+     */
+    private suspend fun sayPhotoFailed(hooks: AssistantGlassesHooks) {
+        output.status("No photo from the glasses")
+        speakAnswer { hooks.photoProblemCue() ?: voice.photoFailedCue() }
+    }
+
+    /** Takes one glasses photo and answers [ask] about it; the chat shows "📷 [chatQuestion]". False without a photo. */
+    private suspend fun answerWithQuestionPhoto(chatQuestion: String, ask: String, hooks: AssistantGlassesHooks): Boolean {
+        output.status("Taking a photo for your question: $ask")
+        hooks.photoQuestionIs(ask)
+        val photo = hooks.photoForQuestion() ?: return false
+        output.status("Analyzing the photo: $ask")
+        val reply = speakAnswer { onToken -> brain.answerImage(photo, ask, onToken) }
+        deliverAnswer("📷 $chatQuestion", reply, photo = photo)
+        return true
+    }
+
+    /** "Foto, o que é isso?": one photo, the rest of the sentence (or the default image question) asked about it. */
+    private suspend fun answerExplicitPhoto(question: String, match: ExplicitPhotoCommand.Photo, hooks: AssistantGlassesHooks) {
+        val ask = match.question ?: brain.defaultImageQuestion()
+        if (answerWithQuestionPhoto(question, ask, hooks)) return
+        // The photo was asked for explicitly: nothing to answer without it.
+        sayPhotoFailed(hooks)
+    }
+
+    /** Time, notifications, weather: answered on the phone; the weather says "one moment" while it loads. */
+    private suspend fun answerLocally(question: String, intent: LocalIntent) {
+        val local = localAnswers ?: return answerPlainly(question)
+        if (intent.needsNetwork) voice.say(voice.waitCue())
+        var chatText: String? = null
+        val reply = speakAnswer { local.answer(intent).also { chatText = it.chatText }.spoken }
+        deliverAnswer(question, reply.map { chatText ?: it })
+    }
+
+    /** A voice command: its prompt (and what was said after the trigger), about one photo when it is a photo command. */
+    private suspend fun runVoiceCommand(question: String, match: VoiceCommandMatch, hooks: AssistantGlassesHooks) {
+        val shortcut = match.shortcut
+        val texts = VoiceShortcutTexts(shortcuts?.languageTag?.invoke() ?: platformLanguageTag())
+        val ask = texts.withDetail(shortcut.prompt ?: brain.defaultImageQuestion(), match.context)
+        route(if (shortcut.photo) "command-photo" else "command-voice")
+        voice.say(voice.waitCue())
+        if (shortcut.photo && hooks.canTakeQuestionPhoto()) {
+            if (answerWithQuestionPhoto(question, ask, hooks)) return
+            sayPhotoFailed(hooks)
+            return
+        }
+        val reply = speakAnswer { onToken -> brain.answerText(ask, onToken) }
+        deliverAnswer(question, reply)
+    }
+
+    /** "Configurar comando", "apagar palavra de foto X", "listar comandos": the dialogue, then its last sentence. */
+    private suspend fun runShortcutManagement(question: String, action: VoiceShortcutManagement, book: VoiceShortcutBook) {
+        route("shortcuts")
+        val dialogueVoice = object : VoiceShortcutDialogueVoice {
+            override suspend fun speakAndWait(text: String) = voice.speakAndWait(text)
+
+            override suspend fun listen(onsetMs: Long, maxMs: Long): String? = voice.listenFor(onsetMs, maxMs)
+        }
+        val final = VoiceShortcutDialogue(book, dialogueVoice, brain::defaultImageQuestion, log = ::smart).run(action)
+        voice.usePlaybackRoute()
+        val reply = speakAnswer { final }
+        deliverAnswer(question, reply)
+    }
+
+    /**
+     * The model decides in the request that answers ([SpokenDecisionInstructions.transcriptRoutes]): an answer is
+     * spoken as it comes; `[camera]` takes one photo and answers about it; `[live]` starts Live. Any other reply is
+     * answered again without the routing note.
+     */
+    private suspend fun answerRouted(question: String, hooks: AssistantGlassesHooks): Boolean {
+        val camera = hooks.canTakeQuestionPhoto()
+        val live = startLive != null
+        val started = platformElapsedRealtimeMillis()
+        val routed = speakRoutedAnswer(question, SpokenDecisionInstructions.transcriptRoutes(camera, live))
+        val decision = routed.decision
+        smart(
+            "model decision route=${decision?.route ?: "failed"} tagged=${decision?.tagged} spoken=${routed.spoken} " +
+                "ms=${platformElapsedRealtimeMillis() - started} (camera=$camera live=$live)",
+        )
+        when {
+            decision == null -> deliverAnswer(question, routed.reply)
+            decision.route == SpokenRoute.ANSWER && routed.spoken -> {
+                route("model-answer")
+                deliverAnswer(question, routed.reply)
+            }
+            decision.route == SpokenRoute.CAMERA && camera -> {
+                route("model-camera")
+                if (!answerWithQuestionPhoto(question, question, hooks)) sayPhotoFailed(hooks)
+            }
+            decision.route == SpokenRoute.LIVE && live -> {
+                route("model-live")
+                withContext(NonCancellable) { hooks.afterAnswer() }
+                // Live takes the audio session over: no releaseAudio here.
+                if (startLive?.invoke() == true) return false
+                smart("Live did not start; answering instead")
+                answerPlainly(question)
+            }
+            else -> {
+                route("model-${decision.route.tag}-plain")
+                answerPlainly(question)
+            }
+        }
+        return true
+    }
+
+    /** A routed reply: [decision] null when the request failed; [spoken] when it was an answer and was spoken. */
+    private class RoutedReply(val decision: SpokenDecision?, val reply: Result<String>, val spoken: Boolean)
+
+    /**
+     * Like [speakAnswer] for a routed request: text is spoken only once it is an answer (no tag, or `[answer]`), so a
+     * `[camera]` or `[live]` reply is never read out. After a reply that was not spoken, the glasses and the audio
+     * session stay as they are for the next step (the photo answer, Live, or a plain answer).
+     */
+    private suspend fun speakRoutedAnswer(question: String, instruction: String): RoutedReply {
+        val hooks = glassesHooks()
+        hooks.beforeAnswer()
+        var speech: AssistantSpeechStream? = null
+        val written = StringBuilder()
+        var spokenChars = 0
+        var handedOver = false
+        fun speakSettled(complete: Boolean) {
+            val text = written.toString()
+            val untagged = text.isNotBlank() && !text.trimStart().startsWith("[")
+            if (!untagged && SpokenDecisionParser.routeOf(text) != SpokenRoute.ANSWER) return
+            val speakable = SpokenDecisionParser.speakablePrefix(text, complete)
+            if (speakable.length > spokenChars) {
+                val stream = speech ?: voice.streamingSpeech(beforeFirstChunk = { hooks.beforeFirstChunk() }).also { speech = it }
+                stream.append(speakable.substring(spokenChars))
+                spokenChars = speakable.length
+            }
+        }
+        try {
+            val result = runCatching {
+                brain.answerTextWithInstruction(question, instruction) { token ->
+                    written.append(token)
+                    speakSettled(complete = false)
+                }
+            }.mapCatching { text ->
+                if (text.startsWith("Error:")) error(text.removePrefix("Error:").trim())
+                text
+            }
+            // runCatching also catches cancellation: a replaced question stops here, unreported.
+            currentCoroutineContext().ensureActive()
+            val text = result.getOrElse { error ->
+                speech?.cancel()
+                PlatformLogger.i(TAG, "Routed answer failed: ${error.message}")
+                return RoutedReply(null, Result.failure(error), spoken = false)
+            }
+            val decision = SpokenDecisionParser.parse(text)
+            val answer = decision.payload.ifBlank { SpokenDecisionParser.clean(text) }
+            if (decision.route != SpokenRoute.ANSWER || answer.isBlank()) {
+                speech?.cancel()
+                handedOver = true
+                return RoutedReply(decision, Result.success(text), spoken = false)
+            }
+            // A remote reply arrives whole: speak it now.
+            if (written.isEmpty()) written.append(text)
+            speakSettled(complete = true)
+            speech?.finish()
+            delay(settings.speechTailMs)
+            PlatformLogger.i(TAG, "Answer: $answer")
+            return RoutedReply(decision, Result.success(answer), spoken = true)
+        } catch (cancelled: CancellationException) {
+            speech?.cancel()
+            throw cancelled
+        } finally {
+            if (!handedOver) {
+                withContext(NonCancellable) {
+                    hooks.afterAnswer()
+                    voice.releaseAudio()
+                }
+            }
+        }
     }
 
     /**

@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreBluetooth
 import CyanBridgeShared
 import Foundation
@@ -38,10 +39,14 @@ final class QCSDKGlassesBridge: NSObject, VendorGlassesBridge, QCSDKManagerDeleg
         manager.add(peripheral) { [weak self] success in
             if success, let delegate = peripheral.delegate as? NSObject {
                 // QCSDK owns the peripheral delegate; tap its notifications without replacing it.
-                PeripheralNotifyTap.install(on: delegate) { characteristic in
+                PeripheralNotifyTap.install(on: delegate, handler: { characteristic in
                     guard characteristic.uuid == Self.serialNotify, let value = characteristic.value else { return }
                     self?.eventListener?.onRawNotify(data: value)
-                }
+                }, frameHandler: { characteristic, frame in
+                    // Whole frames (the hotspot announcement can span several notifies on a small link).
+                    guard characteristic.uuid == Self.serialNotify, Self.isAppFrame(frame) else { return }
+                    self?.eventListener?.onSerialFrame(data: frame)
+                })
             }
             completion.onResult(success: success)
         }
@@ -217,26 +222,49 @@ final class QCSDKGlassesBridge: NSObject, VendorGlassesBridge, QCSDKManagerDeleg
     /// payload as [0xBC, 0x41, length LE16, CRC16-Modbus LE16, payload] and write it to the
     /// glasses' serial-port characteristic (the AI-photo quality command needs it).
     func sendGlassesControl(payload: Data, completion: VendorResultCallback) {
+        completion.onResult(success: writeSerialFrame(command: 0x41, payload: payload))
+    }
+
+    /// Android's LargeDataHandler.syncPictureThumbnails(index): big-data 0xFD with [01, index LE16].
+    func requestThumbnailPacket(index: Int32, completion: VendorResultCallback) {
+        let payload = Data([0x01, UInt8(index & 0xFF), UInt8((index >> 8) & 0xFF)])
+        completion.onResult(success: writeSerialFrame(command: 0xFD, payload: payload))
+    }
+
+    /// While active, whole 0xFD frames go to the app (its own thumbnail download) instead of QCSDK.
+    func setThumbnailCapture(active: Bool) {
+        PeripheralNotifyTap.thumbnailSink = active ? { [weak self] frame in
+            self?.eventListener?.onThumbnailFrame(data: frame)
+        } : nil
+    }
+
+    /// [0xBC, command, length LE16, CRC16-Modbus LE16, payload] written to the serial-port characteristic.
+    private func writeSerialFrame(command: UInt8, payload: Data) -> Bool {
         let service = CBUUID(string: "DE5BF728-D711-4E47-AF26-65E3012A5DC7")
         let write = CBUUID(string: "DE5BF72A-D711-4E47-AF26-65E3012A5DC7")
         guard let peripheral = attachedPeripheral,
               let characteristic = peripheral.services?.first(where: { $0.uuid == service })?
                   .characteristics?.first(where: { $0.uuid == write })
-        else {
-            completion.onResult(success: false)
-            return
-        }
-        var packet = Data([0xBC, 0x41])
+        else { return false }
+        var packet = Data([0xBC, command])
         packet.append(Self.littleEndian(UInt16(payload.count)))
         packet.append(Self.littleEndian(Self.crc16Modbus(payload)))
         packet.append(payload)
         let type: CBCharacteristicWriteType =
             characteristic.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
         peripheral.writeValue(packet, for: characteristic, type: type)
-        completion.onResult(success: true)
+        return true
     }
 
     private static let serialNotify = CBUUID(string: "DE5BF729-D711-4E47-AF26-65E3012A5DC7")
+
+    /// Serial frames the app reads ([0xBC, cmd, ...]: the 0x41 hotspot announcement, 0x73 device notifies). The bulk
+    /// AI-photo blocks (0xFD) and the microphone stream (0x59, 50 frames a second) stay in Swift.
+    private static func isAppFrame(_ frame: Data) -> Bool {
+        guard frame.count >= 6, frame[frame.startIndex] == 0xBC else { return false }
+        let command = frame[frame.startIndex + 1]
+        return command != 0xFD && command != 0x59
+    }
 
     private static func littleEndian(_ value: UInt16) -> Data { Data([UInt8(value & 0xFF), UInt8(value >> 8)]) }
 
@@ -254,6 +282,39 @@ final class QCSDKGlassesBridge: NSObject, VendorGlassesBridge, QCSDKManagerDeleg
             completion.onResult(success: true, data: data, width: Int32(width), height: Int32(height))
         }, fail: {
             completion.onResult(success: false, data: nil, width: 0, height: 0)
+        })
+    }
+
+    /// The glasses' microphone over Bluetooth data (QC speech-recognition mode 7, Android's HeyCyanMicCapture):
+    /// Opus on big-data 0x59 frames, decoded to 16 kHz PCM for the app, with the voice heartbeat every 3 s.
+    func startVoiceStream(completion: VendorResultCallback) {
+        GlassesVoiceStream.shared.start { [weak self] pcm in self?.eventListener?.onVoicePcm(data: pcm) }
+        QCSDKCmdCreator.setDeviceMode(.speechRecognition, success: {
+            CyanBridgeTimeline.shared.info(message: "Voice stream: speech-recognition mode accepted")
+            // A heartbeat right away, not only after 3 s: a late first one let the stream stall (2026-11-29).
+            QCSDKCmdCreator.sendVoiceHeartbeat { _, _ in }
+            completion.onResult(success: true)
+        }, fail: { currentMode in
+            CyanBridgeTimeline.shared.warn(message: "Voice stream: speech-recognition mode refused (glasses mode \(currentMode))")
+            GlassesVoiceStream.shared.stop()
+            completion.onResult(success: false)
+        })
+    }
+
+    /// The stream "Hey Cyan" opened by itself (their AI voice mode is speech-recognition mode 7): decode it without
+    /// changing the glasses' mode, so they do not beep a second time.
+    func listenVoiceStream(completion: VendorResultCallback) {
+        GlassesVoiceStream.shared.start { [weak self] pcm in self?.eventListener?.onVoicePcm(data: pcm) }
+        CyanBridgeTimeline.shared.info(message: "Voice stream: listening to the wake word's stream (no mode change)")
+        completion.onResult(success: true)
+    }
+
+    func stopVoiceStream(completion: VendorResultCallback) {
+        GlassesVoiceStream.shared.stop()
+        QCSDKCmdCreator.setDeviceMode(.speechRecognitionStop, success: {
+            completion.onResult(success: true)
+        }, fail: { _ in
+            completion.onResult(success: false)
         })
     }
 
@@ -302,10 +363,17 @@ final class QCSDKGlassesBridge: NSObject, VendorGlassesBridge, QCSDKManagerDeleg
 /// its delegate method is wrapped once per class and always calls the original implementation.
 enum PeripheralNotifyTap {
     private static var handler: ((CBCharacteristic) -> Void)?
+    /// Each whole frame the reassembler produces, before QCSDK gets it (QCSDKGlassesBridge forwards serial frames).
+    private static var frameHandler: ((CBCharacteristic, Data) -> Void)?
     private static var tappedClasses = Set<String>()
 
-    static func install(on delegate: NSObject, handler: @escaping (CBCharacteristic) -> Void) {
+    static func install(
+        on delegate: NSObject,
+        handler: @escaping (CBCharacteristic) -> Void,
+        frameHandler: ((CBCharacteristic, Data) -> Void)? = nil
+    ) {
         self.handler = handler
+        self.frameHandler = frameHandler
         let cls: AnyClass = type(of: delegate)
         let name = NSStringFromClass(cls)
         guard !tappedClasses.contains(name) else { return }
@@ -313,11 +381,291 @@ enum PeripheralNotifyTap {
         guard let method = class_getInstanceMethod(cls, selector) else { return }
         typealias Original = @convention(c) (AnyObject, Selector, CBPeripheral, CBCharacteristic, NSError?) -> Void
         let original = unsafeBitCast(method_getImplementation(method), to: Original.self)
+        CharacteristicValueOverride.install()
         let wrapper: @convention(block) (AnyObject, CBPeripheral, CBCharacteristic, NSError?) -> Void = { object, peripheral, characteristic, error in
             if error == nil { PeripheralNotifyTap.handler?(characteristic) }
-            original(object, selector, peripheral, characteristic, error)
+            guard error == nil, let value = characteristic.value else {
+                original(object, selector, peripheral, characteristic, error)
+                return
+            }
+            // QCSDK gets whole serial frames: a frame split over several notifies (the AI photo's 0xFD
+            // blocks) is joined first. QCSDK reads any notify that starts with 0xBC as a new frame, so a
+            // photo chunk that happened to start with that byte crashed it (+[QCDFU_Utils unpackData:],
+            // 2026-11-25); dropping those chunks instead lost about every second photo (2026-11-29,
+            // "not delivered within 10000 ms").
+            let key = characteristic.uuid.uuidString
+            var reassembler = reassemblers[key] ?? SerialFrameReassembler()
+            let frames = reassembler.accept(value, now: Date().timeIntervalSince1970)
+            reassemblers[key] = reassembler
+            for frame in frames {
+                PeripheralNotifyTap.frameHandler?(characteristic, frame)
+                let isPhotoBlock = frame.count > 1 && frame[frame.startIndex] == 0xBC && frame[frame.startIndex + 1] == 0xFD
+                if isPhotoBlock { photoBlockDelivered() }
+                // The app's own thumbnail download: QCSDK did not ask for these blocks.
+                if isPhotoBlock, let sink = thumbnailSink {
+                    let copy = Data(frame)
+                    DispatchQueue.main.async { sink(copy) }
+                    continue
+                }
+                #if canImport(QCSDK)
+                if frame.count > 1, frame[frame.startIndex] == 0xBC, frame[frame.startIndex + 1] == 0x59 {
+                    GlassesVoiceStream.shared.handle(frame: frame, characteristic: key)
+                }
+                #endif
+                if frame == value {
+                    original(object, selector, peripheral, characteristic, error)
+                } else {
+                    CharacteristicValueOverride.with(characteristic, value: frame) {
+                        original(object, selector, peripheral, characteristic, error)
+                    }
+                }
+            }
         }
         method_setImplementation(method, imp_implementationWithBlock(wrapper))
         tappedClasses.insert(name)
+    }
+
+    /// One reassembler per characteristic (only the serial-port notify carries split frames).
+    private static var reassemblers: [String: SerialFrameReassembler] = [:]
+
+    /// Set while the app downloads the AI thumbnail itself (QCSDKGlassesBridge.setThumbnailCapture).
+    static var thumbnailSink: ((Data) -> Void)?
+
+    /// The AI photo's 0xFD blocks handed to QCSDK, for the question timeline: the first, then every tenth.
+    private static var photoBlocks = 0
+    private static var lastPhotoBlockAt = Date.distantPast
+
+    private static func photoBlockDelivered() {
+        let now = Date()
+        if now.timeIntervalSince(lastPhotoBlockAt) > 3 { photoBlocks = 0 }
+        lastPhotoBlockAt = now
+        photoBlocks += 1
+        let count = photoBlocks
+        DispatchQueue.main.async {
+            // Every block: a question photo that is still arriving is waited for, not asked for again.
+            CyanBridgeTimeline.shared.photoBlock()
+            guard count == 1 || count % 10 == 0 else { return }
+            CyanBridgeTimeline.shared.step(name: count == 1 ? "photo transfer: first block" : "photo transfer: \(count) blocks (~\(count) KB)")
+        }
+    }
+}
+
+/// Joins serial-port frames ([0xBC, cmd, len LE16, crc LE16, payload]) that arrive split over several
+/// notifies, and drops headers that announce more than any frame the glasses send in pieces.
+struct SerialFrameReassembler {
+    /// The AI photo's blocks are 1018 + 6 bytes; nothing legitimate is split beyond this.
+    static let maxFrame = 4096
+    /// A frame not finished by then is dropped (the link stalled or a chunk was lost).
+    static let staleAfterSeconds: TimeInterval = 2
+
+    private var pending = Data()
+    private var expected = 0
+    private var startedAt: TimeInterval = 0
+
+    /// The complete frames [value] finishes, in order: none while a split frame is still arriving.
+    mutating func accept(_ value: Data, now: TimeInterval) -> [Data] {
+        if !pending.isEmpty, now - startedAt > Self.staleAfterSeconds {
+            Self.warn("dropped an unfinished \(pending.count)/\(expected)-byte serial frame (the link stalled)")
+            pending = Data()
+        }
+        if !pending.isEmpty {
+            pending.append(value)
+            guard pending.count >= expected else { return [] }
+            let frame = Data(pending.prefix(expected))
+            let rest = Data(pending.dropFirst(expected))
+            pending = Data()
+            return [frame] + (rest.isEmpty ? [] : accept(rest, now: now))
+        }
+        guard let first = value.first, first == 0xBC else { return [value] }
+        guard value.count >= 6 else { return drop(value, "shorter than a header") }
+        let start = value.startIndex
+        let total = 6 + (Int(value[start + 2]) | (Int(value[start + 3]) << 8))
+        if value.count >= total { return [value] }
+        guard total <= Self.maxFrame else { return drop(value, "announcing \(total) bytes") }
+        pending = value
+        expected = total
+        startedAt = now
+        return []
+    }
+
+    private func drop(_ value: Data, _ why: String) -> [Data] {
+        let head = value.prefix(8).map { String(format: "%02x", $0) }.joined(separator: " ")
+        Self.warn("dropped a serial notify \(why) (\(value.count) bytes: \(head)…) before QCSDK")
+        return []
+    }
+
+    /// To the console and the app's debug log (on the main thread, where the Kotlin logger runs).
+    private static func warn(_ message: String) {
+        NSLog("[WARN] QCSDKGlassesBridge: %@", message)
+        DispatchQueue.main.async { CyanBridgeTimeline.shared.warn(message: message) }
+    }
+}
+
+/// Lets QCSDK read a joined frame as the characteristic's value: CBCharacteristic.value is read-only,
+/// so its getter answers [with]'s data for that one characteristic while the original callback runs.
+enum CharacteristicValueOverride {
+    private static var active: (id: ObjectIdentifier, value: NSData)?
+    private static var installed = false
+
+    static func install() {
+        guard !installed else { return }
+        installed = true
+        let selector = NSSelectorFromString("value")
+        guard let method = class_getInstanceMethod(CBCharacteristic.self, selector) else { return }
+        typealias Getter = @convention(c) (AnyObject, Selector) -> NSData?
+        let original = unsafeBitCast(method_getImplementation(method), to: Getter.self)
+        let replacement: @convention(block) (AnyObject) -> NSData? = { object in
+            if let active, active.id == ObjectIdentifier(object) { return active.value }
+            return original(object, selector)
+        }
+        method_setImplementation(method, imp_implementationWithBlock(replacement))
+    }
+
+    static func with(_ characteristic: CBCharacteristic, value: Data, _ body: () -> Void) {
+        active = (ObjectIdentifier(characteristic), value as NSData)
+        defer { active = nil }
+        body()
+    }
+}
+
+#if canImport(QCSDK)
+/// The glasses' microphone stream ([QCSDKGlassesBridge.startVoiceStream]): each 0x59 frame on the serial notify is the
+/// 6-byte serial header and 40-byte Opus packets (TOC 0x4b: SILK wideband, 20 ms; seen 2026-11-29 on an M02:
+/// `bc 59 28 00 crc crc 4b 41 …`; Android's heyCyanPackets drops the same 6 bytes from LargeDataHandler's frame),
+/// decodes them and hands the PCM to the app on the main thread; keeps the stream alive with the voice heartbeat.
+final class GlassesVoiceStream {
+    static let shared = GlassesVoiceStream()
+
+    private static let serialHeader = 6
+    private static let packetBytes = 40
+
+    private var onPcm: ((Data) -> Void)?
+    private var heartbeat: Timer?
+    private var decoder: OpusPacketDecoder?
+    private var active = false
+    private var frames = 0
+    private var packets = 0
+    private var failed = 0
+
+    func start(onPcm: @escaping (Data) -> Void) {
+        self.onPcm = onPcm
+        decoder = OpusPacketDecoder()
+        if decoder == nil { CyanBridgeTimeline.shared.warn(message: "Voice stream: no Opus decoder on this device") }
+        frames = 0
+        packets = 0
+        failed = 0
+        active = true
+        DispatchQueue.main.async {
+            self.heartbeat?.invalidate()
+            self.heartbeat = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
+                QCSDKCmdCreator.sendVoiceHeartbeat { _, _ in }
+            }
+        }
+    }
+
+    func stop() {
+        guard active else { return }
+        active = false
+        let summary = "Voice stream stopped: \(frames) frames, \(packets) Opus packets, \(failed) not decoded"
+        DispatchQueue.main.async {
+            self.heartbeat?.invalidate()
+            self.heartbeat = nil
+            CyanBridgeTimeline.shared.info(message: summary)
+        }
+        decoder = nil
+        onPcm = nil
+    }
+
+    /// 0x59 frames while no question listens: they tell whether the glasses stream after "Hey Cyan" on their own.
+    private var unsolicited = 0
+
+    func handle(frame: Data, characteristic: String) {
+        guard active else {
+            unsolicited += 1
+            if unsolicited == 1 || unsolicited % 100 == 0 {
+                let count = unsolicited
+                DispatchQueue.main.async {
+                    CyanBridgeTimeline.shared.info(message: "Voice stream: \(count) audio frame(s) while no question listens")
+                }
+            }
+            return
+        }
+        frames += 1
+        if frames == 1 {
+            let head = frame.prefix(16).map { String(format: "%02x", $0) }.joined(separator: " ")
+            let message = "Voice stream: first 0x59 frame on \(characteristic), \(frame.count) bytes: \(head)…"
+            DispatchQueue.main.async { CyanBridgeTimeline.shared.info(message: message) }
+        }
+        let start = frame.startIndex + Self.serialHeader
+        guard frame.endIndex > start, let decoder else { return }
+        var pcm = Data()
+        var offset = start
+        while offset + Self.packetBytes <= frame.endIndex {
+            packets += 1
+            if let decoded = decoder.decode(frame.subdata(in: offset..<offset + Self.packetBytes)) {
+                pcm.append(decoded)
+                if packets == 1 {
+                    let message = "Voice stream: first Opus packet decoded to \(decoded.count / 2) samples"
+                    DispatchQueue.main.async { CyanBridgeTimeline.shared.info(message: message) }
+                }
+            } else {
+                failed += 1
+                if failed == 1 {
+                    DispatchQueue.main.async { CyanBridgeTimeline.shared.warn(message: "Voice stream: an Opus packet did not decode") }
+                }
+            }
+            offset += Self.packetBytes
+        }
+        guard !pcm.isEmpty, let onPcm else { return }
+        DispatchQueue.main.async { onPcm(pcm) }
+    }
+}
+
+#endif
+
+/// Decodes single Opus packets (20 ms, mono) to 16 kHz PCM16 with AudioToolbox's Opus decoder.
+final class OpusPacketDecoder {
+    private let converter: AVAudioConverter
+    private let inputFormat: AVAudioFormat
+    private let outputFormat: AVAudioFormat
+
+    init?(sampleRate: Double = 16_000, framesPerPacket: UInt32 = 320) {
+        var description = AudioStreamBasicDescription(
+            mSampleRate: sampleRate, mFormatID: kAudioFormatOpus, mFormatFlags: 0, mBytesPerPacket: 0,
+            mFramesPerPacket: framesPerPacket, mBytesPerFrame: 0, mChannelsPerFrame: 1, mBitsPerChannel: 0, mReserved: 0
+        )
+        guard let input = AVAudioFormat(streamDescription: &description),
+              let output = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: sampleRate, channels: 1, interleaved: true),
+              let converter = AVAudioConverter(from: input, to: output)
+        else { return nil }
+        inputFormat = input
+        outputFormat = output
+        self.converter = converter
+    }
+
+    func decode(_ packet: Data) -> Data? {
+        let compressed = AVAudioCompressedBuffer(format: inputFormat, packetCapacity: 1, maximumPacketSize: packet.count)
+        packet.withUnsafeBytes { raw in
+            if let base = raw.baseAddress { compressed.data.copyMemory(from: base, byteCount: packet.count) }
+        }
+        compressed.byteLength = UInt32(packet.count)
+        compressed.packetCount = 1
+        compressed.packetDescriptions?.pointee = AudioStreamPacketDescription(
+            mStartOffset: 0, mVariableFramesInPacket: 0, mDataByteSize: UInt32(packet.count)
+        )
+        guard let output = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: 1_920) else { return nil }
+        var supplied = false
+        var error: NSError?
+        let status = converter.convert(to: output, error: &error) { _, inputStatus in
+            if supplied {
+                inputStatus.pointee = .noDataNow
+                return nil
+            }
+            supplied = true
+            inputStatus.pointee = .haveData
+            return compressed
+        }
+        guard status != .error, error == nil, output.frameLength > 0, let channel = output.int16ChannelData else { return nil }
+        return Data(bytes: channel[0], count: Int(output.frameLength) * 2)
     }
 }

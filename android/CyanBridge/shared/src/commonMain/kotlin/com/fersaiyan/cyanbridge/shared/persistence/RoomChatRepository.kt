@@ -6,6 +6,7 @@ import com.fersaiyan.cyanbridge.data.local.entity.Message
 import com.fersaiyan.cyanbridge.data.local.inTransaction
 import com.fersaiyan.cyanbridge.shared.platform.PlatformLogger
 import com.fersaiyan.cyanbridge.shared.platform.PlatformPreferences
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -86,10 +87,17 @@ class LegacyImportingChatRepository(
         importLock.withLock {
             if (importChecked) return
             if (!legacyPrefs.getBoolean(IMPORT_DONE_KEY, false)) {
-                runCatching { importLegacyChats() }
-                    .onSuccess { legacyPrefs.putBoolean(IMPORT_DONE_KEY, true) }
+                try {
+                    importLegacyChats()
+                    legacyPrefs.putBoolean(IMPORT_DONE_KEY, true)
+                } catch (e: CancellationException) {
+                    // The caller went away mid-import (e.g. its screen closed). Leave importChecked false so the
+                    // next call in this session finishes the import; rows already copied are skipped then.
+                    throw e
+                } catch (e: Exception) {
                     // Retried on the next launch; the legacy copy is untouched.
-                    .onFailure { PlatformLogger.e(TAG, "Legacy chat import failed", it) }
+                    PlatformLogger.e(TAG, "Legacy chat import failed", e)
+                }
             }
             importChecked = true
         }

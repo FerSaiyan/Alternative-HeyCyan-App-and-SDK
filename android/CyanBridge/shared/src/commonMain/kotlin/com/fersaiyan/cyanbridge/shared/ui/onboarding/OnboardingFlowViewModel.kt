@@ -5,6 +5,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogRepository
+import com.fersaiyan.cyanbridge.shared.accessibility.AccessibleMode
+import com.fersaiyan.cyanbridge.shared.accessibility.UsagePurpose
+import com.fersaiyan.cyanbridge.shared.accessibility.UsagePurposePreferences
 import com.fersaiyan.cyanbridge.shared.accessibility.VisionAssistancePreferences
 import com.fersaiyan.cyanbridge.shared.format.formatFixed
 import com.fersaiyan.cyanbridge.shared.platform.PlatformPreferences
@@ -107,7 +110,14 @@ class OnboardingFlowViewModel(
     private var completed by mutableStateOf(isOnboardingCompleted(main, iosOnboarding))
     private var welcomeDone by mutableStateOf(false)
     private var stepIndex by mutableStateOf(0)
-    private var visionOffer by mutableStateOf(VisionAssistancePreferences.shouldOffer(vision, screenReaderRunning))
+    /** "How will you use CyanBridge?": asked to everyone during setup, then only when a screen reader comes on. */
+    private var visionOffer by mutableStateOf(
+        UsagePurposePreferences.shouldAsk(vision, setupCompleted = completed, screenReaderRunning = screenReaderRunning),
+    )
+
+    /** The option the purpose screen starts with. */
+    var purposeSelection: UsagePurpose? = UsagePurposePreferences.initialSelection(vision, screenReaderRunning)
+        private set
 
     var showBluetoothSkipWarning by mutableStateOf(false)
         private set
@@ -138,11 +148,23 @@ class OnboardingFlowViewModel(
 
     /** A screen reader came on (or was found at launch): offer vision assistance once, as on Android. */
     fun onScreenReaderChanged(running: Boolean) {
-        if (VisionAssistancePreferences.shouldOffer(vision, running)) visionOffer = true
+        if (VisionAssistancePreferences.shouldOffer(vision, running)) {
+            purposeSelection = purposeSelection ?: UsagePurpose.BLIND
+            visionOffer = true
+        }
     }
 
     fun answerVisionAssistance(enabled: Boolean) {
         VisionAssistancePreferences.setEnabled(vision, enabled)
+        visionOffer = false
+    }
+
+    /** The setup answer: blind and low vision turn accessible mode on (AccessibleMode follows at once). */
+    fun answerPurpose(purpose: UsagePurpose) {
+        UsagePurposePreferences.choose(vision, purpose)
+        AccessibleMode.applyPurposeAppearance(purpose)
+        AccessibleMode.refresh()
+        purposeSelection = purpose
         visionOffer = false
     }
 

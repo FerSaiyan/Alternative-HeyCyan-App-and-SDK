@@ -13,6 +13,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import com.fersaiyan.cyanbridge.shared.generated.resources.Res
+import com.fersaiyan.cyanbridge.shared.generated.resources.action_cancel
+import com.fersaiyan.cyanbridge.shared.generated.resources.language_system_default
+import com.fersaiyan.cyanbridge.shared.generated.resources.settings_language
+import com.fersaiyan.cyanbridge.shared.ui.SYSTEM_DEFAULT_LANGUAGE_LABEL
+import org.jetbrains.compose.resources.getString
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -45,6 +51,12 @@ class IosSettingsPlatform(
     private val meetingRecorder: IosMeetingRecorder,
     private val relayBaseUrl: String,
 ) : SharedSettingsPlatform {
+    override val geminiLiveAvailable: Boolean get() = true
+
+    override val geminiLivePeriodicPhotos: Boolean get() = true
+
+    override val voiceShortcuts: com.fersaiyan.cyanbridge.shared.assistant.VoiceShortcutBook get() = IosLocalAnswers.shortcuts
+
     @Serializable
     private data class BackupChat(val chat: BackupChatInfo, val messages: List<BackupMessage>)
 
@@ -77,16 +89,21 @@ class IosSettingsPlatform(
     private var pickerDelegate: DocumentPickerDelegate? = null
 
     override fun openAppLanguageSettings() {
-        val presenter = IosMediaPlatform.topViewController() ?: return
-        val alert = UIAlertController.alertControllerWithTitle("Language", null, UIAlertControllerStyleAlert)
-        IosAppLanguage.options.forEach { option ->
-            val title = if (option.id == IosAppLanguage.selectedId) "✓ ${option.label}" else option.label
-            alert.addAction(
-                UIAlertAction.actionWithTitle(title, UIAlertActionStyleDefault) { _ -> IosAppLanguage.select(option.id) },
-            )
+        // The texts come from the app's Compose resources, so the picker is in the app language.
+        scope.launch {
+            val presenter = IosMediaPlatform.topViewController() ?: return@launch
+            val systemDefault = getString(Res.string.language_system_default)
+            val alert = UIAlertController.alertControllerWithTitle(getString(Res.string.settings_language), null, UIAlertControllerStyleAlert)
+            IosAppLanguage.options.forEach { option ->
+                val label = if (option.label == SYSTEM_DEFAULT_LANGUAGE_LABEL) systemDefault else option.label
+                val title = if (option.id == IosAppLanguage.selectedId) "✓ $label" else label
+                alert.addAction(
+                    UIAlertAction.actionWithTitle(title, UIAlertActionStyleDefault) { _ -> IosAppLanguage.select(option.id) },
+                )
+            }
+            alert.addAction(UIAlertAction.actionWithTitle(getString(Res.string.action_cancel), UIAlertActionStyleCancel, handler = null))
+            presenter.presentViewController(alert, animated = true, completion = null)
         }
-        alert.addAction(UIAlertAction.actionWithTitle("Cancel", UIAlertActionStyleCancel, handler = null))
-        presenter.presentViewController(alert, animated = true, completion = null)
     }
 
     override fun appLanguageLabel(): String = IosAppLanguage.selectedLabel

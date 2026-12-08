@@ -1,0 +1,74 @@
+package com.fersaiyan.cyanbridge.shared.platform
+
+import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogRepository
+import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelReadiness
+import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelReadinessInputs
+import com.fersaiyan.cyanbridge.shared.localmodels.ModelServicePhase
+import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
+
+/**
+ * The shared [LocalModelReadiness] on iOS (Android: LocalModelReadinessMonitor over ModelDownloadForegroundService):
+ * the download [IosLocalModels] runs (downloading, then the size/format/checksum check), its last failure, a download
+ * the app was killed during, the installed selected model, and whether this iPhone can run a catalog model.
+ *
+ * iOS has no blocking preparation step: the LiteRT-LM GPU programs are compiled by the Google warm-up the first time
+ * the model loads (a few seconds, once), so an installed model counts as prepared.
+ */
+internal object IosLocalModelReadiness {
+    private const val TAG = "LocalModelReadiness"
+
+    private var phase: ModelServicePhase = ModelServicePhase.Idle
+    private var lastFailure: LocalModelReadiness.Failed? = null
+
+    fun current(): LocalModelReadiness = LocalModelReadiness.resolve(inputs())
+
+    fun inputs(): LocalModelReadinessInputs {
+        val selected = IosLocalModels.selectedModelName?.takeIf { IosLocalModels.isActive }
+        return LocalModelReadinessInputs(
+            remoteBackend = IosRemoteModelSettings.isActive,
+            selectedModelId = selected,
+            selectedPrepared = true,
+            service = phase,
+            lastFailure = lastFailure,
+            interruptedDownload = selected == null && phase == ModelServicePhase.Idle && IosLocalModels.hasInterruptedDownload,
+            deviceSupported = selected != null || canRunAnyCatalogModel(IosDeviceCapability.ramGb),
+        )
+    }
+
+    fun downloadStarted(modelId: String) {
+        phase = ModelServicePhase.Downloading(modelId, percent = null)
+        lastFailure = null
+    }
+
+    fun progress(modelId: String, percent: Int?) {
+        if (phase is ModelServicePhase.Downloading) phase = ModelServicePhase.Downloading(modelId, percent)
+    }
+
+    fun verifying(modelId: String) {
+        phase = ModelServicePhase.Verifying(modelId)
+    }
+
+    /** The download ended: installed when [failure] is null, else failed ([retryable] unless the server refused it). */
+    fun downloadFinished(modelId: String, failure: String?, retryable: Boolean = true) {
+        phase = ModelServicePhase.Idle
+        lastFailure = failure?.let { LocalModelReadiness.Failed(it, retryable) }
+        PlatformLogger.i(TAG, "Download of $modelId ${if (failure == null) "installed" else "failed: $failure"} -> ${current()}")
+        if (failure == null) modelInstalled()
+    }
+
+    /** A model is installed: the "no local model" dialog may show again if every model is deleted later (Android). */
+    fun modelInstalled() {
+        AppPrefs.Main.noLocalModelDialogShown.set(false)
+    }
+
+    /**
+     * Some catalog model fits this iPhone's RAM (free storage can change, so it does not count). Unknown RAM (0) counts
+     * as enough, as on Android: never tell a user their phone can't run models on a bad reading.
+     */
+    internal fun canRunAnyCatalogModel(ramGb: Double): Boolean {
+        if (ramGb <= 0.0) return true
+        return LocalModelCatalogRepository.availableModels.any { entry ->
+            entry.enabled && !entry.comingSoon && !entry.npuOnly && !entry.sourceUrl.isNullOrBlank() && ramGb >= entry.minRamGb
+        }
+    }
+}

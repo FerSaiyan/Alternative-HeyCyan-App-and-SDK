@@ -551,4 +551,7 @@
     <string name="voice_enroll_phrase_3">Me lembre de comprar pão fresco e café no caminho de casa.</string>
     <string name="pro_memory_for_cloud">Usar minha memória com modelos na nuvem</string>
     <string name="pro_memory_for_cloud_note">Desligado: seus fatos pessoais, as notas de hoje e os resultados da busca na memória ficam neste celular. Ligado: eles são enviados com suas perguntas e chats aos modelos na nuvem (Pro e o Gemini do Tasker) para que as respostas possam usá-los. O modelo local sempre os usa.</string>
+    <string name="dashboard_live_image_periodic">Foto a cada 30 s</string>
+    <string name="settings_follow_ups">Continuar conversa</string>
+    <string name="settings_follow_ups_description">Depois de cada resposta, um bipe e 5 segundos para perguntar de novo sem dizer Hey Cyan. Por voz: Hey Cyan, ligar continuação / desligar continuação.</string>
 </resources>

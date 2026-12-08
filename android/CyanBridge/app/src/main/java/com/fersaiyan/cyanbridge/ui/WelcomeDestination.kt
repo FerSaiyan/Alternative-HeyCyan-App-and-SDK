@@ -9,10 +9,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.fersaiyan.cyanbridge.MainActivity
+import com.fersaiyan.cyanbridge.shared.accessibility.AccessibleMode
+import com.fersaiyan.cyanbridge.shared.accessibility.UsagePurpose
+import com.fersaiyan.cyanbridge.shared.accessibility.UsagePurposePreferences
 import com.fersaiyan.cyanbridge.shared.accessibility.VisionAssistancePreferences
-import com.fersaiyan.cyanbridge.shared.platform.PlatformPreferences
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingLanguageOption
-import com.fersaiyan.cyanbridge.shared.ui.onboarding.VisionAssistanceScreen
+import com.fersaiyan.cyanbridge.shared.ui.onboarding.UsagePurposeScreen
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.WelcomeScreen
 import com.fersaiyan.cyanbridge.ui.accessibility.ScreenReaderDetector
 import com.fersaiyan.cyanbridge.ui.accessibility.visionAssistancePreferences
@@ -25,15 +27,15 @@ class WelcomeDestination : NavScreen() {
         super.onCreate(savedInstanceState)
 
         val visionPreferences = visionAssistancePreferences()
-        val offerVisionAssistance = VisionAssistancePreferences.shouldOffer(
-            visionPreferences,
-            screenReaderRunning = ScreenReaderDetector.isRunning(this),
-        )
+        val screenReaderRunning = ScreenReaderDetector.isRunning(this)
+        val setupCompleted = isOnboardingCompleted(this)
+        // "How will you use CyanBridge?": everyone during setup; afterwards only when a screen reader came on.
+        val askPurpose = UsagePurposePreferences.shouldAsk(visionPreferences, setupCompleted, screenReaderRunning)
+        val initialPurpose = UsagePurposePreferences.initialSelection(visionPreferences, screenReaderRunning)
 
-        if (isOnboardingCompleted(this)) {
-            if (offerVisionAssistance) {
-                // A screen reader was turned on after onboarding: offer vision assistance once.
-                showVisionAssistanceOffer(visionPreferences)
+        if (setupCompleted) {
+            if (askPurpose) {
+                showPurposeQuestion(initialPurpose, screenReaderRunning)
             } else {
                 startActivity(Intent(this, MainActivity::class.java))
                 finish()
@@ -41,7 +43,7 @@ class WelcomeDestination : NavScreen() {
             return
         }
 
-        var showVisionStep by mutableStateOf(offerVisionAssistance)
+        var showVisionStep by mutableStateOf(askPurpose)
         val storedLanguage = AppLanguagePreferences.selected(this)
         var selectedLanguageId by mutableStateOf(storedLanguage.name)
         var languageSelectionComplete by mutableStateOf(true)
@@ -53,11 +55,11 @@ class WelcomeDestination : NavScreen() {
         }
         setContent {
             if (showVisionStep) {
-                VisionAssistanceScreen(
-                    screenReaderDetected = true,
-                    showSetupProgress = true,
-                    onConfirm = { enabled ->
-                        VisionAssistancePreferences.setEnabled(visionPreferences, enabled)
+                UsagePurposeScreen(
+                    initialSelection = initialPurpose,
+                    screenReaderDetected = screenReaderRunning,
+                    onConfirm = { purpose ->
+                        AccessibleMode.choosePurpose(purpose)
                         showVisionStep = false
                     },
                 )
@@ -82,13 +84,14 @@ class WelcomeDestination : NavScreen() {
         }
     }
 
-    private fun showVisionAssistanceOffer(visionPreferences: PlatformPreferences) {
+    /** A screen reader was turned on after setup and the question was never answered: ask it once. */
+    private fun showPurposeQuestion(initialPurpose: UsagePurpose?, screenReaderRunning: Boolean) {
         setContent {
-            VisionAssistanceScreen(
-                screenReaderDetected = true,
-                showSetupProgress = false,
-                onConfirm = { enabled ->
-                    VisionAssistancePreferences.setEnabled(visionPreferences, enabled)
+            UsagePurposeScreen(
+                initialSelection = initialPurpose ?: UsagePurpose.BLIND,
+                screenReaderDetected = screenReaderRunning,
+                onConfirm = { purpose ->
+                    AccessibleMode.choosePurpose(purpose)
                     startActivity(Intent(this, MainActivity::class.java))
                     finish()
                 },

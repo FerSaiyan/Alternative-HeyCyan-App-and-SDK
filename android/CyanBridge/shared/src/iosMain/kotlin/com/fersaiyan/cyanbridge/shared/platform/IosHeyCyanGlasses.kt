@@ -1,5 +1,10 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.shared.assistant.QuestionPhotoDetail
+import com.fersaiyan.cyanbridge.shared.assistant.TranscriptVisionIntent
+import com.fersaiyan.cyanbridge.shared.ble.awaitGlassesControl
+import com.fersaiyan.cyanbridge.shared.ble.awaitThumbnailPacketRequest
+import com.fersaiyan.cyanbridge.shared.glasses.HeyCyanThumbnailFrames
 import com.fersaiyan.cyanbridge.bridge.core.AiPhotoCapture
 import com.fersaiyan.cyanbridge.bridge.core.BatteryReporting
 import com.fersaiyan.cyanbridge.bridge.core.CameraCapture
@@ -18,8 +23,10 @@ import com.fersaiyan.cyanbridge.shared.ble.VendorVersionInfo
 import com.fersaiyan.cyanbridge.shared.ble.VendorGlassesEventListener
 import com.fersaiyan.cyanbridge.shared.ble.VendorGlassesMode
 import com.fersaiyan.cyanbridge.shared.ble.VendorGlassesRegistry
+import com.fersaiyan.cyanbridge.shared.ble.VendorWifiCredentials
 import com.fersaiyan.cyanbridge.shared.ble.awaitAudioSettings
 import com.fersaiyan.cyanbridge.shared.ble.awaitBattery
+import com.fersaiyan.cyanbridge.shared.ble.awaitClassicMac
 import com.fersaiyan.cyanbridge.shared.ble.awaitDeleteMedia
 import com.fersaiyan.cyanbridge.shared.ble.awaitMediaCounts
 import com.fersaiyan.cyanbridge.shared.ble.awaitModeAccepted
@@ -36,20 +43,37 @@ import com.fersaiyan.cyanbridge.shared.ble.awaitWearingDetection
 import com.fersaiyan.cyanbridge.shared.ble.awaitWifiIp
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfile
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
+import com.fersaiyan.cyanbridge.shared.glasses.AqcHotspotProtocol
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardUiState
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesTransferUiState
+import com.fersaiyan.cyanbridge.shared.media.GlassesMediaList
+import com.fersaiyan.cyanbridge.shared.media.GlassesMediaTypes
 import com.fersaiyan.cyanbridge.shared.media.IosMediaTransfer
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.useContents
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import platform.Foundation.NSData
+import platform.UIKit.UIApplication
+import platform.UIKit.UIApplicationState
+import platform.UIKit.UIImage
 
 private const val IOS_TRANSFER_IP_TIMEOUT_MS = 15_000L
 private const val IOS_HOST_CREDENTIAL_TIMEOUT_MS = 10_000L
@@ -59,6 +83,104 @@ private val AUDIO_DURATION_OPTIONS_SECONDS = listOf(1_800, 3_600, 7_200)
 // Android MainActivity meetingTimerOptions: none, 15 min, 1 h, 3 h.
 private val IOS_TRANSFER_MODE_COMMAND = byteArrayOf(0x02, 0x01, 0x04)
 private const val TAG = "IosHeyCyanGlasses"
+
+/**
+ * The camera button only takes a photo (product decision, 2026-11-25): a press, seen on iOS only as
+ * a higher photo count, updates the dashboard counts and starts nothing. True brings back the
+ * camera-button question ([IosHeyCyanGlasses.startCameraButtonQuestion]: the photo over Wi-Fi, else
+ * an AI photo). Questions about the view go through "Hey Cyan" instead (SMART spoken questions).
+ */
+private const val CAMERA_BUTTON_STARTS_QUESTION = false
+
+/**
+ * SMART spoken questions: wait per AI photo for the transfer to start, requests (one retry) and the cap on the whole
+ * capture. A photo whose blocks are still arriving is waited for (no gap over [QUESTION_PHOTO_STALL_MS]): on a slow
+ * link (2026-11-30, after the iPhone's Bluetooth was switched off and on: ~4 KB/s) a 36 KB photo needs ~11 s, and asking
+ * again at 10 s restarted the transfer every time (four photos, no answer).
+ */
+private const val QUESTION_PHOTO_TIMEOUT_MS = 10_000L
+private const val QUESTION_PHOTO_ATTEMPTS = 2
+private const val QUESTION_PHOTO_STALL_MS = 3_000L
+private const val QUESTION_PHOTO_MAX_WAIT_MS = 30_000L
+
+/** At or below this battery the glasses refuse the camera (and say "battery low" at every request): no retries. */
+private const val LOW_BATTERY_PERCENT = 20
+private const val QUESTION_PHOTO_BUDGET_MS = 40_000L
+
+/** Pause after releasing the glasses' AI voice mode before asking for the photo (as onGlassesAiVoice). */
+private const val AI_MODE_RELEASE_SETTLE_MS = 300L
+
+/**
+ * The AI thumbnail downloaded by the app ([IosHeyCyanGlasses.captureQuestionThumbnail], Android's way): the pause
+ * between the quality command and the shutter (Android: 250 ms), how long the glasses get to report the shot, and
+ * the wait per 0xFD packet.
+ */
+private const val THUMBNAIL_SHUTTER_DELAY_MS = 250L
+private const val THUMBNAIL_SHUTTER_WAIT_MS = 4_000L
+
+/**
+ * Android 2.6.0 HeyCyanThumbnailReceiver (resume mode): an attempt stalls after [THUMBNAIL_PACKET_TIMEOUT_MS] without a
+ * packet, below the glasses' own 3 s transfer timeout so a resume still finds their session open; up to
+ * [THUMBNAIL_ATTEMPTS] attempts, each resuming at the last packet received (from packet 0 after a "count 0" reply);
+ * one attempt never runs past [THUMBNAIL_ATTEMPT_CAP_BASE_MS] + [THUMBNAIL_ATTEMPT_CAP_PER_PACKET_MS] per packet.
+ */
+private const val THUMBNAIL_PACKET_TIMEOUT_MS = 2_000L
+private const val THUMBNAIL_ATTEMPTS = 4
+private const val THUMBNAIL_ATTEMPT_CAP_BASE_MS = 3_000L
+private const val THUMBNAIL_ATTEMPT_CAP_PER_PACKET_MS = 600L
+/** The thumbnail path failed this often in a row on these glasses: AI-photo mode only until the app restarts. */
+private const val THUMBNAIL_FAILURES_TO_GIVE_UP = 2
+
+/** AI photos arriving this long after a spoken question gave up on them are dropped, not asked about. */
+private const val LATE_QUESTION_PHOTO_MS = 12_000L
+
+/**
+ * The camera button's question (when [CAMERA_BUTTON_STARTS_QUESTION]) uses the photo the button
+ * saved, downloaded over the glasses' Wi-Fi, instead of a second (AI) shutter. No shared setting exists for this on iOS (Android's
+ * ImageQuestionSource is a per-request choice in its app module), so it is a constant here.
+ */
+private const val CAMERA_BUTTON_PHOTO_OVER_WIFI = true
+private const val AI_PHOTO_AFTER_TRANSFER_SETTLE_MS = 2_000L
+private const val AI_PHOTO_DELIVERY_TIMEOUT_MS = 10_000L
+
+/** Free personal-team builds (bundle id ending in ".free") cannot carry the Hotspot Configuration entitlement. */
+private fun isFreeProvisioningBuild(): Boolean =
+    platform.Foundation.NSBundle.mainBundle.bundleIdentifier?.endsWith(".free") == true
+
+/** Budget for the whole Wi-Fi fetch (transfer mode to photo bytes); past it the AI photo is taken instead. */
+private const val CAMERA_BUTTON_WIFI_TIMEOUT_MS = 20_000L
+
+/** Transfer-mode requests for the camera button's photo; the glasses may still be saving it. */
+private const val CAMERA_BUTTON_TRANSFER_ATTEMPTS = 2
+
+/**
+ * The glasses' hotspot (Android 2.6.0 HeyCyanHotspotSync): the 0x41 announcement follows the acknowledgement of
+ * `02 01 04 02` once their Wi-Fi chip has the hotspot up; they close a hotspot nobody joined about 32 s after starting
+ * it, so the join comes first, within [HOTSPOT_JOIN_BUDGET_MS], and the address after it: the reported one within
+ * [GLASSES_IP_WAIT_MS], then the server is probed for up to [HOTSPOT_REACH_TIMEOUT_MS].
+ */
+private const val HOTSPOT_ANNOUNCEMENT_WAIT_MS = 6_000L
+private const val HOTSPOT_JOIN_BUDGET_MS = 30_000L
+private const val GLASSES_IP_WAIT_MS = 6_000L
+private const val HOTSPOT_REACH_TIMEOUT_MS = 30_000L
+private const val HOTSPOT_REACH_POLL_MS = 2_000L
+
+/** After a Wi-Fi transfer or a camera-button question, photo-count reports this long only update the baseline. */
+private const val PHOTO_COUNT_SETTLE_MS = 5_000L
+
+/**
+ * iOS QCSDK reports the camera button only as a higher photo count. It is a new camera-button
+ * photo unless a Wi-Fi transfer (media sync or the button's own photo download) runs or just
+ * ended, or the questions are paused.
+ */
+internal fun isCameraButtonPhoto(
+    previousPhotos: Int?,
+    photos: Int,
+    wifiTransferActive: Boolean,
+    settlingAfterTransfer: Boolean,
+    paused: Boolean,
+): Boolean =
+    previousPhotos != null && photos > previousPhotos && !wifiTransferActive && !settlingAfterTransfer && !paused
 
 /** What the HeyCyan session needs from the app controller. */
 internal interface IosHeyCyanHost {
@@ -99,15 +221,65 @@ internal class IosHeyCyanGlasses(
     /** The QCSDK bridge while it drives the connected glasses. */
     val vendor: VendorGlassesBridge? get() = vendorBridge?.takeIf { bleManager.isVendorAttached.value }
     private var syncJob: Job? = null
+
+    /** The camera button's question while it fetches the photo (over Wi-Fi) or takes the AI photo. */
+    private var cameraButtonJob: Job? = null
+
+    /** Uptime until which photo-count increases follow a Wi-Fi transfer rather than the camera button. */
+    private var photoCountSettlesAtMs = 0L
     private var videoAngle = 0
     private var audioAngle = 0
     private var lastPhotoCount: Int? = null
 
+    private val isWifiTransferActive: Boolean
+        get() = syncJob?.isActive == true || cameraButtonJob?.isActive == true
+
+
+    /**
+     * False once iOS refused to join the glasses hotspot in this session, and from the start in
+     * free-team builds (no Hotspot Configuration entitlement). Entering transfer mode for nothing
+     * left the glasses unable to deliver the fallback AI photo (iPhone 13, 2026-11-25).
+     */
+    private var hotspotJoinPossible = !isFreeProvisioningBuild()
+
+    /** Counts AI photos delivered by QCSDK, so the camera-button fallback can wait for its own. */
+    private val aiImageArrivals = kotlinx.coroutines.flow.MutableStateFlow(0)
 
     /** Pauses the camera-button questions (debug photo cycle). */
     var pauseCameraButtonQuestions = false
 
+    /** The SMART spoken question waiting for its AI photo ([captureQuestionPhoto]). */
+    private var questionPhotoWaiter: CompletableDeferred<ByteArray>? = null
+
+    /** Uptime until which AI photos belong to a spoken question that stopped waiting for them. */
+    private var lateQuestionPhotoUntilMs = 0L
+
+    /** The app's own thumbnail download ([captureQuestionThumbnail]): its 0xFD frames and the glasses' "photo taken". */
+    private var thumbnailFrames: Channel<ByteArray>? = null
+    private var photoTakenWaiter: CompletableDeferred<Unit>? = null
+    private var thumbnailFailures = 0
+
+    /** The hotspot name and password the glasses announce after `02 01 04 02` (whole 0x41 frames). */
+    private val hotspotAnnouncements = HotspotAnnouncements()
+
+    /** The Wi-Fi IP of the last type-8 device notify since transfer mode was asked for (Android DeviceNotify 0x08). */
+    private var notifiedGlassesIp: String? = null
+
+    /**
+     * Transfer mode was started with the raw `02 01 04 02` control (AQC glasses, or QCSDK's openWifi failed): it is
+     * left with the raw `02 01 09` too ([exitTransferMode]).
+     */
+    private var transferControlSent = false
+
+    /** Bluetooth and Wi-Fi firmware versions QCSDK reported, for the AQC and 5 GHz (C11M10A) checks. */
+    private var firmwareVersion: String? = null
+    private var wifiFirmwareVersion: String? = null
+
     init {
+        // Lets the live transcript start the question photo early (SMART spoken questions).
+        IosQuestionPhotoPrefetch.capture = { if (vendor != null) captureQuestionPhoto() else null }
+        // Questions with the screen off go through the glasses' microphone over Bluetooth.
+        IosGlassesVoiceStream.bridge = { vendor }
         bleManager.addNotificationListener(object : BleNotificationListener {
             override fun onNotification(characteristicId: String, data: ByteArray) {
                 // With QCSDK attached the sync flow resolves the IP itself; raw vendor
@@ -119,6 +291,8 @@ internal class IosHeyCyanGlasses(
         bleManager.vendorBridge = vendorBridge
         vendorBridge?.setEventListener(object : VendorGlassesEventListener {
             override fun onBatteryChanged(level: Int, charging: Boolean) {
+                if (level != batteryPercent) PlatformLogger.i(TAG, "Glasses battery: $level%" + if (charging) " (charging)" else "")
+                batteryPercent = level
                 scope.launch { host.updateDashboard { it.copy(batteryPercent = level) } }
             }
 
@@ -128,11 +302,27 @@ internal class IosHeyCyanGlasses(
                 lastPhotoCount = photos
                 scope.launch { showMediaCounts(photos, videos, audio) }
                 // iOS QCSDK only reports the camera button as a new photo in the count (Android
-                // gets a photo-ready notify); answer it like the AI-photo button.
-                if (previousPhotos != null && photos > previousPhotos && syncJob?.isActive != true && !pauseCameraButtonQuestions) {
-                    scope.launch { askAboutCameraButtonPhoto() }
+                // gets a photo-ready notify). The button only takes the photo unless
+                // CAMERA_BUTTON_STARTS_QUESTION; then it is answered like the AI-photo button.
+                if (isCameraButtonPhoto(
+                        previousPhotos = previousPhotos,
+                        photos = photos,
+                        wifiTransferActive = isWifiTransferActive,
+                        settlingAfterTransfer = platformElapsedRealtimeMillis() < photoCountSettlesAtMs,
+                        paused = pauseCameraButtonQuestions,
+                    )
+                ) {
+                    if (CAMERA_BUTTON_STARTS_QUESTION) {
+                        startCameraButtonQuestion()
+                    } else {
+                        PlatformLogger.i(TAG, "Camera button photo saved (count $photos); photo only, no question")
+                    }
+                } else if (previousPhotos != null && photos > previousPhotos) {
+                    PlatformLogger.i(TAG, "Photo count rose to $photos during or right after a Wi-Fi transfer (or paused); no question")
                 }
             }
+
+            override fun onVoicePcm(data: NSData) = IosGlassesVoiceStream.onPcm(data)
 
             override fun onRawNotify(data: NSData) {
                 val bytes = data.toKotlinBytes()
@@ -141,14 +331,41 @@ internal class IosHeyCyanGlasses(
                 val type = bytes[6].toInt() and 0xFF
                 PlatformLogger.i(TAG, "Glasses notify 0x${type.toString(16)}: ${bytes.joinToString(" ") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }}")
                 // 0x03 with payload[1] == 1: AI voice ("Hey Cyan" wake word or the AI button).
-                if (type == 0x03 && bytes.size > 7 && bytes[7].toInt() == 1) scope.launch { host.onAiVoice() }
+                // Our own Bluetooth microphone stream also reports "AI mic opened" (0x03 01): not a wake word.
+                if (type == 0x03 && bytes.size > 7 && bytes[7].toInt() == 1 && !IosGlassesVoiceStream.isCapturing) {
+                    scope.launch { host.onAiVoice() }
+                }
+                if (type == 0x02) {
+                    IosQuestionLatency.step("glasses took the photo (notify 0x2)")
+                    photoTakenWaiter?.complete(Unit)
+                    IosQuestionPhotoPrefetch.onPhotoTaken()
+                }
+            }
+
+            override fun onSerialFrame(data: NSData) {
+                val frame = HeyCyanSerialFrame.parse(data.toKotlinBytes()) ?: return
+                frame.hotspotAnnouncement()?.let { credentials ->
+                    PlatformLogger.i(TAG, "Glasses announced hotspot ${credentials.ssid}")
+                    hotspotAnnouncements.onAnnouncement(credentials)
+                }
+                frame.notifiedGlassesIp()?.let { ip ->
+                    if (ip != notifiedGlassesIp) PlatformLogger.i(TAG, "Glasses reported Wi-Fi IP $ip (device notify 0x8)")
+                    notifiedGlassesIp = ip
+                }
+            }
+
+            override fun onThumbnailFrame(data: NSData) {
+                thumbnailFrames?.trySend(data.toKotlinBytes())
             }
 
             override fun onAiImage(data: NSData) {
-                // Fired by the glasses' AI photo button and by TestImageQuestion.
+                // Fired by the glasses' AI photo button, by TestImageQuestion and by SMART spoken questions.
                 val bytes = data.toKotlinBytes()
                 val size = IosMediaPlatform.imageSizeLabel(data)
                 PlatformLogger.i(TAG, "AI photo received from the glasses: ${bytes.size} bytes, $size")
+                IosQuestionLatency.step("photo received (${bytes.size} bytes)")
+                aiImageArrivals.value += 1
+                if (takenBySpokenQuestion(bytes)) return
                 host.onPhoto(bytes)
             }
         })
@@ -221,19 +438,69 @@ internal class IosHeyCyanGlasses(
 
     /** QCSDK's AI-photo mode; the photo arrives through [IosHeyCyanHost.onPhoto]. */
     override val aiPhoto = object : AiPhotoCapture {
-        override suspend fun requestAiPhoto(): Boolean = vendor?.let { requestVendorAiPhoto(it) } ?: false
+        // Live's photos and the other callers: a refusal right after "Hey Cyan" is the glasses' own AI voice mode
+        // (2026-11-29: Live's opening photo refused 3 times, Live ran with images=0); leave it and ask once more, as
+        // spoken questions do. Not with a low battery: every refused request makes the glasses say "battery low".
+        override suspend fun requestAiPhoto(): Boolean {
+            val bridge = vendor ?: return false
+            if (requestVendorAiPhoto(bridge)) return true
+            if (batteryLow) return false
+            PlatformLogger.i(TAG, "AI photo refused; releasing the glasses AI mode and asking again")
+            releaseAiModeForPhoto(bridge)
+            return requestVendorAiPhoto(bridge)
+        }
     }
 
     override val canTakeAiPhoto: Boolean get() = vendor != null
 
-    /** The AI-speak modes and the release of the glasses' AI mode around an answer. */
+    /** The AI-speak modes, the release of the glasses' AI mode around an answer and SMART question photos. */
     override val assistantHooks: AssistantGlassesHooks
-        get() = vendor?.let(::QcsdkAssistantHooks) ?: AssistantGlassesHooks.None
+        get() = vendor?.let {
+            // The photo started while the user was still speaking (IosQuestionPhotoPrefetch), or a new one.
+            QcsdkAssistantHooks(it, questionPhoto = ::questionPhoto, photoProblem = ::photoProblemCue)
+        } ?: AssistantGlassesHooks.None
+
+    /**
+     * The photo started while the user was still speaking (IosQuestionPhotoPrefetch) when there is one, else a new
+     * one. An early photo the glasses refused with a low battery is not asked for again (each request makes them say
+     * "battery low").
+     */
+    private suspend fun questionPhoto(): ByteArray? {
+        val earlyLevel = IosQuestionPhotoPrefetch.earlyLevel
+        val early = IosQuestionPhotoPrefetch.takeEarly() ?: return captureQuestionPhoto()
+        early.await()?.let {
+            // A thumbnail started from the first words, for a question that turned out to need reading: a sharp one.
+            if (earlyLevel == QuestionPhotoDetail.Level.FAST && IosQuestionPhotoPrefetch.level == QuestionPhotoDetail.Level.SHARP) {
+                IosQuestionLatency.step("early thumbnail too small for reading; sharp photo")
+                return captureQuestionPhoto()
+            }
+            IosQuestionLatency.step("photo from the early request")
+            return it
+        }
+        // The early request already asked twice and waited for its transfer: asking again doubled the photos and the
+        // wait (2026-11-30: four photos, 40 s, no answer). The question says the photo failed instead.
+        IosQuestionLatency.step("early photo failed; not asking again")
+        return null
+    }
+
+    /** The last reported battery level (onBatteryChanged), for the photo checks. */
+    private var batteryPercent: Int? = null
+
+    /** The last question photo was refused by the glasses (not just late). */
+    private var lastPhotoRefused = false
+
+    private val batteryLow: Boolean get() = (batteryPercent ?: 100) <= LOW_BATTERY_PERCENT
+
+    /** A refused photo with a low battery is the battery: say that instead of "try again". */
+    private fun photoProblemCue(): String? =
+        if (lastPhotoRefused && batteryLow) TranscriptVisionIntent.lowBatteryPhotoCue(platformLanguageTag()) else null
 
     private fun requestBatteryLevel() {
         scope.launch {
             val battery = vendor?.let { bridge -> bridge.awaitBattery()?.first }
                 ?: runCatching { bleManager.requestBatteryLevel() }.getOrNull()
+            if (battery != batteryPercent) PlatformLogger.i(TAG, "Glasses battery: $battery%")
+            batteryPercent = battery
             host.updateDashboard { it.copy(batteryPercent = battery) }
         }
     }
@@ -242,7 +509,7 @@ internal class IosHeyCyanGlasses(
         scope.launch {
             val bridge = vendor
             val label = if (bridge != null) {
-                bridge.awaitVersion()?.let(::formatVendorVersion)
+                bridge.awaitVersion()?.also(::rememberFirmware)?.let(::formatVendorVersion)
             } else {
                 runCatching { bleManager.requestFirmwareVersion() }.getOrNull()?.let { "Firmware: $it" }
             }
@@ -257,12 +524,32 @@ internal class IosHeyCyanGlasses(
 
     // ── HeyCyan vendor SDK (QCSDK) session ──
 
+    /**
+     * Keeps the firmware versions for the hotspot steps; AQC firmware turns AQC mode on for these glasses (Android:
+     * DeviceProfileStore.onHeyCyanFirmwareVersion), so their transfer mode uses the 4-byte hotspot command.
+     */
+    private fun rememberFirmware(info: VendorVersionInfo) {
+        firmwareVersion = info.firmware
+        wifiFirmwareVersion = info.wifiFirmware
+        IosAqcMode.onFirmwareVersion(bleManager.connectedDeviceMac.value, info.firmware, info.wifiFirmware)
+    }
+
+    /** These glasses are in AQC mode (the AQC pairing choice, or AQC firmware seen on a connection). */
+    private fun isAqcMode(): Boolean = IosAqcMode.isEnabled(bleManager.connectedDeviceMac.value)
+
     private suspend fun onVendorConnected() {
         host.updateDashboard { it.copy(agentLastError = "") }
         vendor?.awaitSyncTime()
         val bridge = vendor ?: return
-        bridge.awaitBattery()?.let { (level, _) -> host.updateDashboard { it.copy(batteryPercent = level) } }
-        bridge.awaitVersion()?.let { info -> host.updateDashboard { it.copy(deviceInfoLabel = formatVendorVersion(info)) } }
+        bridge.awaitBattery()?.let { (level, _) ->
+            if (level != batteryPercent) PlatformLogger.i(TAG, "Glasses battery: $level%")
+            batteryPercent = level
+            host.updateDashboard { it.copy(batteryPercent = level) }
+        }
+        bridge.awaitVersion()?.let { info ->
+            rememberFirmware(info)
+            host.updateDashboard { it.copy(deviceInfoLabel = formatVendorVersion(info)) }
+        }
         bridge.awaitMediaCounts()?.let { counts -> showMediaCounts(counts.photos, counts.videos, counts.audio) }
         bridge.awaitWearingDetection()?.let { enabled -> host.updateDashboard { it.copy(wearingDetectionEnabled = enabled) } }
         refreshRecordingSettings(showErrors = false)
@@ -354,20 +641,476 @@ internal class IosHeyCyanGlasses(
     private suspend fun requestVendorAiPhoto(bridge: VendorGlassesBridge): Boolean =
         bridge.awaitModeAccepted(VendorGlassesMode.AI_PHOTO).also { accepted ->
             PlatformLogger.i(TAG, "AI photo requested via QCSDK mode: accepted=$accepted")
+            IosQuestionLatency.step("photo requested (accepted=$accepted)")
         }
 
-    /** The camera button stores a regular photo; take an AI photo of the same view to ask about it. */
-    private suspend fun askAboutCameraButtonPhoto() {
-        val bridge = vendor ?: return
-        PlatformLogger.i(TAG, "Camera button photo detected; requesting an AI photo for a question")
-        host.updateDashboard { it.copy(agentLastError = "Camera button: getting the photo for your question…") }
-        // The glasses may still be saving the photo; retry while they report busy.
-        repeat(3) { attempt ->
-            if (requestVendorAiPhoto(bridge)) return
-            PlatformLogger.w(TAG, "AI photo after camera button rejected (attempt ${attempt + 1})")
-            delay(1_500L)
+    /**
+     * SMART "Hey Cyan": one AI photo for a spoken question about the view. QCSDK's AI-photo mode is
+     * asked (once more after releasing the glasses' AI voice mode when they refuse), the photo is
+     * awaited for [QUESTION_PHOTO_TIMEOUT_MS], and the whole request is repeated once. The photo goes
+     * to the question, not to [IosHeyCyanHost.onPhoto], so no photo turn ("Pergunte.") starts.
+     * Null when no photo came within [QUESTION_PHOTO_BUDGET_MS].
+     */
+    /**
+     * The photo accepted at [acceptedAtMs]: null when its transfer did not start within [QUESTION_PHOTO_TIMEOUT_MS],
+     * stalled for [QUESTION_PHOTO_STALL_MS], or took over [QUESTION_PHOTO_MAX_WAIT_MS].
+     */
+    private suspend fun awaitQuestionPhoto(waiter: CompletableDeferred<ByteArray>, acceptedAtMs: Long): ByteArray? {
+        var extended = false
+        while (true) {
+            withTimeoutOrNull(250L) { waiter.await() }?.let { return it }
+            val now = platformElapsedRealtimeMillis()
+            val waited = now - acceptedAtMs
+            val lastBlock = CyanBridgeTimeline.lastPhotoBlockAtMs
+            val arriving = lastBlock > acceptedAtMs && now - lastBlock < QUESTION_PHOTO_STALL_MS
+            if (waited >= QUESTION_PHOTO_MAX_WAIT_MS) return null
+            if (waited >= QUESTION_PHOTO_TIMEOUT_MS) {
+                if (!arriving) return null
+                if (!extended) {
+                    extended = true
+                    PlatformLogger.i(ASSISTANT_TAG, "SMART photo: still arriving after $waited ms; waiting for it")
+                    IosQuestionLatency.step("photo still arriving, waiting")
+                }
+            }
         }
-        host.updateDashboard { it.copy(agentLastError = "The glasses were busy; press Test description to ask about the view") }
+    }
+
+    /**
+     * The question's photo at the detail SMART chose ([IosQuestionPhotoPrefetch.level], [QuestionPhotoDetail]): the AI
+     * thumbnail downloaded by the app (~9 KB, ~2 s) for questions about the view, QCSDK's AI photo (512x384, ~40 KB,
+     * ~10 s) for reading, and when the thumbnail fails.
+     */
+    private suspend fun captureQuestionPhoto(): ByteArray? {
+        val level = IosQuestionPhotoPrefetch.level
+        val bridge = vendor
+        if (level == QuestionPhotoDetail.Level.FAST && bridge != null && thumbnailFailures < THUMBNAIL_FAILURES_TO_GIVE_UP) {
+            captureQuestionThumbnail(bridge)?.let {
+                thumbnailFailures = 0
+                return it
+            }
+            thumbnailFailures++
+            PlatformLogger.w(
+                ASSISTANT_TAG,
+                "SMART photo: thumbnail failed ($thumbnailFailures in a row); QCSDK AI photo instead" +
+                    if (thumbnailFailures >= THUMBNAIL_FAILURES_TO_GIVE_UP) " (thumbnails off until the app restarts)" else "",
+            )
+            IosQuestionLatency.step("thumbnail failed; sharp photo instead")
+        } else {
+            IosQuestionLatency.step("sharp photo (${level.name.lowercase()})")
+        }
+        return captureSharpQuestionPhoto()
+    }
+
+    /**
+     * Android's AI photo (ImageQuestionCapture + HeyCyanThumbnailReceiver), without QCSDK: the quality command
+     * [02 01 06 q q], the shutter [02 01 01] 250 ms later (the quality command alone took no photo, 2026-11-30), the
+     * glasses' "photo taken" notify 0x02, then the thumbnail packet by packet over big-data 0xFD
+     * ([downloadThumbnail]). Null on any failure (the caller takes QCSDK's AI photo).
+     */
+    private suspend fun captureQuestionThumbnail(bridge: VendorGlassesBridge): ByteArray? {
+        val quality = QuestionPhotoDetail.FAST_QUALITY
+        val startedAt = platformElapsedRealtimeMillis()
+        fun elapsed() = platformElapsedRealtimeMillis() - startedAt
+        val taken = CompletableDeferred<Unit>()
+        val frames = Channel<ByteArray>(Channel.UNLIMITED)
+        photoTakenWaiter = taken
+        thumbnailFrames = frames
+        try {
+            // With the screen off the glasses are still in their AI voice mode and ignore camera commands.
+            if (IosBackgroundExecution.isInBackground) releaseAiModeForPhoto(bridge)
+            val q = quality.sdkValue.toByte()
+            IosQuestionLatency.step("thumbnail requested (${quality.label})")
+            if (!bridge.awaitGlassesControl(byteArrayOf(0x02, 0x01, 0x06, q, q))) {
+                PlatformLogger.w(ASSISTANT_TAG, "SMART thumbnail: quality command not written")
+                return null
+            }
+            delay(THUMBNAIL_SHUTTER_DELAY_MS)
+            if (!taken.isCompleted) bridge.awaitGlassesControl(byteArrayOf(0x02, 0x01, 0x01))
+            if (withTimeoutOrNull(THUMBNAIL_SHUTTER_WAIT_MS) { taken.await() } == null) {
+                PlatformLogger.w(ASSISTANT_TAG, "SMART thumbnail: the glasses reported no photo after ${elapsed()} ms")
+                return null
+            }
+            val shotAt = elapsed()
+            bridge.setThumbnailCapture(true)
+            val assembler = HeyCyanThumbnailAssembly()
+            if (!downloadThumbnail(bridge, frames, assembler, ::elapsed)) return null
+            val jpeg = assembler.bytes()
+            val size = IosMediaPlatform.imageSizeLabel(jpeg.toNSData())
+            PlatformLogger.i(
+                ASSISTANT_TAG,
+                "SMART thumbnail: ${jpeg.size} bytes, $size, ${assembler.total} packets in ${elapsed() - shotAt} ms " +
+                    "(${elapsed()} ms in all, ${quality.label})",
+            )
+            IosQuestionLatency.step("photo received (${jpeg.size} bytes, thumbnail)")
+            return jpeg
+        } finally {
+            bridge.setThumbnailCapture(false)
+            frames.close()
+            if (thumbnailFrames === frames) thumbnailFrames = null
+            if (photoTakenWaiter === taken) photoTakenWaiter = null
+        }
+    }
+
+    /**
+     * The thumbnail's 0xFD packets into [assembler] (Android 2.6.0 HeyCyanThumbnailReceiver, resume mode): each packet
+     * kept asks for the next; an attempt ends when no frame came for [THUMBNAIL_PACKET_TIMEOUT_MS] (below the glasses'
+     * 3 s session timeout), on an inconsistent packet or past its cap, and the next attempt resumes at the last packet
+     * received, or from packet 0 after the glasses' "count 0" reply. True once [assembler] holds a whole JPEG.
+     */
+    private suspend fun downloadThumbnail(
+        bridge: VendorGlassesBridge,
+        frames: Channel<ByteArray>,
+        assembler: HeyCyanThumbnailAssembly,
+        elapsed: () -> Long,
+    ): Boolean {
+        for (attempt in 1..THUMBNAIL_ATTEMPTS) {
+            if (assembler.mustRestart) assembler.restart()
+            val from = assembler.nextIndex
+            if (attempt > 1) {
+                val where = if (from == 0) "from packet 0" else "resuming at packet $from of ${assembler.total}"
+                PlatformLogger.i(ASSISTANT_TAG, "SMART thumbnail: attempt $attempt $where")
+            }
+            if (!bridge.awaitThumbnailPacketRequest(from)) {
+                PlatformLogger.w(ASSISTANT_TAG, "SMART thumbnail: packet $from request not written")
+                return false
+            }
+            val attemptStartedAt = platformElapsedRealtimeMillis()
+            while (true) {
+                val cap = THUMBNAIL_ATTEMPT_CAP_BASE_MS + THUMBNAIL_ATTEMPT_CAP_PER_PACKET_MS * maxOf(assembler.total, 40)
+                val left = cap - (platformElapsedRealtimeMillis() - attemptStartedAt)
+                if (left <= 0) {
+                    PlatformLogger.w(ASSISTANT_TAG, "SMART thumbnail: attempt $attempt over its $cap ms cap at packet ${assembler.nextIndex}")
+                    break
+                }
+                val frame = withTimeoutOrNull(minOf(THUMBNAIL_PACKET_TIMEOUT_MS, left)) { frames.receive() }
+                if (frame == null) {
+                    PlatformLogger.w(
+                        ASSISTANT_TAG,
+                        "SMART thumbnail: stalled at packet ${assembler.nextIndex} of ${assembler.total} (attempt $attempt, ${elapsed()} ms)",
+                    )
+                    break
+                }
+                val packet = HeyCyanThumbnailFrames.parse(frame) ?: continue
+                when (assembler.accept(packet)) {
+                    HeyCyanThumbnailAssembly.Outcome.NEXT -> {
+                        if (assembler.nextIndex == 1) IosQuestionLatency.step("thumbnail: ${assembler.total} packets")
+                        if (!bridge.awaitThumbnailPacketRequest(assembler.nextIndex)) {
+                            PlatformLogger.w(ASSISTANT_TAG, "SMART thumbnail: packet ${assembler.nextIndex} request not written")
+                            return false
+                        }
+                    }
+                    HeyCyanThumbnailAssembly.Outcome.COMPLETE -> {
+                        val jpeg = assembler.bytes()
+                        if (HeyCyanThumbnailFrames.isCompleteJpeg(jpeg)) return true
+                        // Every packet arrived but they do not make a picture: start over.
+                        PlatformLogger.w(ASSISTANT_TAG, "SMART thumbnail: ${jpeg.size} bytes are not a whole JPEG; starting over")
+                        assembler.restart()
+                        break
+                    }
+                    HeyCyanThumbnailAssembly.Outcome.IGNORED -> Unit
+                    HeyCyanThumbnailAssembly.Outcome.RESTART -> {
+                        PlatformLogger.w(
+                            ASSISTANT_TAG,
+                            "SMART thumbnail: the glasses ended the transfer (packet ${packet.index}, count ${packet.total}); " +
+                                "the next attempt starts at packet 0",
+                        )
+                        break
+                    }
+                    HeyCyanThumbnailAssembly.Outcome.FAILED -> {
+                        PlatformLogger.w(
+                            ASSISTANT_TAG,
+                            "SMART thumbnail: unexpected packet ${packet.index} of ${packet.total} " +
+                                "(${packet.data.size} bytes) while waiting for ${assembler.nextIndex}",
+                        )
+                        break
+                    }
+                }
+            }
+        }
+        PlatformLogger.w(ASSISTANT_TAG, "SMART thumbnail: no whole picture after $THUMBNAIL_ATTEMPTS attempts (${elapsed()} ms)")
+        return false
+    }
+
+    /** QCSDK's AI-photo mode (512x384): [QUESTION_PHOTO_ATTEMPTS] requests, each awaited while its blocks arrive. */
+    private suspend fun captureSharpQuestionPhoto(): ByteArray? {
+        val startedAt = platformElapsedRealtimeMillis()
+        fun elapsed() = platformElapsedRealtimeMillis() - startedAt
+        val waiter = CompletableDeferred<ByteArray>()
+        questionPhotoWaiter = waiter
+        var accepted = 0
+        lastPhotoRefused = false
+        try {
+            val photo = withTimeoutOrNull(QUESTION_PHOTO_BUDGET_MS) {
+                for (attempt in 1..QUESTION_PHOTO_ATTEMPTS) {
+                    val bridge = vendor ?: run {
+                        PlatformLogger.w(ASSISTANT_TAG, "SMART photo: glasses not attached (try $attempt, ${elapsed()} ms)")
+                        return@withTimeoutOrNull null
+                    }
+                    // The first request may have been accepted and never delivered: retry from a released AI mode.
+                    if (attempt > 1) releaseAiModeForPhoto(bridge)
+                    var requested = requestVendorAiPhoto(bridge)
+                    if (!requested && batteryLow) {
+                        // Every refused request makes the glasses say "battery low" again: one is enough.
+                        PlatformLogger.w(ASSISTANT_TAG, "SMART photo: refused with the battery at $batteryPercent%; not asking again")
+                        lastPhotoRefused = true
+                        return@withTimeoutOrNull null
+                    }
+                    if (!requested) {
+                        PlatformLogger.w(ASSISTANT_TAG, "SMART photo: refused after ${elapsed()} ms (try $attempt); releasing the glasses AI mode")
+                        releaseAiModeForPhoto(bridge)
+                        requested = requestVendorAiPhoto(bridge)
+                    }
+                    if (!requested) {
+                        // Refused twice in a row: the glasses will not take it now (busy, battery); stop asking.
+                        PlatformLogger.w(ASSISTANT_TAG, "SMART photo: refused again after ${elapsed()} ms (try $attempt); giving up")
+                        lastPhotoRefused = true
+                        return@withTimeoutOrNull null
+                    }
+                    accepted++
+                    val acceptedAt = elapsed()
+                    PlatformLogger.i(ASSISTANT_TAG, "SMART photo: accepted after $acceptedAt ms (try $attempt); waiting up to $QUESTION_PHOTO_TIMEOUT_MS ms")
+                    val delivered = awaitQuestionPhoto(waiter, platformElapsedRealtimeMillis())
+                    if (delivered != null) {
+                        PlatformLogger.i(
+                            ASSISTANT_TAG,
+                            "SMART photo: ${delivered.size} bytes after ${elapsed()} ms (${elapsed() - acceptedAt} ms after acceptance, try $attempt)",
+                        )
+                        return@withTimeoutOrNull delivered
+                    }
+                    PlatformLogger.w(ASSISTANT_TAG, "SMART photo: not delivered after ${elapsed() - acceptedAt} ms (try $attempt; none started or the transfer stalled)")
+                    IosQuestionLatency.step("photo NOT delivered in $QUESTION_PHOTO_TIMEOUT_MS ms (try $attempt), asking again")
+                }
+                null
+            }
+            if (photo == null) PlatformLogger.w(ASSISTANT_TAG, "SMART photo: none after ${elapsed()} ms; answering by voice")
+            return photo
+        } catch (cancelled: CancellationException) {
+            PlatformLogger.i(ASSISTANT_TAG, "SMART photo: question replaced after ${elapsed()} ms")
+            throw cancelled
+        } finally {
+            if (questionPhotoWaiter === waiter) questionPhotoWaiter = null
+            // A photo still on its way (timed out, or a second request) must not start a photo question.
+            if (accepted > (if (waiter.isCompleted) 1 else 0)) {
+                lateQuestionPhotoUntilMs = platformElapsedRealtimeMillis() + LATE_QUESTION_PHOTO_MS
+            }
+        }
+    }
+
+    private suspend fun releaseAiModeForPhoto(bridge: VendorGlassesBridge) {
+        QcsdkAssistantHooks(bridge).releaseAiMode()
+        delay(AI_MODE_RELEASE_SETTLE_MS)
+    }
+
+    /** True when [bytes] is the photo a SMART spoken question waits for, or a late one it gave up on. */
+    private fun takenBySpokenQuestion(bytes: ByteArray): Boolean {
+        if (questionPhotoWaiter?.complete(bytes) == true) {
+            PlatformLogger.i(ASSISTANT_TAG, "SMART photo: AI photo handed to the spoken question")
+            return true
+        }
+        if (platformElapsedRealtimeMillis() < lateQuestionPhotoUntilMs) {
+            PlatformLogger.i(ASSISTANT_TAG, "SMART photo: late AI photo (${bytes.size} bytes) dropped; its question moved on")
+            return true
+        }
+        return false
+    }
+
+    /** The camera button stored a photo: ask about it while [isWifiTransferActive] holds off other questions. */
+    private fun startCameraButtonQuestion() {
+        val bridge = vendor ?: return
+        cameraButtonJob = scope.launch { askAboutCameraButtonPhoto(bridge) }.also { job ->
+            job.invokeOnCompletion { settlePhotoCountAfterTransfer() }
+        }
+    }
+
+    /**
+     * The camera button's question: the photo it saved, over the glasses' Wi-Fi
+     * ([cameraButtonPhotoOverWifi]); when that is not possible, an AI photo of the same view, which
+     * arrives through [IosHeyCyanHost.onPhoto] like the AI button's (a second shutter sound).
+     */
+    private suspend fun askAboutCameraButtonPhoto(bridge: VendorGlassesBridge) {
+        val startedAt = platformElapsedRealtimeMillis()
+        val triedWifi = CAMERA_BUTTON_PHOTO_OVER_WIFI && hotspotJoinPossible &&
+            // Joining the glasses Wi-Fi takes the internet away and would drop the Live socket.
+            !com.fersaiyan.cyanbridge.shared.live.IosGeminiLive.isRunning
+        if (CAMERA_BUTTON_PHOTO_OVER_WIFI && !hotspotJoinPossible) {
+            PlatformLogger.i(TAG, "Camera button Wi-Fi: skipped (iOS cannot join the glasses hotspot in this build/session)")
+        }
+        if (triedWifi) {
+            val photo = cameraButtonPhotoOverWifi(bridge)
+            if (photo != null) {
+                PlatformLogger.i(
+                    TAG,
+                    "Camera button: original photo (${photo.size} bytes) handed to the question " +
+                        "${platformElapsedRealtimeMillis() - startedAt} ms after the press was seen",
+                )
+                host.onPhoto(photo)
+                return
+            }
+            PlatformLogger.w(
+                TAG,
+                "Camera button: no Wi-Fi photo after ${platformElapsedRealtimeMillis() - startedAt} ms; " +
+                    "falling back to an AI photo",
+            )
+        }
+        val current = vendor ?: run {
+            host.updateDashboard { it.copy(agentLastError = "Camera button: the glasses disconnected before the photo arrived") }
+            return
+        }
+        PlatformLogger.i(TAG, "Camera button photo detected; requesting an AI photo for a question")
+        host.updateDashboard {
+            it.copy(
+                agentLastError = if (CAMERA_BUTTON_PHOTO_OVER_WIFI) {
+                    "Camera button: Wi-Fi photo unavailable; taking a new photo for your question…"
+                } else {
+                    "Camera button: getting the photo for your question…"
+                },
+            )
+        }
+        // Right after transfer mode the glasses accepted the AI photo and reported it ready, but never
+        // delivered it: give them time to leave Wi-Fi, then wait for the image and ask once more.
+        if (triedWifi) delay(AI_PHOTO_AFTER_TRANSFER_SETTLE_MS)
+        repeat(2) { delivery ->
+            val arrivalsBefore = aiImageArrivals.value
+            var accepted = false
+            // The glasses may still be saving the photo; retry while they report busy.
+            for (attempt in 1..3) {
+                if (requestVendorAiPhoto(current)) {
+                    accepted = true
+                    break
+                }
+                PlatformLogger.w(TAG, "AI photo after camera button rejected (attempt $attempt)")
+                delay(1_500L)
+            }
+            if (!accepted) {
+                host.updateDashboard { it.copy(agentLastError = "The glasses were busy; press Test description to ask about the view") }
+                return
+            }
+            val delivered = withTimeoutOrNull(AI_PHOTO_DELIVERY_TIMEOUT_MS) {
+                aiImageArrivals.first { it > arrivalsBefore }
+            } != null
+            if (delivered) return
+            PlatformLogger.w(TAG, "AI photo accepted but not delivered within $AI_PHOTO_DELIVERY_TIMEOUT_MS ms (try ${delivery + 1})")
+        }
+        host.updateDashboard { it.copy(agentLastError = "The glasses did not send the photo; press Test description to ask about the view") }
+    }
+
+    /**
+     * The original photo the camera button just saved, over the glasses' Wi-Fi: transfer mode, the
+     * hotspot (joined automatically; never the manual-join alert of the user-started sync),
+     * media.config, then only the newest image ([GlassesMediaList.newestImage]). Null when a step
+     * fails or [CAMERA_BUTTON_WIFI_TIMEOUT_MS] passes. Transfer mode and the hotspot are always
+     * released before this returns, so the question's cloud request has internet again. The photo
+     * is not stored or recorded, so the regular sync still downloads it.
+     */
+    @OptIn(ExperimentalForeignApi::class)
+    private suspend fun cameraButtonPhotoOverWifi(bridge: VendorGlassesBridge): ByteArray? {
+        // NEHotspotConfiguration only joins for a foreground app (the phone is often in a pocket).
+        if (UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateBackground) {
+            PlatformLogger.i(TAG, "Camera button Wi-Fi: app in the background, iOS would not join the hotspot")
+            return null
+        }
+        host.updateDashboard { it.copy(agentLastError = "Camera button: downloading the photo over the glasses Wi-Fi…") }
+        val startedAt = platformElapsedRealtimeMillis()
+        var stepStartedAt = startedAt
+        var step = "transfer mode"
+        fun stepDone(result: String) {
+            val now = platformElapsedRealtimeMillis()
+            PlatformLogger.i(TAG, "Camera button Wi-Fi: $step $result in ${now - stepStartedAt} ms (total ${now - startedAt} ms)")
+            stepStartedAt = now
+        }
+        var transferRequested = false
+        try {
+            return withTimeout(CAMERA_BUTTON_WIFI_TIMEOUT_MS) {
+                transferRequested = true
+                val hotspot = enterTransferMode(bridge, CAMERA_BUTTON_TRANSFER_ATTEMPTS)
+                if (hotspot == null) {
+                    stepDone("refused by the glasses")
+                    return@withTimeout null
+                }
+                stepDone("on, hotspot ${hotspot.credentials.ssid} (${hotspot.source})")
+
+                // Joined first: the glasses close a hotspot nobody joined after about 32 s.
+                step = "hotspot join"
+                val (joined, joinError) = joinTransferHotspot(bridge, hotspot) { }
+                if (joinError != null) {
+                    // Free-team builds have no Hotspot Configuration entitlement; also a declined prompt.
+                    // Either way, later presses go straight to the AI photo until the app restarts.
+                    hotspotJoinPossible = false
+                    stepDone("refused by iOS ($joinError)")
+                    return@withTimeout null
+                }
+                stepDone("accepted by iOS (${joined.credentials.ssid})")
+
+                step = "glasses IP"
+                val reportedIp = reportedGlassesIp(bridge)
+                stepDone("reported ${reportedIp ?: "none"}, notified ${notifiedGlassesIp ?: "none"}")
+
+                step = "glasses reachable"
+                val ip = awaitReachableIp(pollDelayMs = 500L) { firstAnsweringIp(hotspotCandidates(reportedIp)) }
+                useGlassesIp(joined, ip)
+                stepDone("at $ip")
+
+                step = "media list"
+                val entries = mediaTransfer.listMedia(ip)
+                val newestName = GlassesMediaList.newestImage(entries.map { it.name })
+                val newest = entries.firstOrNull { it.name == newestName }
+                if (newest == null) {
+                    stepDone("lists no photo (${entries.size} files)")
+                    return@withTimeout null
+                }
+                val photosListed = entries.count { GlassesMediaTypes.isImage(it.name) }
+                stepDone("lists ${entries.size} files ($photosListed photos, glasses count $lastPhotoCount), newest photo ${newest.name}")
+
+                step = "download of ${newest.name}"
+                val bytes = mediaTransfer.downloadBytes(newest)
+                val size = UIImage.imageWithData(bytes.toNSData())?.let { image ->
+                    image.size.useContents { "${width.toInt()}x${height.toInt()}" }
+                }
+                if (size == null) {
+                    stepDone("is not a readable image (${bytes.size} bytes)")
+                    return@withTimeout null
+                }
+                stepDone("done: ${bytes.size} bytes, $size")
+                bytes
+            }
+        } catch (timeout: TimeoutCancellationException) {
+            PlatformLogger.w(TAG, "Camera button Wi-Fi: timed out after $CAMERA_BUTTON_WIFI_TIMEOUT_MS ms during $step")
+            return null
+        } catch (cancelled: CancellationException) {
+            PlatformLogger.i(TAG, "Camera button Wi-Fi: cancelled during $step")
+            throw cancelled
+        } catch (error: Exception) {
+            PlatformLogger.w(TAG, "Camera button Wi-Fi: $step failed: ${error.message}", error)
+            return null
+        } finally {
+            if (transferRequested) {
+                withContext(NonCancellable) {
+                    val exitStartedAt = platformElapsedRealtimeMillis()
+                    exitTransferMode(bridge)
+                    PlatformLogger.i(
+                        TAG,
+                        "Camera button Wi-Fi: transfer mode left and hotspot released in " +
+                            "${platformElapsedRealtimeMillis() - exitStartedAt} ms (total ${platformElapsedRealtimeMillis() - startedAt} ms)",
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Ends the quiet period that follows a Wi-Fi transfer: count reports until then only set the
+     * baseline, and the glasses' count read at its end becomes the new baseline, so a count the
+     * transfer changed never reads as a camera-button press.
+     */
+    private fun settlePhotoCountAfterTransfer() {
+        photoCountSettlesAtMs = platformElapsedRealtimeMillis() + PHOTO_COUNT_SETTLE_MS
+        scope.launch {
+            delay(PHOTO_COUNT_SETTLE_MS)
+            if (isWifiTransferActive) return@launch
+            val counts = vendor?.awaitMediaCounts() ?: return@launch
+            PlatformLogger.i(TAG, "Photo count baseline after a Wi-Fi transfer: ${counts.photos}")
+            showMediaCounts(counts.photos, counts.videos, counts.audio)
+        }
     }
 
     private fun reportVendorRequired(label: String) {
@@ -379,124 +1122,296 @@ internal class IosHeyCyanGlasses(
     private fun startVendorSync() {
         val bridge = vendor ?: return
         syncJob?.cancel()
+        // The camera button's own Wi-Fi fetch releases transfer mode and the hotspot before the sync takes them.
+        val cameraButtonFetch = cameraButtonJob?.takeIf { it.isActive }?.also { job ->
+            PlatformLogger.i(TAG, "Media sync started; cancelling the camera button's Wi-Fi photo fetch")
+            job.cancel()
+        }
         syncJob = scope.launch {
+            cameraButtonFetch?.join()
             fun detail(text: String, progress: Float? = null) = host.updateDashboard {
                 it.copy(transfer = it.transfer.copy(isVisible = true, detail = text, progress = progress))
             }
             host.updateDashboard { it.copy(agentLastError = "", transfer = GlassesTransferUiState(isVisible = true)) }
 
-            detail("Enabling glasses transfer mode")
-            val credentials = bridge.awaitOpenWifi(VendorGlassesMode.TRANSFER)
-            if (credentials == null) {
-                detail("The glasses did not enter transfer mode. Make sure they are not recording, then retry.")
-                return@launch
+            // Transfer mode is always left again (Android: HeyCyanHotspotSync's finally), also after a failure or Stop.
+            var inTransferMode = false
+            suspend fun leaveTransferMode() {
+                if (!inTransferMode) return
+                inTransferMode = false
+                withContext(NonCancellable) { exitTransferMode(bridge) }
             }
-
-            detail("Waiting for the glasses hotspot ${credentials.ssid}")
-            var reportedIp: String? = null
-            for (attempt in 1..10) {
-                reportedIp = bridge.awaitWifiIp()
-                if (reportedIp != null) break
-                delay(2_000L)
-            }
-            if (reportedIp == null) {
-                detail("The glasses hotspot did not report an IP address. Retry sync.")
-                return@launch
-            }
-            PlatformLogger.i(
-                "IosGlassesSync",
-                "Transfer hotspot ${credentials.ssid} (password ${credentials.passphrase.length} chars), QCSDK IP $reportedIp",
-            )
-            val candidates = glassesIpCandidates(reportedIp)
-            IosTransferModeConfiguration.configurePreparedHotspot(credentials.ssid, credentials.passphrase, candidates.first())
-
-            var ip = firstReachableIp(candidates)
-            if (ip == null) {
-                val joinError = wifiP2pManager.requestHotspotJoin(credentials.ssid, credentials.passphrase)
-                if (joinError == null) {
-                    detail("Joining ${credentials.ssid}")
-                } else {
-                    // Free-account builds cannot join automatically; the user joins in Settings.
-                    val password = credentials.passphrase.ifBlank { HEYCYAN_DEFAULT_HOTSPOT_PASSWORD }
-                    val instructions = "Open Settings ▸ Wi-Fi and join:\n${credentials.ssid}\n" +
-                        "Password: $password\n(if rejected, try $HEYCYAN_DEFAULT_HOTSPOT_PASSWORD)\n\nThen return to CyanBridge."
-                    detail(instructions)
-                    IosMediaPlatform.showCopyAlert(
-                        title = "Join the glasses Wi-Fi",
-                        message = instructions,
-                        copyTitle = "Copy password",
-                        copyValue = password,
-                    )
-                }
-                ip = withTimeoutOrNull(IOS_MANUAL_JOIN_TIMEOUT_MS) {
-                    var found: String? = null
-                    while (found == null) {
-                        found = firstReachableIp(candidates)
-                        if (found == null) delay(3_000L)
-                    }
-                    found
-                }
-                if (ip == null) {
-                    detail("Could not reach the glasses (tried ${candidates.joinToString()}). Join ${credentials.ssid} and retry sync.")
+            try {
+                detail("Enabling glasses transfer mode")
+                val hotspot = enterTransferMode(bridge, attempts = 1)
+                inTransferMode = hotspot != null || transferControlSent
+                if (hotspot == null) {
+                    detail("The glasses did not enter transfer mode. Make sure they are not recording, then retry.")
                     return@launch
                 }
-            }
-            wifiP2pManager.setGlassesIpAddress(ip)
-            wifiP2pManager.markConnected()
 
-            detail("Downloading media.config")
-            val result = runCatching {
-                mediaTransfer.sync(ip) { completed, total ->
-                    detail("Downloaded $completed of $total files", if (total == 0) 1f else completed.toFloat() / total)
-                }
-            }.getOrElse { error ->
-                detail(error.message ?: "Sync failed")
-                exitTransferMode(bridge)
-                return@launch
-            }
-
-            val newRecords = result.newRecords
-            host.updateDashboard {
-                it.copy(
-                    transfer = it.transfer.copy(
-                        countsLabel = "Photos: ${newRecords.count { r -> IosMediaPlatform.isImage(r.filePath) }}  " +
-                            "Videos: ${newRecords.count { r -> IosMediaPlatform.isVideo(r.filePath) }}  " +
-                            "Audio: ${newRecords.count { r -> r.filename.endsWith(".opus", ignoreCase = true) }}",
-                    ),
-                )
-            }
-
-            var savedToPhotos = 0
-            newRecords.filter { IosMediaPlatform.isImage(it.filePath) || IosMediaPlatform.isVideo(it.filePath) }
-                .forEach { record ->
-                    if (IosMediaPlatform.saveToPhotoLibrary(record.filePath, IosMediaPlatform.isVideo(record.filePath))) {
-                        savedToPhotos++
+                // Joined first, within 30 s: the glasses close a hotspot nobody joined after about 32 s.
+                detail("Joining the glasses hotspot ${hotspot.credentials.ssid}")
+                val (joined, joinError) = joinTransferHotspot(bridge, hotspot) { text -> detail(text) }
+                val credentials = joined.credentials
+                detail("Looking for the glasses on ${credentials.ssid}")
+                val reportedIp = reportedGlassesIp(bridge)
+                var ip: String?
+                if (joinError == null) {
+                    ip = withTimeoutOrNull(HOTSPOT_REACH_TIMEOUT_MS) {
+                        awaitReachableIp(HOTSPOT_REACH_POLL_MS) { firstAnsweringIp(hotspotCandidates(reportedIp)) }
+                    }
+                } else {
+                    PlatformLogger.w(TAG, "iOS did not join ${credentials.ssid}: $joinError")
+                    // The phone may already be on it (joined by hand for an earlier sync).
+                    ip = firstAnsweringIp(hotspotCandidates(reportedIp))
+                    if (ip == null) {
+                        // Free-account builds cannot join automatically; the user joins in Settings.
+                        val password = credentials.passphrase.ifBlank { HEYCYAN_DEFAULT_HOTSPOT_PASSWORD }
+                        val instructions = "Open Settings ▸ Wi-Fi and join:\n${credentials.ssid}\n" +
+                            "Password: $password\n(if rejected, try $HEYCYAN_DEFAULT_HOTSPOT_PASSWORD)\n\nThen return to CyanBridge."
+                        detail(instructions)
+                        IosMediaPlatform.showCopyAlert(
+                            title = "Join the glasses Wi-Fi",
+                            message = instructions,
+                            copyTitle = "Copy password",
+                            copyValue = password,
+                        )
+                        ip = withTimeoutOrNull(IOS_MANUAL_JOIN_TIMEOUT_MS) {
+                            awaitReachableIp(pollDelayMs = 3_000L) { firstReachableIp(hotspotCandidates(reportedIp)) }
+                        }
                     }
                 }
-            exitTransferMode(bridge)
-            detail("Sync complete: ${newRecords.size} new files, $savedToPhotos saved to Photos", 1f)
+                if (ip == null) {
+                    detail(
+                        "Could not reach the glasses (tried ${hotspotCandidates(reportedIp).joinToString()}). " +
+                            "Join ${credentials.ssid} and retry sync.",
+                    )
+                    return@launch
+                }
+                useGlassesIp(joined, ip)
 
-            if (newRecords.isNotEmpty() && IosMediaPlatform.confirm(
-                    title = "Delete from glasses?",
-                    message = "${newRecords.size} files are now on this iPhone. Delete them from the glasses to free space?",
-                    confirmTitle = "Delete",
-                    cancelTitle = "Keep",
-                )
-            ) {
-                val deleted = newRecords.count { bridge.awaitDeleteMedia(it.filename) }
-                detail("Sync complete. Deleted $deleted of ${newRecords.size} files from the glasses.", 1f)
-                bridge.awaitMediaCounts()?.let { counts -> showMediaCounts(counts.photos, counts.videos, counts.audio) }
+                detail("Reading the glasses media list")
+                val result = try {
+                    mediaTransfer.sync(ip) { completed, total ->
+                        detail("Downloaded $completed of $total files", if (total == 0) 1f else completed.toFloat() / total)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    PlatformLogger.w(TAG, "Media sync failed: ${error.message}", error)
+                    detail(error.message ?: "Sync failed")
+                    return@launch
+                }
+
+                val newRecords = result.newRecords
+                host.updateDashboard {
+                    it.copy(
+                        transfer = it.transfer.copy(
+                            countsLabel = "Photos: ${newRecords.count { r -> GlassesMediaTypes.isImage(r.filename) }}  " +
+                                "Videos: ${newRecords.count { r -> GlassesMediaTypes.isVideo(r.filename) }}  " +
+                                "Audio: ${newRecords.count { r -> GlassesMediaTypes.isAudio(r.filename) }}",
+                        ),
+                    )
+                }
+
+                var savedToPhotos = 0
+                newRecords.filter { GlassesMediaTypes.isImage(it.filename) || GlassesMediaTypes.isVideo(it.filename) }
+                    .forEach { record ->
+                        if (IosMediaPlatform.saveToPhotoLibrary(record.filePath, GlassesMediaTypes.isVideo(record.filename))) {
+                            savedToPhotos++
+                        }
+                    }
+                leaveTransferMode()
+                detail("Sync complete: ${newRecords.size} new files, $savedToPhotos saved to Photos", 1f)
+
+                if (newRecords.isNotEmpty() && IosMediaPlatform.confirm(
+                        title = "Delete from glasses?",
+                        message = "${newRecords.size} files are now on this iPhone. Delete them from the glasses to free space?",
+                        confirmTitle = "Delete",
+                        cancelTitle = "Keep",
+                    )
+                ) {
+                    val deleted = newRecords.count { bridge.awaitDeleteMedia(it.filename) }
+                    detail("Sync complete. Deleted $deleted of ${newRecords.size} files from the glasses.", 1f)
+                    bridge.awaitMediaCounts()?.let { counts -> showMediaCounts(counts.photos, counts.videos, counts.audio) }
+                }
+            } finally {
+                leaveTransferMode()
             }
+        }.also { job -> job.invokeOnCompletion { settlePhotoCountAfterTransfer() } }
+    }
+
+    // ── Wi-Fi transfer steps shared by the media sync and the camera button's photo ──
+
+    /** The glasses' hotspot once transfer mode is on, and where its name came from (QCSDK, announced, derived). */
+    private data class TransferHotspot(val credentials: VendorWifiCredentials, val source: String)
+
+    /**
+     * Puts the glasses in transfer mode and returns their hotspot (Android 2.6.0 HeyCyanHotspotSync): QCSDK's openWifi
+     * ([attempts] tries), except for glasses in AQC mode, whose firmware never acknowledges HeyCyan's 3-byte transfer
+     * command; then, or when QCSDK failed, the 4-byte hotspot control ([startHotspotByControl]). Null when the glasses
+     * refused (busy, recording) or their hotspot name stayed unknown.
+     */
+    private suspend fun enterTransferMode(bridge: VendorGlassesBridge, attempts: Int): TransferHotspot? {
+        notifiedGlassesIp = null
+        transferControlSent = false
+        if (isAqcMode()) {
+            PlatformLogger.i(TAG, "AQC glasses: transfer mode with the hotspot control 02 01 04 02")
+        } else {
+            for (attempt in 1..attempts) {
+                bridge.awaitOpenWifi(VendorGlassesMode.TRANSFER)?.let { return TransferHotspot(it, "QCSDK") }
+                if (attempt < attempts) {
+                    PlatformLogger.w(TAG, "Transfer mode refused (attempt $attempt of $attempts); retrying")
+                    delay(1_500L)
+                }
+            }
+            PlatformLogger.w(TAG, "QCSDK transfer mode failed; asking for the hotspot with the control 02 01 04 02")
+        }
+        return startHotspotByControl(bridge, AqcHotspotProtocol.TRANSFER_MODE_HOTSPOT, previous = null)
+    }
+
+    /**
+     * The 4-byte hotspot transfer mode ([command]: `02 01 04 02`, or `02 01 04 02 02` for 2.4 GHz) and the hotspot the
+     * glasses announce within [HOTSPOT_ANNOUNCEMENT_WAIT_MS]. Without an announcement: [previous] (the 2.4 GHz retry
+     * keeps the name), else the name the vendor apps derive, only when iOS can verify it
+     * ([HeyCyanHotspotPlan.derivedSsid]: the rule needs the BLE MAC, which iOS hides). The control's own reply is
+     * not awaited: the join is the real proof that the hotspot is up.
+     */
+    private suspend fun startHotspotByControl(
+        bridge: VendorGlassesBridge,
+        command: ByteArray,
+        previous: TransferHotspot?,
+    ): TransferHotspot? {
+        val label = command.joinToString(" ") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+        val sentAt = platformElapsedRealtimeMillis()
+        if (!bridge.awaitGlassesControl(command)) {
+            PlatformLogger.w(TAG, "Hotspot transfer mode $label not written")
+            return previous
+        }
+        transferControlSent = true
+        hotspotAnnouncements.await(sentAt, HOTSPOT_ANNOUNCEMENT_WAIT_MS)?.let { announced ->
+            PlatformLogger.i(TAG, "Hotspot transfer mode $label: the glasses announced ${announced.ssid}")
+            return TransferHotspot(VendorWifiCredentials(announced.ssid, announced.password), "announced")
+        }
+        if (previous != null) {
+            PlatformLogger.w(TAG, "Hotspot transfer mode $label: no announcement; joining ${previous.credentials.ssid} again")
+            return previous
+        }
+        val name = bleManager.connectedDeviceName
+        val classicMac = bridge.awaitClassicMac()
+        val derived = HeyCyanHotspotPlan.derivedSsid(name, classicMac)
+        if (derived == null) {
+            PlatformLogger.w(
+                TAG,
+                "Hotspot transfer mode $label: no announcement within $HOTSPOT_ANNOUNCEMENT_WAIT_MS ms, and the hotspot name " +
+                    "cannot be derived on iOS (BLE name ${name ?: "unknown"}, classic MAC ${if (classicMac == null) "unknown" else "known"}; " +
+                    "the vendor rule needs the BLE MAC, which iOS hides, and the name's suffix does not confirm the classic one)",
+            )
+            return null
+        }
+        PlatformLogger.i(TAG, "Hotspot transfer mode $label: no announcement; joining the derived name $derived")
+        return TransferHotspot(VendorWifiCredentials(derived, AqcHotspotProtocol.HOTSPOT_PASSWORD), "derived")
+    }
+
+    /**
+     * Asks iOS to join [hotspot] within [HOTSPOT_JOIN_BUDGET_MS]. On C11M10A firmware, whose hotspot starts on 5 GHz,
+     * a failed join asks the glasses once for 2.4 GHz (`02 01 04 02 02`) and joins again (Android:
+     * HeyCyanHotspotSync). Returns the hotspot joined (or last tried) and null, or iOS's error.
+     */
+    private suspend fun joinTransferHotspot(
+        bridge: VendorGlassesBridge,
+        hotspot: TransferHotspot,
+        onDetail: (String) -> Unit,
+    ): Pair<TransferHotspot, String?> {
+        val firstError = joinWithinBudget(hotspot.credentials) ?: return hotspot to null
+        if (!HeyCyanHotspotPlan.isFiveGhzHotspotFirmware(firmwareVersion, wifiFirmwareVersion)) return hotspot to firstError
+        PlatformLogger.w(TAG, "Hotspot join failed ($firstError); asking the glasses for 2.4 GHz")
+        onDetail("Asking the glasses for a 2.4 GHz hotspot…")
+        val retry = startHotspotByControl(bridge, AqcHotspotProtocol.TRANSFER_MODE_HOTSPOT_24GHZ, previous = hotspot) ?: hotspot
+        onDetail("Joining the glasses hotspot ${retry.credentials.ssid}")
+        return retry to joinWithinBudget(retry.credentials)
+    }
+
+    /** Null when iOS joined [credentials] within [HOTSPOT_JOIN_BUDGET_MS], else why not. */
+    private suspend fun joinWithinBudget(credentials: VendorWifiCredentials): String? {
+        class Joined(val error: String?)
+        val joined = withTimeoutOrNull(HOTSPOT_JOIN_BUDGET_MS) {
+            Joined(wifiP2pManager.requestHotspotJoin(credentials.ssid, credentials.passphrase))
+        }
+        return if (joined == null) "iOS did not join within ${HOTSPOT_JOIN_BUDGET_MS / 1_000} s" else joined.error
+    }
+
+    /**
+     * The address the glasses report once the phone joined (Android waits [GLASSES_IP_WAIT_MS] for the BLE-reported
+     * one): QCSDK's answer, polled until a type-8 device notify ([notifiedGlassesIp]) or the wait ends. Null when QCSDK
+     * reported none; [hotspotCandidates] still has the notified address, the common gateways and the guessed one.
+     */
+    private suspend fun reportedGlassesIp(bridge: VendorGlassesBridge): String? {
+        val deadline = platformElapsedRealtimeMillis() + GLASSES_IP_WAIT_MS
+        while (notifiedGlassesIp == null) {
+            val left = deadline - platformElapsedRealtimeMillis()
+            if (left <= 0L) break
+            withTimeoutOrNull(left) { bridge.awaitWifiIp() }?.let { reported ->
+                PlatformLogger.i(TAG, "QCSDK reports the glasses at $reported")
+                return reported
+            }
+            delay(minOf(1_000L, (deadline - platformElapsedRealtimeMillis()).coerceAtLeast(0L)))
+        }
+        return null
+    }
+
+    /** [HeyCyanHotspotPlan.ipCandidates] with the latest notified address and the phone's Wi-Fi address right now. */
+    private fun hotspotCandidates(reportedIp: String?): List<String> {
+        val wifi = IosNetworkInterfaces.wifiIpv4()
+        return HeyCyanHotspotPlan.ipCandidates(
+            qcsdkIp = reportedIp,
+            notifiedIp = notifiedGlassesIp,
+            guessedGateway = HeyCyanHotspotPlan.gatewayGuess(wifi?.address, wifi?.netmask),
+        )
+    }
+
+    /** Polls [probe] until it finds the glasses; callers bound it with a timeout. */
+    private suspend fun awaitReachableIp(pollDelayMs: Long, probe: suspend () -> String?): String {
+        while (true) {
+            probe()?.let { return it }
+            delay(pollDelayMs)
         }
     }
 
+    private fun useGlassesIp(hotspot: TransferHotspot, ip: String) {
+        PlatformLogger.i(
+            "IosGlassesSync",
+            "Transfer hotspot ${hotspot.credentials.ssid} (${hotspot.source}, password ${hotspot.credentials.passphrase.length} chars), glasses at $ip",
+        )
+        IosTransferModeConfiguration.configurePreparedHotspot(hotspot.credentials.ssid, hotspot.credentials.passphrase, ip)
+        wifiP2pManager.setGlassesIpAddress(ip)
+        wifiP2pManager.markConnected()
+    }
+
+    /**
+     * Leaves transfer mode so the glasses can capture again (the official app does after downloads): QCSDK's
+     * TRANSFER_STOP when QCSDK started it, the raw `02 01 09` when the hotspot control did (or QCSDK does not accept
+     * the stop). Then iOS leaves the hotspot.
+     */
     private suspend fun exitTransferMode(bridge: VendorGlassesBridge) {
-        // The official app leaves transfer mode after downloads so the glasses can capture again.
-        bridge.awaitModeAccepted(VendorGlassesMode.TRANSFER_STOP)
+        val viaControl = transferControlSent
+        transferControlSent = false
+        if (viaControl || !bridge.awaitModeAccepted(VendorGlassesMode.TRANSFER_STOP)) {
+            val written = bridge.awaitGlassesControl(AqcHotspotProtocol.EXIT_TRANSFER_MODE)
+            PlatformLogger.i(
+                TAG,
+                "Transfer mode exit 02 01 09 ${if (written) "sent" else "not written"}" +
+                    if (viaControl) "" else " (QCSDK did not accept TRANSFER_STOP)",
+            )
+        }
         wifiP2pManager.disconnect()
     }
 
     private fun resetVendorState() {
+        cameraButtonJob?.cancel()
+        firmwareVersion = null
+        wifiFirmwareVersion = null
         host.updateDashboard {
             it.copy(
                 isVideoRecording = false,
@@ -750,23 +1665,14 @@ internal class IosHeyCyanGlasses(
         }
     }
 
-    /**
-     * QCSDK reports the hotspot IP rotated by one octet (for example 3.192.168.31);
-     * the vendor demo probes common hotspot addresses for the same reason.
-     */
-    private fun glassesIpCandidates(reportedIp: String): List<String> {
-        val octets = reportedIp.split('.').mapNotNull { it.toIntOrNull() }
-        val candidates = mutableListOf<String>()
-        if (octets.size == 4) {
-            if (octets[0] in setOf(10, 172, 192)) candidates += reportedIp
-            if (octets[1] in setOf(10, 172, 192)) candidates += (octets.drop(1) + octets[0]).joinToString(".")
-        }
-        candidates += listOf("192.168.31.1", reportedIp, "192.168.43.1", "192.168.4.1")
-        return candidates.distinct()
-    }
-
     private suspend fun firstReachableIp(candidates: List<String>): String? =
         candidates.firstOrNull { mediaTransfer.isReachable(it) }
+
+    /** Like [firstReachableIp], but probes every candidate at once and takes the first to answer. */
+    private suspend fun firstAnsweringIp(candidates: List<String>): String? =
+        channelFlow {
+            candidates.forEach { ip -> launch { if (mediaTransfer.isReachable(ip)) send(ip) } }
+        }.firstOrNull()
 
     private fun extractGlassesIp(data: ByteArray): String? {
         if (data.size >= 11 && data[6].toInt() and 0xFF == 0x08) {

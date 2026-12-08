@@ -34,6 +34,8 @@ data class GlassesDashboardUiState(
     /** The "Start Gemini Live now" button (Android): Live with the user's usual mode, also where no local model runs. */
     val showStartGeminiLive: Boolean = false,
     val geminiLiveImageDelaySeconds: Int = 0,
+    /** iOS: the third Live image choice is a photo every 30 s (no glasses video), not live video. */
+    val geminiLivePeriodicPhotos: Boolean = false,
     val wearingDetectionEnabled: Boolean? = null,
     val videoRecordingDurationSeconds: Int? = null,
     val videoRecordingDurationOptionsSeconds: List<Int> = emptyList(),

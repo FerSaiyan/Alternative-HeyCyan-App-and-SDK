@@ -92,6 +92,15 @@ fun ProSubscriptionScreen(
     onDonate: () -> Unit,
     onCancelSubscription: () -> Unit,
     onBack: () -> Unit,
+    /** False hides plan choice, free trial and checkout (a host that may not sell, e.g. iOS with web checkout off). */
+    showPurchaseOptions: Boolean = true,
+    /** False drops Google Play from the checkout choices (hosts without store billing). */
+    showStoreCheckout: Boolean = true,
+    showDonation: Boolean = true,
+    /** Overrides the "I'm already Pro!" label of the restore (account sign-in) button. */
+    restoreLabel: String? = null,
+    /** Shows "I already paid — check again" (a host whose browser checkout has no verified return link). */
+    onCheckPaymentAgain: (() -> Unit)? = null,
 ) {
     var showCheckoutChoices by remember { mutableStateOf(false) }
 
@@ -109,7 +118,7 @@ fun ProSubscriptionScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { ProHero() }
-            item {
+            if (showPurchaseOptions) item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.extraLarge,
@@ -132,7 +141,7 @@ fun ProSubscriptionScreen(
              item { BenefitCard(stringResource(Res.string.pro_benefit_accessibility), stringResource(Res.string.pro_benefit_accessibility_description)) }
              item { BenefitCard(stringResource(Res.string.pro_benefit_priority), stringResource(Res.string.pro_benefit_priority_description)) }
              item { BenefitCard(stringResource(Res.string.pro_benefit_support), stringResource(Res.string.pro_benefit_support_description)) }
-            if (state.webCheckoutAvailable) {
+            if (showPurchaseOptions && showStoreCheckout && state.webCheckoutAvailable) {
                 item {
                     Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
                         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -155,10 +164,22 @@ fun ProSubscriptionScreen(
                         .testTag("restore_existing_pro"),
                     shapes = ButtonDefaults.shapes(),
                 ) {
-                    Text(stringResource(Res.string.pro_already_pro))
+                    Text(restoreLabel ?: stringResource(Res.string.pro_already_pro))
                 }
             }
-            item {
+            if (onCheckPaymentAgain != null) item {
+                OutlinedButton(
+                    onClick = onCheckPaymentAgain,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("check_payment_again"),
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text("I already paid — check again")
+                }
+            }
+            if (showDonation) item {
                 OutlinedButton(
                     onClick = onDonate,
                     modifier = Modifier
@@ -207,8 +228,8 @@ fun ProSubscriptionScreen(
             item {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                      OutlinedButton(onClick = onBack, shapes = ButtonDefaults.shapes()) { Text(stringResource(Res.string.pro_back)) }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
+                    if (showPurchaseOptions) Spacer(Modifier.width(8.dp))
+                    if (showPurchaseOptions) Button(
                         onClick = {
                             if (state.selectedPlan == "free_trial") {
                                 onStartFreeTrial()
@@ -240,6 +261,7 @@ fun ProSubscriptionScreen(
     if (showCheckoutChoices) {
         CheckoutChoiceDialog(
             state = state,
+            showStoreCheckout = showStoreCheckout,
             onDismiss = { showCheckoutChoices = false },
             onGooglePlaySelected = {
                 showCheckoutChoices = false
@@ -305,6 +327,7 @@ fun ProSubscriptionScreen(
 @Composable
 private fun CheckoutChoiceDialog(
     state: ProSubscriptionUiState,
+    showStoreCheckout: Boolean,
     onDismiss: () -> Unit,
     onGooglePlaySelected: () -> Unit,
     onWebProviderSelected: (BillingProvider) -> Unit,
@@ -365,10 +388,10 @@ private fun CheckoutChoiceDialog(
                          Text(stringResource(Res.string.pro_continue_provider, providerName(webProvider)))
                     }
                 }
-                if (playAvailable || state.webCheckoutAvailable) {
+                if (showStoreCheckout && (playAvailable || state.webCheckoutAvailable)) {
                      Text(stringResource(Res.string.pro_google_play), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 }
-                Text(
+                if (showStoreCheckout) Text(
                     if (playPrice != null) {
                          stringResource(Res.string.pro_google_play_price_detail, playPrice)
                     } else if (!state.googlePlayCheckoutAllowed) {
@@ -379,7 +402,7 @@ private fun CheckoutChoiceDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedButton(
+                if (showStoreCheckout) OutlinedButton(
                     onClick = onGooglePlaySelected,
                     enabled = playAvailable,
                     modifier = Modifier.fillMaxWidth(),

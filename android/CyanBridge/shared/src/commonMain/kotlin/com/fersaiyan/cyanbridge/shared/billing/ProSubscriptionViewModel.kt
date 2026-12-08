@@ -87,6 +87,7 @@ class ProSubscriptionViewModel(
     private var emailVerificationRefreshInFlight = false
     private var restoreExistingSubscriptionPending = false
     private var billingStarted = false
+    private var checkoutReturnInFlight = false
     private var onEmailCodeVerified: () -> Unit = {}
 
     private var ui: ProSubscriptionUiState
@@ -197,6 +198,30 @@ class ProSubscriptionViewModel(
 
     fun showCheckoutUnavailable() {
         toast(withBillingError("No checkout is available for this plan right now."), long = true)
+    }
+
+    /**
+     * The website checkout closed without a verified app link (iOS), or "I already paid — check
+     * again" was tapped: as for a browser return, only a fresh strict server answer activates Pro.
+     */
+    fun verifyCheckoutReturn() {
+        if (checkoutReturnInFlight) return
+        checkoutReturnInFlight = true
+        toast("Checking your payment...")
+        viewModelScope.launch {
+            val outcome = withContext(io) { platform.verifySubscriptionReturn() }
+            checkoutReturnInFlight = false
+            updateStatusDisplay()
+            if (outcome.success) {
+                effects.send(ReportActivated)
+                toast(outcome.message, long = true)
+                openSettingsAfterSubscribe()
+            } else {
+                statusText = outcome.message
+                refreshComposeState()
+                toast(outcome.message, long = true)
+            }
+        }
     }
 
     fun restoreExistingSubscription() {

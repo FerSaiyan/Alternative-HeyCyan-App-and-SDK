@@ -32,6 +32,7 @@ import com.fersaiyan.cyanbridge.shared.plugins.PluginTimeWindow
 import com.fersaiyan.cyanbridge.shared.recordings.MeetingRecordingUiState
 import com.fersaiyan.cyanbridge.shared.recordings.RecordingItem
 import com.fersaiyan.cyanbridge.shared.recordings.SyncedMediaItem
+import com.fersaiyan.cyanbridge.shared.accessibility.AccessibleMode
 import com.fersaiyan.cyanbridge.shared.accessibility.VisionAssistancePreferences
 import com.fersaiyan.cyanbridge.shared.settings.AgentProviderType
 import com.fersaiyan.cyanbridge.shared.settings.SettingsSection
@@ -85,6 +86,8 @@ fun SharedDestinationScreen(
     onOpenAppearance: () -> Unit = {},
     proSubscriptionState: ProSubscriptionUiState = ProSubscriptionUiState(),
     onProSubscriptionAction: (ProSubscriptionAction) -> String = ::unavailableProSubscriptionStatus,
+    /** The host's own Pro screens (account sign-in, status, models); null shows the unavailable placeholder. */
+    proSubscriptionContent: (@Composable (onBack: () -> Unit) -> Unit)? = null,
 ) {
     var subscriptionRoute by remember(destination) {
         mutableStateOf(SharedSubscriptionRoute.SETTINGS)
@@ -102,11 +105,18 @@ fun SharedDestinationScreen(
                     subscriptionRoute = subscriptionRoute.openSubscription()
                 },
             )
-            SharedSubscriptionRoute.PRO_SUBSCRIPTION -> SharedProSubscriptionDestination(
-                initialState = proSubscriptionState,
-                onSubscriptionAction = onProSubscriptionAction,
-                onBack = { subscriptionRoute = subscriptionRoute.closeSubscription() },
-            )
+            SharedSubscriptionRoute.PRO_SUBSCRIPTION -> {
+                val onBack = { subscriptionRoute = subscriptionRoute.closeSubscription() }
+                if (proSubscriptionContent != null) {
+                    proSubscriptionContent(onBack)
+                } else {
+                    SharedProSubscriptionDestination(
+                        initialState = proSubscriptionState,
+                        onSubscriptionAction = onProSubscriptionAction,
+                        onBack = onBack,
+                    )
+                }
+            }
         }
         AppDestination.GLASSES -> Unit
     }
@@ -446,6 +456,7 @@ private fun SharedSettingsDestination(
         },
         actions = actions,
         showNavigationBar = false,
+        voiceShortcuts = SharedSettingsHooks.platform?.voiceShortcuts,
     )
 }
 
@@ -549,7 +560,7 @@ private class SharedSettingsScreenActions(
     override fun openLocalModels() { platform?.openLocalModels() }
     override fun setVisionAssistanceEnabled(enabled: Boolean) {
         // Stored apart from the other shared settings so an unrelated save never turns UNSET into DISABLED.
-        VisionAssistancePreferences.setEnabled(VisionAssistancePreferences.store(), enabled)
+        AccessibleMode.setEnabled(enabled)
         update { it.copy(visionAssistanceEnabled = enabled) }
     }
 
@@ -607,6 +618,14 @@ private fun SettingsUiState.withVoiceProfile(voice: SharedVoiceProfileState?, te
 internal const val SHARED_SETTINGS_PREFS = "cyanbridge_shared_settings"
 
 private fun loadSharedSettings(preferences: PlatformPreferences): SettingsUiState = SettingsUiState(
+    // The Pro entitlement the host stored (iOS: after account sign-in).
+    isProSubscribed = com.fersaiyan.cyanbridge.shared.prefs.ProPrefs.Subscription.let { pro ->
+        val expiresAt = pro.expiresAt.get()
+        pro.isSubscribed.get() && (expiresAt <= 0L || expiresAt > platformCurrentTimeMillis())
+    },
+    proPlan = com.fersaiyan.cyanbridge.shared.prefs.ProPrefs.Subscription.plan.get(),
+    geminiLiveAvailable = SharedSettingsHooks.platform?.geminiLiveAvailable ?: true,
+    geminiLivePeriodicPhotos = SharedSettingsHooks.platform?.geminiLivePeriodicPhotos ?: false,
     appLanguageLabel = SharedSettingsHooks.platform?.appLanguageLabel() ?: SettingsUiState().appLanguageLabel,
     providerType = AgentProviderType.valueOf(preferences.getString("provider_type", AgentProviderType.LOCAL_AGENT.name)),
     memoryMode = MemoryPrivacyMode.fromRaw(preferences.getString("memory_mode", MemoryPrivacyMode.PRIVATE_LOCAL.name)),

@@ -10,12 +10,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogEntry
 import com.fersaiyan.cyanbridge.shared.ai.ChatMessage
+import com.fersaiyan.cyanbridge.shared.ai.RelayChatAiService
+import com.fersaiyan.cyanbridge.shared.ai.RelayImageAiService
+import com.fersaiyan.cyanbridge.shared.assistant.VisionReplyPolicy
 import com.fersaiyan.cyanbridge.shared.localmodels.InstalledModelUiItem
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelCatalogSearchUiState
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelCatalogUiItem
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelDownloadUiState
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelGenerationUiState
+import com.fersaiyan.cyanbridge.shared.localmodels.LocalCacheBackend
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelOptionField
+import com.fersaiyan.cyanbridge.shared.localmodels.LocalPromptCache
+import com.fersaiyan.cyanbridge.shared.localmodels.PromptCacheMode
+import com.fersaiyan.cyanbridge.shared.localmodels.PromptCacheRequest
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelTextField
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelsAction
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelsConfigureUiState
@@ -23,14 +30,20 @@ import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelsSection
 import com.fersaiyan.cyanbridge.shared.localmodels.RemoteInferenceUiState
 import com.fersaiyan.cyanbridge.shared.localmodels.withDraftEdit
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.put
@@ -47,6 +60,8 @@ import platform.Foundation.NSURLIsExcludedFromBackupKey
 import platform.Foundation.NSURLSession
 import platform.Foundation.NSURLSessionDownloadTask
 import platform.Foundation.NSMutableURLRequest
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSOperationQueue
 import platform.Foundation.setValue
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.downloadTaskWithRequest
@@ -55,6 +70,7 @@ import platform.UIKit.UIAlertActionStyleCancel
 import platform.UIKit.UIAlertActionStyleDestructive
 import platform.UIKit.UIAlertController
 import platform.UIKit.UIAlertControllerStyleAlert
+import platform.UIKit.UIApplicationDidEnterBackgroundNotification
 import platform.UIKit.UIDevice
 import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
@@ -75,6 +91,8 @@ object IosLocalModels {
     private var downloadingId: String? = null
 
     private const val KEY_SELECTED = "selected_model"
+    /** The catalog id of a download in flight; still set at launch means the app was killed during it. */
+    private const val KEY_PENDING_DOWNLOAD = "pending_download_id"
     private const val KEY_USE_GPU = "use_gpu"
     private const val KEY_SYSTEM_PROMPT = "system_prompt"
     private const val KEYCHAIN_HF_TOKEN = "hugging_face_token"
@@ -136,7 +154,10 @@ object IosLocalModels {
         get() = preferences.getString(KEY_SELECTED, "").takeIf { it.isNotBlank() && it in installedFiles() }
 
     private val useGpu: Boolean
-        get() = preferences.getBoolean(KEY_USE_GPU, true) && bridge?.gpuAvailable() == true
+        get() = (benchUseGpu ?: preferences.getBoolean(KEY_USE_GPU, true)) && bridge?.gpuAvailable() == true
+
+    /** `-pipelineBench -forceGpu` / `-forceCpu` ([IosPromptCacheBench]) override the saved backend; null: the setting. */
+    internal var benchUseGpu: Boolean? = null
 
     /** A stock prompt (any language, or the old brief one) follows the app language; edits are kept. */
     private val systemPrompt: String
@@ -164,23 +185,124 @@ object IosLocalModels {
     /** True when chats should run on the selected on-device model. */
     val isActive: Boolean get() = bridge != null && selectedName != null
 
+    // ── Readiness (Android LocalModelReadinessMonitor, IosLocalModelReadiness) ──
+
+    /** The catalog id of the download in flight, or null. */
+    internal val downloadingModelId: String? get() = downloadingId
+
+    /** A download was in flight when the app was killed (iOS drops it with the process): nothing runs now. */
+    internal val hasInterruptedDownload: Boolean
+        get() = downloadTask == null && preferences.getString(KEY_PENDING_DOWNLOAD, "").isNotBlank()
+
+    /**
+     * The selected model answers photo questions. Android 2.6.0 (AssistantTestReadiness) wants a Gemma LiteRT model;
+     * iOS runs photos only through LiteRT-LM (no llama.cpp projector), and also counts the catalog's vision models.
+     */
+    internal val selectedSeesPhotos: Boolean
+        get() {
+            val name = selectedName ?: return false
+            if (!name.endsWith(".litertlm", ignoreCase = true)) return false
+            val entry = IosModelCatalog.curated.firstOrNull { it.expectedFilename == name }
+            val hint = "$name ${entry?.id.orEmpty()} ${entry?.displayName.orEmpty()}".lowercase()
+            return "gemma" in hint || entry?.tags?.any { it == "vision" || it == "multimodal" } == true
+        }
+
+    /**
+     * The app came to the front (Android onAppOpened): a download the app was killed during starts again, as
+     * Android restarts the onboarding model's download. Nothing happens with a model selected or a download running.
+     */
+    fun resumeInterruptedDownload() {
+        if (!hasInterruptedDownload || IosRemoteModelSettings.isActive) return
+        val id = preferences.getString(KEY_PENDING_DOWNLOAD, "")
+        preferences.putString(KEY_PENDING_DOWNLOAD, "")
+        if (selectedName != null) return
+        val entry = findEntry(id) ?: return PlatformLogger.i(TAG, "Interrupted download of $id: not in the catalog any more")
+        PlatformLogger.i(TAG, "Restarting the interrupted download of ${entry.id}")
+        startDownload(entry, huggingFaceToken)
+    }
+
     // ── Inference ──
 
     /** Describes a glasses photo with the selected model (LiteRT-LM vision models such as Gemma 4). */
     suspend fun describeImage(image: ByteArray, prompt: String, onToken: (String) -> Unit = {}): String {
+        if (backgroundGpuBlocked("photo question")) return relayFallback(listOf(ChatMessage("user", prompt)), image, onToken)
         val path = "${NSTemporaryDirectory()}cyanbridge-image-question.jpg"
         check(IosMediaPlatform.writeFile(path, image)) { "Could not prepare the photo" }
         return try {
-            chat(listOf(ChatMessage("user", prompt)), imagePath = path, onToken = onToken)
+            chat(listOf(ChatMessage("user", prompt)), imagePath = path, onToken = onToken, image = image)
         } finally {
             NSFileManager.defaultManager.removeItemAtPath(path, null)
         }
     }
 
+    /**
+     * Runs the selected model. iOS does not let a background app use the GPU (Metal command
+     * buffers fail with "Insufficient Permission (to submit GPU work from background)"), so while
+     * the iPhone is locked or another app is in front:
+     * - a GPU model answers through the relay for that turn (switching to the CPU would mean
+     *   reloading a multi-GB model in the ~30 s of background time, with jetsam risk);
+     * - a CPU model (Settings ▸ Local ▸ CPU) runs on the iPhone as usual;
+     * - a GPU run that is in flight when the app leaves the foreground is stopped at once and
+     *   the relay answers instead, so a turn never waits on the GPU;
+     * - an on-device failure in the background also falls back to the relay.
+     * Each decision is logged under [IosBackgroundExecution.TAG].
+     */
     suspend fun chat(
         messages: List<ChatMessage>,
         imagePath: String = "",
         onToken: (String) -> Unit = {},
+    ): String = chat(messages, imagePath, onToken, image = null)
+
+    private suspend fun chat(
+        messages: List<ChatMessage>,
+        imagePath: String,
+        onToken: (String) -> Unit,
+        image: ByteArray?,
+    ): String {
+        if (backgroundGpuBlocked(if (imagePath.isEmpty()) "question" else "photo question")) {
+            return relayFallback(messages, image, onToken)
+        }
+        if (IosBackgroundExecution.isInBackground) {
+            PlatformLogger.i(BACKGROUND_TAG, "On-device model ($selectedName) runs on the CPU in the background (${IosBackgroundExecution.describe()})")
+        }
+        installBackgroundObserver()
+        return try {
+            runInterruptible(messages, imagePath, onToken)
+        } catch (cancelled: CancellationException) {
+            currentCoroutineContext().ensureActive() // the turn itself was cancelled (replaced): rethrow
+            if (!gpuRunInterrupted) throw cancelled
+            PlatformLogger.w(BACKGROUND_TAG, "On-device GPU run stopped because the app left the foreground; the relay answers this turn")
+            relayFallback(messages, image, onToken)
+        } catch (error: Throwable) {
+            if (!IosBackgroundExecution.isInBackground) throw error
+            PlatformLogger.w(
+                BACKGROUND_TAG,
+                "On-device model failed in the background (${error.message}); the relay answers this turn (${IosBackgroundExecution.describe()})",
+            )
+            relayFallback(messages, image, onToken)
+        }
+    }
+
+    /** The local run as a child job, so leaving the foreground can stop a GPU run without waiting for it. */
+    private suspend fun runInterruptible(messages: List<ChatMessage>, imagePath: String, onToken: (String) -> Unit): String =
+        coroutineScope {
+            val run = async { runLocal(messages, imagePath, onToken) }
+            val onGpu = useGpu
+            if (onGpu) {
+                gpuRunInterrupted = false
+                gpuRun = run
+            }
+            try {
+                run.await()
+            } finally {
+                if (gpuRun === run) gpuRun = null
+            }
+        }
+
+    private suspend fun runLocal(
+        messages: List<ChatMessage>,
+        imagePath: String,
+        onToken: (String) -> Unit,
     ): String = runMutex.withLock {
         val runtime = ensureLoaded()
         val messagesJson = buildJsonArray {
@@ -191,7 +313,11 @@ object IosLocalModels {
                 }
             }
         }.toString()
-        val reply = runtime.awaitGenerate(messagesJson, systemPrompt, generationSettings, imagePath, onToken).getOrThrow()
+        val settings = generationSettings
+        // Chats with earlier turns run fresh on the Swift side; a first message with a long chat prompt can be cached.
+        val cache = cachePlan(systemPrompt, settings, PromptCacheRequest(systemPrompt, hasAudio = false, imageCount = if (imagePath.isEmpty()) 0 else 1))
+        val reply = runtime.awaitGenerate(messagesJson, systemPrompt, settings, imagePath, cache, onToken).getOrThrow()
+        logCache(runtime, cache)
         refreshUi()
         stripReasoning(reply).ifBlank { error("The model returned an empty reply") }
     }
@@ -199,8 +325,185 @@ object IosLocalModels {
     /** Loads the selected model ahead of time (while the user is still asking). */
     suspend fun preload() {
         if (!isActive) return
+        if (backgroundGpuBlocked("preload")) return
         runCatching { runMutex.withLock { ensureLoaded() } }
             .onFailure { PlatformLogger.w(TAG, "Preload failed: ${it.message}") }
+    }
+
+    // ── Spoken questions straight to the model (IosSpokenQuestions) ──
+
+    val selectedModelName: String? get() = selectedName
+
+    /** The selected model is the one loaded now (with the current GPU and context settings). */
+    val isSelectedModelLoaded: Boolean
+        get() = selectedName?.let { loadedPath == pathOf(it) && loadedOnGpu == useGpu && loadedContextSize == generationSettings.contextSize } == true
+
+    /** The loaded selected model reports audio input (LiteRT-LM loaded with an audio encoder). */
+    val hearsAudio: Boolean get() = isSelectedModelLoaded && bridge?.loadedModelHearsAudio() == true
+
+    /** The loaded model turned out to have no audio input; the caller answers from a transcript instead. */
+    class AudioInputUnavailable(message: String) : IllegalStateException(message)
+
+    /**
+     * One spoken-question turn with [systemPrompt] (the decision or answer instructions, not the chat prompt) and a
+     * single user message: [text], then the image ([imageNote] after it), then the recording at [audioPath] when given.
+     * [maxTokens] caps a route-only decision. No relay fallback: a GPU model cannot run in the background.
+     */
+    suspend fun generateSpoken(
+        systemPrompt: String,
+        text: String,
+        audioPath: String?,
+        imagePath: String?,
+        imageNote: String?,
+        maxTokens: Int?,
+        onToken: (String) -> Unit,
+    ): String {
+        check(!backgroundGpuBlocked("spoken question")) { "The on-device GPU model cannot run while CyanBridge is in the background" }
+        return runMutex.withLock {
+            val runtime = ensureLoaded()
+            if (audioPath != null && !runtime.loadedModelHearsAudio()) {
+                throw AudioInputUnavailable("$selectedName was loaded without audio input")
+            }
+            val messagesJson = buildJsonArray {
+                addJsonObject {
+                    put("role", "user")
+                    put("content", text)
+                }
+            }.toString()
+            val settings = generationSettings.let { base -> maxTokens?.let { base.copy(maxTokens = it) } ?: base }
+            val cache = cachePlan(
+                systemPrompt,
+                settings,
+                PromptCacheRequest(
+                    systemPrompt,
+                    hasAudio = audioPath != null,
+                    imageCount = if (imagePath == null) 0 else 1,
+                    // The photo comes with the spoken question's note, under the spoken questions' system turn.
+                    photoDecided = imagePath != null && !imageNote.isNullOrBlank(),
+                ),
+            )
+            installBackgroundObserver()
+            // As in chat(): a GPU run is stopped when the app leaves the foreground (iOS refuses Metal work there). On
+            // 2026-11-30 the screen went off right as a photo answer started: the run never ended and the assistant
+            // ignored every "Hey Cyan" after it. The turn now fails at once instead.
+            val reply = try {
+                coroutineScope {
+                    val run = async {
+                        if (audioPath != null) {
+                            runtime.awaitGenerateWithAudio(messagesJson, systemPrompt, settings, imagePath.orEmpty(), imageNote.orEmpty(), audioPath, cache, onToken)
+                        } else {
+                            runtime.awaitGenerate(messagesJson, systemPrompt, settings, imagePath.orEmpty(), cache, onToken)
+                        }
+                    }
+                    if (useGpu) {
+                        gpuRunInterrupted = false
+                        gpuRun = run
+                    }
+                    try {
+                        run.await()
+                    } finally {
+                        if (gpuRun === run) gpuRun = null
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                currentCoroutineContext().ensureActive() // the turn itself was cancelled (replaced): rethrow
+                if (!gpuRunInterrupted) throw cancelled
+                PlatformLogger.w(BACKGROUND_TAG, "On-device GPU spoken turn stopped because the app left the foreground")
+                throw IllegalStateException("The on-device model stopped: CyanBridge left the foreground")
+            }.getOrThrow()
+            logCache(runtime, cache)
+            refreshUi()
+            stripReasoning(reply)
+        }
+    }
+
+    /**
+     * The shared system-prompt cache rules ([LocalPromptCache], as on Android) for the loaded model: a clone of the
+     * primed system turn on the CPU, the primed spare on the GPU. Only LiteRT-LM files have the cache.
+     */
+    private fun cachePlan(systemPrompt: String, settings: LocalGenerationSettings, request: PromptCacheRequest): PromptCachePlan {
+        val path = loadedPath ?: return PromptCachePlan.FRESH
+        if (!path.endsWith(".litertlm", ignoreCase = true)) return PromptCachePlan.FRESH
+        val onGpu = bridge?.loadedModelOnGpu() ?: loadedOnGpu
+        val mode = LocalPromptCache.mode(if (onGpu) LocalCacheBackend.GPU else LocalCacheBackend.CPU, path, request)
+        if (mode == PromptCacheMode.FRESH) return PromptCachePlan.FRESH
+        return PromptCachePlan(mode, LocalPromptCache.key(systemPrompt, settings.topK, settings.topP, settings.temperature, settings.seed))
+    }
+
+    private fun logCache(runtime: LocalModelBridge, cache: PromptCachePlan) {
+        if (cache.mode == PromptCacheMode.FRESH) return
+        PlatformLogger.i(TAG, "System-prompt cache (${cache.mode}): ${runtime.lastPromptCacheNote().ifBlank { "no note" }}")
+    }
+
+    /** Stops the running generation (a spoken decision whose route is already known). */
+    fun cancelGeneration() {
+        bridge?.cancel()
+    }
+
+    // ── Background (locked iPhone) ──
+
+    private const val BACKGROUND_TAG = IosBackgroundExecution.TAG
+    /** The relay used for turns the GPU model cannot run in the background (same service as without a local model). */
+    private val backgroundRelayChat by lazy { RelayChatAiService(settings = IosBackgroundFallbackRelaySettings) }
+    private val backgroundRelayImage by lazy { RelayImageAiService(settings = IosBackgroundFallbackRelaySettings) }
+    private var gpuRun: Job? = null
+    private var gpuRunInterrupted = false
+    private var backgroundObserverInstalled = false
+
+    /** True (and logged) when the model would run on the GPU while the app is in the background. */
+    private fun backgroundGpuBlocked(what: String): Boolean {
+        if (!IosBackgroundExecution.isInBackground || !useGpu) return false
+        PlatformLogger.i(
+            BACKGROUND_TAG,
+            "On-device model ($selectedName) is set to the GPU, which iOS does not allow in the background: " +
+                "${if (what == "preload") "preload skipped" else "the relay answers this $what"} (${IosBackgroundExecution.describe()})",
+        )
+        return true
+    }
+
+    /** Stops a GPU run the moment the app leaves the foreground (its Metal work would fail from now on). */
+    private fun installBackgroundObserver() {
+        if (backgroundObserverInstalled) return
+        backgroundObserverInstalled = true
+        NSNotificationCenter.defaultCenter.addObserverForName(
+            UIApplicationDidEnterBackgroundNotification,
+            `object` = null,
+            queue = NSOperationQueue.mainQueue,
+        ) { _ ->
+            val run = gpuRun?.takeIf { it.isActive } ?: return@addObserverForName
+            PlatformLogger.w(BACKGROUND_TAG, "App entered the background during a GPU run of $selectedName: stopping it")
+            gpuRunInterrupted = true
+            run.cancel()
+        }
+    }
+
+    /**
+     * Answers one turn with the relay. The reply also goes through [onToken] so it is spoken even
+     * when an interrupted local run already streamed part of an answer. Relay errors come back as
+     * "Error: …", which callers treat as a failed answer (never spoken).
+     */
+    private suspend fun relayFallback(messages: List<ChatMessage>, image: ByteArray?, onToken: (String) -> Unit): String {
+        // TODO(2.6.x, owner 2026-12-08): for now a user without Pro spends one of the day's free cloud questions here
+        //  (IosFreeCloud, 10 a day). We are studying smarter ways to answer on the iPhone while the app is in the
+        //  background: the same model on the CPU, a smaller CPU model kept for background turns, or other tricks.
+        if (!IosProRouting.isActive) IosFreeCloud.ensureAccount()
+        val started = TimeSource.Monotonic.markNow()
+        val reply = if (image != null) {
+            val prompt = messages.lastOrNull { it.role.equals("user", ignoreCase = true) }?.content.orEmpty()
+            backgroundRelayImage.analyzeImage(image, prompt).let { reply ->
+                if (reply.startsWith("Error:")) reply else VisionReplyPolicy.relayReply(reply, detectVisionFailure = true).spoken
+            }
+        } else {
+            backgroundRelayChat.chat(messages).message.content
+        }
+        val failed = reply.startsWith("Error:")
+        PlatformLogger.i(
+            BACKGROUND_TAG,
+            "Relay ${if (failed) "failed" else "answered"} in ${started.elapsedNow().inWholeMilliseconds} ms instead of the on-device model" +
+                (if (failed) ": $reply" else " (${reply.length} chars)") + " (${IosBackgroundExecution.describe()})",
+        )
+        if (!failed) onToken(reply)
+        return reply
     }
 
     private suspend fun ensureLoaded(): LocalModelBridge {
@@ -218,7 +521,7 @@ object IosLocalModels {
             loadedPath = path
             loadedOnGpu = useGpu
             loadedContextSize = contextSize
-            PlatformLogger.i(TAG, "Loaded $name (gpu=$useGpu, context=$contextSize)")
+            PlatformLogger.i(TAG, "Loaded $name (gpu=${runtime.loadedModelOnGpu()}, asked gpu=$useGpu, context=$contextSize, audio input=${runtime.loadedModelHearsAudio()}): ${runtime.loadedModelNote()}")
         }
         return runtime
     }
@@ -500,6 +803,14 @@ object IosLocalModels {
 
     // ── Actions ──
 
+    /** The selected model's file, for the `-cacheBench` measurement ([IosPromptCacheBench]); null without one. */
+    internal fun selectedModelPath(): String? = selectedName?.let(::pathOf)
+
+    /** The bench unloaded the model: the next question loads it again. */
+    internal fun forgetLoadedModel() {
+        loadedPath = null
+    }
+
     private fun unload(message: String) {
         bridge?.unload()
         loadedPath = null
@@ -600,33 +911,54 @@ object IosLocalModels {
         }
         setDownload(LocalModelDownloadUiState(isInFlight = true, message = "Downloading ${entry.displayName}…", progressPercent = 0))
         val task = NSURLSession.sharedSession.downloadTaskWithRequest(request) { location, response, error ->
-            // The temporary file disappears when this handler returns, so move it here.
+            // The temporary file disappears when this handler returns, so move it here (to a .part file: Android 2.6.0
+            // checks size, format and checksum before the model counts as installed).
             val status = (response as? NSHTTPURLResponse)?.statusCode?.toInt() ?: 0
-            val installed: Boolean
-            val message = when {
-                error != null -> "Download stopped: ${error.localizedDescription}".also { installed = false }
-                location == null || status !in 200..299 -> (
+            val partial = "$destination.part"
+            var failure: String? = when {
+                error != null -> "Download stopped: ${error.localizedDescription}"
+                location == null || status !in 200..299 ->
                     if (status == 401 || status == 403) "Download refused (HTTP $status). Accept the license and check the token."
                     else "Download failed (HTTP $status)."
-                    ).also { installed = false }
                 else -> {
-                    NSFileManager.defaultManager.removeItemAtPath(destination, null)
-                    installed = NSFileManager.defaultManager.moveItemAtURL(location, NSURL.fileURLWithPath(destination), null)
-                    if (installed) "${entry.displayName} installed." else "Could not save the model file."
+                    NSFileManager.defaultManager.removeItemAtPath(partial, null)
+                    if (NSFileManager.defaultManager.moveItemAtURL(location, NSURL.fileURLWithPath(partial), null)) null
+                    else "Could not save the model file."
                 }
             }
             scope.launch {
                 downloadJob?.cancel()
+                if (failure == null) {
+                    uiState = uiState.copy(
+                        download = LocalModelDownloadUiState(isInFlight = true, message = "Verifying ${entry.displayName}…", progressPercent = 100),
+                    )
+                    IosLocalModelReadiness.verifying(entry.id)
+                    // Hashing a multi-GB file takes a while: off the main thread.
+                    failure = withContext(Dispatchers.Default) { IosModelFileCheck.problem(partial, entry) }
+                    if (failure == null) {
+                        NSFileManager.defaultManager.removeItemAtPath(destination, null)
+                        if (!NSFileManager.defaultManager.moveItemAtPath(partial, destination, null)) failure = "Could not save the model file."
+                    }
+                }
+                // A partial file is never kept (it cannot be resumed).
+                NSFileManager.defaultManager.removeItemAtPath(partial, null)
+                val installed = failure == null
+                val message = failure ?: "${entry.displayName} installed."
                 downloadTask = null
                 downloadingId = null
+                preferences.putString(KEY_PENDING_DOWNLOAD, "")
                 PlatformLogger.i(TAG, message)
                 if (installed && selectedName == null) preferences.putString(KEY_SELECTED, entry.expectedFilename)
+                if (installed) IosLocalModelReadiness.downloadFinished(entry.id, failure = null)
+                else IosLocalModelReadiness.downloadFinished(entry.id, failure = message, retryable = status != 401 && status != 403)
                 uiState = uiState.copy(download = LocalModelDownloadUiState(message = message))
                 refreshUi()
             }
         }
         downloadTask = task
         downloadingId = entry.id
+        preferences.putString(KEY_PENDING_DOWNLOAD, entry.id)
+        IosLocalModelReadiness.downloadStarted(entry.id)
         task.resume()
         refreshUi()
         downloadJob = scope.launch {
@@ -635,6 +967,7 @@ object IosLocalModels {
                 val expected = task.countOfBytesExpectedToReceive
                 val received = task.countOfBytesReceived
                 val percent = if (expected > 0) (received * 100 / expected).toInt() else null
+                IosLocalModelReadiness.progress(entry.id, percent)
                 uiState = uiState.copy(
                     download = LocalModelDownloadUiState(
                         isInFlight = true,
@@ -661,7 +994,10 @@ object IosLocalModels {
             }
             NSFileManager.defaultManager.removeItemAtPath(pathOf(name), null)
             val moved = NSFileManager.defaultManager.moveItemAtURL(source, NSURL.fileURLWithPath(pathOf(name)), null)
-            if (moved) preferences.putString(KEY_SELECTED, name)
+            if (moved) {
+                preferences.putString(KEY_SELECTED, name)
+                IosLocalModelReadiness.modelInstalled()
+            }
             refreshUi(if (moved) "Imported $name." else "Could not import $name.")
         }
         pickerDelegate = delegate // UIDocumentPickerViewController holds its delegate weakly.

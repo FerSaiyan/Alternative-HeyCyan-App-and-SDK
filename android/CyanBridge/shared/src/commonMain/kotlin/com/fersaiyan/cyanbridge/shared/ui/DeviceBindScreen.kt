@@ -48,9 +48,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.fersaiyan.cyanbridge.shared.accessibility.AccessibleMode
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.devices.ScannedDevice
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import com.fersaiyan.cyanbridge.shared.ui.accessible.AccessibleDeviceBindScreen
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.jetbrains.compose.resources.stringResource
 
@@ -83,7 +85,8 @@ fun DeviceBindScreen(
     connectingDevice: ScannedDevice?,
     selectedClass: DeviceClass,
     onScan: () -> Unit,
-    onPairMetaGlasses: () -> Unit,
+    /** Null hides "Pair Meta Glasses" (hosts without the Meta toolkit, e.g. the iOS App Store build). */
+    onPairMetaGlasses: (() -> Unit)?,
     onSelectDevice: (ScannedDevice) -> Unit,
     onSelectedClassChange: (DeviceClass) -> Unit,
     onConfirmConnection: () -> Unit,
@@ -92,7 +95,23 @@ fun DeviceBindScreen(
     onConfirmAqcProtocol: () -> Unit = { onConfirmManualProtocol(DeviceClass.HEY_CYAN) },
     onDismissConnection: () -> Unit,
     onBack: () -> Unit,
+    /** Accessible mode: glasses only, one tap to connect (AccessibleDeviceBindScreen). */
+    accessible: Boolean = AccessibleMode.isOn,
 ) {
+    if (accessible) {
+        AccessibleDeviceBindScreen(
+            devices = devices,
+            isScanning = isScanning,
+            onScan = onScan,
+            onPairMetaGlasses = onPairMetaGlasses,
+            onSelectDevice = onSelectDevice,
+            onSelectedClassChange = onSelectedClassChange,
+            onConfirmConnection = onConfirmConnection,
+            onConfirmManualProtocol = onConfirmManualProtocol,
+            onBack = onBack,
+        )
+        return
+    }
     var showManualProtocolPicker by remember { mutableStateOf(false) }
     var manualSelection by remember { mutableStateOf(DeviceClass.HEY_CYAN) }
     var manualAqc by remember { mutableStateOf(false) }
@@ -151,15 +170,17 @@ fun DeviceBindScreen(
                     )
                 }
             }
-            item {
-                OutlinedButton(
-                    onClick = onPairMetaGlasses,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 52.dp),
-                    shapes = ButtonDefaults.shapes(),
-                ) {
-                    Text(stringResource(Res.string.device_bind_pair_meta))
+            if (onPairMetaGlasses != null) {
+                item {
+                    OutlinedButton(
+                        onClick = onPairMetaGlasses,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp),
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        Text(stringResource(Res.string.device_bind_pair_meta))
+                    }
                 }
             }
             if (devices.isEmpty()) {

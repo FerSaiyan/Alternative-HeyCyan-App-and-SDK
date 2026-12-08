@@ -425,6 +425,8 @@ internal class VoiceQuestionFlow(
             settings = SpokenQuestionSettings(
                 earlyStart = LatencyExperiments.enabled(context),
                 photoAtSpeechEnd = com.fersaiyan.cyanbridge.shared.prefs.AssistantPrefs.QuestionRouting.photoAtSpeechEnd[context],
+                // The shared "Continue conversation" setting (Settings, or the iOS voice command).
+                listenForFollowUps = com.fersaiyan.cyanbridge.shared.assistant.SpokenFollowUps.enabled(),
             ),
         )
         env.scope.launch {
