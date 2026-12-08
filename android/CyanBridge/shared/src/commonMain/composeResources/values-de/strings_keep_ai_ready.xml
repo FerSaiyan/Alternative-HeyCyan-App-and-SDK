@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_keep_ai_ready">KI bereithalten, solange die Brille verbunden ist</string>
+    <string name="settings_keep_ai_ready_desc">Hält das lokale Modell geladen, solange die Brille verbunden ist (mit Benachrichtigung), damit Antworten schneller beginnen. Braucht mehr Speicher.</string>
+</resources>

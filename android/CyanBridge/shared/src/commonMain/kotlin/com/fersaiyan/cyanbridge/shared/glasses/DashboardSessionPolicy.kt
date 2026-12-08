@@ -9,6 +9,7 @@ object DashboardSessionPolicy {
             action is GlassesDashboardAction.SetGeminiLiveImageDelay ||
             action is GlassesDashboardAction.SetAiWakeWordRoute ||
             action == GlassesDashboardAction.DismissFirmwarePatchRequest ||
+            action == GlassesDashboardAction.OpenControlsGuide ||
             action == GlassesDashboardAction.MetaSendDiagnostics
 
     fun isAllowedDuring(action: GlassesDashboardAction, activeSession: GlassesSession): Boolean =

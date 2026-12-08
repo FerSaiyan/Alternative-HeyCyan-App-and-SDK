@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- GlassesConnectionService (connectedDevice foreground service while glasses are connected) -->
+    <string name="glasses_service_channel">Подключённые очки</string>
+    <string name="glasses_service_title">Очки подключены</string>
+    <string name="glasses_service_text">ИИ готов отвечать на ваши вопросы</string>
+</resources>

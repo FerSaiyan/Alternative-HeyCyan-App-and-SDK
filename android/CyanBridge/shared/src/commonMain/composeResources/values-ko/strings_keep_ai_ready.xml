@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_keep_ai_ready">안경이 연결된 동안 AI 준비 상태 유지</string>
+    <string name="settings_keep_ai_ready_desc">안경이 연결된 동안 로컬 모델을 로드해 두고 알림을 표시해 답변이 더 빨리 시작됩니다. 메모리를 더 사용합니다.</string>
+</resources>

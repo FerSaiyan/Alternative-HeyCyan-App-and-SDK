@@ -55,11 +55,11 @@ class MentraHotspotNetwork(
      */
     suspend fun join(ssid: String, password: String, timeoutMs: Long = JOIN_TIMEOUT_MS): Network {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            throw IOException("Joining the Mentra Live hotspot needs Android 10 or newer")
+            throw HotspotJoinException(HotspotJoinException.Reason.UNSUPPORTED, "Joining the glasses hotspot needs Android 10 or newer")
         }
         close()
         val claimed = GlassesNetworkSessionCoordinator.claimVendorLink(context, client)
-            ?: throw IOException("The glasses Wi-Fi link is still used by another session")
+            ?: throw HotspotJoinException(HotspotJoinException.Reason.LINK_BUSY, "The glasses Wi-Fi link is still used by another session")
         claim = claimed
         GlassesNetworkSessionCoordinator.core.markConnectRequested(claimed)
         _lost.value = false
@@ -70,7 +70,7 @@ class MentraHotspotNetwork(
             network
         } catch (timeout: TimeoutCancellationException) {
             close()
-            throw IOException("Timed out joining the glasses hotspot $ssid", timeout)
+            throw HotspotJoinException(HotspotJoinException.Reason.TIMEOUT, "Timed out joining the glasses hotspot $ssid", timeout)
         } catch (error: Throwable) {
             close()
             throw error
@@ -99,7 +99,10 @@ class MentraHotspotNetwork(
                 override fun onUnavailable() {
                     if (resumed.compareAndSet(false, true)) {
                         continuation.resumeWithException(
-                            IOException("The glasses hotspot was not approved or could not be found"),
+                            HotspotJoinException(
+                                HotspotJoinException.Reason.UNAVAILABLE,
+                                "The glasses hotspot was not approved or could not be found",
+                            ),
                         )
                     }
                 }
@@ -115,7 +118,11 @@ class MentraHotspotNetwork(
                 connectivity.requestNetwork(request, networkCallback)
             } catch (error: Exception) {
                 callback = null
-                if (resumed.compareAndSet(false, true)) continuation.resumeWithException(error)
+                if (resumed.compareAndSet(false, true)) {
+                    continuation.resumeWithException(
+                        HotspotJoinException(HotspotJoinException.Reason.REQUEST_FAILED, "Android refused the hotspot request: ${error.message}", error),
+                    )
+                }
             }
         }
 
@@ -136,5 +143,25 @@ class MentraHotspotNetwork(
     private companion object {
         /** Covers the system approval dialog on first use (the MentraOS example allows 35 s). */
         const val JOIN_TIMEOUT_MS = 60_000L
+    }
+}
+
+/** Why [MentraHotspotNetwork.join] failed; an [IOException] so existing callers keep working. */
+class HotspotJoinException(val reason: Reason, message: String, cause: Throwable? = null) : IOException(message, cause) {
+    enum class Reason {
+        /** Android older than 10. */
+        UNSUPPORTED,
+
+        /** Another glasses session still holds the Wi-Fi link. */
+        LINK_BUSY,
+
+        /** No answer within the timeout: the approval dialog was left open or the network never appeared. */
+        TIMEOUT,
+
+        /** Android gave up: the user declined the dialog, or the network was not found. */
+        UNAVAILABLE,
+
+        /** requestNetwork itself threw (permissions, too many requests). */
+        REQUEST_FAILED,
     }
 }

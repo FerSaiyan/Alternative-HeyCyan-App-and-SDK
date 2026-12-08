@@ -351,7 +351,7 @@
     <string name="live_tip_body">El modelo de IA de este teléfono responde a las preguntas de tus gafas. Para hablar con Gemini Live, solo di &quot;Iniciar Live&quot; o &quot;Empezar el modo Live&quot; a tus gafas y el asistente lo iniciará. También puedes tocar Iniciar Gemini Live ahora en la pantalla Gafas.</string>
     <string name="live_tip_ok">Entendido</string>
     <string name="no_local_model_title">Ningún modelo local descargado</string>
-    <string name="no_local_model_body">Modelos locales está seleccionado, pero todavía no se ha descargado ningún modelo. Descarga uno (unos %1$s GB) para responder preguntas en tu teléfono, o inicia Gemini Live desde el panel.</string>
+    <string name="no_local_model_body">Modelos locales está seleccionado, pero todavía no se ha descargado ningún modelo. Descarga uno (unos %1$s GB) para responder preguntas en tu teléfono. Mientras tanto, tienes 10 respuestas gratis en la nube al día.</string>
     <string name="no_local_model_download">Descargar el modelo recomendado</string>
     <string name="no_local_model_start_live">Iniciar Gemini Live</string>
     <string name="no_local_model_later">Más tarde</string>
@@ -469,6 +469,7 @@
     <string name="settings_voice_profile_delete">Eliminar perfil de voz</string>
     <string name="settings_voice_model_download">Descargar modelo de voz (%1$s)</string>
     <string name="settings_voice_filter_desc">No se responden preguntas con otras voces.</string>
+    <string name="settings_voice_filter_unfiltered">Las preguntas enviadas a Tasker o al asistente del teléfono no se comprueban.</string>
     <string name="settings_voice_filter">Responder solo a mi voz</string>
     <string name="voice_enroll_agree_record">Aceptar y grabar</string>
     <string name="voice_enroll_title">Enseña tu voz a CyanBridge</string>

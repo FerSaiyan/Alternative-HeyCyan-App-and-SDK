@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- GlassesConnectionService (connectedDevice foreground service while glasses are connected) -->
+    <string name="glasses_service_channel">Verbundene Brille</string>
+    <string name="glasses_service_title">Brille verbunden</string>
+    <string name="glasses_service_text">Die KI bleibt für deine Fragen bereit</string>
+</resources>

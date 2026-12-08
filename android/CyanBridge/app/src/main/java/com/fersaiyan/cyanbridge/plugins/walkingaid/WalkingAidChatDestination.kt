@@ -84,8 +84,21 @@ class WalkingAidChatDestination : NavScreen() {
 private class AndroidWalkingAidChatPlatform(private val context: Context) : WalkingAidChatPlatform {
     private val localModelsProvider = LocalModelsProvider()
     private var tts: TtsSpeaker? = TtsSpeaker(context, "WalkingAidChat")
+    /** The first phrase of an answer flushes what was speaking; the next ones queue after it. */
+    @Volatile private var phrasesQueued = 0
 
-    override suspend fun answer(question: String, imagePath: String?): String = withContext(Dispatchers.IO) {
+    init {
+        // The screen opens on the newest Walking Aid photo: an on-device model loads its vision encoder ahead.
+        val hasPhoto = WalkingAidImageStore.getImageHistory(1).lastOrNull()?.imagePath?.let { File(it).exists() } == true
+        if (hasPhoto && WalkingAidPreferences.getImageDescriptionSource(context) != "cloud") {
+            com.fersaiyan.cyanbridge.localmodels.engine.LocalVision.photoLikely(
+                context, com.fersaiyan.cyanbridge.localmodels.engine.LocalVision.PHOTO_QUESTION,
+            )
+        }
+    }
+
+    override suspend fun answer(question: String, imagePath: String?, onToken: (String) -> Unit): String = withContext(Dispatchers.IO) {
+        phrasesQueued = 0
         val latestImage = imagePath
         val settings = ImageQuestionPreferences.get(context)
         val basePrompt = ImageQuestionPromptResolver.resolve(
@@ -128,6 +141,7 @@ private class AndroidWalkingAidChatPlatform(private val context: Context) : Walk
                     ),
                     imagePaths = imagePaths,
                     requestPriority = LocalModelRequestPriority.HIGH,
+                    onToken = onToken,
                 )
             } catch (e: Exception) {
                 "Error: ${e.message}"
@@ -139,6 +153,16 @@ private class AndroidWalkingAidChatPlatform(private val context: Context) : Walk
         val speaker = tts?.takeIf { it.isReady } ?: return
         speaker.setLanguage(Locale.forLanguageTag(ImageQuestionPreferences.get(context).appLanguageTag))
         speaker.speak(text, "walking_chat_${System.currentTimeMillis()}")
+    }
+
+    override fun speakNext(text: String) {
+        val speaker = tts?.takeIf { it.isReady } ?: return
+        val first = phrasesQueued++ == 0
+        if (first) speaker.setLanguage(Locale.forLanguageTag(ImageQuestionPreferences.get(context).appLanguageTag))
+        speaker.speak(
+            text, "walking_chat_${System.currentTimeMillis()}_$phrasesQueued",
+            queueMode = if (first) android.speech.tts.TextToSpeech.QUEUE_FLUSH else android.speech.tts.TextToSpeech.QUEUE_ADD,
+        )
     }
 
     override fun close() {

@@ -28,8 +28,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -283,7 +285,14 @@ private fun BuildsAndInstall(state: GlassesCustomizationUiState, actions: Glasse
         shapes = ButtonDefaults.shapes(),
     ) { Text(stringResource(Res.string.customization_install)) }
     if (state.installing) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-    state.installStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("customization_install_status")) }
+    state.installStatus?.let {
+        // Announced as it changes, so TalkBack users hear each install step and the result.
+        Text(
+            it,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.testTag("customization_install_status").semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
 }
 
 @Composable

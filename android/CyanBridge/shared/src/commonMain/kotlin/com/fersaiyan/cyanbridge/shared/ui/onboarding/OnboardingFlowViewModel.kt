@@ -18,7 +18,7 @@ enum class OnboardingStep {
     VOICE_QUESTIONS,
     /** AutoDiary, Auto Audio, Local Agent and Pro live in the Plugins tab. */
     OPTIONAL_FEATURES,
-    /** Speaker-profile recording; the speaker model ships only in the Android app. */
+    /** Speaker-profile recording ("Teach CyanBridge your voice"). */
     VOICE_ENROLLMENT,
     FINISH,
 }
@@ -26,7 +26,7 @@ enum class OnboardingStep {
 /**
  * What a platform's setup can include. Android's OnboardingFeatureDestination shows
  * GLASSES_CONNECTION, LOCAL_MODEL, OPTIONAL_FEATURES, VOICE_ENROLLMENT and FINISH; iOS has no
- * Plugins tab, Tasker or speaker model, and asks for its voice permissions in one step.
+ * Plugins tab or Tasker, and asks for its voice permissions in one step before VOICE_ENROLLMENT.
  */
 data class OnboardingFeatures(
     val localModels: Boolean,
@@ -85,8 +85,8 @@ fun starterModelChoices(ramGb: Double): List<OnboardingChoice> {
 private val STARTER_MODEL_COPY = listOf(
     Triple("gemma4-e2b-it-litert", "Gemma 4 E2B - Fast", "Fast local text, image, and audio understanding."),
     Triple("gemma4-e4b-it-litert", "Gemma 4 E4B - Slower but smarter", "Higher-quality local answers for devices with more memory."),
-    Triple("qwen3.5-0.8b-litert", "Qwen3.5 0.8B - Super small", "A compact, quick model for text and photo questions on lower-memory devices."),
-    Triple("qwen3.5-0.8b-q4", "Qwen3.5 0.8B - Super small", "A compact, quick text model for lower-memory devices."),
+    Triple("qwen3.5-0.8b-litert", "Qwen3.5 0.8B - Super small", "Smaller download. Slower and less accurate than Gemma 4 E2B on most phones."),
+    Triple("qwen3.5-0.8b-q4", "Qwen3.5 0.8B - Super small", "Smaller download. Slower and less accurate than Gemma 4 E2B on most phones."),
 )
 
 /**

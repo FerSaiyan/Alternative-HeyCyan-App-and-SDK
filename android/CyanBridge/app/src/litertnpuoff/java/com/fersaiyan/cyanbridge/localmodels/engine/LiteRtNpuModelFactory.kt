@@ -6,6 +6,6 @@ import android.content.Context
 object LiteRtNpuModelFactory {
     const val AVAILABLE = false
 
-    fun open(context: Context, modelPath: String, highPerformance: Boolean = true): LiteRtNpuModel =
+    fun open(context: Context, modelPath: String, vote: NpuVote = NpuVotePolicy.APP): LiteRtNpuModel =
         throw UnsupportedOperationException("This build ships no NPU runtime")
 }

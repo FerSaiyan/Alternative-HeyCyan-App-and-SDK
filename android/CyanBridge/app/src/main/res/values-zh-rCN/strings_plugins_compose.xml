@@ -35,7 +35,7 @@
     <string name="compose_max_tokens_per_bullet">每个项目的最大令牌数</string>
     <string name="compose_shared_memory_privacy">共享记忆隐私</string>
     <string name="compose_shared_memory_description">AutoDiary、Visual Diary 和 Local Agent 共享 OCR 同步、保留、删除和保险库控制。请在设置 &gt; 记忆隐私中管理。</string>
-    <string name="compose_errand_enabled">Errand Brain 已启用</string>
+    <string name="compose_errand_enabled">提醒我 已启用</string>
     <string name="compose_auto_create_tasks_voice">从语音自动创建任务</string>
     <string name="compose_voice_commands">语音命令</string>
     <string name="compose_reminders">提醒</string>
@@ -184,5 +184,5 @@
     <string name="compose_plugin_name_meeting_spark_notes">会议速记</string>
     <string name="compose_plugin_name_live_caption_relay">实时字幕中继</string>
     <string name="compose_plugin_name_handsfree_translator">免提翻译器</string>
-    <string name="compose_plugin_name_errand_brain">跑腿助手</string>
+    <string name="compose_plugin_name_errand_brain">提醒我</string>
 </resources>

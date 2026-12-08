@@ -4,6 +4,9 @@
     <string name="family_ota_description_eyevue">Actualiza el firmware Bluetooth de las gafas por Bluetooth (servicio de actualización JieLi). El firmware de la cámara (Wi-Fi) no cambia.</string>
     <string name="family_ota_description_tunebuds">Actualiza el firmware Bluetooth de las gafas por Bluetooth (actualización AB Mate). El firmware de la cámara (Wi-Fi) no cambia.</string>
     <string name="family_ota_installed">Modelo %1$s · firmware %2$s</string>
+    <string name="family_ota_model_code">Código de modelo %1$s</string>
+    <string name="family_ota_camera">Firmware de la cámara %1$s</string>
+    <string name="family_ota_camera_chip">Chip de la cámara %1$s · firmware %2$s</string>
     <string name="family_ota_unknown">desconocido</string>
     <string name="family_ota_warning">Mantén las gafas encendidas, fuera del estuche y junto al teléfono hasta que termine la actualización. No las apagues ni cierres CyanBridge. La batería debe estar al menos al %1$s.</string>
     <string name="family_ota_check">Buscar actualizaciones</string>

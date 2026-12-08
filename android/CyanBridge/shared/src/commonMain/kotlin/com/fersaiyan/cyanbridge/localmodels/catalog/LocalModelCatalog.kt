@@ -126,7 +126,10 @@ object LocalModelCatalogRepository {
             quantization = "MIXED (2/4/8-bit)",
             contextSizeDefault = 4096,
             promptTemplateId = "gemma_it",
-            minRamGb = 6.0,
+            // 4 GB phones run it on the CPU (Device Run 2026-12-06: SD665, Exynos 9611, MT6833, Helio G81 load in
+            // 10-22 s, peak 1.7-2.0 GB RSS, never killed); LiteRT models default to the CPU below 8 GB
+            // (LocalBackendDefaults). Compared on the rounded RAM tier (RamTier).
+            minRamGb = 4.0,
             minStorageGb = 4.5,
             shortDescription = "Gemma 4 LiteRT-LM package with multimodal support and optional MTP acceleration when packaged with a drafter.",
             tags = listOf("litert", "gemma4", "multimodal", "offline", "starter"),

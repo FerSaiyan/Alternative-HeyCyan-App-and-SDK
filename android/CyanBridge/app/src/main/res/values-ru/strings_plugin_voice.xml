@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Spoken replies to SMART plugin voice commands (PluginVoiceCommands). -->
+<resources>
+    <string name="plugin_voice_name_walk">Помощник при ходьбе</string>
+    <string name="plugin_voice_name_captions">Субтитры</string>
+    <string name="plugin_voice_name_translate">Переводчик</string>
+    <string name="plugin_voice_name_notes">Заметки встречи</string>
+    <string name="plugin_voice_name_errand">Напомни мне</string>
+    <string name="plugin_voice_started">%1$s: включено.</string>
+    <string name="plugin_voice_stopped">%1$s: выключено.</string>
+    <string name="plugin_voice_already_on">%1$s уже включено.</string>
+    <string name="plugin_voice_turn_on_first">Сначала включите %1$s в разделе «Плагины».</string>
+    <string name="plugin_voice_unsupported">%1$s не работает с этими очками.</string>
+    <string name="plugin_voice_needs_mic">Откройте CyanBridge и разрешите микрофон для %1$s.</string>
+    <string name="plugin_voice_finish_setup">Откройте %1$s в CyanBridge один раз, чтобы завершить настройку.</string>
+    <string name="plugin_voice_failed">Извините, %1$s не запустилось.</string>
+    <string name="plugin_voice_no_task">Я не расслышал задачу. Повторите, пожалуйста.</string>
+    <string name="plugin_voice_notes_summary">Готовлю заметки встречи.</string>
+    <string name="plugin_voice_task_added">Добавлено в список: %1$s.</string>
+    <string name="plugin_voice_reminder_set">Напоминание создано: %1$s.</string>
+    <string name="plugin_remind_me_name">Напомни мне</string>
+    <string name="plugin_remind_me_description">Будильники, таймеры, напоминания и дела из вопросов к очкам. Будильники и таймеры уходят в «Часы»; Tasker не нужен.</string>
+    <string name="plugin_remind_me_help">В вопросе к очкам скажите дело, «напомни в 18:00…», «разбуди меня в 7» или «таймер на 10 минут». Будильники и таймеры уходят в приложение «Часы»; напоминания произносятся в очках или добавляются в календарь.</string>
+    <string name="plugin_remind_me_list_title">Ваш список</string>
+    <string name="plugin_remind_me_list_empty">Пока пусто. Спросите очки: «напомни купить молоко».</string>
+    <string name="plugin_remind_me_list_reminder">%1$s · %2$s</string>
+    <string name="plugin_remind_me_delete">Удалить</string>
+    <string name="plugin_remind_me_channel_description">Напоминания из вопросов к очкам</string>
+    <string name="plugin_remind_me_spoken_reminder">Напоминание: %1$s.</string>
+    <string name="plugin_keep_running_label">Работать, пока я не остановлю</string>
+    <string name="plugin_keep_running_on_hint">Вкл.: работает, пока вы не остановите (кнопка в уведомлении или скажите «стоп»).</string>
+    <string name="plugin_keep_running_off_hint">Выкл.: останавливается само через %1$d мин.</string>
+    <string name="plugin_session_stops_at">Остановится в %1$s</string>
+    <string name="plugin_session_until_stopped">Работает, пока вы не остановите</string>
+    <string name="plugin_session_auto_stopped">%1$s: остановлено через %2$d мин.</string>
+    <string name="plugin_voice_alarm_set">Будильник поставлен на %1$s.</string>
+    <string name="plugin_voice_alarm_tap">Нажмите уведомление на телефоне, чтобы поставить будильник на %1$s.</string>
+    <string name="plugin_voice_timer_set">Таймер на %1$d мин запущен.</string>
+    <string name="plugin_voice_timer_tap">Нажмите уведомление на телефоне, чтобы запустить таймер на %1$d мин.</string>
+    <string name="plugin_voice_reminder_calendar">Добавлено в календарь: %1$s, %2$s.</string>
+    <string name="plugin_voice_reminder_at">Напоминание создано: %1$s, %2$s.</string>
+    <string name="plugin_remind_me_tap_alarm">Нажмите, чтобы поставить будильник на %1$s</string>
+    <string name="plugin_remind_me_tap_timer">Нажмите, чтобы запустить таймер</string>
+    <string name="plugin_remind_me_save_to">Сохранять напоминания со временем в</string>
+    <string name="plugin_remind_me_target_app">CyanBridge (произносятся в очках)</string>
+    <string name="plugin_remind_me_target_calendar">Мой календарь</string>
+    <string name="plugin_remind_me_no_calendar">Не найден календарь, в который можно добавлять события.</string>
+    <string name="plugin_remind_me_exact_label">Напоминать точно вовремя</string>
+    <string name="plugin_remind_me_exact_off">Android может задерживать их на несколько минут. Нажмите, чтобы разрешить «Будильники и напоминания».</string>
+    <string name="plugin_remind_me_exact_on">Разрешено: напоминания приходят вовремя.</string>
+    <string name="plugin_paused_for_question">Приостановлено во время вопроса к очкам</string>
+</resources>

@@ -3,7 +3,6 @@ package com.fersaiyan.cyanbridge.agent
 import android.content.Context
 import com.fersaiyan.cyanbridge.BuildConfig
 import com.fersaiyan.cyanbridge.ai.router.AiProviderPrefs
-import com.fersaiyan.cyanbridge.ai.router.RelayServerCapabilitiesClient
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -61,22 +60,6 @@ object ProSubscriptionVerifier {
             }
             ProSubscriptionPrefs.setLastVerifiedAt(context, System.currentTimeMillis())
             return base.copy(message = "Using local status (server verifier not configured)")
-        }
-
-        val relayBase = AiProviderPrefs.getRelayBaseUrl(context).trim().trimEnd('/')
-        if (relayBase.isNotBlank() && url.startsWith(relayBase)) {
-            val caps = RelayServerCapabilitiesClient.get(context).getOrNull()
-            if (caps != null && !caps.subscriptionVerify) {
-                if (strictForTesting && base.active) {
-                    return strictFailure(
-                        context = context,
-                        message = "Verification required in debug test mode (server does not support subscription verification)",
-                        fallbackPlan = base.plan,
-                    )
-                }
-                ProSubscriptionPrefs.setLastVerifiedAt(context, System.currentTimeMillis())
-                return base.copy(message = "Using local status (server does not support subscription verification)")
-            }
         }
 
         return runCatching {

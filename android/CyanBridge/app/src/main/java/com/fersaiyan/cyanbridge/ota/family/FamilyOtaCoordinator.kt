@@ -13,7 +13,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.fersaiyan.cyanbridge.audio.AudioSessionCoordinator
 import com.fersaiyan.cyanbridge.customization.AndroidCustomizationPlatform
+import com.fersaiyan.cyanbridge.customization.CustomFirmwareBundle
 import com.fersaiyan.cyanbridge.customization.CustomFirmwareBundleReader
+import com.fersaiyan.cyanbridge.devices.eyevue.EyevueCameraFirmwareInstaller
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueManager
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager
 import com.fersaiyan.cyanbridge.glasses.GlassesSession
@@ -23,6 +25,11 @@ import com.fersaiyan.cyanbridge.shared.audio.AudioSessionKind
 import com.fersaiyan.cyanbridge.shared.audio.AudioSessionState
 import com.fersaiyan.cyanbridge.shared.customization.CustomizationFamily
 import com.fersaiyan.cyanbridge.shared.customization.GlassesFirmwareInfo
+import com.fersaiyan.cyanbridge.shared.devices.GlassesIdentity
+import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueBundlePart
+import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueBundleSequence
+import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueCameraInstallCheck
+import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevuePartOutcome
 import com.fersaiyan.cyanbridge.shared.devices.firmware.EyevueOtaOffer
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FamilyFirmwareRules
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FamilyGlassesFirmware
@@ -162,11 +169,16 @@ internal class FamilyOtaCoordinator(
             dispatch(family, FamilyOtaEvent.Validating)
             val glasses = readGlassesForInstall(installer)
             CustomFirmwareBundleReader.mismatch(bundle, glasses.toFirmwareInfo())?.let { throw UserFacing(it) }
+            if (bundle.camera != null) {
+                installEyevueBundle(installer, bundle, glasses)
+                return@run
+            }
+            val ble = bundle.requireBle()
             val candidate = FirmwareCandidate(
                 family = bundle.family,
-                fileName = bundle.ble.name,
-                image = bundle.ble.bytes,
-                sha256 = sha256Hex(bundle.ble.bytes),
+                fileName = ble.name,
+                image = ble.bytes,
+                sha256 = sha256Hex(ble.bytes),
                 origin = if (isBundle) FirmwareOrigin.BUNDLE else FirmwareOrigin.FILE,
                 baseFirmwareVersion = bundle.baseBleFirmwareVersion,
                 targetVersion = bundle.firmwareVersion,
@@ -274,6 +286,64 @@ internal class FamilyOtaCoordinator(
         }
     }
 
+    /**
+     * An EyeVue bundle with a camera-chip image: its parts in the bundle's order (Bluetooth through [installer],
+     * the camera chip through [EyevueCameraFirmwareInstaller]), under the update session this coordinator holds.
+     */
+    private suspend fun installEyevueBundle(installer: FamilyFirmwareInstaller, bundle: CustomFirmwareBundle, glasses: FamilyGlassesFirmware) {
+        val family = installer.family
+        EyevueCameraInstallCheck.modelMismatch(bundle.baseModelCode, glasses.modelCode)?.let { throw UserFacing(it) }
+        val camera = bundle.camera ?: throw UserFacing("The bundle has no camera image.")
+        val outcome = EyevueBundleSequence.run(bundle.eyevueOrder) { part ->
+            when (part) {
+                EyevueBundlePart.BLUETOOTH -> {
+                    val ble = bundle.requireBle()
+                    val candidate = FirmwareCandidate(
+                        family = family,
+                        fileName = ble.name,
+                        image = ble.bytes,
+                        sha256 = sha256Hex(ble.bytes),
+                        origin = FirmwareOrigin.BUNDLE,
+                        baseFirmwareVersion = bundle.baseBleFirmwareVersion,
+                        targetVersion = bundle.firmwareVersion,
+                    )
+                    when (val check = FamilyFirmwareRules.check(candidate, glasses)) {
+                        is FirmwareCheck.Refused -> EyevuePartOutcome.Failed(check.reason)
+                        is FirmwareCheck.Accepted -> when (
+                            val result = installer.install(candidate.image, check.targetVersion, glasses, { cancelRequested }) { event ->
+                                dispatch(family, event)
+                            }
+                        ) {
+                            is InstallOutcome.Installed -> EyevuePartOutcome.Done(result.detail)
+                            is InstallOutcome.Failed -> EyevuePartOutcome.Failed(result.detail)
+                            InstallOutcome.Cancelled -> EyevuePartOutcome.Cancelled
+                        }
+                    }
+                }
+                EyevueBundlePart.CAMERA -> {
+                    dispatch(family, FamilyOtaEvent.Installing(null, cancelable = true, detail = "Camera part: checking the firmware and the glasses…"))
+                    EyevueCameraFirmwareInstaller(activity, EyevueManager.getInstance(activity)).install(
+                        part = camera,
+                        cameraVersion = null,
+                        cameraVersionAfter = bundle.cameraVersionAfter,
+                        holdsGlassesSession = true,
+                        cancelRequested = { cancelRequested },
+                    ) { step ->
+                        dispatch(family, FamilyOtaEvent.Installing(step.percent, step.cancelable, EyevueCameraFirmwareInstaller.describe(step)))
+                    }
+                }
+            }
+        }
+        dispatch(
+            family,
+            when {
+                outcome.success -> FamilyOtaEvent.Succeeded(null, outcome.message)
+                outcome.cancelled -> FamilyOtaEvent.Cancelled(outcome.message)
+                else -> FamilyOtaEvent.Failed(outcome.message)
+            },
+        )
+    }
+
     /** Claims the glasses for an update; false (with the reason shown) when it cannot start. */
     private fun begin(installer: FamilyFirmwareInstaller, forInstall: Boolean): Boolean {
         if (isActive || readLease != null) return false
@@ -321,7 +391,7 @@ internal class FamilyOtaCoordinator(
         val blockers = if (installer.isConnected() || !ota.isRunning) blockersNow(installer) else ota.blockers
         dispatch(
             ota.family,
-            FamilyOtaEvent.Refreshed(known.firmwareVersion, known.modelCode, known.batteryPercent, blockers),
+            FamilyOtaEvent.Refreshed(known.firmwareVersion, known.modelCode, known.batteryPercent, blockers, known.identity),
         )
         val now = android.os.SystemClock.elapsedRealtime()
         if (!installer.isConnected()) {
@@ -353,7 +423,7 @@ internal class FamilyOtaCoordinator(
     private fun publish(installer: FamilyFirmwareInstaller, glasses: FamilyGlassesFirmware) {
         dispatch(
             installer.family,
-            FamilyOtaEvent.Refreshed(glasses.firmwareVersion, glasses.modelCode, glasses.batteryPercent, blockersNow(installer)),
+            FamilyOtaEvent.Refreshed(glasses.firmwareVersion, glasses.modelCode, glasses.batteryPercent, blockersNow(installer), glasses.identity),
         )
     }
 
@@ -412,6 +482,7 @@ internal class FamilyOtaCoordinator(
         model = modelCode ?: family.label,
         bleHardwareVersion = modelCode ?: family.wire,
         bleFirmwareVersion = firmwareVersion ?: "unknown",
+        identity = identity ?: GlassesIdentity(),
     )
 
     private fun sha256Hex(bytes: ByteArray) =

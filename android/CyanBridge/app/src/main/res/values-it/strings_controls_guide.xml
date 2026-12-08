@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="controls_guide_locale">it</string>
+    <string name="controls_guide_title">Comandi degli occhiali</string>
+    <string name="controls_guide_offer_title">Scopri i comandi dei tuoi occhiali</string>
+    <string name="controls_guide_offer_body">Un breve giro dei comandi di tutti i giorni: foto, IA, volume e musica.</string>
+    <string name="controls_guide_offer_start">Mostra</string>
+    <string name="controls_guide_not_now">Non ora</string>
+    <string name="controls_guide_back">Indietro</string>
+    <string name="controls_guide_none">Collega gli occhiali per vedere cosa fanno i loro tasti.</string>
+    <string name="controls_guide_unknown">Non abbiamo ancora una guida per questi occhiali. Queste basi funzionano sulla maggior parte degli occhiali.</string>
+    <string name="controls_guide_read_all">Leggi tutto ad alta voce</string>
+    <string name="controls_guide_read_aloud">Leggi ad alta voce</string>
+    <string name="controls_guide_stop_reading">Interrompi lettura</string>
+    <string name="controls_guide_may_differ">Questa guida può essere leggermente diversa sui tuoi occhiali. Prova ogni comando.</string>
+    <string name="controls_guide_loading">Caricamento della guida…</string>
+    <string name="controls_guide_tour_title">Comandi di tutti i giorni</string>
+    <string name="controls_guide_tour_step">%1$d di %2$d</string>
+    <string name="controls_guide_previous">Precedente</string>
+    <string name="controls_guide_next">Avanti</string>
+    <string name="controls_guide_see_all">Vedi tutti i comandi</string>
+</resources>

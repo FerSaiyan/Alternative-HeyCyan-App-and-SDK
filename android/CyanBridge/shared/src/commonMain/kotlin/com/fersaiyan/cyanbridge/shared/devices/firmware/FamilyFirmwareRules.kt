@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.devices.firmware
 
 import com.fersaiyan.cyanbridge.shared.customization.CustomizationFamily
+import com.fersaiyan.cyanbridge.shared.devices.GlassesIdentity
 
 /** Where an EyeVue/TuneBuds firmware image came from. */
 enum class FirmwareOrigin {
@@ -22,6 +23,8 @@ data class FamilyGlassesFirmware(
     /** As the vendor shows it (`1.3.6`, `0.1.0.6`); null when unknown. */
     val firmwareVersion: String?,
     val batteryPercent: Int? = null,
+    /** What the glasses reported about their model and camera chip; null when not read. */
+    val identity: GlassesIdentity? = null,
 )
 
 /** An image about to be installed, with what its source says about it. */
@@ -67,14 +70,11 @@ data class KnownFirmwareImage(val modelCode: String, val version: String, val si
 
 object FamilyFirmwareRules {
     /**
-     * The battery the glasses need before an update. EyeVue: the vendor app's own check
-     * (`EyevueOtaActivity`: below 50% it refuses a non-mandatory update). TuneBuds: no vendor
-     * threshold is known, so the EyeVue value is used.
+     * The battery the glasses need before an update: [FirmwareBatteryRule.MIN_PERCENT] for every family (EyeVue's
+     * vendor app uses the same 50%; HeyCyan updates check it in the HeyCyan OTA path).
      */
-    fun minBatteryPercent(family: CustomizationFamily): Int = when (family) {
-        CustomizationFamily.EYEVUE, CustomizationFamily.TUNEBUDS -> 50
-        CustomizationFamily.HEYCYAN -> 0
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun minBatteryPercent(family: CustomizationFamily): Int = FirmwareBatteryRule.MIN_PERCENT
 
     /** Whether the family's vendor update server is used for "Update to the latest official firmware". */
     fun hasOfficialUpdates(family: CustomizationFamily): Boolean = family == CustomizationFamily.EYEVUE

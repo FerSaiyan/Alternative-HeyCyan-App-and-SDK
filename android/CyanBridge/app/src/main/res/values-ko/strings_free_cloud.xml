@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Free cloud questions offer (FreeCloudOffer) and the relay limit line (RelayErrorLocalizer). -->
+    <string name="free_cloud_offer_title">더 많은 질문에 무료로 답하기</string>
+    <string name="free_cloud_offer_body">하루에 무료 클라우드 답변 %1$d회를 쓸 수 있어요. 계속 무료로 질문하려면 휴대폰에서 답하는 모델을 다운로드하거나 30일 무료 체험을 시작하세요.</string>
+    <string name="free_cloud_offer_body_limit">오늘 무료 클라우드 답변 %1$d회를 모두 사용했어요. 휴대폰에서 무료로 답하는 모델을 다운로드하거나 30일 무료 체험을 시작하세요.</string>
+    <string name="free_cloud_offer_gemma">Gemma 4 E2B 다운로드 (추천, %1$s GB)</string>
+    <string name="free_cloud_offer_qwen">Qwen 0.8B 다운로드 (더 작음, %1$s GB)</string>
+    <string name="free_cloud_offer_trial">30일 무료 체험 시작</string>
+    <string name="free_cloud_offer_later">나중에</string>
+    <string name="relay_free_cloud_daily_limit">오늘 무료 클라우드 답변 %1$d회를 모두 사용했어요. CyanBridge에서 로컬 모델을 다운로드하면 계속 무료로 질문할 수 있고, 무료 체험을 시작할 수도 있어요.</string>
+</resources>

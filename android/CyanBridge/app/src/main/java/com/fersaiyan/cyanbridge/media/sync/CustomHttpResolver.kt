@@ -110,7 +110,9 @@ internal class CustomHttpResolver(
 
     private suspend fun mediaConfigOkWithRetry(ip: String): Boolean {
         for (attempt in 1..BLE_PROBE_ATTEMPTS) {
-            if (mediaConfigOk(ip, PROBE_TIMEOUT_MS, logFailures = attempt == BLE_PROBE_ATTEMPTS)) return true
+            // The glasses' server waits up to 5 s for its media index before closing: read past that, so the log shows
+            // its real answer (closed / 500) instead of a timeout.
+            if (mediaConfigOk(ip, REPORTED_IP_PROBE_TIMEOUT_MS, logFailures = attempt == BLE_PROBE_ATTEMPTS)) return true
             if (attempt < BLE_PROBE_ATTEMPTS) {
                 Log.i(TAG, "media.config probe attempt $attempt/$BLE_PROBE_ATTEMPTS failed for $ip, retrying in ${BLE_PROBE_RETRY_DELAY_MS}ms")
                 delay(BLE_PROBE_RETRY_DELAY_MS)
@@ -133,10 +135,12 @@ internal class CustomHttpResolver(
         const val OVERALL_TIMEOUT_MS = 45_000L
 
         /** v2.3.0 waited this long after the P2P + BLE IP signals, like the vendor app. */
-        const val START_DELAY_MS = 1_000L
+        /** The official app waits 2 s after both readiness signals before its first HTTP request. */
+        const val START_DELAY_MS = 2_000L
         const val ROUND_DELAY_MS = 1_500L
         private const val STATUS_LOG_INTERVAL_MS = 5_000L
         private const val PROBE_TIMEOUT_MS = 2_000
+        private const val REPORTED_IP_PROBE_TIMEOUT_MS = 6_000
         private const val BLE_PROBE_ATTEMPTS = 3
         private const val BLE_PROBE_RETRY_DELAY_MS = 2_000L
         private const val SCAN_CONCURRENCY = 32

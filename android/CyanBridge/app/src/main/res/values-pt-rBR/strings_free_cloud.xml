@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Free cloud questions offer (FreeCloudOffer) and the relay limit line (RelayErrorLocalizer). -->
+    <string name="free_cloud_offer_title">Responda mais perguntas de graça</string>
+    <string name="free_cloud_offer_body">Você tem %1$d respostas grátis na nuvem por dia. Para continuar perguntando de graça, baixe um modelo que responde no celular, ou comece o teste grátis de 30 dias.</string>
+    <string name="free_cloud_offer_body_limit">Você usou as %1$d respostas grátis na nuvem de hoje. Baixe um modelo que responde no celular de graça, ou comece o teste grátis de 30 dias.</string>
+    <string name="free_cloud_offer_gemma">Baixar Gemma 4 E2B (recomendado, %1$s GB)</string>
+    <string name="free_cloud_offer_qwen">Baixar Qwen 0.8B (menor, %1$s GB)</string>
+    <string name="free_cloud_offer_trial">Começar o teste grátis de 30 dias</string>
+    <string name="free_cloud_offer_later">Depois</string>
+    <string name="relay_free_cloud_daily_limit">Você usou as %1$d respostas grátis na nuvem de hoje. Baixe um modelo local no CyanBridge para continuar perguntando de graça, ou comece o teste grátis.</string>
+</resources>

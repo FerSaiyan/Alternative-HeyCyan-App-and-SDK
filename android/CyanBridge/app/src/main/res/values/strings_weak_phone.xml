@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Weak-phone setup screen (owner-approved text 2026-12-08; localmodels/readiness/WeakPhoneNotice) and its
+         Settings > Local models line; the spoken line when a weak phone's free cloud questions run out. -->
+    <string name="weak_phone_title">This phone is slow for on-phone AI</string>
+    <string name="weak_phone_body">Your phone has %1$s GB of memory and an older processor. Here the on-phone AI takes about %2$d seconds to answer a question, and about %3$d seconds when it needs a photo. You can use our cloud AI instead: %4$d free questions a day, and Gemini Live. You can still use the on-phone AI if you prefer to keep everything on your phone. For fast, private on-phone AI, a used Galaxy S24 or S24 Ultra answers in about 2 seconds, and in 4 seconds with a photo.</string>
+    <string name="weak_phone_use_cloud">Use free cloud questions</string>
+    <string name="weak_phone_use_local">Use the on-phone AI anyway</string>
+    <string name="weak_phone_settings_times">Here the on-phone AI takes about %1$d seconds to answer a question, and about %2$d seconds when it needs a photo.</string>
+    <string name="weak_phone_settings_cloud_desc">%1$d free questions a day, and Gemini Live. When they run out, the on-phone AI answers.</string>
+    <string name="weak_phone_notification_text">Tap to choose how CyanBridge answers your glasses questions.</string>
+    <string name="relay_free_cloud_limit_local">You\'ve used today\'s %1$d free cloud answers. Ask again and the AI on your phone answers.</string>
+</resources>

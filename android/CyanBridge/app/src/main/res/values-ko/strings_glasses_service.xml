@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- GlassesConnectionService (connectedDevice foreground service while glasses are connected) -->
+    <string name="glasses_service_channel">연결된 안경</string>
+    <string name="glasses_service_title">안경 연결됨</string>
+    <string name="glasses_service_text">질문에 바로 답할 수 있도록 AI를 준비해 둡니다</string>
+</resources>

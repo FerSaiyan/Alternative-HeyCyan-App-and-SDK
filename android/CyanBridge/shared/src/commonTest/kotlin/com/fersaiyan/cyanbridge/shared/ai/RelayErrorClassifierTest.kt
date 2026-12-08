@@ -40,4 +40,16 @@ class RelayErrorClassifierTest {
         assertEquals(RelayError(Kind.GENERIC, "unknown error"), classify(null))
         assertEquals(RelayError(Kind.GENERIC, "unknown error"), classify(" "))
     }
+
+    @Test
+    fun freeCloudDailyLimitKeepsTheServerSentence() {
+        val error = RelayErrorClassifier.classify(
+            "free_cloud_daily_limit: You've used today's 10 free cloud answers. Download a local model in CyanBridge.",
+        )
+        assertEquals(RelayErrorClassifier.Kind.FREE_CLOUD_DAILY_LIMIT, error.kind)
+        assertEquals("You've used today's 10 free cloud answers. Download a local model in CyanBridge.", error.argument)
+        // A stream error carries only the code.
+        assertEquals(RelayErrorClassifier.Kind.FREE_CLOUD_DAILY_LIMIT, RelayErrorClassifier.classify("free_cloud_daily_limit").kind)
+        assertEquals("", RelayErrorClassifier.classify("free_cloud_daily_limit").argument)
+    }
 }

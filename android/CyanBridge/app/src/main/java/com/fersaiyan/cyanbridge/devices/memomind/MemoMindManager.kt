@@ -116,6 +116,7 @@ class MemoMindManager private constructor(context: Context) {
 
     init {
         GlassesBridge.registerAdapter(adapter)
+        com.fersaiyan.cyanbridge.glasses.GlassesLinkState.follow(com.fersaiyan.cyanbridge.glasses.GlassesLinkState.Source.MEMOMIND, _bridgeState.map { it == GlassesBridgeState.Connected })
         transport.onLinkLost = ::onLinkLost
         scope.launch { session.state.collect { device -> _state.update { it.copy(device = session.state.value) } } }
         scope.launch {

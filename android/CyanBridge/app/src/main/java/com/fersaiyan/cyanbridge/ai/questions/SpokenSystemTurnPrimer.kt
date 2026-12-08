@@ -6,35 +6,52 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.util.Log
+import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionDefaults
 import com.fersaiyan.cyanbridge.localagent.LocalAgentController
+import com.fersaiyan.cyanbridge.plugins.PluginVoiceCommands
 
 /**
- * Keeps LiteRT-LM's cached decision system turn in step with the Local Agent setup. Spoken and photo questions use
- * one of two system turns, with [phone] when the Local Agent can run phone tasks
- * (`LocalAgentController.unavailableReason == null`) and without it otherwise
- * (ImageQuestionDefaults.spokenDecisionRoutes). The engine caches whichever the last question used (the CPU root, the
- * GPU/NPU spare); when phone control is toggled, Tasker is installed or removed, or the app comes back to the front
- * with a different setup, the other one is primed in the background ([GlassesQuestions.primeSpokenSystemTurn]).
+ * Keeps LiteRT-LM's cached decision system turn in step with the setup it depends on. Spoken and photo questions offer
+ * [phone] only when the Local Agent can run phone tasks (`LocalAgentController.unavailableReason == null`), and a native
+ * plugin's tag only while that plugin is on in Plugins (PluginVoiceCommands.offered; ImageQuestionDefaults.spokenDecisionRoutes).
+ * The engine caches whichever system turn the last question used (the CPU root, the GPU/NPU spare); when phone control
+ * or a voice plugin is toggled, Tasker is installed or removed, or the app comes back to the front with a different
+ * setup, the new one is primed in the background ([GlassesQuestions.primeSpokenSystemTurn]).
  */
 internal object SpokenSystemTurnPrimer {
     private const val TAG = "SpokenSystemTurn"
 
-    /** Whether the last decision question's system turn had [phone]; null before the first one. */
-    @Volatile private var cachedPhoneTasks: Boolean? = null
+    /** The routes of the last decision question's system turn; null before the first one. */
+    @Volatile private var cachedSetup: RouteSetup? = null
 
-    /** A decision question was built with this variant (it is what the engine now caches). */
-    fun noteUsed(phoneTasks: Boolean) {
-        cachedPhoneTasks = phoneTasks
+    /** What changes the decision turn's route list: [phone] and the plugin tags. */
+    data class RouteSetup(val phoneTasks: Boolean, val plugins: Set<ImageQuestionDefaults.PluginRoute>) {
+        override fun toString(): String =
+            (listOfNotNull("phone".takeIf { phoneTasks }) + plugins.map { it.route.tag }).joinToString(",").ifEmpty { "none" }
     }
 
-    /** The Local Agent setup may have changed: re-prime the cache when the variant differs from the cached one. */
-    fun onPhoneSetupMaybeChanged(context: Context, reason: String) {
+    /** The setup a decision question would use now. */
+    fun currentSetup(context: Context): RouteSetup = RouteSetup(
+        phoneTasks = runCatching { LocalAgentController.unavailableReason(context) == null }.getOrDefault(false),
+        plugins = runCatching { PluginVoiceCommands.offered(context) }.getOrDefault(emptySet()),
+    )
+
+    /** A decision question was built with this setup (it is what the engine now caches). */
+    fun noteUsed(setup: RouteSetup) {
+        cachedSetup = setup
+    }
+
+    /** The Local Agent setup may have changed (kept for its callers): see [onSetupMaybeChanged]. */
+    fun onPhoneSetupMaybeChanged(context: Context, reason: String) = onSetupMaybeChanged(context, reason)
+
+    /** Phone control or a voice plugin may have changed: re-prime the cache when the setup differs from the cached one. */
+    fun onSetupMaybeChanged(context: Context, reason: String) {
         val app = context.applicationContext
-        val cached = cachedPhoneTasks ?: return // nothing cached yet: the next question builds the current variant
-        val now = runCatching { LocalAgentController.unavailableReason(app) == null }.getOrDefault(false)
+        val cached = cachedSetup ?: return // nothing cached yet: the next question builds the current setup
+        val now = currentSetup(app)
         if (now == cached) return
-        cachedPhoneTasks = now
-        Log.i(TAG, "Local Agent setup changed ($reason): priming the system turn ${if (now) "with" else "without"} [phone]")
+        cachedSetup = now
+        Log.i(TAG, "Route setup changed ($reason): $cached -> $now, priming the system turn")
         GlassesQuestions.get(app).primeSpokenSystemTurn()
     }
 
@@ -44,7 +61,7 @@ internal object SpokenSystemTurnPrimer {
      * (same cache key).
      */
     fun onMemoryChanged(context: Context) {
-        if (cachedPhoneTasks == null) return // nothing cached yet: the next question builds the current text
+        if (cachedSetup == null) return // nothing cached yet: the next question builds the current text
         Log.i(TAG, "Memory changed: priming the system turn")
         GlassesQuestions.get(context.applicationContext).primeSpokenSystemTurn()
     }
@@ -53,7 +70,7 @@ internal object SpokenSystemTurnPrimer {
     fun registerPackageWatcher(context: Context) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                if (intent.data?.schemeSpecificPart == TASKER_PACKAGE) onPhoneSetupMaybeChanged(context, intent.action.orEmpty())
+                if (intent.data?.schemeSpecificPart == TASKER_PACKAGE) onSetupMaybeChanged(context, intent.action.orEmpty())
             }
         }
         val filter = IntentFilter().apply {

@@ -2,6 +2,7 @@ package com.fersaiyan.cyanbridge.ai.questions
 
 import android.content.Context
 import android.util.Log
+import com.fersaiyan.cyanbridge.plugins.PluginVoiceCommands
 import com.fersaiyan.cyanbridge.agent.ProSubscriptionAiPrefs
 import com.fersaiyan.cyanbridge.ai.decision.LocalDecisionEngine
 import com.fersaiyan.cyanbridge.ai.decision.SingleTokenDecisionEngine
@@ -94,7 +95,8 @@ internal class AssistantProviderQueries(
         /** Pro relay spoken questions: earlier turns of the conversation, as text (the relay keeps none). */
         relayHistory: List<RelayTurn> = emptyList(),
     ): String {
-        // Every question's model call passes here; a question the speaker check stopped never does.
+        // Every question's model call passes here; a question the speaker check stopped never does, except an early-start
+        // turn on the local model (LatencyExperiments test flag), which may start before the check and is then cancelled.
         Log.i("AIHijack", "Provider request provider=$providerType audio=${!audioPath.isNullOrBlank()} images=${imagePaths.size}")
         GlassesQuestionTestHooks.emit("provider_request", "provider=$providerType audio=${!audioPath.isNullOrBlank()}")
         val date = todayDateString()
@@ -120,6 +122,7 @@ internal class AssistantProviderQueries(
         walkingAidNote?.let { GlassesQuestionTestHooks.emit("turn_context", it) }
         val turnContext = listOfNotNull(
             ImageQuestionDefaults.currentContextInstruction().takeIf { timeInUserTurn },
+            runningPluginsNote().takeIf { decisionRoutes },
             walkingAidNote,
         ).joinToString("\n").ifBlank { null }
         val messages = listOfNotNull(
@@ -131,7 +134,7 @@ internal class AssistantProviderQueries(
 
         return when (providerType) {
             AgentProviderType.PRO_SUBSCRIPTION -> {
-                val chosenQuestionsModel = ProSubscriptionAiPrefs.getQuestionsModel(ctx).trim()
+                val chosenQuestionsModel = ProSubscriptionAiPrefs.questionsModelForRequest(ctx).trim()
                 // A spoken question goes to an audio-capable relay model as the recording itself
                 // (photo first when there is one); systemPrompt carries the spoken-question instructions.
                 if (!audioPath.isNullOrBlank()) {
@@ -185,9 +188,16 @@ internal class AssistantProviderQueries(
                         decideOnce = decideOnce,
                         session = session,
                         maxTokens = maxTokens,
+                        // Only the decision turn has the spoken questions' system turn (the prepared one).
+                        cacheSystemTurn = decisionRoutes,
+                        // Glasses questions go first and stop background (LOW) generations.
+                        requestPriority = com.fersaiyan.cyanbridge.localmodels.provider.LocalModelRequestPriority.QUESTION,
+                        owner = com.fersaiyan.cyanbridge.localmodels.provider.LocalGenerationOwner.QUESTION,
                     )
                 }.getOrElse {
                     if (it is DecideOnceUnsupportedException || it is SessionUnavailableException) throw it
+                    // The oral-lesion bench holds the model memory: say so plainly (like a model issue above).
+                    if (it is com.fersaiyan.cyanbridge.localmodels.session.ModelHeldException) return@getOrElse it.message.orEmpty()
                     "Local Models error: ${it.message ?: "unknown error"}"
                 }
 
@@ -263,9 +273,9 @@ internal class AssistantProviderQueries(
                 ImageQuestionDefaults.spokenQuestionInstruction(languageTag, allowQuestionEcho = decideOnce != null)
             },
             decisionRoutes = if (decisionRoutes) {
-                val phone = phoneTasksAvailable()
-                SpokenSystemTurnPrimer.noteUsed(phone)
-                ImageQuestionDefaults.spokenDecisionRoutes(phoneTasks = phone)
+                val setup = SpokenSystemTurnPrimer.currentSetup(ctx)
+                SpokenSystemTurnPrimer.noteUsed(setup)
+                ImageQuestionDefaults.spokenDecisionRoutes(phoneTasks = setup.phoneTasks, plugins = setup.plugins)
             } else {
                 null
             },
@@ -288,15 +298,21 @@ internal class AssistantProviderQueries(
             systemPromptFor("", RagProfile.NONE, spoken = true, decisionRoutes = decisionRoutes, extraInstruction = null, decideOnce = null, timeInUserTurn = true),
             imagePath,
             audioPath,
-            ImageQuestionDefaults.currentContextInstruction(),
+            // The same turn context the question will send (clock, then the running plugins).
+            listOfNotNull(ImageQuestionDefaults.currentContextInstruction(), runningPluginsNote().takeIf { decisionRoutes })
+                .joinToString("\n"),
             photoNote = ImageQuestionDefaults.PHOTO_QUESTION_NOTE.takeIf { decisionRoutes },
         )
     }.onFailure { Log.w("AIHijack", "Photo prefill skipped: ${it.message}") }.getOrDefault(false)
 
     /**
-     * The decision turn offers [phone] only when the Local Agent can run phone tasks; the other system turn is the
-     * cached one otherwise (SpokenSystemTurnCache re-primes when this changes).
+     * The decision turn offers [phone] only when the Local Agent can run phone tasks (SpokenSystemTurnPrimer re-primes
+     * the cached system turn when this or a voice plugin changes).
      */
+    /** "Running now: …" for the decision's user turn (ImageQuestionDefaults.runningPluginsInstruction). */
+    private fun runningPluginsNote(): String? =
+        runCatching { ImageQuestionDefaults.runningPluginsInstruction(PluginVoiceCommands.running(ctx)) }.getOrNull()
+
     fun phoneTasksAvailable(): Boolean = runCatching { LocalAgentController.unavailableReason(ctx) == null }.getOrDefault(false)
 
     /**

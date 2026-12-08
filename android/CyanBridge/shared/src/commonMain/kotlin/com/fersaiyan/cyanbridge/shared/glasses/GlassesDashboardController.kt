@@ -106,6 +106,9 @@ interface GlassesDashboardHost {
         onActionUnavailable(GlassesDashboardAction.DismissTransportPermissionDialog)
 
     fun requestTransportPermission() = onActionUnavailable(GlassesDashboardAction.RequestTransportPermission)
+
+    /** Opens the controls guide; hosts without it ignore the action. */
+    fun openControlsGuide() = onActionUnavailable(GlassesDashboardAction.OpenControlsGuide)
 }
 
 /**
@@ -173,6 +176,7 @@ class GlassesDashboardController(
                 host.onAdvancedToggled()
                 host.updateDashboard { state -> state.copy(advancedExpanded = !state.advancedExpanded) }
             }
+            GlassesDashboardAction.OpenControlsGuide -> host.openControlsGuide()
             GlassesDashboardAction.StartAgent -> host.startLocalAgent()
             GlassesDashboardAction.StopAgent -> host.stopLocalAgent()
             GlassesDashboardAction.RunAgentDemo -> host.runLocalAgentDemo()

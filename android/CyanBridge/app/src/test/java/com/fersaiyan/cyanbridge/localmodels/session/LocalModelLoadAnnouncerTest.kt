@@ -50,4 +50,24 @@ class LocalModelLoadAnnouncerTest {
         announcer.onColdLoadStarted("gemma")
         assertTrue(spoken.isEmpty())
     }
+
+    @Test fun `the free cloud limit warm stays silent for the question that heard the limit sentence`() {
+        // moto g05 2026-12-08: "...the AI on your phone answers" was followed by "Initializing local model".
+        announcer.arm { spoken += it }
+        announcer.quietForArmedQuestion()
+        announcer.onColdLoadStarted("gemma")
+        announcer.arm { spoken += it } // re-armed in the same question: still silent
+        assertTrue(spoken.isEmpty())
+        // The next question waits for that load: it announces.
+        announcer.disarm()
+        announcer.arm { spoken += it }
+        assertEquals(listOf("gemma"), spoken)
+    }
+
+    @Test fun `quiet without an armed question changes nothing for the next one`() {
+        announcer.quietForArmedQuestion()
+        announcer.arm { spoken += it }
+        announcer.onColdLoadStarted("gemma")
+        assertEquals(listOf("gemma"), spoken)
+    }
 }

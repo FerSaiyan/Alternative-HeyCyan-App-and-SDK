@@ -44,6 +44,8 @@ import com.fersaiyan.cyanbridge.shared.plugins.PublishPluginUiState
 import com.fersaiyan.cyanbridge.shared.plugins.CommunityPluginCardData
 import com.fersaiyan.cyanbridge.shared.platform.SharedPluginsHooks
 import com.fersaiyan.cyanbridge.shared.platform.SharedSettingsHooks
+import com.fersaiyan.cyanbridge.shared.platform.SharedVoiceModelState
+import com.fersaiyan.cyanbridge.shared.platform.SharedVoiceProfileState
 import androidx.compose.runtime.collectAsState
 import com.fersaiyan.cyanbridge.shared.recordings.TranscriptDialogUiState
 import com.fersaiyan.cyanbridge.shared.recordings.TranscriptionProgressUiState
@@ -66,6 +68,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import org.jetbrains.compose.resources.ExperimentalResourceApi
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -417,6 +420,20 @@ private fun SharedSettingsDestination(
         )
     }
 
+    // Settings ▸ Voice profile (iOS): reload whenever the platform reports a change (enrolled, deleted, model ready).
+    val voiceProfile = SharedSettingsHooks.voiceProfile
+    val voiceRevision = voiceProfile?.revision ?: 0
+    val voiceTexts = VoiceProfileTexts(
+        none = stringResource(Res.string.settings_voice_profile_status_none),
+        enrolled = stringResource(Res.string.settings_voice_profile_status_enrolled),
+        ready = stringResource(Res.string.settings_voice_profile_status_model_ready),
+        missing = stringResource(Res.string.settings_voice_profile_status_model_missing),
+        downloading = stringResource(Res.string.settings_voice_profile_status_model_downloading),
+    )
+    LaunchedEffect(voiceProfile, voiceRevision, voiceTexts) {
+        settingsState = settingsState.withVoiceProfile(voiceProfile?.state(), voiceTexts)
+    }
+
     SettingsScreen(
         state = settingsState,
         expandedSections = expandedSections,
@@ -535,6 +552,56 @@ private class SharedSettingsScreenActions(
         VisionAssistancePreferences.setEnabled(VisionAssistancePreferences.store(), enabled)
         update { it.copy(visionAssistanceEnabled = enabled) }
     }
+
+    // Settings ▸ Voice profile: the platform keeps the profile; the screen reloads on its revision.
+    override fun openVoiceEnrollment() { SharedSettingsHooks.voiceProfile?.openEnrollment() }
+    override fun setAnswerOnlyMyVoice(enabled: Boolean) {
+        SharedSettingsHooks.voiceProfile?.setFilterEnabled(enabled)
+        update { it.copy(voiceFilterEnabled = enabled) }
+    }
+    override fun downloadVoiceModel() { SharedSettingsHooks.voiceProfile?.downloadModel() }
+    override fun deleteVoiceProfile() {
+        val voice = SharedSettingsHooks.voiceProfile ?: return
+        scope.launch {
+            voice.delete(
+                title = getString(Res.string.settings_voice_profile_delete_title),
+                message = getString(Res.string.settings_voice_profile_delete_body),
+                confirm = getString(Res.string.settings_voice_profile_delete_confirm),
+                cancel = getString(Res.string.action_cancel),
+            )
+        }
+    }
+}
+
+/** Localized Settings ▸ Voice profile status lines (same texts as Android's voice_profile_status_*). */
+private data class VoiceProfileTexts(
+    val none: String,
+    val enrolled: String,
+    val ready: String,
+    val missing: String,
+    val downloading: String,
+)
+
+/** Android SettingsDestination.voiceProfileStatus: "Set up on <date>." plus the model line, or "Not set up.". */
+private fun SettingsUiState.withVoiceProfile(voice: SharedVoiceProfileState?, texts: VoiceProfileTexts): SettingsUiState {
+    if (voice == null) return copy(voiceProfileAvailable = false)
+    val status = if (!voice.enrolled) {
+        texts.none
+    } else {
+        val modelLine = when (voice.model) {
+            SharedVoiceModelState.INSTALLED -> texts.ready
+            SharedVoiceModelState.DOWNLOADING -> texts.downloading
+            SharedVoiceModelState.MISSING -> texts.missing
+        }.replace("%1\$s", voice.modelName)
+        texts.enrolled.replace("%1\$s", voice.enrolledOn.orEmpty()) + "\n" + modelLine
+    }
+    return copy(
+        voiceProfileAvailable = true,
+        voiceProfileEnrolled = voice.enrolled,
+        voiceProfileStatus = status,
+        voiceFilterEnabled = voice.filterEnabled,
+        voiceModelDownloadSize = voice.downloadSize,
+    )
 }
 
 internal const val SHARED_SETTINGS_PREFS = "cyanbridge_shared_settings"

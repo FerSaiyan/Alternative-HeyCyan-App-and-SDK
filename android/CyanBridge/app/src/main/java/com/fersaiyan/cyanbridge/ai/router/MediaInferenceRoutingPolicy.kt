@@ -19,6 +19,19 @@ object MediaInferenceRoutingPolicy {
         )
     }
 
+    /**
+     * The photo provider for a glasses question: like [resolve], plus free cloud questions when there is no usable
+     * local model and no plan (FreeCloudRoute). In-app chat, meeting notes and transcription keep [resolve].
+     */
+    fun resolveForGlassesQuestion(context: Context): AgentProviderType =
+        MediaInferenceRouting.resolve(
+            preferred = LocalAgentPrefs.getProviderType(context),
+            localMediaAvailable = hasLocalMultimodalModel(context),
+            proAvailable = ProSubscriptionPrefs.isActiveLocally(context),
+            taskerUsesLocalModels = AiProviderPrefs.getProvider(context) == AiProviderType.LOCAL_MODELS,
+            freeCloud = FreeCloudRoute.active(context),
+        )
+
     fun hasLocalMultimodalModel(context: Context): Boolean {
         val selected = LocalModelStorageRepository.resolveSelectedModel(context) ?: return false
         val runtime = LocalModelSettingsRepository.getForModel(context, selected.id).modelRuntime

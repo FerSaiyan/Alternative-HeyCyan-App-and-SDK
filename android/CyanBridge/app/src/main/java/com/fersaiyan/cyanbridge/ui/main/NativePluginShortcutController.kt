@@ -5,10 +5,10 @@ import android.widget.Toast
 import com.fersaiyan.cyanbridge.audio.MeetingCapturePrefs
 import com.fersaiyan.cyanbridge.media.autocapture.AutoAudioCapturePrefs
 import com.fersaiyan.cyanbridge.media.autocapture.AutoAudioCaptureService
+import com.fersaiyan.cyanbridge.ai.questions.SpokenSystemTurnPrimer
+import com.fersaiyan.cyanbridge.plugins.PluginVoiceCommands
 import com.fersaiyan.cyanbridge.plugins.PluginVoicePermissions
 import com.fersaiyan.cyanbridge.plugins.autodiary.AutoDiaryService
-import com.fersaiyan.cyanbridge.plugins.errandbrain.ErrandBrainPreferences
-import com.fersaiyan.cyanbridge.plugins.errandbrain.ErrandBrainService
 import com.fersaiyan.cyanbridge.plugins.handsfreetranslator.HandsFreeTranslatorPreferences
 import com.fersaiyan.cyanbridge.plugins.handsfreetranslator.HandsFreeTranslatorService
 import com.fersaiyan.cyanbridge.plugins.livecaptionrelay.LiveCaptionRelayPreferences
@@ -89,7 +89,7 @@ internal class NativePluginShortcutController(
                 id = id,
                 title = "Live Caption Relay",
                 description = "Caption live speech from the phone or glasses microphone.",
-                isEnabled = CommunityPluginPrefs.isNativePluginEnabled(activity, id),
+                isEnabled = LiveCaptionRelayService.isRunning(),
                 buttons = listOf(
                     NativePluginShortcutButton(NativePluginShortcutAction.START, "Start captions"),
                     NativePluginShortcutButton(NativePluginShortcutAction.STOP, "Stop captions"),
@@ -99,27 +99,19 @@ internal class NativePluginShortcutController(
                 id = id,
                 title = "Hands-Free Translator",
                 description = "Translate live speech while the translator service is enabled.",
-                isEnabled = CommunityPluginPrefs.isNativePluginEnabled(activity, id),
+                isEnabled = HandsFreeTranslatorService.isRunning(),
                 buttons = listOf(
                     NativePluginShortcutButton(NativePluginShortcutAction.START, "Start translator"),
                     NativePluginShortcutButton(NativePluginShortcutAction.STOP, "Stop translator"),
                 ),
             )
-            NativePluginIds.ERRAND_BRAIN -> NativePluginShortcutUiState(
-                id = id,
-                title = "Errand Brain",
-                description = "Listen for spoken tasks and reminders.",
-                isEnabled = CommunityPluginPrefs.isNativePluginEnabled(activity, id),
-                buttons = listOf(
-                    NativePluginShortcutButton(NativePluginShortcutAction.START, "Start listening"),
-                    NativePluginShortcutButton(NativePluginShortcutAction.STOP, "Stop listening"),
-                ),
-            )
+            // Remind Me has nothing to start or stop: it is filled from glasses questions.
+            NativePluginIds.ERRAND_BRAIN -> null
             NativePluginIds.WALKING_AID -> NativePluginShortcutUiState(
                 id = id,
                 title = "Walking Aid",
                 description = "Start or stop scene descriptions and obstacle warnings.",
-                isEnabled = CommunityPluginPrefs.isNativePluginEnabled(activity, id),
+                isEnabled = WalkingAidService.isRunning(),
                 buttons = listOf(
                     NativePluginShortcutButton(NativePluginShortcutAction.START, "Start walking aid"),
                     NativePluginShortcutButton(NativePluginShortcutAction.STOP, "Stop walking aid"),
@@ -205,6 +197,9 @@ internal class NativePluginShortcutController(
                 NativePluginIds.VISUAL_DIARY -> VisualDiaryService.enable(activity)
                 else -> {
                     CommunityPluginPrefs.setNativePluginEnabled(activity, pluginId, true)
+                    if (pluginId in PluginVoiceCommands.TAGGED_PLUGIN_IDS) {
+                        SpokenSystemTurnPrimer.onSetupMaybeChanged(activity, "$pluginId on (shortcut)")
+                    }
                     when (pluginId) {
                         NativePluginIds.LOCAL_AGENT -> {
                             LocalAgentPlugin.setEnabled(activity, true)
@@ -221,10 +216,6 @@ internal class NativePluginShortcutController(
                         NativePluginIds.HANDS_FREE_TRANSLATOR -> {
                             HandsFreeTranslatorPreferences.setEnabled(activity, true)
                             HandsFreeTranslatorService.start(activity)
-                        }
-                        NativePluginIds.ERRAND_BRAIN -> {
-                            ErrandBrainPreferences.setEnabled(activity, true)
-                            ErrandBrainService.start(activity)
                         }
                         NativePluginIds.WALKING_AID -> {
                             WalkingAidPreferences.setEnabled(activity, true)
@@ -264,26 +255,14 @@ internal class NativePluginShortcutController(
         when (pluginId) {
             NativePluginIds.AUTO_DIARY -> AutoDiaryService.disable(activity)
             NativePluginIds.VISUAL_DIARY -> VisualDiaryService.disable(activity)
+            // Voice plugins stay on (their SMART tag stays offered): Stop only ends the session.
+            NativePluginIds.LIVE_CAPTION_RELAY -> LiveCaptionRelayService.stop(activity)
+            NativePluginIds.HANDS_FREE_TRANSLATOR -> HandsFreeTranslatorService.stop(activity)
+            NativePluginIds.WALKING_AID -> WalkingAidService.stop(activity)
             else -> {
                 CommunityPluginPrefs.setNativePluginEnabled(activity, pluginId, false)
                 when (pluginId) {
                     NativePluginIds.LOCAL_AGENT -> LocalAgentPlugin.stop(activity)
-                    NativePluginIds.LIVE_CAPTION_RELAY -> {
-                        LiveCaptionRelayPreferences.setEnabled(activity, false)
-                        LiveCaptionRelayService.stop(activity)
-                    }
-                    NativePluginIds.HANDS_FREE_TRANSLATOR -> {
-                        HandsFreeTranslatorPreferences.setEnabled(activity, false)
-                        HandsFreeTranslatorService.stop(activity)
-                    }
-                    NativePluginIds.ERRAND_BRAIN -> {
-                        ErrandBrainPreferences.setEnabled(activity, false)
-                        ErrandBrainService.stop(activity)
-                    }
-                    NativePluginIds.WALKING_AID -> {
-                        WalkingAidPreferences.setEnabled(activity, false)
-                        WalkingAidService.stop(activity)
-                    }
                     NativePluginIds.AUTO_AUDIO -> AutoAudioCaptureService.stop(activity)
                 }
             }

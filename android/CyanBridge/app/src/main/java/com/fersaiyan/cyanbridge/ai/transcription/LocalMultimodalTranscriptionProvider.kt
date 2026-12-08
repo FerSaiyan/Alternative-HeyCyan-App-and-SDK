@@ -41,7 +41,8 @@ class LocalMultimodalTranscriptionProvider(
                 ),
                 imagePaths = emptyList(),
                 audioPath = prepared.absolutePath,
-                requestPriority = LocalModelRequestPriority.HIGH,
+                // Background transcription: after glasses questions and on-screen work (owner 2026-12-07).
+                requestPriority = LocalModelRequestPriority.LOW,
             ).trim()
             if (isLocalGenerationFallbackResponse(raw)) {
                 Log.w(TAG, "Local transcription returned fallback response")

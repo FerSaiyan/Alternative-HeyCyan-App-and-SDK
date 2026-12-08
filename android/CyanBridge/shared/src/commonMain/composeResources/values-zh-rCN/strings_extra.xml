@@ -351,7 +351,7 @@
     <string name="live_tip_body">你的眼镜问题由这部手机上的 AI 模型回答。想和 Gemini Live 对话，只需对眼镜说“开始 Live”或“开启 Live 模式”，助手就会为你启动。你也可以在眼镜页面点按“立即启动 Gemini Live”。</string>
     <string name="live_tip_ok">知道了</string>
     <string name="no_local_model_title">尚未下载本地模型</string>
-    <string name="no_local_model_body">已选择本地模型，但还没有下载任何模型。下载一个（约 %1$s GB）即可在手机上回答问题，或者从仪表板启动 Gemini Live。</string>
+    <string name="no_local_model_body">已选择本地模型，但还没有下载任何模型。下载一个（约 %1$s GB）即可在手机上回答问题。在此之前，你每天有 10 次免费云端回答。</string>
     <string name="no_local_model_download">下载推荐的模型</string>
     <string name="no_local_model_start_live">启动 Gemini Live</string>
     <string name="no_local_model_later">以后再说</string>
@@ -469,6 +469,7 @@
     <string name="settings_voice_profile_delete">删除声纹档案</string>
     <string name="settings_voice_model_download">下载声音模型（%1$s）</string>
     <string name="settings_voice_filter_desc">不回答其他声音提出的问题。</string>
+    <string name="settings_voice_filter_unfiltered">发送给 Tasker 或手机助手的问题不会被检查。</string>
     <string name="settings_voice_filter">只回答我的声音</string>
     <string name="voice_enroll_agree_record">同意并录音</string>
     <string name="voice_enroll_title">让 CyanBridge 认识你的声音</string>

@@ -169,7 +169,12 @@ object AnalyticsClient {
 
     /**
      * Count one media-sync attempt for the flow/outcome census. Increments a local batch (keyed by
-     * flow + family + outcome + fallback) and then tries to upload it. Opt-out respected.
+     * flow + family + outcome + fallback + purpose + stage + glasses BLE [firmware]) and then tries to upload it.
+     * Opt-out respected. The server stores it with this install's hashed id, like the snapshot.
+     *
+     * [hotspotFallback]: on a HOTSPOT row, the attempt was the automatic fallback; on a Wi-Fi Direct failure row,
+     * that attempt handed over to the hotspot. [purpose] is `full_sync` or `image_question`; [stage] is a short
+     * lower-case failure-stage token (empty for successes).
      */
     fun recordSyncAttempt(
         context: Context,
@@ -177,11 +182,19 @@ object AnalyticsClient {
         family: String,
         success: Boolean,
         hotspotFallback: Boolean,
+        purpose: String = "",
+        stage: String = "",
+        firmware: String? = null,
     ) {
         val appContext = context.applicationContext
-        if (!AnalyticsPreferences.isSharingEnabled(appContext)) return
         val outcome = if (success) "success" else "failure"
-        val key = "$flow|$family|$outcome|${if (hotspotFallback) 1 else 0}"
+        val cleanStage = censusToken(stage)
+        val cleanPurpose = censusToken(purpose)
+        val firmwareField = firmware.cleanField()?.replace("|", "/")?.take(64).orEmpty()
+        val key = "$flow|$family|$outcome|${if (hotspotFallback) 1 else 0}|$cleanPurpose|$cleanStage|$firmwareField"
+        // Local log only (nothing leaves the phone here): lets support logs and test rigs see each counted attempt.
+        Log.i(TAG, "Sync census: $key")
+        if (!AnalyticsPreferences.isSharingEnabled(appContext)) return
         synchronized(syncCountsLock) {
             val counts = parseCounts(GlassesCensus.pendingSyncCounts[appContext])
             counts.put(key, counts.optInt(key, 0) + 1)
@@ -202,17 +215,17 @@ object AnalyticsClient {
             try {
                 val countsArray = JSONArray()
                 sent.keys().forEach { key ->
-                    val parts = key.split("|")
-                    if (parts.size == 4) {
-                        countsArray.put(
-                            JSONObject()
-                                .put("flow", parts[0])
-                                .put("family", parts[1])
-                                .put("outcome", parts[2])
-                                .put("hotspot_fallback", parts[3] == "1")
-                                .put("count", sent.optInt(key, 0)),
-                        )
-                    }
+                    val parsed = parseSyncCountKey(key) ?: return@forEach
+                    val row = JSONObject()
+                        .put("flow", parsed.flow)
+                        .put("family", parsed.family)
+                        .put("outcome", parsed.outcome)
+                        .put("hotspot_fallback", parsed.hotspotFallback)
+                        .put("count", sent.optInt(key, 0))
+                    if (parsed.purpose.isNotEmpty()) row.put("purpose", parsed.purpose)
+                    if (parsed.stage.isNotEmpty()) row.put("stage", parsed.stage)
+                    if (parsed.firmware.isNotEmpty()) row.put("firmware", parsed.firmware)
+                    countsArray.put(row)
                 }
                 if (countsArray.length() == 0) return@launch
                 val body = JSONObject()
@@ -312,6 +325,39 @@ object AnalyticsClient {
             }
         }
     }
+
+    internal data class SyncCountKey(
+        val flow: String,
+        val family: String,
+        val outcome: String,
+        val hotspotFallback: Boolean,
+        val purpose: String,
+        val stage: String,
+        /** The glasses' BLE firmware when the sync ran ("" when unknown). */
+        val firmware: String,
+    )
+
+    /**
+     * A queued counter key: 7 parts since 2.6.1 (purpose, stage, firmware); 4 parts were queued by 2.6.0 and 6 by
+     * 2.6.1 development builds (no firmware); anything else is null.
+     */
+    internal fun parseSyncCountKey(key: String): SyncCountKey? {
+        val parts = key.split("|")
+        if (parts.size != 4 && parts.size != 6 && parts.size != 7) return null
+        return SyncCountKey(
+            flow = parts[0],
+            family = parts[1],
+            outcome = parts[2],
+            hotspotFallback = parts[3] == "1",
+            purpose = parts.getOrNull(4).orEmpty(),
+            stage = parts.getOrNull(5).orEmpty(),
+            firmware = parts.getOrNull(6).orEmpty(),
+        )
+    }
+
+    /** Lower-case `[a-z0-9_]`, at most 40 chars (the website's validation); anything else is dropped. */
+    internal fun censusToken(value: String): String =
+        value.trim().lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '_' }.take(40)
 
     private fun parseCounts(raw: String): JSONObject =
         runCatching { JSONObject(raw) }.getOrDefault(JSONObject())

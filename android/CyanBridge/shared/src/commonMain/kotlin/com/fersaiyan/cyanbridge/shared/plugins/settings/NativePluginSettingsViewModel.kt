@@ -22,6 +22,9 @@ interface NativePluginHost {
 
     /** Deletes the plugin's stored history and tells the user. */
     fun clearHistory(pluginId: String)
+
+    /** The plugin's switch was saved (Android: a voice plugin's tag joins or leaves the SMART decision turn). */
+    fun pluginSwitched(pluginId: String, enabled: Boolean) {}
 }
 
 /**
@@ -60,6 +63,7 @@ abstract class NativePluginSettingsViewModel<S>(
         save(enabledPref, enabled, show)
         setCatalogEnabled(enabled)
         if (!enabled) host.stopPlugin(pluginId)
+        host.pluginSwitched(pluginId, enabled)
     }
 
     fun setCatalogEnabled(enabled: Boolean) {

@@ -17,11 +17,20 @@ object ErrandBrainReminderScheduler {
     fun schedule(context: Context, reminder: ReminderEntry) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pendingIntent = pendingIntent(context, reminder)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        if (canRingExactly(context)) {
+            // "Alarms & reminders" allowed: on time even in Doze.
+            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, reminder.reminderTime, pendingIntent)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, reminder.reminderTime, pendingIntent)
         } else {
             alarmManager.set(AlarmManager.RTC_WAKEUP, reminder.reminderTime, pendingIntent)
         }
+    }
+
+    /** Whether reminders can ring exactly (Android 12+ asks the user for "Alarms & reminders"). */
+    fun canRingExactly(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+        return (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()
     }
 
     fun cancel(context: Context, reminder: ReminderEntry) {
@@ -60,18 +69,19 @@ class ErrandBrainReminderReceiver : BroadcastReceiver() {
         if (!ErrandBrainReminderScheduler.isReminderIntent(intent)) return
         val reminderId = ErrandBrainReminderScheduler.reminderId(intent)
         if (reminderId.isBlank()) return
-
-        val store = ErrandBrainStore().apply { load(context) }
-        store.markReminderTriggered(reminderId)
-        store.persist(context, ErrandBrainPreferences.getMaxHistory(context))
-
-        val title = ErrandBrainReminderScheduler.title(intent).ifBlank { "Reminder" }
-        val description = ErrandBrainReminderScheduler.description(intent)
-        ErrandBrainNotificationHelper.showReminder(context, reminderId, title, description)
+        // The spoken reminder needs the TTS engine to start: keep the process for a few seconds.
+        holdFor(SPEAK_HOLD_MS)
+        RemindMe.onReminderDue(
+            context,
+            reminderId,
+            ErrandBrainReminderScheduler.title(intent).ifBlank { "Reminder" },
+            ErrandBrainReminderScheduler.description(intent),
+        )
         Log.i(TAG, "Delivered reminder id=$reminderId")
     }
 
     private companion object {
-        private const val TAG = "ErrandBrainReminder"
+        private const val TAG = "RemindMeReminder"
+        private const val SPEAK_HOLD_MS = 9_000L
     }
 }

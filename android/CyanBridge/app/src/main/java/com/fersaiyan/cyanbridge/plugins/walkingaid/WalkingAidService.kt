@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.plugins.walkingaid
 
+import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
+import com.fersaiyan.cyanbridge.plugins.PluginSessions
 import com.fersaiyan.cyanbridge.ui.findFragmentActivity
 import android.app.Service
 import android.content.Context
@@ -232,6 +234,7 @@ class WalkingAidService : Service() {
             Log.i(TAG, "Already running")
             return
         }
+        PluginSessions.begin(this, NativePluginIds.WALKING_AID, com.fersaiyan.cyanbridge.R.string.plugin_voice_name_walk) { WalkingAidService.stop(it) }
         val isMetaRayban = isMetaRaybanSelected()
         val videoMode = WalkingAidPreferences.getVideoMode(this)
         activeMode = WalkingAidPreferences.getMode(this)
@@ -246,6 +249,7 @@ class WalkingAidService : Service() {
             Log.w(TAG, "Glasses not connected")
             reportFailure(getString(com.fersaiyan.cyanbridge.R.string.walking_aid_not_connected))
             RUNNING.set(false)
+            PluginSessions.end(NativePluginIds.WALKING_AID)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return
@@ -259,6 +263,7 @@ class WalkingAidService : Service() {
             Log.w(TAG, "Meeting capture is active")
             showToast(this, getString(com.fersaiyan.cyanbridge.R.string.walking_aid_meeting_active))
             RUNNING.set(false)
+            PluginSessions.end(NativePluginIds.WALKING_AID)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return
@@ -872,6 +877,7 @@ class WalkingAidService : Service() {
             if (cleanupJob?.isActive != true) stopSelf()
             return
         }
+        PluginSessions.end(NativePluginIds.WALKING_AID)
         Log.i(TAG, "Stopping: $reason")
         val jobs = listOfNotNull(captureLoopJob, visionWorkerJob, enrichmentJob, depthWorkerJob, exploreNarrationJob, goalJob, pendingSpeechJob)
         pendingSpeech.set(null)

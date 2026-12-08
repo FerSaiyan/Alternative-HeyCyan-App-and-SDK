@@ -127,6 +127,10 @@ internal fun startPluginVoiceService(context: Context, intent: Intent) {
  * communication-device route is therefore the safe path for live plugins. The microphone is a
  * [AudioSessionRequest.ContinuousRecognition] session: only one plugin listens at a time, and
  * listening pauses while a spoken prompt or Gemini Live owns the microphone.
+ *
+ * Glasses questions (PluginQuestionPause, owner 2026-12-08): when one starts, recognition stops and the session is
+ * closed (microphone and route released; a phrase still being spoken is dropped); once the question is over a new
+ * session starts. Phrases already given to [onFinalText] are the plugin's to keep. [onPauseChanged] tells the plugin.
  */
 internal class PluginVoiceRecognizer(
     context: Context,
@@ -134,13 +138,30 @@ internal class PluginVoiceRecognizer(
     private val onPartialText: (String) -> Unit,
     private val onFinalText: (String) -> Unit,
     private val onError: (String) -> Unit,
+    private val onPauseChanged: (paused: Boolean) -> Unit = {},
 ) {
     private val appContext = context.applicationContext
     private val owner = context.javaClass.simpleName
+    private val pauseId = "$owner@${System.identityHashCode(this)}"
     private val handler = Handler(Looper.getMainLooper())
     private var speechRecognizer: SpeechRecognizer? = null
+    /** Started by its plugin (until [stop]); [running] = a session is open and recognition may run. */
+    @Volatile private var started = false
     @Volatile private var running = false
     @Volatile private var session: AudioSessionHandle? = null
+
+    private val participant = object : PluginQuestionPause.Participant {
+        override fun onPause() {
+            if (!started) return
+            close()
+            onPauseChanged(true)
+        }
+
+        override fun onResume() {
+            if (!started) return
+            if (open()) onPauseChanged(false)
+        }
+    }
 
     private val restartRunnable = Runnable { startListening() }
 
@@ -159,6 +180,26 @@ internal class PluginVoiceRecognizer(
     }
 
     fun start(): Boolean {
+        if (started) return true
+        started = true
+        if (!PluginQuestionPause.register(pauseId, participant)) {
+            // A glasses question holds the plugins: recognition starts once it is over.
+            onPauseChanged(true)
+            return true
+        }
+        if (open()) return true
+        started = false
+        PluginQuestionPause.unregister(pauseId)
+        return false
+    }
+
+    fun stop() {
+        started = false
+        PluginQuestionPause.unregister(pauseId)
+        close()
+    }
+
+    private fun open(): Boolean {
         if (running) return true
         val handle = when (
             val grant = AudioSessionCoordinator.open(
@@ -194,7 +235,7 @@ internal class PluginVoiceRecognizer(
         return true
     }
 
-    fun stop() {
+    private fun close() {
         running = false
         val handle = session
         session = null

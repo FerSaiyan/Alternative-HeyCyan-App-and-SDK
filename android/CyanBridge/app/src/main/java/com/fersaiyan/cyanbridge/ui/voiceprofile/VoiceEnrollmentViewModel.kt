@@ -34,7 +34,7 @@ class VoiceEnrollmentViewModel(application: Application) : AndroidViewModel(appl
     private var inputRoute = "unknown"
     private var consentAtMs = 0L
 
-    private val _state = MutableStateFlow(VoiceEnrollmentUiState())
+    private val _state = MutableStateFlow(VoiceEnrollmentUiState(unfilteredRoutesNote = true))
     val state: StateFlow<VoiceEnrollmentUiState> = _state.asStateFlow()
 
     /** Mic loudness 0..1, kept apart from [state] so 50 Hz updates do not rebuild the whole screen. */

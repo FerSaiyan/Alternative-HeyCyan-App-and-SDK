@@ -84,8 +84,15 @@ class SpokenQuestionFlowTest {
             }
             override fun sessionTokens(): Int? = 42
         }
+        var photosTaken = 0
+        /** Time a photo takes to arrive after it is asked for. */
+        var photoDelayMs = 0L
         val actions = object : SpokenQuestionActions {
-            override suspend fun takePhoto(): String? = photo
+            override suspend fun takePhoto(): String? {
+                photosTaken++
+                if (photoDelayMs > 0) delay(photoDelayMs)
+                return photo
+            }
             override fun deletePhoto(path: String) { log += "delete photo $path" }
             override val webSearchEngine = "GOOGLE"
             override suspend fun searchWeb(query: String): WebSearchOutcome? = web.also { log += "search $query" }
@@ -93,6 +100,10 @@ class SpokenQuestionFlowTest {
             override fun phoneTaskAvailable() = phoneAgent
             override fun startLive(prompt: String, photo: LivePhoto?) {
                 log += "live${photo?.let { " photo wait=${it.waitMs}" }.orEmpty()}"
+            }
+            override suspend fun runPluginCommand(route: SpokenRoute, command: PluginCommand?): String {
+                log += "plugin ${route.tag} $command"
+                return "${route.tag} done"
             }
         }
         val speech = object : SpokenQuestionSpeech {
@@ -117,7 +128,7 @@ class SpokenQuestionFlowTest {
         }
         val events = mutableListOf<Pair<String, String>>()
 
-        fun TestScope.flow() = SpokenQuestionFlow(
+        fun TestScope.flow(settings: SpokenQuestionSettings = SpokenQuestionSettings()) = SpokenQuestionFlow(
             // Like Android's lifecycle scope: a failed generation does not cancel the question's parent.
             generationScope = CoroutineScope(coroutineContext + SupervisorJob()),
             generationContext = EmptyCoroutineContext,
@@ -126,6 +137,7 @@ class SpokenQuestionFlowTest {
             actions = actions,
             speech = speech,
             events = { event, detail -> events += event to detail },
+            settings = settings,
             clock = { CLOCK_BASE + testScheduler.currentTime },
         )
 
@@ -153,6 +165,48 @@ class SpokenQuestionFlowTest {
         )
         assertTrue(fakes.events.any { it == "spoken_turn" to "n=2 continued=true sessionTokens=42 route=ANSWER" })
         assertTrue(SpokenConversation.canContinue(now = CLOCK_BASE + testScheduler.currentTime))
+    }
+
+    @Test
+    fun photoAtSpeechEndIsUsedByACameraReply() = runTest {
+        val fakes = Fakes(keepsConversation = true).apply {
+            heard += question("q1.wav")
+            decisions += "[camera]"
+            photoDelayMs = 1_500
+        }
+        with(fakes) { flow(SpokenQuestionSettings(photoAtSpeechEnd = true)).run() }
+
+        // One photo, asked for at the end of speech, answered in the conversation and deleted after the answer.
+        assertEquals(1, fakes.photosTaken)
+        assertTrue("answer in session '' [photo.jpg] ${SpokenQuestionFlow.PHOTO_NOTE}" in fakes.log)
+        assertEquals(1, fakes.log.count { it == "delete photo photo.jpg" })
+        assertEquals(listOf("requested", "used"), fakes.events.filter { it.first == "photo_prefetch" }.map { it.second })
+    }
+
+    @Test
+    fun photoAtSpeechEndIsDeletedWhenTheRouteNeedsNoPhoto() = runTest {
+        val fakes = Fakes(keepsConversation = true).apply {
+            heard += question("q1.wav")
+            decisions += "[answer] Paris."
+            photoDelayMs = 1_500
+        }
+        with(fakes) { flow(SpokenQuestionSettings(photoAtSpeechEnd = true)).run() }
+        // The answer does not wait for the photo; it is deleted once it is in.
+        assertTrue("speak Paris." in fakes.log)
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, fakes.photosTaken)
+        assertEquals(1, fakes.log.count { it == "delete photo photo.jpg" })
+        assertTrue(fakes.events.any { it == "photo_prefetch" to "unused" })
+
+        // Off (the default): no photo unless the reply asks for the camera.
+        SpokenConversation.reset()
+        val off = Fakes(keepsConversation = true).apply {
+            heard += question("q2.wav")
+            decisions += "[answer] Paris."
+        }
+        with(off) { flow().run() }
+        testScheduler.advanceUntilIdle()
+        assertEquals(0, off.photosTaken)
     }
 
     @Test
@@ -414,5 +468,29 @@ class SpokenQuestionFlowTest {
     private companion object {
         /** Elapsed time is never 0 after boot; the flow's clock starts here. */
         const val CLOCK_BASE = 1_000_000L
+    }
+
+    @Test
+    fun aPluginTagRunsThePluginSpeaksItsReplyAndListensForNoFollowUp() = runTest {
+        val fakes = Fakes(keepsConversation = true).apply {
+            heard += question("q1.wav")
+            heard += question("q2.wav")
+            decisions += "[captions] start"
+        }
+        with(fakes) { flow().run() }
+        assertTrue("plugin captions Start" in fakes.log, fakes.log.toString())
+        assertTrue("speak captions done" in fakes.log, fakes.log.toString())
+        assertTrue(fakes.log.none { it.startsWith("decide q2.wav") }, fakes.log.toString())
+        assertTrue(fakes.events.any { it.first == "plugin_command" && "route=captions" in it.second })
+    }
+
+    @Test
+    fun anErrandTagCarriesItsTask() = runTest {
+        val fakes = Fakes(keepsConversation = false).apply {
+            heard += question("q1.wav")
+            decisions += "[remind] Call Ana in 1 hour.\nOkay!"
+        }
+        with(fakes) { flow().run() }
+        assertTrue("plugin remind Task(task=Call Ana in 1 hour)" in fakes.log, fakes.log.toString())
     }
 }

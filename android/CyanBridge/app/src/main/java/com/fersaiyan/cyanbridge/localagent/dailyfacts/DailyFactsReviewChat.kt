@@ -339,7 +339,8 @@ internal class DailyFactsReviewChat(
             val inferenceRaw = LocalModelsProvider().streamChat(
                 context = context,
                 messages = listOf(mapOf("role" to "User", "content" to prompt)),
-                requestPriority = LocalModelRequestPriority.HIGH,
+                // The parse step runs behind the chat reply: background priority (owner 2026-12-07).
+                requestPriority = LocalModelRequestPriority.LOW,
             )
             DailyFactsReviewProtocol.parseUpdate(inferenceRaw)
         }.getOrNull()

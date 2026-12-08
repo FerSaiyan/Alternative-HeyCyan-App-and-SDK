@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Weak-phone setup screen (owner-approved text 2026-12-08; localmodels/readiness/WeakPhoneNotice) and its
+         Settings > Local models line; the spoken line when a weak phone's free cloud questions run out. -->
+    <string name="weak_phone_title">이 휴대폰은 기기 내 AI에 느려요</string>
+    <string name="weak_phone_body">이 휴대폰은 메모리가 %1$s GB이고 프로세서가 오래됐어요. 여기서는 휴대폰 AI가 질문에 답하는 데 약 %2$d초, 사진이 필요하면 약 %3$d초가 걸려요. 대신 클라우드 AI를 쓸 수 있어요: 하루 무료 질문 %4$d회와 Gemini Live. 모든 것을 휴대폰에 두고 싶다면 휴대폰 AI를 계속 쓸 수도 있어요. 빠르고 개인적인 휴대폰 AI를 원하면, 중고 Galaxy S24나 S24 Ultra는 약 2초, 사진이 있으면 4초 만에 답해요.</string>
+    <string name="weak_phone_use_cloud">무료 클라우드 질문 사용</string>
+    <string name="weak_phone_use_local">그래도 휴대폰 AI 사용</string>
+    <string name="weak_phone_settings_times">여기서는 휴대폰 AI가 질문에 답하는 데 약 %1$d초, 사진이 필요하면 약 %2$d초가 걸려요.</string>
+    <string name="weak_phone_settings_cloud_desc">하루 무료 질문 %1$d회와 Gemini Live. 다 쓰면 휴대폰 AI가 답해요.</string>
+    <string name="weak_phone_notification_text">CyanBridge가 안경 질문에 답하는 방식을 고르려면 탭하세요.</string>
+    <string name="relay_free_cloud_limit_local">오늘 무료 클라우드 답변 %1$d회를 모두 사용했어요. 다시 물어보면 휴대폰 AI가 답해요.</string>
+</resources>

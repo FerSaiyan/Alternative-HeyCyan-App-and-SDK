@@ -7,6 +7,8 @@ data class TranslationEntry(
     val sourceLanguage: String,
     val targetLanguage: String,
     val confidence: Float,
+    /** Who said it with "Answer only my voice" on ([SpeakerLabelPolicy.stored]: "you" / "other"); null: no label. */
+    val speaker: String? = null,
 )
 
 data class TranslationPreset(

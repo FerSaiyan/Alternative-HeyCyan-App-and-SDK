@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dashboard_controls_guide">Was macht diese Taste?</string>
+    <string name="settings_glasses_controls">Brillensteuerung</string>
+    <string name="settings_glasses_controls_description">Was jede Taste und jede Touch-Geste an deiner Brille macht.</string>
+</resources>

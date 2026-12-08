@@ -47,6 +47,7 @@ object HeyCyanAuthProtocol {
     // made every gated unit look like it needed no unlock.
 
     const val CAPABILITY_BYTE_INDEX = 8
+    const val LAYOUT_BYTE_INDEX = 1
     const val CAP_DEVICE_AUTH_REQUIRED = 0x40
     const val CAP_BIND_REQUIRED = 0x10
     const val CAP_PRESENT = 0x80
@@ -266,6 +267,13 @@ object HeyCyanAuthProtocol {
         deviceAuthRequired = capabilityByte and CAP_DEVICE_AUTH_REQUIRED != 0,
         bindRequired = capabilityByte and CAP_BIND_REQUIRED != 0,
     )
+
+    /**
+     * The control-layout id (payload byte 1 of a full cmd-47 reply): which buttons and touch gestures the
+     * glasses have, used to pick their controls guide. Null for a short reply (a refusal or an older unit).
+     */
+    fun layoutIdOf(payload: ByteArray): Int? =
+        if (payload.size > CAPABILITY_BYTE_INDEX) payload[LAYOUT_BYTE_INDEX].toInt() and 0xFF else null
 
     /** Pulls the capability bitfield (payload byte 8) out of a cmd-47 reply payload, or null when too short. */
     fun capabilityByteOf(payload: ByteArray): Int? =

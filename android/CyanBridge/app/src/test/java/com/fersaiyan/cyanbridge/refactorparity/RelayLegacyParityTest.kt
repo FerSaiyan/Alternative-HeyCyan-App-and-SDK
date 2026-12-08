@@ -8,7 +8,6 @@ import com.fersaiyan.cyanbridge.ai.router.RelayErrorLocalizer
 import com.fersaiyan.cyanbridge.shared.ai.CliRelayBackend
 import com.fersaiyan.cyanbridge.shared.ai.RelayClient
 import com.fersaiyan.cyanbridge.shared.ai.RelayMedia
-import com.fersaiyan.cyanbridge.shared.ai.RelayServerCapabilities as SharedCapabilities
 import com.fersaiyan.cyanbridge.shared.ai.RelaySettingsSnapshot
 import com.fersaiyan.cyanbridge.shared.json.parseJsonObject
 import com.fersaiyan.cyanbridge.shared.platform.HttpRequest
@@ -147,24 +146,6 @@ class RelayLegacyParityTest {
     }
 
     @Test
-    fun capabilitiesMatchLegacy() {
-        val payloads = listOf(
-            "{}",
-            """{"capabilities":{"chat":false,"image_query":"false","subscription_verify":"TRUE"}}""",
-            """{"chat":false,"transcription_http":1,"openai_chat_completions":"no"}""",
-            """{"capabilities":"none","voice_query":false}""",
-        )
-        payloads.forEach { payload ->
-            val caps = SharedCapabilities.parse(parseJsonObject(payload))
-            assertEquals(
-                payload,
-                legacyCapabilities(JSONObject(payload)),
-                listOf(caps.chat, caps.voiceQuery, caps.imageQuery, caps.openAiChatCompletions, caps.subscriptionVerify, caps.transcriptionHttp),
-            )
-        }
-    }
-
-    @Test
     fun localizedErrorsMatchLegacy() {
         listOf(
             "quota_exhausted: Monthly quota exhausted for plan cheap",
@@ -198,18 +179,6 @@ class RelayLegacyParityTest {
             message.isNotBlank() -> message
             else -> "Relay HTTP $code"
         }
-    }
-
-    private fun legacyCapabilities(payload: JSONObject): List<Boolean> {
-        val caps = payload.optJSONObject("capabilities") ?: payload
-        return listOf(
-            caps.optBoolean("chat", true),
-            caps.optBoolean("voice_query", caps.optBoolean("chat", true)),
-            caps.optBoolean("image_query", true),
-            caps.optBoolean("openai_chat_completions", true),
-            caps.optBoolean("subscription_verify", false),
-            caps.optBoolean("transcription_http", false),
-        )
     }
 
     private fun legacyTelemetry(prompt: String, reply: String, response: JSONObject, elapsedMs: Long): List<Any> {

@@ -2,6 +2,7 @@ package com.fersaiyan.cyanbridge.shared.glasses
 
 import com.fersaiyan.cyanbridge.shared.customization.CustomizationFamily
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
+import com.fersaiyan.cyanbridge.shared.devices.GlassesIdentity
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FamilyFirmwareRules
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FamilyOtaBlocker
 
@@ -50,6 +51,8 @@ data class FamilyOtaUiState(
     val stage: FamilyOtaStage = FamilyOtaStage.IDLE,
     val currentVersion: String? = null,
     val modelCode: String? = null,
+    /** What the glasses reported about their model and camera chip (shown under the installed version). */
+    val identity: GlassesIdentity? = null,
     val batteryPercent: Int? = null,
     val offer: FamilyOtaOffer? = null,
     /** 0..100 while sending; null for indeterminate work. */
@@ -88,6 +91,7 @@ sealed interface FamilyOtaEvent {
         val modelCode: String? = null,
         val batteryPercent: Int? = null,
         val blockers: Set<FamilyOtaBlocker>,
+        val identity: GlassesIdentity? = null,
     ) : FamilyOtaEvent
 
     data object CheckStarted : FamilyOtaEvent
@@ -122,6 +126,7 @@ object FamilyOtaMachine {
         is FamilyOtaEvent.Refreshed -> state.copy(
             currentVersion = event.currentVersion ?: state.currentVersion,
             modelCode = event.modelCode ?: state.modelCode,
+            identity = event.identity ?: state.identity,
             batteryPercent = event.batteryPercent ?: state.batteryPercent,
             blockers = event.blockers,
         )

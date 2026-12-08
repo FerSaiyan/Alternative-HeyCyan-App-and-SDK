@@ -31,6 +31,25 @@ object AppPrefs {
         val noLocalModelDialogShown = boolean("no_local_model_dialog_shown", false)
 
         /**
+         * Local date (yyyy-MM-dd) the free cloud offer (download Gemma 4 E2B / Qwen 0.8B, or start the trial) was last
+         * shown; it appears with the first free cloud question of a day (reader: app ai/router/FreeCloudOffer).
+         */
+        val freeCloudOfferDay = string("free_cloud_offer_day", "")
+
+        /**
+         * A free cloud offer waiting for the glasses screen ("daily" or "limit"): set when it could only be a
+         * notification (app not in front), shown and cleared when the screen opens (reader: ui/main/LiveVoiceTipController).
+         */
+        val freeCloudOfferPending = string("free_cloud_offer_pending", "")
+
+        /**
+         * UTC date (yyyy-MM-dd) on which the relay said today's free cloud questions are used up (402
+         * free_cloud_daily_limit). A weak phone that chose free cloud questions answers with its own model for the rest
+         * of that UTC day (reader: app ai/router/FreeCloudRoute).
+         */
+        val freeCloudLimitDay = string("free_cloud_limit_day", "")
+
+        /**
          * Settings → Media sync: the HeyCyan sync flow to use without asking. Null (the default,
          * and any unknown stored name) shows the flow picker on every Sync tap. Read lazily at
          * sync time; nothing migrates or rewrites it.
@@ -127,6 +146,12 @@ object AppPrefs {
         val serverAuthTicket = optionalStringFamily("server_ticket_*")
 
         /**
+         * Per-device TuneBuds project id (4 hex digits) the glasses advertised while being paired, keyed by the
+         * normalized address (upper case, ':' replaced by '_'). Sent to the customization service as the model code.
+         */
+        val tuneBudsProjectId = optionalStringFamily("tunebuds_project_id_*")
+
+        /**
          * Per-install token minted on first use for the HeyCyan server-ticket bootstrap (getGlassesKey).
          * Empty until a provisioned build mints one; makes each install a distinct identity to the
          * vendor's per-token rate/anti-abuse accounting instead of a shared constant.
@@ -147,10 +172,23 @@ object AppPrefs {
         val hotspotPreferred = booleanFamily("hotspot_preferred_*", false)
 
         /**
+         * Per device, keyed by normalized MAC: the phone has joined these glasses' hotspot at least once, so Android
+         * already holds the user's approval and the "Connect to device" dialog should not appear again. Until then
+         * CyanBridge explains the dialog before it asks the glasses to start their hotspot.
+         */
+        val hotspotJoinApproved = booleanFamily("hotspot_join_approved_*", false)
+
+        /**
          * "Not now" on the glasses firmware update offer: when to ask again, per device and installed
          * build (`*` = normalized MAC + "_" + firmware version; reader: ota/CyanBridgeLineUpdate).
          */
         val firmwareOfferSnoozedUntil = longFamily("fw_offer_snooze_*", 0L)
+
+        /**
+         * The controls walkthrough was offered for these glasses and answered or dismissed, so it is not
+         * offered again (`*` = normalized MAC; reader: glasses/guide/GlassesControlsGuideService).
+         */
+        val controlsGuideOffered = booleanFamily("controls_guide_offered_*", false)
 
         /**
          * Device-local bookkeeping for the firmware-update reconnect census (reader/writer:

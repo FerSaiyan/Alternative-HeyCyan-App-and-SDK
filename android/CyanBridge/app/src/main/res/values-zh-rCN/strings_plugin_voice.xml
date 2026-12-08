@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Spoken replies to SMART plugin voice commands (PluginVoiceCommands). -->
+<resources>
+    <string name="plugin_voice_name_walk">行走辅助</string>
+    <string name="plugin_voice_name_captions">字幕</string>
+    <string name="plugin_voice_name_translate">翻译</string>
+    <string name="plugin_voice_name_notes">会议笔记</string>
+    <string name="plugin_voice_name_errand">提醒我</string>
+    <string name="plugin_voice_started">已开启%1$s。</string>
+    <string name="plugin_voice_stopped">已关闭%1$s。</string>
+    <string name="plugin_voice_already_on">%1$s已经开启。</string>
+    <string name="plugin_voice_turn_on_first">请先在插件中开启%1$s。</string>
+    <string name="plugin_voice_unsupported">%1$s不支持这副眼镜。</string>
+    <string name="plugin_voice_needs_mic">请打开 CyanBridge 并允许%1$s使用麦克风。</string>
+    <string name="plugin_voice_finish_setup">请在 CyanBridge 中打开一次%1$s以完成设置。</string>
+    <string name="plugin_voice_failed">抱歉，%1$s没有启动。</string>
+    <string name="plugin_voice_no_task">我没听清任务，请再说一遍。</string>
+    <string name="plugin_voice_notes_summary">正在生成会议笔记。</string>
+    <string name="plugin_voice_task_added">已加入你的清单：%1$s。</string>
+    <string name="plugin_voice_reminder_set">已设置提醒：%1$s。</string>
+    <string name="plugin_remind_me_name">提醒我</string>
+    <string name="plugin_remind_me_description">通过向眼镜提问设置闹钟、计时器、提醒和待办。闹钟和计时器交给时钟应用，无需 Tasker。</string>
+    <string name="plugin_remind_me_help">向眼镜提问时，说一件待办、“下午 6 点提醒我……”、“7 点叫醒我”或“计时 10 分钟”。闹钟和计时器会交给时钟应用；提醒会在眼镜上播报或加入你的日历。</string>
+    <string name="plugin_remind_me_list_title">你的清单</string>
+    <string name="plugin_remind_me_list_empty">还没有内容。问问眼镜：“提醒我买牛奶。”</string>
+    <string name="plugin_remind_me_list_reminder">%1$s · %2$s</string>
+    <string name="plugin_remind_me_delete">删除</string>
+    <string name="plugin_remind_me_channel_description">你在眼镜提问中设置的提醒</string>
+    <string name="plugin_remind_me_spoken_reminder">提醒：%1$s。</string>
+    <string name="plugin_keep_running_label">一直运行直到我停止</string>
+    <string name="plugin_keep_running_on_hint">开启：会一直运行直到你停止（点通知里的停止，或说“停止”）。</string>
+    <string name="plugin_keep_running_off_hint">关闭：%1$d 分钟后自动停止。</string>
+    <string name="plugin_session_stops_at">%1$s 停止</string>
+    <string name="plugin_session_until_stopped">一直运行直到你停止</string>
+    <string name="plugin_session_auto_stopped">%1$s 已在 %2$d 分钟后停止。</string>
+    <string name="plugin_voice_alarm_set">已设置 %1$s 的闹钟。</string>
+    <string name="plugin_voice_alarm_tap">请点手机上的通知来设置 %1$s 的闹钟。</string>
+    <string name="plugin_voice_timer_set">已开始 %1$d 分钟计时。</string>
+    <string name="plugin_voice_timer_tap">请点手机上的通知来开始 %1$d 分钟计时。</string>
+    <string name="plugin_voice_reminder_calendar">已加入你的日历：%1$s，%2$s。</string>
+    <string name="plugin_voice_reminder_at">已设置提醒：%1$s，%2$s。</string>
+    <string name="plugin_remind_me_tap_alarm">点此设置 %1$s 的闹钟</string>
+    <string name="plugin_remind_me_tap_timer">点此开始计时</string>
+    <string name="plugin_remind_me_save_to">带时间的提醒保存到</string>
+    <string name="plugin_remind_me_target_app">CyanBridge（在眼镜上播报）</string>
+    <string name="plugin_remind_me_target_calendar">我的日历</string>
+    <string name="plugin_remind_me_no_calendar">没有找到可以添加日程的日历。</string>
+    <string name="plugin_remind_me_exact_label">准时提醒</string>
+    <string name="plugin_remind_me_exact_off">Android 可能会延迟几分钟。点此允许“闹钟和提醒”。</string>
+    <string name="plugin_remind_me_exact_on">已允许：提醒会准时响起。</string>
+    <string name="plugin_paused_for_question">眼镜提问期间已暂停</string>
+</resources>

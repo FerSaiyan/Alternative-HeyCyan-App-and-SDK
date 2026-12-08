@@ -4,7 +4,6 @@ import com.fersaiyan.cyanbridge.ui.nav.AppRoute
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.fersaiyan.cyanbridge.plugins.settings.COMMUNITY_PLUGIN_PREFS
-import com.fersaiyan.cyanbridge.plugins.settings.assertServiceIntent
 import com.fersaiyan.cyanbridge.plugins.settings.clearPreferenceFiles
 import com.fersaiyan.cyanbridge.plugins.settings.createSettingsScreen
 import com.fersaiyan.cyanbridge.plugins.settings.nextStartedServiceIntent
@@ -43,19 +42,16 @@ class ErrandBrainSettingsDestinationTest {
 
         val expected = ErrandBrainSettingsState(
             enabled = true,
-            autoCreateTasks = false,
-            voiceCommands = false,
             reminderEnabled = false,
             defaultPriority = "urgent",
             defaultCategory = "health",
             maxHistory = 600,
-            customPrompt = "Group by store",
         )
         assertEquals(expected, createSettingsScreen<ErrandBrainSettingsDestination>(AppRoute.ERRAND_BRAIN_SETTINGS).viewModel.state)
     }
 
     @Test
-    fun disablingPersistsBothFlagsAndSendsStopToService() {
+    fun disablingPersistsBothFlagsWithoutAService() {
         ErrandBrainPreferences.setEnabled(context, true)
         CommunityPluginPrefs.setNativePluginEnabled(context, NativePluginIds.ERRAND_BRAIN, true)
         val screen = createSettingsScreen<ErrandBrainSettingsDestination>(AppRoute.ERRAND_BRAIN_SETTINGS)
@@ -65,7 +61,7 @@ class ErrandBrainSettingsDestinationTest {
         assertFalse(screen.viewModel.state.enabled)
         assertFalse(ErrandBrainPreferences.isEnabled(context))
         assertFalse(CommunityPluginPrefs.isNativePluginEnabled(context, NativePluginIds.ERRAND_BRAIN))
-        assertServiceIntent(screen.nextStartedServiceIntent(), ErrandBrainService::class.java, ErrandBrainService.ACTION_STOP)
+        // Remind Me has no service: nothing to stop.
         assertNull(screen.nextStartedServiceIntent())
     }
 
@@ -84,30 +80,15 @@ class ErrandBrainSettingsDestinationTest {
     fun optionActionsPersist() {
         val screen = createSettingsScreen<ErrandBrainSettingsDestination>(AppRoute.ERRAND_BRAIN_SETTINGS)
 
-        screen.viewModel.onAutoCreateTasksChange(false)
-        screen.viewModel.onVoiceCommandsChange(false)
         screen.viewModel.onReminderEnabledChange(false)
         screen.viewModel.onDefaultPrioritySelected("low")
         screen.viewModel.onDefaultCategorySelected("finance")
         screen.viewModel.onMaxHistoryChange(950)
 
-        assertFalse(ErrandBrainPreferences.isAutoCreateTasks(context))
-        assertFalse(ErrandBrainPreferences.isVoiceCommands(context))
         assertFalse(ErrandBrainPreferences.isReminderEnabled(context))
         assertEquals("low", ErrandBrainPreferences.getDefaultPriority(context))
         assertEquals("finance", ErrandBrainPreferences.getDefaultCategory(context))
         assertEquals(950, ErrandBrainPreferences.getMaxHistory(context))
         assertEquals(createSettingsScreen<ErrandBrainSettingsDestination>(AppRoute.ERRAND_BRAIN_SETTINGS).viewModel.state, screen.viewModel.state)
-    }
-
-    @Test
-    fun customPromptOverTheLimitIsIgnored() {
-        val screen = createSettingsScreen<ErrandBrainSettingsDestination>(AppRoute.ERRAND_BRAIN_SETTINGS)
-
-        screen.viewModel.onCustomPromptChange("x".repeat(1000))
-        screen.viewModel.onCustomPromptChange("y".repeat(1001))
-
-        assertEquals("x".repeat(1000), screen.viewModel.state.customPrompt)
-        assertEquals("x".repeat(1000), ErrandBrainPreferences.getCustomPrompt(context))
     }
 }

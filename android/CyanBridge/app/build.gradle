@@ -98,6 +98,9 @@ def liteRtLmVersion = providers.gradleProperty("liteRtLmVersion").getOrElse("0.2
 // 0.20.0: new Conversations on a reused Engine start from a zeroed state (LiteRT-LM e1f86b0, issue #3165), which
 // Qwen3.5 (gated-delta recurrent state) needs; the catalog offers Qwen3.5 LiteRT-LM packages only on 0.20.0+.
 if (!(liteRtLmVersion in ["0.16.0", "0.18.0", "0.19.1", "0.20.0"])) throw new GradleException("Unsupported liteRtLmVersion: $liteRtLmVersion")
+if (providers.gradleProperty("localLiteRtLmAarPath").orNull != null && liteRtLmVersion != "0.20.0") {
+    throw new GradleException("-PlocalLiteRtLmAarPath (patched LiteRT-LM) is built from 0.20.0 sources")
+}
 // LiteRT each LiteRT-LM line links statically; NPU dispatch libraries must come from the same LiteRT (the vendor
 // dispatch ABI changed in 2.4.0: GetApi -> QueryInterface, and 0.19.x refuses legacy libraries).
 def liteRtForLiteRtLm = ["0.18.0": "2.3.0", "0.19.1": "2.4.0", "0.20.0": "2.4.0"]
@@ -106,6 +109,22 @@ def walkingAidLiteRt = "2.4.0"
 // Qualcomm NPU runtime AAR from tools/litert-npu/package_npu_aar.py (LiteRT CompiledModel,
 // dispatch library and one QAIRT runtime). Opt-in: Qualcomm binaries are not committed.
 def localLiteRtNpuAarPath = providers.gradleProperty("localLiteRtNpuAarPath").orNull
+// A locally built LiteRT-LM AAR (patched runtime); overrides the pinned release below.
+def localLiteRtLmAarPath = providers.gradleProperty("localLiteRtLmAarPath").orNull
+// CyanBridge-patched LiteRT-LM 0.20.0 (owner decision 2026-12-07): the default runtime, a pinned GitHub release asset
+// (Apache-2.0, modified; patches and build script in third_party/litert-lm-cyanbridge/). Downloaded once into the
+// Gradle user home by :app:downloadPatchedLiteRtLm, checked against its sha256 (a mismatch fails the build) and reused
+// offline afterwards. -PstockLiteRtLm=true builds against Maven litertlm-android:<liteRtLmVersion> instead.
+def patchedLiteRtLmTag = "litertlm-0.20.0-cyanbridge.1"
+def patchedLiteRtLmAsset = "litertlm-0.20.0-cyanbridge-22ef37b966.aar"
+def patchedLiteRtLmSha256 = "ad3f3993032df1cdccfd6ab4521ffb300b26c6e464f23bcde8b8331005e78bca"
+def patchedLiteRtLmUrl = "https://github.com/FerSaiyan/Alternative-HeyCyan-App-and-SDK/releases/download/$patchedLiteRtLmTag/$patchedLiteRtLmAsset"
+def patchedLiteRtLmFile = new File(gradle.gradleUserHomeDir, "caches/cyanbridge-litertlm/$patchedLiteRtLmTag/$patchedLiteRtLmAsset")
+def stockLiteRtLm = providers.gradleProperty("stockLiteRtLm").map { it != "false" }.getOrElse(false)
+// The pinned release is used when nothing else is asked for: 0.20.0, no local AAR, not -PstockLiteRtLm.
+def pinnedPatchedLiteRtLm = !stockLiteRtLm && localLiteRtLmAarPath == null && liteRtLmVersion == "0.20.0"
+// Patched API available (lazy vision, GPU weight config, state save/load): a local AAR or the pinned release.
+def patchedLiteRtLm = localLiteRtLmAarPath != null || pinnedPatchedLiteRtLm
 // Hybrid Meta DAT registration: every build type carries the registered Meta app id. Meta AI
 // ignores the id on its Developer Mode path and checks it for users invited to the release
 // channel, so one build serves both (Wearables.isDevMode tells which path was taken).
@@ -127,8 +146,8 @@ android {
         // Meta DAT declares minSdk 29.
         minSdk = 29
         targetSdk = 36
-        versionCode = 42
-        versionName = "2.6.0"
+        versionCode = 43
+        versionName = "2.6.1"
         if (testAbi != null && !testAbi.trim().isEmpty()) {
             ndk.abiFilters.add(testAbi.trim())
         }
@@ -147,6 +166,8 @@ android {
         buildConfigField "boolean", "LITERT_DECISION_PROTOTYPE", (providers.gradleProperty("liteRtDecisionPrototype").orNull == "true").toString()
         buildConfigField "String", "LITERT_LM_VERSION", "\"${liteRtLmVersion}\""
         buildConfigField "boolean", "LITERT_NPU_RUNTIME", (localLiteRtNpuAarPath != null).toString()
+        // The LiteRT-LM AAR is the CyanBridge-patched build (pinned release or -PlocalLiteRtLmAarPath).
+        buildConfigField "boolean", "LITERT_LM_LOCAL_AAR", patchedLiteRtLm.toString()
 
         // Chapter 6: optional transcription API key (do not commit secrets).
         def openAiKey = project.findProperty("OPENAI_API_KEY") ?: ""
@@ -293,6 +314,8 @@ android {
             java.srcDir("src/litertlm${liteRtLmVersion.replace(".", "")}/java")
             // CompiledModel NPU models need the NPU runtime AAR; otherwise a stub reports "unavailable".
             java.srcDir(localLiteRtNpuAarPath != null ? "src/litertnpu/java" : "src/litertnpuoff/java")
+            // The patched LiteRT-LM's added API (lazy vision, GPU weight config); the stock runtime gets no-op stubs.
+            java.srcDir(patchedLiteRtLm ? "src/litertlmpatched/java" : "src/litertlmstock/java")
         }
     }
 
@@ -324,7 +347,37 @@ android {
 // -PliteRtLmVersion or -PlocalLiteRtNpuAarPath left Kotlin's incremental compile with unresolved references
 // (LiteRtModelProbe, LiteRtEmbeddingFactory). A changed input property makes Gradle recompile from scratch.
 tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-    inputs.property("liteRtSourceRoots", "litertlm${liteRtLmVersion}+" + (localLiteRtNpuAarPath != null ? "litertnpu" : "litertnpuoff"))
+    inputs.property("liteRtSourceRoots", "litertlm${liteRtLmVersion}+" + (localLiteRtNpuAarPath != null ? "litertnpu" : "litertnpuoff") +
+        "+" + (patchedLiteRtLm ? "litertlmpatched" : "litertlmstock"))
+}
+
+// Fetches the pinned patched LiteRT-LM release asset once (Gradle user home) and verifies it; offline once cached.
+def downloadPatchedLiteRtLm = tasks.register("downloadPatchedLiteRtLm") {
+    description = "Downloads and verifies the pinned CyanBridge-patched LiteRT-LM AAR ($patchedLiteRtLmAsset)."
+    outputs.file(patchedLiteRtLmFile)
+    inputs.property("sha256", patchedLiteRtLmSha256)
+    def sha256Of = { File f ->
+        def md = java.security.MessageDigest.getInstance("SHA-256")
+        f.withInputStream { stream -> byte[] buf = new byte[1 << 16]; int n; while ((n = stream.read(buf)) > 0) md.update(buf, 0, n) }
+        md.digest().encodeHex().toString()
+    }
+    outputs.upToDateWhen { patchedLiteRtLmFile.isFile() && sha256Of(patchedLiteRtLmFile) == patchedLiteRtLmSha256 }
+    doLast {
+        if (patchedLiteRtLmFile.isFile() && sha256Of(patchedLiteRtLmFile) == patchedLiteRtLmSha256) return
+        patchedLiteRtLmFile.parentFile.mkdirs()
+        def part = new File(patchedLiteRtLmFile.path + ".part")
+        logger.lifecycle("Downloading $patchedLiteRtLmUrl")
+        def connection = new URL(patchedLiteRtLmUrl).openConnection()
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 120_000
+        connection.inputStream.withStream { input -> part.withOutputStream { out -> out << input } }
+        def got = sha256Of(part)
+        if (got != patchedLiteRtLmSha256) {
+            part.delete()
+            throw new GradleException("Patched LiteRT-LM $patchedLiteRtLmAsset: sha256 $got, expected $patchedLiteRtLmSha256 ($patchedLiteRtLmUrl)")
+        }
+        if (!part.renameTo(patchedLiteRtLmFile)) throw new GradleException("Could not move ${part} to ${patchedLiteRtLmFile}")
+    }
 }
 
 dependencies {
@@ -389,10 +442,12 @@ dependencies {
 
     // LiteRT-LM local multimodal/chat runtime.
     def liteRtDecisionPrototype = providers.gradleProperty("liteRtDecisionPrototype").orNull == "true"
-    def localLiteRtDecisionAarPath = providers.gradleProperty("localLiteRtDecisionAarPath").orNull
+    // -PlocalLiteRtLmAarPath=<aar>: a locally built LiteRT-LM (e.g. the CyanBridge-patched 0.20.0 from
+    // ~/nvme_tmp/litertlm-patched/out/<stamp>/) instead of the Maven artifact; same rules as the scoring AAR.
+    def localLiteRtDecisionAarPath = providers.gradleProperty("localLiteRtDecisionAarPath").orNull ?: localLiteRtLmAarPath
     // A local scoring AAR must be built from the same LiteRT-LM line (-PliteRtLmVersion).
     if (localLiteRtDecisionAarPath != null) {
-        if (!liteRtDecisionPrototype) throw new GradleException("Custom scoring AAR requires -PliteRtDecisionPrototype=true")
+        if (!liteRtDecisionPrototype && localLiteRtLmAarPath == null) throw new GradleException("Custom scoring AAR requires -PliteRtDecisionPrototype=true")
         def aar = rootProject.file(localLiteRtDecisionAarPath)
         if (!aar.isFile()) throw new GradleException("Missing LiteRT decision AAR: ${aar.absolutePath}")
         if (!aar.name.startsWith("litertlm-$liteRtLmVersion-")) {
@@ -406,6 +461,11 @@ dependencies {
         } else {
             implementation "com.google.code.gson:gson:2.13.2"
         }
+    } else if (pinnedPatchedLiteRtLm) {
+        // The pinned CyanBridge-patched release (see downloadPatchedLiteRtLm); same transitive deps as the stock POM.
+        implementation files(patchedLiteRtLmFile).builtBy(downloadPatchedLiteRtLm)
+        implementation "com.google.code.gson:gson:2.14.0"
+        implementation "org.jetbrains.kotlin:kotlin-reflect:2.4.0"
     } else {
         implementation("com.google.ai.edge.litertlm:litertlm-android:$liteRtLmVersion")
     }

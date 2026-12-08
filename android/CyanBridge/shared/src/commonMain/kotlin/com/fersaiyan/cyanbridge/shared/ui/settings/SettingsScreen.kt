@@ -107,6 +107,9 @@ data class SettingsUiState(
     /** Glasses voice-question routing is Android-only for now; hosts without it leave this false. */
     val questionRoutingAvailable: Boolean = false,
     val questionRoutingMode: QuestionRoutingMode = QuestionRoutingMode.SMART,
+    /** "Keep AI ready while glasses are connected" (model residency + glasses foreground service); Android only. */
+    val keepAiReadyAvailable: Boolean = false,
+    val keepAiReady: Boolean = true,
     /** SHADOW is a diagnostics mode, offered only in debug builds. */
     val shadowRoutingAvailable: Boolean = false,
     /** Voice enrollment is Android-only for now; hosts without it leave this false. */
@@ -122,6 +125,8 @@ data class SettingsUiState(
     val mediaSyncFlowAvailable: Boolean = false,
     /** The remembered media sync flow; null asks on every Sync tap. */
     val mediaSyncFlow: GlassesSyncFlow? = null,
+    /** The glasses controls guide (Android-only for now); hosts without it leave this false. */
+    val glassesControlsAvailable: Boolean = false,
 )
 
 /** Platform-owned effects stay in the platform layer; this composable only renders state and dispatches intent. */
@@ -154,12 +159,14 @@ interface SettingsScreenActions {
     fun sendDebugLogs()
     fun stopMeetingCapture()
     fun setQuestionRoutingMode(mode: QuestionRoutingMode) = Unit
+    fun setKeepAiReady(enabled: Boolean) = Unit
     fun openVoiceEnrollment() = Unit
     fun deleteVoiceProfile() = Unit
     fun setAnswerOnlyMyVoice(enabled: Boolean) = Unit
     fun downloadVoiceModel() = Unit
     fun setVisionAssistanceEnabled(enabled: Boolean) = Unit
     fun setMediaSyncFlow(flow: GlassesSyncFlow?) = Unit
+    fun openGlassesControls() = Unit
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalResourceApi::class)
@@ -264,6 +271,17 @@ fun SettingsScreen(
                             onDismissRequest = { choosing = false },
                         )
                     }
+                }
+            }
+            if (state.glassesControlsAvailable) {
+                item {
+                    QuickActionCard(
+                        title = stringResource(Res.string.settings_glasses_controls),
+                        subtitle = stringResource(Res.string.settings_glasses_controls_description),
+                        actionLabel = stringResource(Res.string.action_open),
+                        onClick = actions::openGlassesControls,
+                        testTag = "settings_glasses_controls",
+                    )
                 }
             }
             item {
@@ -648,6 +666,31 @@ private fun QuestionRoutingContent(state: SettingsUiState, actions: SettingsScre
             }
         }
     }
+    if (state.keepAiReadyAvailable) {
+        // One toggleable row, so screen readers read the label, description and switch state together.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .testTag("settings_keep_ai_ready")
+                .toggleable(
+                    value = state.keepAiReady,
+                    role = Role.Switch,
+                    onValueChange = actions::setKeepAiReady,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(stringResource(Res.string.settings_keep_ai_ready), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    stringResource(Res.string.settings_keep_ai_ready_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = state.keepAiReady, onCheckedChange = null)
+        }
+    }
     if (!state.voiceProfileAvailable) return
     Text(
         text = stringResource(Res.string.settings_voice_profile_title),
@@ -678,6 +721,12 @@ private fun QuestionRoutingContent(state: SettingsUiState, actions: SettingsScre
                 Text(stringResource(Res.string.settings_voice_filter), style = MaterialTheme.typography.bodyMedium)
                 Text(
                     stringResource(Res.string.settings_voice_filter_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                // Routes that hand the question to another app are never checked.
+                Text(
+                    stringResource(Res.string.settings_voice_filter_unfiltered),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

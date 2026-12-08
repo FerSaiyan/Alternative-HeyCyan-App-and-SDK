@@ -11,7 +11,12 @@ data class EyevueOtaOffer(
     val version: String,
     val bleUrl: String,
     val packageName: String,
-    /** The package also updates the camera (Wi-Fi) chip, which CyanBridge does not install. */
+    /**
+     * The package also updates the camera (Wi-Fi) chip. The official update installs only the Bluetooth part.
+     * TODO: install the vendor's camera-chip image through EyevueCameraInstaller as well (camera first, as the
+     * vendor app does) once its download can be verified like the Bluetooth one (pinned sha256 per model and
+     * version) and the dashboard texts that say "Bluetooth part only" are updated in every language.
+     */
     val includesWifiPart: Boolean,
 )
 

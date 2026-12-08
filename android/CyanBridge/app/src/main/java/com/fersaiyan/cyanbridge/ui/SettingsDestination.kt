@@ -243,6 +243,8 @@ class SettingsDestination : NavScreen(), SettingsScreenActions {
             meetingCaptureSource = meeting.source,
             questionRoutingAvailable = true,
             questionRoutingMode = QuestionRoutingPrefs.mode(this),
+            keepAiReadyAvailable = true,
+            keepAiReady = com.fersaiyan.cyanbridge.localmodels.residency.ModelResidency.settingOn(this),
             shadowRoutingAvailable = BuildConfig.DEBUG,
             voiceProfileAvailable = true,
             voiceProfileEnrolled = VoiceProfile.isEnrolled(this),
@@ -255,12 +257,18 @@ class SettingsDestination : NavScreen(), SettingsScreenActions {
             visionAssistanceEnabled = VisionAssistancePreferences.isEnabled(visionAssistancePreferences()),
             mediaSyncFlowAvailable = true,
             mediaSyncFlow = AppPrefs.Main.mediaSyncFlow[this],
+            glassesControlsAvailable = true,
         )
     }
 
     override fun setMediaSyncFlow(flow: GlassesSyncFlow?) {
         AppPrefs.Main.mediaSyncFlow[this] = flow
         settingsUiState = settingsUiState.copy(mediaSyncFlow = flow)
+    }
+
+    override fun setKeepAiReady(enabled: Boolean) {
+        com.fersaiyan.cyanbridge.localmodels.residency.ModelResidency.setEnabled(this, enabled)
+        settingsUiState = settingsUiState.copy(keepAiReady = enabled)
     }
 
     override fun setVisionAssistanceEnabled(enabled: Boolean) {
@@ -327,6 +335,10 @@ class SettingsDestination : NavScreen(), SettingsScreenActions {
 
     override fun openAppearance() {
         startActivity(AppRoute.APPEARANCE.intent(this))
+    }
+
+    override fun openGlassesControls() {
+        startActivity(AppRoute.GLASSES_CONTROLS.intent(this))
     }
 
     override fun openAppLanguageSelection() {

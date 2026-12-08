@@ -81,4 +81,15 @@
     <string name="voice_profile_delete_title">음성 프로필을 삭제할까요?</string>
     <string name="voice_profile_delete_body">이 휴대폰에서 녹음한 문장과 음성 템플릿이 삭제됩니다.</string>
     <string name="voice_profile_delete_confirm">삭제</string>
+    <string name="plugin_voices_section">목소리</string>
+    <string name="plugin_voice_profile_hint">음성 프로필을 설정하면 CyanBridge가 내 목소리와 다른 사람의 목소리를 구분합니다.</string>
+    <string name="plugin_voice_profile_setup">음성 프로필 설정</string>
+    <string name="translator_own_voice_note">내 목소리는 번역하지 않습니다.</string>
+    <string name="captions_own_voice_note">내 목소리는 자막으로 표시하지 않습니다.</string>
+    <string name="translator_two_way">양방향 대화</string>
+    <string name="translator_two_way_desc">다른 사람의 말은 내 언어로 번역되어 내 귀에 들립니다. 내가 한 말은 상대의 언어로 번역되어 휴대전화 스피커로 나옵니다.</string>
+    <string name="translator_two_way_needs_profile">음성 프로필이 필요합니다.</string>
+    <string name="translator_two_way_needs_android13">Android 13 이상이 필요합니다.</string>
+    <string name="translator_two_way_needs_recognizer">두 언어 모두 기기 내 음성 인식이 필요합니다.</string>
+    <string name="translator_two_way_needs_language">상대의 언어를 선택하세요(자동 감지 끄기).</string>
 </resources>

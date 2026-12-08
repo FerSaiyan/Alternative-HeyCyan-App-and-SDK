@@ -4,6 +4,9 @@
     <string name="family_ota_description_eyevue">Обновляет Bluetooth-прошивку очков по Bluetooth (служба обновления JieLi). Прошивка камеры (Wi-Fi) не меняется.</string>
     <string name="family_ota_description_tunebuds">Обновляет Bluetooth-прошивку очков по Bluetooth (обновление AB Mate). Прошивка камеры (Wi-Fi) не меняется.</string>
     <string name="family_ota_installed">Модель %1$s · прошивка %2$s</string>
+    <string name="family_ota_model_code">Код модели %1$s</string>
+    <string name="family_ota_camera">Прошивка камеры %1$s</string>
+    <string name="family_ota_camera_chip">Чип камеры %1$s · прошивка %2$s</string>
     <string name="family_ota_unknown">неизвестно</string>
     <string name="family_ota_warning">До конца обновления держите очки включёнными, вне футляра и рядом с телефоном. Не выключайте их и не закрывайте CyanBridge. Заряд батареи должен быть не ниже %1$s.</string>
     <string name="family_ota_check">Проверить обновления</string>

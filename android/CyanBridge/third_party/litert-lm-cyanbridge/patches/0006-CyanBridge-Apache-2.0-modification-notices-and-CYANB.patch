@@ -1,0 +1,477 @@
+From 22ef37b966961d6607d305129edea4e42c47bd94 Mon Sep 17 00:00:00 2001
+From: FerSaiyan <fernandotezuka@usp.br>
+Date: Mon, 7 Dec 2026 12:38:52 -0300
+Subject: [PATCH 6/6] CyanBridge: Apache-2.0 modification notices and
+ CYANBRIDGE_PATCHES.md
+
+---
+ CYANBRIDGE_PATCHES.md                         | 21 +++++++++++++++++++
+ WORKSPACE                                     |  1 +
+ kotlin/java/com/google/ai/edge/litertlm/BUILD |  1 +
+ .../com/google/ai/edge/litertlm/Benchmark.kt  |  1 +
+ .../com/google/ai/edge/litertlm/Config.kt     |  1 +
+ .../google/ai/edge/litertlm/Conversation.kt   |  1 +
+ .../com/google/ai/edge/litertlm/Engine.kt     |  1 +
+ .../google/ai/edge/litertlm/LiteRtLmJni.kt    |  1 +
+ .../com/google/ai/edge/litertlm/Session.kt    |  1 +
+ .../com/google/ai/edge/litertlm/jni/BUILD     |  1 +
+ .../ai/edge/litertlm/jni/jni_exports.lds      |  1 +
+ .../google/ai/edge/litertlm/jni/litertlm.cc   |  1 +
+ runtime/conversation/conversation.cc          |  1 +
+ runtime/core/BUILD                            |  1 +
+ runtime/core/engine_advanced_impl.cc          |  1 +
+ runtime/core/session_advanced.cc              |  1 +
+ runtime/core/session_advanced.h               |  1 +
+ runtime/engine/engine.h                       |  1 +
+ runtime/executor/executor_settings_base.h     |  1 +
+ runtime/executor/litert/state.cc              |  1 +
+ runtime/executor/litert/state.h               |  1 +
+ runtime/executor/litert/state_test.cc         |  1 +
+ .../litert_compiled_model_executor_utils.cc   |  1 +
+ runtime/executor/llm_executor_base.h          |  1 +
+ .../llm_litert_compiled_model_executor.cc     |  1 +
+ .../llm_litert_compiled_model_executor.h      |  1 +
+ ...llm_litert_compiled_model_executor_test.cc |  1 +
+ runtime/executor/state_interface.h            |  1 +
+ .../resource_management/execution_manager.h   |  1 +
+ .../resource_management/resource_manager.cc   |  1 +
+ .../resource_management/resource_manager.h    |  1 +
+ .../serial_execution_manager.cc               |  1 +
+ .../serial_execution_manager.h                |  1 +
+ .../threaded_execution_manager.cc             |  1 +
+ .../threaded_execution_manager.h              |  1 +
+ 35 files changed, 55 insertions(+)
+ create mode 100644 CYANBRIDGE_PATCHES.md
+
+diff --git a/CYANBRIDGE_PATCHES.md b/CYANBRIDGE_PATCHES.md
+new file mode 100644
+index 00000000..b204835f
+--- /dev/null
++++ b/CYANBRIDGE_PATCHES.md
+@@ -0,0 +1,21 @@
++# CyanBridge patches to LiteRT-LM 0.20.0
++
++This tree is LiteRT-LM v0.20.0 (Apache License 2.0, see `LICENSE`) with the
++modifications listed below, made in 2026 for the CyanBridge Android app. Every
++modified file carries a notice under its license header. The changes are
++distributed under the same Apache License 2.0; the original copyright notices
++are kept.
++
++Branch: `cyanbridge-0.20.0-patches` (local, based on tag `v0.20.0`).
++
++| Patch | What | Main files |
++|---|---|---|
++| Build config | Android API 26 (`android_ndk_repository api_level`), JNI-only export list (`jni_exports.lds`), like the official `litertlm-android` AAR | `WORKSPACE`, `kotlin/java/com/google/ai/edge/litertlm/jni/BUILD` |
++| A | `Reset()` clears only the state a new sequence must not inherit (linear attention, local KV caches) and skips the clear when nothing ran since the last one (upstream issue #4828) | `runtime/executor/state_interface.h`, `runtime/executor/litert/state.{h,cc}`, `runtime/executor/llm_litert_compiled_model_executor.{h,cc}` (+ test) |
++| B | Per-conversation/session `visionEnabled` flag; vision executor loads lazily on the first image; `Engine.releaseVisionExecutor()` / `isVisionExecutorLoaded()` | `runtime/framework/resource_management/*`, `runtime/engine/engine.h`, `runtime/core/engine_advanced_impl.cc`, JNI, Kotlin |
++| C | `EngineConfig.gpuWeightConfig` (`convertWeightsOnGpu`, `cacheCompiledShadersOnly`) through JNI to the LLM, vision and audio GPU executors | `runtime/executor/executor_settings_base.h`, `runtime/executor/litert_compiled_model_executor_utils.cc`, JNI, Kotlin |
++| D | Save/load of a conversation's or session's state (KV cache, processed tokens, history) with model/backend/runtime/preface fingerprints (upstream issue #4527) | `runtime/executor/litert/state.{h,cc}`, `runtime/executor/llm_executor_base.h`, `runtime/executor/llm_litert_compiled_model_executor.{h,cc}`, `runtime/framework/resource_management/*`, `runtime/core/session_advanced.{h,cc}`, `runtime/conversation/conversation.{h,cc}`, JNI, Kotlin |
++
++Build: `build.sh` (in the CyanBridge app repo, `third_party/litert-lm-cyanbridge/`) (Bazel 7.6.1, NDK r29,
++`--define=litert_runtime_link_mode=dynamic`,
++`--define=LITERT_LM_FST_CONSTRAINTS_DISABLED=1`).
+diff --git a/WORKSPACE b/WORKSPACE
+index e0141f40..3cf54d45 100644
+--- a/WORKSPACE
++++ b/WORKSPACE
+@@ -1,3 +1,4 @@
++# Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ # buildifier: disable=load-on-top
+ 
+ workspace(name = "litert_lm")
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/BUILD b/kotlin/java/com/google/ai/edge/litertlm/BUILD
+index 54deda3c..d1667350 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/BUILD
++++ b/kotlin/java/com/google/ai/edge/litertlm/BUILD
+@@ -11,6 +11,7 @@
+ # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
++# Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ load("@rules_kotlin//kotlin:android.bzl", "kt_android_library")
+ load("@rules_kotlin//kotlin:core.bzl", "kt_kotlinc_options")
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/Benchmark.kt b/kotlin/java/com/google/ai/edge/litertlm/Benchmark.kt
+index ed52ccdf..cb3cd101 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/Benchmark.kt
++++ b/kotlin/java/com/google/ai/edge/litertlm/Benchmark.kt
+@@ -12,6 +12,7 @@
+  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  * See the License for the specific language governing permissions and
+  * limitations under the License.
++ * Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+  */
+ package com.google.ai.edge.litertlm
+ 
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/Config.kt b/kotlin/java/com/google/ai/edge/litertlm/Config.kt
+index 7e8c0f58..e3d33add 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/Config.kt
++++ b/kotlin/java/com/google/ai/edge/litertlm/Config.kt
+@@ -12,6 +12,7 @@
+  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  * See the License for the specific language governing permissions and
+  * limitations under the License.
++ * Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+  */
+ package com.google.ai.edge.litertlm
+ 
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/Conversation.kt b/kotlin/java/com/google/ai/edge/litertlm/Conversation.kt
+index 3a23b234..935c7624 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/Conversation.kt
++++ b/kotlin/java/com/google/ai/edge/litertlm/Conversation.kt
+@@ -12,6 +12,7 @@
+  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  * See the License for the specific language governing permissions and
+  * limitations under the License.
++ * Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+  */
+ package com.google.ai.edge.litertlm
+ 
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/Engine.kt b/kotlin/java/com/google/ai/edge/litertlm/Engine.kt
+index 098f070b..21825b49 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/Engine.kt
++++ b/kotlin/java/com/google/ai/edge/litertlm/Engine.kt
+@@ -12,6 +12,7 @@
+  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  * See the License for the specific language governing permissions and
+  * limitations under the License.
++ * Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+  */
+ package com.google.ai.edge.litertlm
+ 
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/LiteRtLmJni.kt b/kotlin/java/com/google/ai/edge/litertlm/LiteRtLmJni.kt
+index a1d343ff..a1f87664 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/LiteRtLmJni.kt
++++ b/kotlin/java/com/google/ai/edge/litertlm/LiteRtLmJni.kt
+@@ -12,6 +12,7 @@
+  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  * See the License for the specific language governing permissions and
+  * limitations under the License.
++ * Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+  */
+ package com.google.ai.edge.litertlm
+ 
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/Session.kt b/kotlin/java/com/google/ai/edge/litertlm/Session.kt
+index 71c77731..6ea8b1e3 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/Session.kt
++++ b/kotlin/java/com/google/ai/edge/litertlm/Session.kt
+@@ -12,6 +12,7 @@
+  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  * See the License for the specific language governing permissions and
+  * limitations under the License.
++ * Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+  */
+ package com.google.ai.edge.litertlm
+ 
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/jni/BUILD b/kotlin/java/com/google/ai/edge/litertlm/jni/BUILD
+index b7c9477d..ae536382 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/jni/BUILD
++++ b/kotlin/java/com/google/ai/edge/litertlm/jni/BUILD
+@@ -11,6 +11,7 @@
+ # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
++# Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ # [Google-internal load of `cc_binary`]
+ # [Google-internal load of `cc_library`]
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/jni/jni_exports.lds b/kotlin/java/com/google/ai/edge/litertlm/jni/jni_exports.lds
+index 662279e2..50638955 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/jni/jni_exports.lds
++++ b/kotlin/java/com/google/ai/edge/litertlm/jni/jni_exports.lds
+@@ -1,3 +1,4 @@
++/* CyanBridge build config (2026): export only the JNI entry points. See CYANBRIDGE_PATCHES.md. */
+ VERS_1.0 {
+   global:
+     Java_*;
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/jni/litertlm.cc b/kotlin/java/com/google/ai/edge/litertlm/jni/litertlm.cc
+index a6d80b42..4f797b84 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/jni/litertlm.cc
++++ b/kotlin/java/com/google/ai/edge/litertlm/jni/litertlm.cc
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #include <jni.h>
+ #include <sys/stat.h>
+diff --git a/runtime/conversation/conversation.cc b/runtime/conversation/conversation.cc
+index 1ee1e676..c59bce68 100644
+--- a/runtime/conversation/conversation.cc
++++ b/runtime/conversation/conversation.cc
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #include "runtime/conversation/conversation.h"
+ 
+diff --git a/runtime/core/BUILD b/runtime/core/BUILD
+index 2f44376c..07e1bade 100644
+--- a/runtime/core/BUILD
++++ b/runtime/core/BUILD
+@@ -11,6 +11,7 @@
+ # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
++# Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ # [Google-internal load of `cc_library`]
+ # [Google-internal load of `cc_test`]
+diff --git a/runtime/core/engine_advanced_impl.cc b/runtime/core/engine_advanced_impl.cc
+index c600602f..62ad53b1 100644
+--- a/runtime/core/engine_advanced_impl.cc
++++ b/runtime/core/engine_advanced_impl.cc
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #include <atomic>
+ #include <cstddef>
+diff --git a/runtime/core/session_advanced.cc b/runtime/core/session_advanced.cc
+index 440faf05..19624956 100644
+--- a/runtime/core/session_advanced.cc
++++ b/runtime/core/session_advanced.cc
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #include "runtime/core/session_advanced.h"
+ 
+diff --git a/runtime/core/session_advanced.h b/runtime/core/session_advanced.h
+index 3ed76c8f..84ff32db 100644
+--- a/runtime/core/session_advanced.h
++++ b/runtime/core/session_advanced.h
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #ifndef THIRD_PARTY_ODML_LITERT_LM_RUNTIME_CORE_SESSION_ADVANCED_H_
+ #define THIRD_PARTY_ODML_LITERT_LM_RUNTIME_CORE_SESSION_ADVANCED_H_
+diff --git a/runtime/engine/engine.h b/runtime/engine/engine.h
+index 04388afc..df8bb5fc 100644
+--- a/runtime/engine/engine.h
++++ b/runtime/engine/engine.h
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #ifndef THIRD_PARTY_ODML_LITERT_LM_RUNTIME_ENGINE_ENGINE_H_
+ #define THIRD_PARTY_ODML_LITERT_LM_RUNTIME_ENGINE_ENGINE_H_
+diff --git a/runtime/executor/executor_settings_base.h b/runtime/executor/executor_settings_base.h
+index 2d4a3d52..74439c90 100644
+--- a/runtime/executor/executor_settings_base.h
++++ b/runtime/executor/executor_settings_base.h
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #ifndef THIRD_PARTY_ODML_LITE_RT_LLM_EXECUTOR_EXECUTOR_SETTINGS_BASE_H_
+ #define THIRD_PARTY_ODML_LITE_RT_LLM_EXECUTOR_EXECUTOR_SETTINGS_BASE_H_
+diff --git a/runtime/executor/litert/state.cc b/runtime/executor/litert/state.cc
+index 8e6e4908..34f8c5ef 100644
+--- a/runtime/executor/litert/state.cc
++++ b/runtime/executor/litert/state.cc
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #include "runtime/executor/litert/state.h"
+ 
+diff --git a/runtime/executor/litert/state.h b/runtime/executor/litert/state.h
+index 8d66a511..c5f13a39 100644
+--- a/runtime/executor/litert/state.h
++++ b/runtime/executor/litert/state.h
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #ifndef THIRD_PARTY_ODML_LITERT_LM_RUNTIME_EXECUTOR_LITERT_STATE_H_
+ #define THIRD_PARTY_ODML_LITERT_LM_RUNTIME_EXECUTOR_LITERT_STATE_H_
+diff --git a/runtime/executor/litert/state_test.cc b/runtime/executor/litert/state_test.cc
+index b18dc363..3fc8e37a 100644
+--- a/runtime/executor/litert/state_test.cc
++++ b/runtime/executor/litert/state_test.cc
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #include "runtime/executor/litert/state.h"
+ 
+diff --git a/runtime/executor/litert_compiled_model_executor_utils.cc b/runtime/executor/litert_compiled_model_executor_utils.cc
+index d7711e2d..3c725a7c 100644
+--- a/runtime/executor/litert_compiled_model_executor_utils.cc
++++ b/runtime/executor/litert_compiled_model_executor_utils.cc
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #include "runtime/executor/litert_compiled_model_executor_utils.h"
+ 
+diff --git a/runtime/executor/llm_executor_base.h b/runtime/executor/llm_executor_base.h
+index fbc07c2b..973667ff 100644
+--- a/runtime/executor/llm_executor_base.h
++++ b/runtime/executor/llm_executor_base.h
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #ifndef THIRD_PARTY_ODML_LITERT_LM_RUNTIME_EXECUTOR_LLM_EXECUTOR_BASE_H_
+ #define THIRD_PARTY_ODML_LITERT_LM_RUNTIME_EXECUTOR_LLM_EXECUTOR_BASE_H_
+diff --git a/runtime/executor/llm_litert_compiled_model_executor.cc b/runtime/executor/llm_litert_compiled_model_executor.cc
+index 50431ee2..f17a6ff7 100644
+--- a/runtime/executor/llm_litert_compiled_model_executor.cc
++++ b/runtime/executor/llm_litert_compiled_model_executor.cc
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #include "runtime/executor/llm_litert_compiled_model_executor.h"
+ 
+diff --git a/runtime/executor/llm_litert_compiled_model_executor.h b/runtime/executor/llm_litert_compiled_model_executor.h
+index bb30c3e2..0716c33c 100644
+--- a/runtime/executor/llm_litert_compiled_model_executor.h
++++ b/runtime/executor/llm_litert_compiled_model_executor.h
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #ifndef THIRD_PARTY_ODML_LITERT_LM_RUNTIME_EXECUTOR_LLM_LITERT_COMPILED_MODEL_EXECUTOR_H_
+ #define THIRD_PARTY_ODML_LITERT_LM_RUNTIME_EXECUTOR_LLM_LITERT_COMPILED_MODEL_EXECUTOR_H_
+diff --git a/runtime/executor/llm_litert_compiled_model_executor_test.cc b/runtime/executor/llm_litert_compiled_model_executor_test.cc
+index cd22d002..39e29465 100644
+--- a/runtime/executor/llm_litert_compiled_model_executor_test.cc
++++ b/runtime/executor/llm_litert_compiled_model_executor_test.cc
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #include "runtime/executor/llm_litert_compiled_model_executor.h"
+ 
+diff --git a/runtime/executor/state_interface.h b/runtime/executor/state_interface.h
+index c3abcf19..8879496f 100644
+--- a/runtime/executor/state_interface.h
++++ b/runtime/executor/state_interface.h
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #ifndef THIRD_PARTY_ODML_LITERT_LM_RUNTIME_EXECUTOR_STATE_INTERFACE_H_
+ #define THIRD_PARTY_ODML_LITERT_LM_RUNTIME_EXECUTOR_STATE_INTERFACE_H_
+diff --git a/runtime/framework/resource_management/execution_manager.h b/runtime/framework/resource_management/execution_manager.h
+index cdc1ddbb..b80ade5a 100644
+--- a/runtime/framework/resource_management/execution_manager.h
++++ b/runtime/framework/resource_management/execution_manager.h
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #ifndef THIRD_PARTY_ODML_LITERT_LM_RUNTIME_FRAMEWORK_RESOURCE_MANAGEMENT_EXECUTION_MANAGER_H_
+ #define THIRD_PARTY_ODML_LITERT_LM_RUNTIME_FRAMEWORK_RESOURCE_MANAGEMENT_EXECUTION_MANAGER_H_
+diff --git a/runtime/framework/resource_management/resource_manager.cc b/runtime/framework/resource_management/resource_manager.cc
+index 544e385f..76395343 100644
+--- a/runtime/framework/resource_management/resource_manager.cc
++++ b/runtime/framework/resource_management/resource_manager.cc
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #include "runtime/framework/resource_management/resource_manager.h"
+ 
+diff --git a/runtime/framework/resource_management/resource_manager.h b/runtime/framework/resource_management/resource_manager.h
+index 353a98f1..4c4c07fe 100644
+--- a/runtime/framework/resource_management/resource_manager.h
++++ b/runtime/framework/resource_management/resource_manager.h
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #ifndef THIRD_PARTY_ODML_LITERT_LM_RUNTIME_FRAMEWORK_RESOURCE_MANAGEMENT_RESOURCE_MANAGER_H_
+ #define THIRD_PARTY_ODML_LITERT_LM_RUNTIME_FRAMEWORK_RESOURCE_MANAGEMENT_RESOURCE_MANAGER_H_
+diff --git a/runtime/framework/resource_management/serial_execution_manager.cc b/runtime/framework/resource_management/serial_execution_manager.cc
+index b362aa10..1a1caca2 100644
+--- a/runtime/framework/resource_management/serial_execution_manager.cc
++++ b/runtime/framework/resource_management/serial_execution_manager.cc
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #include "runtime/framework/resource_management/serial_execution_manager.h"
+ 
+diff --git a/runtime/framework/resource_management/serial_execution_manager.h b/runtime/framework/resource_management/serial_execution_manager.h
+index c112bef1..a1bd927b 100644
+--- a/runtime/framework/resource_management/serial_execution_manager.h
++++ b/runtime/framework/resource_management/serial_execution_manager.h
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #ifndef THIRD_PARTY_ODML_LITERT_LM_RUNTIME_FRAMEWORK_RESOURCE_MANAGEMENT_SERIAL_EXECUTION_MANAGER_H_
+ #define THIRD_PARTY_ODML_LITERT_LM_RUNTIME_FRAMEWORK_RESOURCE_MANAGEMENT_SERIAL_EXECUTION_MANAGER_H_
+diff --git a/runtime/framework/resource_management/threaded_execution_manager.cc b/runtime/framework/resource_management/threaded_execution_manager.cc
+index 43cc755a..9e47abc9 100644
+--- a/runtime/framework/resource_management/threaded_execution_manager.cc
++++ b/runtime/framework/resource_management/threaded_execution_manager.cc
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #include "runtime/framework/resource_management/threaded_execution_manager.h"
+ 
+diff --git a/runtime/framework/resource_management/threaded_execution_manager.h b/runtime/framework/resource_management/threaded_execution_manager.h
+index 6fa6ddb1..b1bd4396 100644
+--- a/runtime/framework/resource_management/threaded_execution_manager.h
++++ b/runtime/framework/resource_management/threaded_execution_manager.h
+@@ -11,6 +11,7 @@
+ // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ // See the License for the specific language governing permissions and
+ // limitations under the License.
++// Modified in 2026 for CyanBridge; see CYANBRIDGE_PATCHES.md at the repository root.
+ 
+ #ifndef THIRD_PARTY_ODML_LITERT_LM_RUNTIME_FRAMEWORK_RESOURCE_MANAGEMENT_THREADED_EXECUTION_MANAGER_H_
+ #define THIRD_PARTY_ODML_LITERT_LM_RUNTIME_FRAMEWORK_RESOURCE_MANAGEMENT_THREADED_EXECUTION_MANAGER_H_
+-- 
+2.34.1
+

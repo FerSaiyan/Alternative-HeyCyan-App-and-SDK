@@ -149,7 +149,7 @@ class LocalModelTestViewModel(private val runner: LocalModelTestRunner) : ViewMo
             val result = progress.result
             val summary = buildString {
                 append("MTP ")
-                append(if (result.recommendMtp) "recommended" else "not recommended")
+                append(if (result.mtpSkippedReason != null) "not used" else if (result.recommendMtp) "recommended" else "not recommended")
                 if (result.mtpOnTimedOut) append(" (MTP on timed out)")
                 result.decodeSpeedChangePercent?.let { append(" (${signedPercent(it)} decode speed)") }
             }
@@ -161,6 +161,7 @@ class LocalModelTestViewModel(private val runner: LocalModelTestRunner) : ViewMo
                 mtpOff = result.mtpOff,
                 mtpOn = result.mtpOn,
                 recommendation = when {
+                    result.mtpSkippedReason != null -> result.mtpSkippedReason
                     !result.mtpSupported ->
                         "This model package does not contain MTP/speculative decoding support. Automatic mode will keep MTP off."
                     result.mtpOnTimedOut ->

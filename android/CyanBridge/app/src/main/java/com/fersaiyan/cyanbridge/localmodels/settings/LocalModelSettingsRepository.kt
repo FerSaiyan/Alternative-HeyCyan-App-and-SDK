@@ -2,6 +2,7 @@ package com.fersaiyan.cyanbridge.localmodels.settings
 
 import android.content.Context
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogRepository
+import com.fersaiyan.cyanbridge.localmodels.device.DeviceCapabilityService
 import com.fersaiyan.cyanbridge.shared.prefs.AgentPrefs
 import com.fersaiyan.cyanbridge.shared.prefs.AgentPrefs.LocalModelSettings
 import com.fersaiyan.cyanbridge.shared.prefs.get
@@ -24,8 +25,9 @@ object LocalModelSettingsRepository {
             LocalModelPerformanceProfile.valueOf(existing?.optString("profile").orEmpty())
         }.getOrElse { LocalGenerationSettings.recommendedProfileFor(entry) }
 
-        val defaults = LocalGenerationSettings.defaultsFor(entry, profile)
+        val defaults = LocalGenerationSettings.defaultsFor(entry, profile, ramTier(context))
         if (existing == null) return defaults
+        val explicitBackend = existing.optBoolean("compute_backend_explicit", false)
 
         return LocalGenerationSettings(
             profile = profile,
@@ -50,17 +52,14 @@ object LocalModelSettingsRepository {
                 "experimental_structured_json",
                 defaults.experimentalStructuredJson,
             ),
-            computeBackend = runCatching {
-                val raw = existing.optString("compute_backend", defaults.computeBackend.name)
-                when (raw) {
-                    "GPU_EXPERIMENTAL", "GPU" -> LocalComputeBackend.GPU
-                    "NPU_EXPERIMENTAL" -> LocalComputeBackend.NPU_EXPERIMENTAL
-                    "CPU" -> LocalComputeBackend.CPU
-                    else -> LocalComputeBackend.valueOf(raw)
-                }
-            }.getOrElse {
-                if (AgentPrefs.LocalModels.useGpu[context]) LocalComputeBackend.GPU else defaults.computeBackend
+            computeBackend = if (defaults.modelRuntime == LocalModelRuntime.LITERT && entry?.npuOnly != true) {
+                // LiteRT-LM: a backend the user picked stays; anything else follows today's default (CPU below 8 GB).
+                LocalBackendDefaults.resolve(storedBackend(existing), explicitBackend, defaults.computeBackend)
+            } else {
+                storedBackend(existing)
+                    ?: if (AgentPrefs.LocalModels.useGpu[context]) LocalComputeBackend.GPU else defaults.computeBackend
             },
+            computeBackendExplicit = explicitBackend,
             cpuThreads = existing.optInt("cpu_threads", defaults.cpuThreads)
                 .coerceIn(1, 16),
             gpuLayers = existing.optInt("gpu_layers", defaults.gpuLayers)
@@ -70,6 +69,10 @@ object LocalModelSettingsRepository {
             }.getOrElse { defaults.modelRuntime },
         )
     }
+
+    /** The backend model [catalogId] (an installed id resolves the same way) starts on when the user has not picked one (by this phone's RAM tier). */
+    fun defaultBackend(context: Context, catalogId: String?): LocalComputeBackend =
+        LocalGenerationSettings.defaultsFor(catalogId?.let(LocalModelCatalogRepository::findById), ramGb = ramTier(context)).computeBackend
 
     fun saveForModel(context: Context, modelId: String, settings: LocalGenerationSettings) {
         val all = readAllSettings(context)
@@ -88,6 +91,7 @@ object LocalModelSettingsRepository {
                 .put("template_override", settings.templateOverrideId.orEmpty())
                 .put("experimental_structured_json", settings.experimentalStructuredJson)
                 .put("compute_backend", settings.computeBackend.name)
+                .put("compute_backend_explicit", settings.computeBackendExplicit)
                 .put("cpu_threads", settings.cpuThreads)
                 .put("gpu_layers", settings.gpuLayers)
                 .put("model_runtime", settings.modelRuntime.name),
@@ -100,6 +104,20 @@ object LocalModelSettingsRepository {
         all.remove(modelId)
         LocalModelSettings.settingsByModel[context] = all.toString()
     }
+
+    private fun storedBackend(existing: JSONObject): LocalComputeBackend? = runCatching {
+        when (val raw = existing.optString("compute_backend", "")) {
+            "GPU_EXPERIMENTAL", "GPU" -> LocalComputeBackend.GPU
+            "NPU_EXPERIMENTAL" -> LocalComputeBackend.NPU_EXPERIMENTAL
+            "CPU" -> LocalComputeBackend.CPU
+            else -> LocalComputeBackend.valueOf(raw)
+        }
+    }.getOrNull()
+
+    /** The phone's RAM tier, as onboarding and the model list show it. */
+    private fun ramTier(context: Context): Double = runCatching {
+        DeviceCapabilityService.ramTierGb(context)
+    }.getOrDefault(0.0)
 
     private fun readAllSettings(context: Context): JSONObject {
         val raw = LocalModelSettings.settingsByModel[context]

@@ -46,6 +46,7 @@ class HandsFreeTranslatorStore {
                         .put("sourceLanguage", translation.sourceLanguage)
                         .put("targetLanguage", translation.targetLanguage)
                         .put("confidence", translation.confidence.toDouble())
+                        .put("speaker", translation.speaker ?: JSONObject.NULL)
                 )
             }
             PluginPrefs.HandsFreeTranslatorStore.translationsJson[context] = arr.toString()
@@ -89,6 +90,7 @@ class HandsFreeTranslatorStore {
                         sourceLanguage = obj.optString("sourceLanguage", "en"),
                         targetLanguage = obj.optString("targetLanguage", "es"),
                         confidence = obj.optDouble("confidence", 0.9).toFloat(),
+                        speaker = obj.optString("speaker").takeIf { it == "you" || it == "other" },
                     )
                     if (translation.originalText.isNotBlank()) {
                         translations.add(translation)

@@ -1,13 +1,19 @@
 package com.fersaiyan.cyanbridge.devices.tunebuds
 
 import android.content.Context
+import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
 import android.os.SystemClock
 import android.util.Log
 import com.fersaiyan.cyanbridge.ai.live.GeminiLiveImageButtonRouter
+import com.fersaiyan.cyanbridge.ai.questions.GlassesButtonQuestions
+import com.fersaiyan.cyanbridge.ai.questions.TuneBudsQuestionPhoto
+import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents
+import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
 import com.fersaiyan.cyanbridge.glasses.GlassesPhotoCapture
 import com.fersaiyan.cyanbridge.glasses.GlassesPhotoTransferException
 import com.fersaiyan.cyanbridge.glasses.NativeGlassesPhotoCapture
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
+import com.fersaiyan.cyanbridge.shared.devices.GlassesIdentity
 import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsAiPhotoListener
 import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsFota
 import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsProtocol
@@ -66,6 +72,8 @@ class TuneBudsManager private constructor(context: Context) {
         private const val PHOTO_RETRY_WINDOW_MS = 6_000L
         private const val PHOTO_RETRY_MIN_TIMEOUT_MS = 5_000L
 
+        /** Per-address project ids seen in the pairing scan (the link does not report them). */
+
         @Volatile
         private var instance: TuneBudsManager? = null
 
@@ -75,7 +83,14 @@ class TuneBudsManager private constructor(context: Context) {
             }
     }
 
-    private val client = TuneBudsSppClient(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val client = TuneBudsSppClient(appContext)
+
+    /**
+     * The AI photo for a wake handled without the main screen. No permission prompt is possible there: the
+     * high-quality (hotspot) path relies on the permissions granted earlier in the app.
+     */
+    private val backgroundQuestionPhoto by lazy { TuneBudsQuestionPhoto({ this }) { _, onGranted -> onGranted() } }
     private val session = client.session
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val operationMutex = Mutex()
@@ -102,6 +117,7 @@ class TuneBudsManager private constructor(context: Context) {
     val wakeWordEvents: SharedFlow<Int> get() = session.wakeEvents
 
     init {
+        com.fersaiyan.cyanbridge.glasses.GlassesLinkState.follow(com.fersaiyan.cyanbridge.glasses.GlassesLinkState.Source.TUNEBUDS, client.state.map { it == TuneBudsSppState.CONNECTED })
         session.aiPhotoListener = object : TuneBudsAiPhotoListener {
             override fun onChunk(startsPhoto: Boolean) {
                 photoCapture.onPacket()
@@ -136,6 +152,17 @@ class TuneBudsManager private constructor(context: Context) {
                     TuneBudsSppState.ERROR -> session.state.value.lastError ?: "TuneBuds connection failed"
                 }
                 _state.update { it.copy(connectionLabel = label, protocolState = transportState.name) }
+                // Support reports: the link history (identical states fold into one event).
+                DiagnosticEvents.info(DiagnosticSubsystem.BLE, "tunebuds link", mapOf("state" to transportState.name))
+            }
+        }
+        // A wake while the main screen does not exist (screen-off apps keep it; Android may destroy it, or the user
+        // swipes the app away): the background question path, like the Mentra and MemoMind buttons. While the screen
+        // exists, DeviceManagerRegistry's collector handles the wake and onWake does nothing.
+        scope.launch {
+            session.wakeEvents.collect { mode ->
+                DiagnosticEvents.info(DiagnosticSubsystem.BLE, "tunebuds wake", mapOf("mode" to mode.toString()))
+                GlassesButtonQuestions.onWake(appContext, DeviceClass.TUNEBUDS, "tunebuds") { backgroundQuestionPhoto }
             }
         }
         // Read the latest value, not the emitted one, so a late update never restores stale data.
@@ -172,6 +199,7 @@ class TuneBudsManager private constructor(context: Context) {
             deviceAddress = normalizedAddress,
             deviceName = deviceName,
         )
+        DiagnosticEvents.info(DiagnosticSubsystem.BLE, "tunebuds connect", mapOf("same_address" to sameAddress.toString()))
         connectJob = scope.launch {
             client.connect(normalizedAddress).getOrElse { error ->
                 updateError(error.message ?: "TuneBuds connection failed")
@@ -301,6 +329,37 @@ class TuneBudsManager private constructor(context: Context) {
         session.state.value.batteryPercent
     }
 
+    /**
+     * Remembers the project id the glasses advertised while being paired (see
+     * [TuneBudsProtocol.projectIdFromAdvert]) for each of their [addresses].
+     */
+    fun rememberAdvertisedProjectId(projectId: String, vararg addresses: String?) {
+        val code = GlassesIdentity.modelCode(projectId) ?: return
+        addresses.mapNotNull { it?.trim()?.uppercase()?.takeIf(String::isNotEmpty) }.distinct().forEach { address ->
+            AppPrefs.DeviceProfile.tuneBudsProjectId[address.replace(':', '_')].set(code)
+        }
+    }
+
+    /** The project id [address] advertised when it was paired; null when it was never seen. */
+    fun advertisedProjectId(address: String? = _state.value.deviceAddress): String? {
+        val key = address?.trim()?.uppercase()?.takeIf(String::isNotEmpty)?.replace(':', '_') ?: return null
+        return GlassesIdentity.modelCode(AppPrefs.DeviceProfile.tuneBudsProjectId[key].get())
+    }
+
+    /**
+     * What the connected glasses reported about their model: the advertised project id, the model string
+     * from device info, and the camera coprocessor's version and type. Unreported fields are null.
+     */
+    fun identity(): GlassesIdentity {
+        val device = _state.value.device
+        return GlassesIdentity(
+            deviceModelCode = advertisedProjectId(),
+            modelString = GlassesIdentity.modelString(device.model),
+            cameraVersion = GlassesIdentity.version(device.coprocessorVersion),
+            coprocessor = GlassesIdentity.tuneBudsCoprocessor(device.cameraCoprocessorType),
+        )
+    }
+
     /** Re-reads the firmware version, model and coprocessor version; returns the session state. */
     suspend fun refreshVersions() = operationMutex.withLock {
         if (client.isConnected) runCatching { session.requestVersion() }
@@ -428,6 +487,8 @@ class TuneBudsManager private constructor(context: Context) {
 
     private fun updateError(message: String) {
         Log.w(TAG, message)
+        // Connection and command failures reach support reports (android.util.Log alone is often cut by the phone).
+        DiagnosticEvents.warn(DiagnosticSubsystem.BLE, "tunebuds: $message")
         session.reportError(message)
     }
 }

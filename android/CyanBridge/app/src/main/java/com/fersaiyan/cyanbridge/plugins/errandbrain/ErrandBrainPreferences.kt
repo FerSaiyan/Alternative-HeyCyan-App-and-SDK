@@ -59,4 +59,14 @@ object ErrandBrainPreferences {
     fun setCustomPrompt(context: Context, prompt: String) {
         ErrandBrain.customPrompt[context] = prompt
     }
+
+    /** Remind Me: timed reminders go to the user's calendar ([calendarId]) instead of its own alarm. */
+    fun remindersInCalendar(context: Context): Boolean = ErrandBrain.reminderTarget[context] == "calendar"
+
+    fun calendarId(context: Context): Long? = ErrandBrain.calendarId[context]
+
+    fun setReminderCalendar(context: Context, calendarId: Long?) {
+        ErrandBrain.calendarId[context] = calendarId
+        ErrandBrain.reminderTarget[context] = if (calendarId != null) "calendar" else "app"
+    }
 }

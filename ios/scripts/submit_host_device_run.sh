@@ -41,7 +41,7 @@ python3 -I -c "import zipfile,sys; print(zipfile.ZipFile(sys.argv[1]).read('BUIL
 echo "bundle $BUNDLE_ID on $DEVICES -> $OUT"
 
 ARGS=(--device="$DEVICES" --test="$ZIP" --bucket-name="$BUCKET" --location=global --project="$PROJECT"
-      --paths-to-pull="$BUNDLE_ID:/Documents/litert-selftest.txt,$BUNDLE_ID:/Documents/cyanbridge-debug.log"
+      --paths-to-pull="$BUNDLE_ID:/Documents/litert-selftest.txt,$BUNDLE_ID:/Documents/voiceprofile-selftest.txt,$BUNDLE_ID:/Documents/cyanbridge-debug.log"
       --xctest-timeout="$TIMEOUT" --labels="purpose=litert-ios-host-selftest")
 [ -n "${XCODE_VERSION:-}" ] && ARGS+=(--xcode-version="$XCODE_VERSION")
 set +e
@@ -55,8 +55,12 @@ if [ -n "$SESSION" ]; then
   for job in "$OUT/$SESSION"/job-*; do
     [ -d "$job" ] || continue
     echo "=== $(basename "$job")"
-    f="$(find "$job" -name litert-selftest.txt | head -1)"
-    if [ -n "$f" ]; then cat "$f"; else grep -h "LITERT_SELFTEST" $(find "$job" -name system.log) 2>/dev/null | tail -20 || echo "(no report)"; fi
+    for report in litert-selftest.txt voiceprofile-selftest.txt; do
+      f="$(find "$job" -name "$report" | head -1)"
+      if [ -n "$f" ]; then cat "$f"; else echo "($report missing)"; fi
+    done
+    [ -n "$(find "$job" -name litert-selftest.txt | head -1)" ] ||
+      grep -h "LITERT_SELFTEST\|VOICEPROFILE_SELFTEST" $(find "$job" -name system.log) 2>/dev/null | tail -40 || true
   done
 fi
 exit "$STATUS"

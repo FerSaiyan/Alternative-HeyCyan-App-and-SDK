@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dashboard_controls_guide">¿Qué hace este botón?</string>
+    <string name="settings_glasses_controls">Controles de las gafas</string>
+    <string name="settings_glasses_controls_description">Qué hace cada botón y gesto táctil en tus gafas.</string>
+</resources>

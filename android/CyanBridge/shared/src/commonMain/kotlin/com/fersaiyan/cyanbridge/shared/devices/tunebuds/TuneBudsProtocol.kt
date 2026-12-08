@@ -227,6 +227,22 @@ object TuneBudsProtocol {
         .trim { it <= ' ' || it == '\u0000' }
         .takeIf { it.isNotBlank() }
 
+    /** The manufacturer (company) id whose advertisement layout [projectIdFromAdvert] reads. */
+    const val PROJECT_ADVERT_COMPANY_ID = 0x475A
+
+    /**
+     * The project id in the advertisement of company [PROJECT_ADVERT_COMPANY_ID] ([manufacturerData] without the
+     * company id): bytes 10 and 11 as four upper-case hex digits, e.g. `562E`. Null when the data is too short or
+     * the field is blank (all zeros or all ones).
+     */
+    fun projectIdFromAdvert(manufacturerData: ByteArray): String? {
+        if (manufacturerData.size < 12) return null
+        val high = manufacturerData[10].toInt() and 0xFF
+        val low = manufacturerData[11].toInt() and 0xFF
+        if ((high == 0 && low == 0) || (high == 0xFF && low == 0xFF)) return null
+        return (high.toString(16).padStart(2, '0') + low.toString(16).padStart(2, '0')).uppercase()
+    }
+
     fun deriveClassicAddress(manufacturerData: ByteArray): String {
         require(manufacturerData.size >= 9) { "TuneBuds manufacturer data is too short" }
         return (3 until 9).joinToString(":") { index ->

@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.ui.main
 
+import com.fersaiyan.cyanbridge.shared.prefs.set
 import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -74,6 +75,8 @@ internal class MeetingCaptureUiController(
         requestMeetingCapturePermissions {
             val deviceClass = DeviceProfileStore.loadLastSelected(activity)?.selectedClass?.name ?: "UNKNOWN"
             val durationSec = selectedMeetingTimerDurationSec()
+            // A meeting started by voice uses the same timer (PluginVoiceCommands).
+            com.fersaiyan.cyanbridge.shared.prefs.MediaPrefs.MeetingCapture.lastTimerSec[activity] = durationSec
 
             // Optimistic UI so user instantly sees a recording indicator.
             setRecordingUi(isRecording = true, source = null)

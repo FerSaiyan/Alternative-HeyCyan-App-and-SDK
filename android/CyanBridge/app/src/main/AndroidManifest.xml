@@ -2,6 +2,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Remind Me: alarms and timers in the Clock app, exact reminders, events in the user's calendar. -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" android:usesPermissionFlags="neverForLocation" />
@@ -41,6 +47,12 @@
 
     <!-- Narrow package visibility replaces QUERY_ALL_PACKAGES. -->
     <queries>
+        <intent>
+            <action android:name="android.intent.action.SET_ALARM" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SET_TIMER" />
+        </intent>
         <package android:name="com.glasssutdio.wear" />
         <package android:name="net.dinglisch.android.taskerm" />
         <package android:name="com.joaomgcd.autoinput" />
@@ -131,6 +143,8 @@
             android:name=".localmodels.benchmark.LocalModelBenchmarkMtpOnService"
             android:exported="false"
             android:process=":benchmark_mtp_on" />
+        <!-- While glasses are connected (Settings > Keep AI ready): keeps the process and the local model alive. -->
+        <service android:name=".glasses.GlassesConnectionService" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <service android:name=".ai.AiQuestionForegroundService" android:exported="false" android:foregroundServiceType="connectedDevice|dataSync|microphone" />
         <service android:name=".ai.live.GeminiLiveForegroundService" android:exported="false" android:foregroundServiceType="microphone|connectedDevice|mediaPlayback|dataSync" />
         <service android:name=".devices.eyevue.EyevueLiveForegroundService" android:exported="false" android:foregroundServiceType="connectedDevice|mediaPlayback" />
@@ -140,7 +154,6 @@
         <service android:name=".plugins.livecaptionrelay.LiveCaptionRelayService" android:exported="false" android:foregroundServiceType="microphone" />
         <service android:name=".plugins.mentra.MentraMiniappService" android:exported="false" android:foregroundServiceType="microphone" />
         <service android:name=".plugins.handsfreetranslator.HandsFreeTranslatorService" android:exported="false" android:foregroundServiceType="microphone" />
-        <service android:name=".plugins.errandbrain.ErrandBrainService" android:exported="false" android:foregroundServiceType="microphone" />
         <service android:name=".plugins.visualdiary.VisualDiaryService" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <receiver android:name=".plugins.autodiary.AutoDiaryTaskerCaptureReceiver" android:exported="true">
             <intent-filter>
@@ -153,6 +166,13 @@
             </intent-filter>
         </receiver>
         <receiver android:name=".plugins.errandbrain.ErrandBrainReminderReceiver" android:exported="false" />
+        <!-- Remind Me: pending reminders are scheduled again after a reboot or an app update. -->
+        <receiver android:name=".plugins.errandbrain.RemindMeRescheduleReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".ai.image.ImageAutomationStatusReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="com.fersaiyan.cyanbridge.AI_IMAGE_STATUS" />

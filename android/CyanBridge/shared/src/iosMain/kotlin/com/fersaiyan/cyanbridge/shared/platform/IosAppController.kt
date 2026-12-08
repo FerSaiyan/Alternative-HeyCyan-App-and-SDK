@@ -12,6 +12,8 @@ import com.fersaiyan.cyanbridge.shared.assistant.AssistantOutput
 import com.fersaiyan.cyanbridge.shared.assistant.GlassesAssistant
 import com.fersaiyan.cyanbridge.shared.ble.BleConnectionState
 import com.fersaiyan.cyanbridge.shared.ble.IosBleManager
+import com.fersaiyan.cyanbridge.shared.voiceprofile.IosVoiceProfile
+import com.fersaiyan.cyanbridge.shared.voiceprofile.IosVoiceProfileSettings
 import com.fersaiyan.cyanbridge.shared.ble.IosMemoMindBleTransport
 import com.fersaiyan.cyanbridge.shared.ble.IosTuneBudsSession
 import com.fersaiyan.cyanbridge.shared.ble.VendorGlassesMode
@@ -317,6 +319,8 @@ internal class IosAppController {
                 ),
             )
         }
+        // Settings ▸ Voice profile, when the host registered the LiteRT bridge that runs the speaker model.
+        SharedSettingsHooks.voiceProfile = IosVoiceProfileSettings.takeIf { IosVoiceProfile.available }
         SharedSettingsHooks.platform = IosSettingsPlatform(
             chatRepository = chatRepository,
             notesRepository = notesRepository,

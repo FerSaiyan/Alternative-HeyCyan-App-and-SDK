@@ -12,4 +12,9 @@
     <string name="fw_offer_failed_title">Обновление не завершено</string>
     <string name="fw_offer_failed_body">Обновление не завершилось. Держите очки заряженными и рядом с телефоном, затем подключите их снова, чтобы повторить.</string>
     <string name="fw_offer_ok">ОК</string>
+    <string name="fw_offer_sent_title">Обновление отправлено</string>
+    <string name="fw_offer_sent_body">Очки получили обновление и перезагружаются. CyanBridge подтвердит новую версию, когда они снова подключатся.</string>
+    <string name="fw_offer_battery_title">Сначала зарядите очки</string>
+    <string name="fw_offer_battery_body">Заряд очков: %1$d%%. Для обновления нужно не меньше %2$d%%. CyanBridge предложит обновление снова, когда заряда будет достаточно.</string>
+    <string name="fw_offer_battery_unknown_body">CyanBridge не удалось узнать заряд очков. Для обновления нужно не меньше %1$d%%. CyanBridge предложит обновление снова, когда заряда будет достаточно.</string>
 </resources>

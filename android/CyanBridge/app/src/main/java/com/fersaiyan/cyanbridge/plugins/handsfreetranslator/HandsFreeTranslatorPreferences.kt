@@ -30,6 +30,9 @@ object HandsFreeTranslatorPreferences {
         HandsFreeTranslator.autoDetect[context] = autoDetect
     }
 
+    /** "Two-way conversation" (default off): the wearer's own phrases go to the other person on the loudspeaker. */
+    fun isTwoWay(context: Context): Boolean = HandsFreeTranslator.twoWay[context]
+
     fun isSpeakTranslation(context: Context): Boolean = HandsFreeTranslator.speakTranslation[context]
 
     fun setSpeakTranslation(context: Context, speak: Boolean) {

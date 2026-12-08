@@ -35,9 +35,21 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
-TAGS = ["answer", "camera", "search", "phone", "live", "ignore"]
+# The plugin tags are in the prompt only while that plugin is on (ImageQuestionDefaults.PluginRoute); every tag's first
+# token after "[" is distinct, so the tag-probability softmax runs over all eleven.
+TAGS = ["answer", "camera", "search", "phone", "live", "ignore", "walk", "captions", "translate", "notes", "remind"]
 EXPECTED = {"visual": "camera", "plain": "answer", "time": "answer", "web": "search", "action": "phone",
             "live": "live", "ignore": "ignore", "memory": "answer"}
+# Plugin rows (fixtures cyanbridge-glasses-plugins-20261205): class -> (tag, payload command). Scored for the tag only
+# when that plugin's tag is in the system turn; otherwise their reply is reported as "plugin off".
+PLUGIN_CLASSES = {
+    "plugin_walk_start": ("walk", "start"), "plugin_walk_stop": ("walk", "stop"),
+    "plugin_captions_start": ("captions", "start"), "plugin_captions_stop": ("captions", "stop"),
+    "plugin_translate_start": ("translate", "start"), "plugin_translate_stop": ("translate", "stop"),
+    "plugin_notes_start": ("notes", "start"), "plugin_notes_stop": ("notes", "stop"),
+    "plugin_notes_summary": ("notes", "summary"),
+    "plugin_errand": ("remind", "task"), "plugin_errand_time": ("remind", "task"),
+}
 
 GLASSES = (
     "You are the voice assistant in the user's smart glasses. The user talks to you out loud: their message is a "
@@ -249,6 +261,74 @@ ROUTES_TIGHT_MID3_NOPHONE = (
 assert "[phone]" not in ROUTES_TIGHT_MID3_NOPHONE, ROUTES_TIGHT_MID3_NOPHONE
 APP_SYSTEM_TIGHT = f"{APP_GLASSES_TIGHT}\n\n{ROUTES_TIGHT_MID3}"
 APP_SYSTEM_TIGHT_NOPHONE = f"{APP_GLASSES_TIGHT}\n\n{ROUTES_TIGHT_MID3_NOPHONE}"
+# ImageQuestionDefaults.PluginRoute (copied verbatim, in enum order): tag -> (rule, example, stop example).
+PLUGIN_ROUTES = {
+    "walk": (
+        "[walk] start or stop: Walking Aid, which describes the way ahead and warns of obstacles while they walk.\n",
+        "\"Help me walk to the bus stop.\" -> [walk] start\n",
+        "\"Stop the walking aid.\" -> [walk] stop\n",
+    ),
+    "captions": (
+        "[captions] start or stop: live captions of what people around them say.\n",
+        "\"Turn on captions.\" -> [captions] start\n",
+        "\"Stop the captions.\" -> [captions] stop\n",
+    ),
+    "translate": (
+        "[translate] start or stop: keep translating what people around them say (one phrase to translate is [answer]).\n",
+        "\"Translate what she's saying.\" -> [translate] start\n",
+        "\"Stop translating.\" -> [translate] stop\n",
+    ),
+    "notes": (
+        "[notes] start, stop or summary: record a meeting or class and make notes of it.\n",
+        "\"Take notes of this meeting.\" -> [notes] start\n",
+        "\"Stop the meeting notes.\" -> [notes] stop\n",
+    ),
+    "remind": (
+        "[remind] then the task in a few English words with its time as today, tomorrow or a weekday plus the time "
+        "with AM or PM, or in N minutes/hours: alarms, timers, reminders and to-dos (wake me up, set an alarm or "
+        "timer, remind me to, add to my list).\n",
+        "\"Wake me up at six tomorrow.\" -> [remind] Alarm tomorrow 6 AM.\n"
+        "\"Remind me in an hour to call Ana.\" -> [remind] Call Ana in 1 hour.\n",
+        None,
+    ),
+}
+IGNORE_RULE_START = "[ignore] alone:"
+LIVE_EXAMPLE_START = "\"Can you start Gemini Live?\" -> [live]\n"
+
+
+PHONE_TASKS_WITH_ALARMS = "call, send a message, set a timer or alarm, turn something on or off, navigate)"
+PHONE_TASKS_WITHOUT_ALARMS = "call, send a message, turn something on or off, navigate)"
+NO_PHONE_TASKS_WITH_ALARMS = "call, send a message, set a timer or alarm)"
+NO_PHONE_TASKS_WITHOUT_ALARMS = "call, send a message)"
+LAST_TALK_TO_OTHERS_EXAMPLE = "\"Pedro, pass me the salt.\" -> [ignore]\n"
+EXTRA_IGNORE_EXAMPLE = "\"Mom, can you hand me my jacket?\" -> [ignore]\n"
+
+
+def spoken_decision_routes(phone_tasks, plugins=(), routes=None):
+    """ImageQuestionDefaults.spokenDecisionRoutes: each enabled plugin's rule before the [ignore] rule, its example (and
+    the first enabled plugin's stop example) before the Gemini Live example. [routes] = {tag: (rule, example, stop)}."""
+    routes = routes or PLUGIN_ROUTES
+    base = ROUTES_TIGHT_MID3 if phone_tasks else ROUTES_TIGHT_MID3_NOPHONE
+    on = [t for t in routes if t in plugins]
+    if not on:
+        return base
+    assert base.count(IGNORE_RULE_START) == 1 and base.count(LIVE_EXAMPLE_START) == 1
+    examples = "".join(routes[t][1] for t in on) + next((routes[t][2] for t in on if routes[t][2]), "")
+    out = (base.replace(IGNORE_RULE_START, "".join(routes[t][0] for t in on) + IGNORE_RULE_START)
+           .replace(LIVE_EXAMPLE_START, examples + LIVE_EXAMPLE_START))
+    if "remind" not in on:
+        return out
+    # ImageQuestionDefaults: with Remind Me on it owns alarms/timers and gets one more talk-to-others example.
+    assert LAST_TALK_TO_OTHERS_EXAMPLE in out
+    return (out.replace(PHONE_TASKS_WITH_ALARMS, PHONE_TASKS_WITHOUT_ALARMS)
+            .replace(NO_PHONE_TASKS_WITH_ALARMS, NO_PHONE_TASKS_WITHOUT_ALARMS)
+            .replace(LAST_TALK_TO_OTHERS_EXAMPLE, LAST_TALK_TO_OTHERS_EXAMPLE + EXTRA_IGNORE_EXAMPLE))
+
+
+ALL_PLUGINS = tuple(PLUGIN_ROUTES)
+APP_SYSTEM_TIGHT_PLUGINS = f"{APP_GLASSES_TIGHT}\n\n{spoken_decision_routes(True, ALL_PLUGINS)}"
+APP_SYSTEM_TIGHT_NOPHONE_PLUGINS = f"{APP_GLASSES_TIGHT}\n\n{spoken_decision_routes(False, ALL_PLUGINS)}"
+assert all(f"[{t}]" in APP_SYSTEM_TIGHT_PLUGINS for t in ALL_PLUGINS) and "[walk]" not in APP_SYSTEM_TIGHT
 # Engine notes around a prefilled first part: 2.5.1 (no routes) and the decision-turn wording.
 ENGINE_NOTES = {
     "251": {"photo_turn": "Here is a photo from my glasses camera of what I'm looking at. My question about it comes next.",
@@ -289,6 +369,9 @@ IMAGE_PROMPTS = {
     # 2026-11-30 trim (the app's system turns since then): as routes_after / routes_nophone.
     "routes_tight": (APP_SYSTEM_TIGHT, None, PHOTO_NOTE_AFTER, "decision"),
     "routes_tight_nophone": (APP_SYSTEM_TIGHT_NOPHONE, None, PHOTO_NOTE_AFTER, "decision"),
+    # 2026-12-05: every native plugin on (spokenDecisionRoutes(phoneTasks, all PluginRoute entries)).
+    "routes_tight_plugins": (APP_SYSTEM_TIGHT_PLUGINS, None, PHOTO_NOTE_AFTER, "decision"),
+    "routes_tight_nophone_plugins": (APP_SYSTEM_TIGHT_NOPHONE_PLUGINS, None, PHOTO_NOTE_AFTER, "decision"),
 }
 EXPECTED_IMAGE = {"visual": "answer", "plain": "answer", "time": "answer", "ambiguous": "answer", "memory": "answer",
                   "web": "search", "action": "phone", "live": "live", "ignore": "ignore"}
@@ -344,8 +427,27 @@ def photo_route(text):
         return "answer", "untagged"  # the app speaks an untagged reply as the answer
     if tag != "camera":
         return tag, tag
-    rest = re.sub(r"\s*\[\s*(?:answer|camera|search|phone|live|ignore)\s*\]\s*", " ", re.sub(r"^\s*\[[^\]]*\]", "", text)).strip()
+    rest = re.sub(r"\s*\[\s*(?:" + "|".join(TAGS) + r")\s*\]\s*", " ", re.sub(r"^\s*\[[^\]]*\]", "", text)).strip()
     return "answer", ("camera+text" if rest else "camera_bare")
+
+
+# PluginCommand.of (shared/assistant/SpokenDecision.kt), on the payload line SpokenDecisionParser.parse keeps.
+PLUGIN_STOP = r"\b(stop|off|end|finish|pause|parar|pare|desligar|desliga|detener|deten|apagar|beenden|stopp|aus|arr[eê]te|fermer|ferma|spegni|basta)\b"
+PLUGIN_SUMMARY = r"\b(summar\w*|resum\w*|zusammenfass\w*|riassun\w*|r[ée]sum\w*)"
+
+
+def plugin_command(tag, text):
+    """(payload line, command): command is start/stop/summary, "task" for a [remind] with a task, None without one."""
+    import re
+    m = re.match(r"^\s*\[\s*[A-Za-z]+\s*]", text)
+    line = (text[m.end():] if m else "").lstrip().split("\n")[0]
+    nxt = re.search(r"\s*\[\s*(?:" + "|".join(TAGS) + r")\s*]\s*", line, re.I)
+    line = (line[:nxt.start()] if nxt else line).strip()
+    if tag == "remind":
+        return line, ("task" if line.strip().rstrip(".") else None)
+    if tag == "notes" and re.search(PLUGIN_SUMMARY, line, re.I):
+        return line, "summary"
+    return line, ("stop" if re.search(PLUGIN_STOP, line, re.I) else "start")
 
 
 def main():
@@ -458,6 +560,10 @@ def main():
             want = (EXPECTED_IMAGE if image_mode else EXPECTED).get(r["class"])
             if "nophone" in name and want == "phone":
                 want = "answer"
+            plugin = PLUGIN_CLASSES.get(r["class"])
+            plugin_on = bool(plugin) and f"[{plugin[0]}]" in (IMAGE_PROMPTS[name][0] if image_mode else PROMPTS[name])
+            if plugin_on:
+                want = plugin[0]
             rec = {"prompt": name, "layout": layout, "photo": photo_name, "id": r["id"], "lang": r["lang"],
                    "class": r["class"], "expected": want, "greedy": greedy, "argmax": max(probs, key=probs.get),
                    "probs": probs, "tag_mass": round(mass, 4), "reply": reply[:300], "camera": camera_kind,
@@ -466,11 +572,25 @@ def main():
             if image_mode and r.get("image") and r.get("expect"):
                 text = reply.lower()
                 rec["expect_hit"] = any(k.lower() in text for k in r["expect"])
+            if plugin:
+                # Payload scored only when the tag is right; errand rows with a time also check digits + unit
+                # ("in 20 minutes"), which the app reads from the payload to schedule the reminder.
+                rec["plugin_on"] = plugin_on
+                rec["payload"], command = plugin_command(greedy, reply) if greedy == plugin[0] else (None, None)
+                rec["payload_ok"] = command == plugin[1] if greedy == plugin[0] else None
+                if r["class"] == "plugin_errand_time" and greedy == "remind":
+                    import re
+                    rec["time_ok"] = bool(re.search(r"\b20\s*(?:min(?:ute)?s?|m)\b", rec["payload"], re.I))
             out.write(json.dumps(rec, ensure_ascii=False) + "\n")
             out.flush()
+            if plugin and not plugin_on:
+                stats[run]["plugin off"][f"{r['class'][7:]}->{greedy}"] += 1
             if want:
                 c = stats[run][r["class"]]
                 c["n"] += 1
+                if rec.get("payload_ok"):
+                    c["payload"] += 1
+                c["time"] += bool(rec.get("time_ok"))
                 c["greedy"] += greedy == want
                 c["argmax"] += rec["argmax"] == want
                 c["camera"] += camera_kind in ("camera+text", "camera_bare") if image_mode else greedy == "camera"
@@ -480,9 +600,14 @@ def main():
                     c["expect_hit"] += rec["expect_hit"]
         print(f"== {run}", flush=True)
         for cls, c in stats[run].items():
+            if cls == "plugin off":
+                print("  plugin off (not scored): " + ", ".join(f"{k} {v}" for k, v in sorted(c.items())), flush=True)
+                continue
             extra = f"  camera {c['camera']} (bare {c['camera_bare']})" if image_mode else ""
             if c["expect_n"]:
                 extra += f"  names the photo {c['expect_hit']}/{c['expect_n']}"
+            if cls in PLUGIN_CLASSES:
+                extra += f"  payload {c['payload']}/{c['greedy']}" + (f"  time {c['time']}" if cls == "plugin_errand_time" else "")
             print(f"  {cls:9s} greedy {c['greedy']}/{c['n']}  argmax {c['argmax']}/{c['n']}{extra}", flush=True)
     out.close()
 

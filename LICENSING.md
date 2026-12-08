@@ -41,6 +41,9 @@ Third-party material stays under its upstream license. For example:
 - the MoYoung SDK is GPL-3.0;
 - the trimmed LibVLC AAR is LGPL (see
   `android/CyanBridge/third_party/libvlc-trim/` for its sources and recipe);
+- the on-device LiteRT-LM runtime is Apache-2.0 (Google LLC), modified by
+  CyanBridge and shipped from a pinned release asset (patches and build script in
+  `android/CyanBridge/third_party/litert-lm-cyanbridge/`);
 - Meta DAT is governed by Meta's developer terms;
 - HeyCyan/QCSDK vendor binaries and documentation are outside the root
   Apache-2.0 grant;

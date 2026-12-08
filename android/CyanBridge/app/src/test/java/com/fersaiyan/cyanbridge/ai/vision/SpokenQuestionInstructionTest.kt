@@ -26,4 +26,47 @@ class SpokenQuestionInstructionTest {
         assertTrue("say in one short sentence that you can't control their phone" in none)
         assertTrue("-> [answer] Sorry, I can't control your phone." in none)
     }
+
+    @Test fun `plugin tags join the route list only while their plugin is on, in a fixed order`() {
+        val base = ImageQuestionDefaults.spokenDecisionRoutes(phoneTasks = true)
+        assertTrue(ImageQuestionDefaults.spokenDecisionRoutes(phoneTasks = true, plugins = emptySet()) == base)
+        for (tag in listOf("[walk]", "[captions]", "[translate]", "[notes]", "[remind]")) assertFalse(tag, tag in base)
+
+        val all = ImageQuestionDefaults.PluginRoute.entries.toSet()
+        val withAll = ImageQuestionDefaults.spokenDecisionRoutes(phoneTasks = true, plugins = all)
+        // Rules before [ignore], examples before the Live examples, one stop example (the first plugin's).
+        assertTrue(withAll.indexOf("[remind] then the task") < withAll.indexOf("[ignore] alone:"))
+        assertTrue(withAll.indexOf("-> [walk] start") < withAll.indexOf("\"Can you start Gemini Live?\""))
+        assertTrue("\"Stop the walking aid.\" -> [walk] stop" in withAll)
+        assertFalse("-> [captions] stop" in withAll)
+        // Same set, same text: one prefill-cache key per setup.
+        val reversed = ImageQuestionDefaults.spokenDecisionRoutes(phoneTasks = true, plugins = all.reversed().toCollection(LinkedHashSet()))
+        assertTrue(reversed == withAll)
+
+        val captionsOnly = ImageQuestionDefaults.spokenDecisionRoutes(phoneTasks = false, plugins = setOf(ImageQuestionDefaults.PluginRoute.CAPTIONS))
+        assertTrue("[captions] start or stop" in captionsOnly && "\"Stop the captions.\" -> [captions] stop" in captionsOnly)
+        assertFalse("[walk]" in captionsOnly || "[phone]" in captionsOnly)
+    }
+
+    @Test fun `with Remind Me on it owns alarms and timers, and talk-to-others gets one more ignore example`() {
+        val remind = setOf(ImageQuestionDefaults.PluginRoute.REMIND)
+        val withPhone = ImageQuestionDefaults.spokenDecisionRoutes(true, remind)
+        assertTrue("\"Wake me up at six tomorrow.\" -> [remind] Alarm tomorrow 6 AM." in withPhone)
+        assertFalse("set a timer or alarm" in withPhone)
+        assertTrue("\"Mom, can you hand me my jacket?\" -> [ignore]" in withPhone)
+        val noPhone = ImageQuestionDefaults.spokenDecisionRoutes(false, ImageQuestionDefaults.PluginRoute.entries.toSet())
+        assertFalse("[phone]" in noPhone)
+        assertFalse("set a timer or alarm" in noPhone)
+        // Without Remind Me, [phone] keeps alarms.
+        assertTrue("set a timer or alarm" in ImageQuestionDefaults.spokenDecisionRoutes(true, setOf(ImageQuestionDefaults.PluginRoute.WALK)))
+    }
+
+    @Test fun `the running line names running plugins in a fixed order and never errands`() {
+        assertTrue(ImageQuestionDefaults.runningPluginsInstruction(emptySet()) == null)
+        assertTrue(ImageQuestionDefaults.runningPluginsInstruction(setOf(ImageQuestionDefaults.PluginRoute.REMIND)) == null)
+        val line = ImageQuestionDefaults.runningPluginsInstruction(
+            listOf(ImageQuestionDefaults.PluginRoute.TRANSLATE, ImageQuestionDefaults.PluginRoute.WALK),
+        )
+        assertTrue(line, line == "Running now: Walking Aid, translation.")
+    }
 }

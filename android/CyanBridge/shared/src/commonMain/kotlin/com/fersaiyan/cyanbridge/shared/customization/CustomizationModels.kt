@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.customization
 
+import com.fersaiyan.cyanbridge.shared.devices.GlassesIdentity
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -39,11 +40,17 @@ data class GlassesFirmwareInfo(
      * the build is tied to it. Null when the glasses did not report it: then no request is sent.
      */
     val unitMac: String? = null,
+    /**
+     * What the glasses reported about their model (model code, model string, camera chip). The service
+     * matches the base firmware on the model code, so one model's build never goes to another.
+     */
+    val identity: GlassesIdentity = GlassesIdentity(),
 ) {
     val label: String
         get() = buildString {
             append(family.label)
             if (model.isNotBlank() && !model.equals(family.label, ignoreCase = true)) append(" ").append(model)
+            identity.deviceModelCode?.takeUnless { it.equals(model, ignoreCase = true) }?.let { append(" (").append(it).append(")") }
             append(" · BLE ").append(bleFirmwareVersion)
             wifiFirmwareVersion?.takeIf { it.isNotBlank() }?.let { append(" · Wi-Fi ").append(it) }
         }
@@ -313,6 +320,11 @@ object CustomizationJson {
         put("ble_firmware_version", g.bleFirmwareVersion)
         g.wifiHardwareVersion?.takeIf { it.isNotBlank() }?.let { put("wifi_hardware_version", it) }
         g.wifiFirmwareVersion?.takeIf { it.isNotBlank() }?.let { put("wifi_firmware_version", it) }
+        // Only what the glasses reported; an unknown field is left out (the service reads it as null).
+        g.identity.deviceModelCode?.let { put("device_model_code", it) }
+        g.identity.modelString?.let { put("model_string", it) }
+        g.identity.cameraVersion?.let { put("camera_version", it) }
+        g.identity.coprocessor?.let { put("coprocessor", it) }
         if (request.wakePhrase != null) {
             put("wake_phrase", request.wakePhrase)
             put("wake_language", request.wakeLanguage)

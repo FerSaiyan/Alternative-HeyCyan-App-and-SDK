@@ -75,6 +75,8 @@ data class VoiceEnrollmentUiState(
     val message: VoiceEnrollmentMessage? = null,
     /** Platform error text shown with [VoiceEnrollmentMessage.ERROR]. */
     val errorDetail: String? = null,
+    /** Android: questions sent to Tasker or the phone assistant are not checked; said under the description. */
+    val unfilteredRoutesNote: Boolean = false,
 )
 
 const val VOICE_ENROLLMENT_PHRASE_COUNT = 3
@@ -151,6 +153,11 @@ fun VoiceEnrollmentScreen(
                 Spacer(Modifier.height(8.dp))
                 Text(stringResource(Res.string.voice_enroll_desc), style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                if (state.unfilteredRoutesNote) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(stringResource(Res.string.settings_voice_filter_unfiltered), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                }
                 if (!done) {
                     Spacer(Modifier.height(16.dp))
                     PhraseIndicators(state, onSelectPhrase)

@@ -82,6 +82,18 @@ object DeviceProfileStore {
         if (preferred) pref[context] = true else pref.remove(context)
     }
 
+    /** The phone has joined the selected glasses' hotspot before (see AppPrefs.DeviceProfile.hotspotJoinApproved). */
+    fun isHotspotJoinApprovedSelected(context: Context): Boolean {
+        val profile = loadLastSelected(context) ?: return false
+        return Profile.hotspotJoinApproved[macKey(profile.macAddress)][context]
+    }
+
+    /** Remembers that the phone joined the selected glasses' hotspot (Android keeps the user's approval). */
+    fun setHotspotJoinApprovedSelected(context: Context) {
+        val profile = loadLastSelected(context) ?: return
+        Profile.hotspotJoinApproved[macKey(profile.macAddress)][context] = true
+    }
+
     /** The selected glasses are HeyCyan-protocol glasses in AQC mode. */
     fun isAqcModeSelected(context: Context): Boolean {
         val profile = loadLastSelected(context) ?: return false

@@ -18,12 +18,16 @@ class GlassesAssistantTest {
         val events = mutableListOf<String>()
         val saved = mutableListOf<Triple<String, String, Boolean>>()
         var heard: suspend () -> String? = { "what is this" }
+        /** Set to simulate the voice-profile check; null keeps the default (text or silence). */
+        var checked: (suspend () -> HeardQuestion)? = null
         var reply: suspend (String) -> String = { "an answer" }
     }
 
     private fun TestScope.assistant(recorder: Recorder): GlassesAssistant {
         val voice = object : AssistantVoice {
             override suspend fun listen(initialTimeoutMs: Long): String? = recorder.heard()
+            override suspend fun listenChecked(initialTimeoutMs: Long, flow: String): HeardQuestion =
+                recorder.checked?.invoke() ?: super.listenChecked(initialTimeoutMs, flow)
             override fun stopSpeaking() { recorder.events += "stop speaking" }
             override fun say(text: String) { recorder.events += "say $text" }
             override fun waitCue() = "wait"
@@ -95,6 +99,26 @@ class GlassesAssistantTest {
         advanceUntilIdle()
 
         assertEquals(listOf(Triple("📷 describe", "an answer", true)), recorder.saved)
+    }
+
+    @Test
+    fun anotherVoiceHearsTheNoticeAndNothingIsAnsweredOrSaved() = runTest {
+        val recorder = Recorder().apply {
+            checked = { HeardQuestion.NotWearer("Not your voice.") }
+            reply = { error("no model call for another voice") }
+        }
+        val assistant = assistant(recorder)
+        assistant.askByVoice()
+        advanceUntilIdle()
+        assistant.askAboutPhoto(byteArrayOf(4))
+        advanceUntilIdle()
+
+        assertTrue(recorder.saved.isEmpty())
+        assertEquals(2, recorder.events.count { it == "speak Not your voice." })
+        assertEquals(2, recorder.events.count { it == "glasses released" })
+        assertTrue("glasses thinking" !in recorder.events)
+        val order = recorder.events
+        assertTrue(order.indexOf("speech done") < order.indexOf("release audio"))
     }
 
     @Test

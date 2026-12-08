@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Spoken replies to SMART plugin voice commands (PluginVoiceCommands). -->
+<resources>
+    <string name="plugin_voice_name_walk">걷기 보조</string>
+    <string name="plugin_voice_name_captions">자막</string>
+    <string name="plugin_voice_name_translate">번역기</string>
+    <string name="plugin_voice_name_notes">회의 노트</string>
+    <string name="plugin_voice_name_errand">리마인더</string>
+    <string name="plugin_voice_started">%1$s 켰어요.</string>
+    <string name="plugin_voice_stopped">%1$s 껐어요.</string>
+    <string name="plugin_voice_already_on">%1$s 이미 켜져 있어요.</string>
+    <string name="plugin_voice_turn_on_first">먼저 플러그인에서 %1$s 켜 주세요.</string>
+    <string name="plugin_voice_unsupported">%1$s 이 안경에서 작동하지 않아요.</string>
+    <string name="plugin_voice_needs_mic">CyanBridge를 열고 %1$s에 마이크를 허용해 주세요.</string>
+    <string name="plugin_voice_finish_setup">CyanBridge에서 %1$s 한 번 열어 설정을 마쳐 주세요.</string>
+    <string name="plugin_voice_failed">죄송해요, %1$s 시작되지 않았어요.</string>
+    <string name="plugin_voice_no_task">할 일을 못 알아들었어요. 다시 말해 주세요.</string>
+    <string name="plugin_voice_notes_summary">회의 노트를 만들고 있어요.</string>
+    <string name="plugin_voice_task_added">목록에 추가했어요: %1$s.</string>
+    <string name="plugin_voice_reminder_set">알림을 설정했어요: %1$s.</string>
+    <string name="plugin_remind_me_name">리마인더</string>
+    <string name="plugin_remind_me_description">안경 질문으로 알람, 타이머, 알림, 할 일을 설정해요. 알람과 타이머는 시계 앱으로 가요. Tasker가 필요 없어요.</string>
+    <string name="plugin_remind_me_help">안경에 질문할 때 할 일, “오후 6시에 … 알려줘”, “7시에 깨워 줘” 또는 “10분 타이머”라고 말하세요. 알람과 타이머는 시계 앱으로 가고, 알림은 안경에서 읽어 주거나 캘린더에 추가돼요.</string>
+    <string name="plugin_remind_me_list_title">내 목록</string>
+    <string name="plugin_remind_me_list_empty">아직 없어요. 안경에 물어보세요: “우유 사라고 알려줘.”</string>
+    <string name="plugin_remind_me_list_reminder">%1$s · %2$s</string>
+    <string name="plugin_remind_me_delete">삭제</string>
+    <string name="plugin_remind_me_channel_description">안경 질문으로 설정한 알림</string>
+    <string name="plugin_remind_me_spoken_reminder">알림: %1$s.</string>
+    <string name="plugin_keep_running_label">내가 멈출 때까지 계속</string>
+    <string name="plugin_keep_running_on_hint">켜짐: 멈출 때까지 계속 실행돼요 (알림의 중지 또는 “멈춰”라고 말하기).</string>
+    <string name="plugin_keep_running_off_hint">꺼짐: %1$d분 후 저절로 멈춰요.</string>
+    <string name="plugin_session_stops_at">%1$s에 멈춤</string>
+    <string name="plugin_session_until_stopped">멈출 때까지 실행</string>
+    <string name="plugin_session_auto_stopped">%1$s %2$d분 후에 멈췄어요.</string>
+    <string name="plugin_voice_alarm_set">%1$s 알람을 맞췄어요.</string>
+    <string name="plugin_voice_alarm_tap">휴대폰 알림을 눌러 %1$s 알람을 맞춰 주세요.</string>
+    <string name="plugin_voice_timer_set">%1$d분 타이머를 시작했어요.</string>
+    <string name="plugin_voice_timer_tap">휴대폰 알림을 눌러 %1$d분 타이머를 시작해 주세요.</string>
+    <string name="plugin_voice_reminder_calendar">캘린더에 추가했어요: %1$s, %2$s.</string>
+    <string name="plugin_voice_reminder_at">알림을 설정했어요: %1$s, %2$s.</string>
+    <string name="plugin_remind_me_tap_alarm">눌러서 %1$s 알람 맞추기</string>
+    <string name="plugin_remind_me_tap_timer">눌러서 타이머 시작</string>
+    <string name="plugin_remind_me_save_to">시간이 있는 알림 저장 위치</string>
+    <string name="plugin_remind_me_target_app">CyanBridge (안경에서 읽어 줌)</string>
+    <string name="plugin_remind_me_target_calendar">내 캘린더</string>
+    <string name="plugin_remind_me_no_calendar">일정을 추가할 수 있는 캘린더가 없어요.</string>
+    <string name="plugin_remind_me_exact_label">정확한 시간에 알림</string>
+    <string name="plugin_remind_me_exact_off">Android가 몇 분 늦출 수 있어요. 눌러서 ‘알람 및 리마인더’를 허용하세요.</string>
+    <string name="plugin_remind_me_exact_on">허용됨: 알림이 제시간에 울려요.</string>
+    <string name="plugin_paused_for_question">안경 질문 중 일시 정지됨</string>
+</resources>

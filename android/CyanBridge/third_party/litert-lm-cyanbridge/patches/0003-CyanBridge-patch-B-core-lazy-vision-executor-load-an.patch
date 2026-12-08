@@ -1,0 +1,219 @@
+From 2e6586ef5ac492448e2fac632bbcea0b6bb9d3fc Mon Sep 17 00:00:00 2001
+From: FerSaiyan <fernandotezuka@usp.br>
+Date: Mon, 7 Dec 2026 11:42:50 -0300
+Subject: [PATCH 3/6] CyanBridge patch B (core): lazy vision executor load and
+ release
+
+- ResourceManager::AcquireVisionExecutor() loads the vision executor on first
+  use if it is not loaded (a session created without vision, or after a
+  release) instead of failing.
+- ResourceManager/ExecutionManager/Engine::ReleaseVisionExecutor() destroys
+  the vision executor (waits for a running encode); IsVisionExecutorLoaded().
+---
+ runtime/core/engine_advanced_impl.cc          |  8 ++++
+ runtime/engine/engine.h                       | 13 +++++
+ .../resource_management/execution_manager.h   | 11 +++++
+ .../resource_management/resource_manager.cc   | 48 ++++++++++++++++---
+ .../resource_management/resource_manager.h    | 11 +++++
+ .../serial_execution_manager.h                |  8 ++++
+ .../threaded_execution_manager.h              |  8 ++++
+ 7 files changed, 100 insertions(+), 7 deletions(-)
+
+diff --git a/runtime/core/engine_advanced_impl.cc b/runtime/core/engine_advanced_impl.cc
+index d15efaa2..c600602f 100644
+--- a/runtime/core/engine_advanced_impl.cc
++++ b/runtime/core/engine_advanced_impl.cc
+@@ -346,6 +346,14 @@ class EngineAdvancedImpl : public Engine {
+         enable_metal_residency_set);
+   }
+ 
++  absl::StatusOr<bool> ReleaseVisionExecutor() override {
++    return execution_manager_->ReleaseVisionExecutor();
++  }
++
++  absl::StatusOr<bool> IsVisionExecutorLoaded() override {
++    return execution_manager_->IsVisionExecutorLoaded();
++  }
++
+   absl::StatusOr<const ::litert::Environment*> GetEnvironment() const override {
+     if (owned_env_ == nullptr) {
+       return absl::NotFoundError("LiteRT environment is not available.");
+diff --git a/runtime/engine/engine.h b/runtime/engine/engine.h
+index 19ee3033..86db8064 100644
+--- a/runtime/engine/engine.h
++++ b/runtime/engine/engine.h
+@@ -451,6 +451,19 @@ class EngineT {
+         "UpdateGpuEnableMetalResidencySet not implemented.");
+   }
+ 
++  // CyanBridge patch: releases the vision executor (the vision encoder and
++  // adapter compiled models and their buffers) to save memory. Sessions keep
++  // working: the next image input loads it again. Waits for a running vision
++  // encode to finish. Returns whether it was loaded.
++  virtual absl::StatusOr<bool> ReleaseVisionExecutor() {
++    return absl::UnimplementedError("ReleaseVisionExecutor not implemented.");
++  }
++
++  // CyanBridge patch: returns whether the vision executor is loaded.
++  virtual absl::StatusOr<bool> IsVisionExecutorLoaded() {
++    return absl::UnimplementedError("IsVisionExecutorLoaded not implemented.");
++  }
++
+   // Returns the LiteRT environment managed by the engine.
+   // The returned pointer is non-owning and guaranteed valid for the lifetime
+   // of this engine.
+diff --git a/runtime/framework/resource_management/execution_manager.h b/runtime/framework/resource_management/execution_manager.h
+index 5b043c03..470f2cb4 100644
+--- a/runtime/framework/resource_management/execution_manager.h
++++ b/runtime/framework/resource_management/execution_manager.h
+@@ -115,6 +115,17 @@ class ExecutionManager {
+         "UpdateGpuEnableMetalResidencySet not implemented.");
+   }
+ 
++  // CyanBridge patch: releases the vision executor (see
++  // ResourceManager::ReleaseVisionExecutor()). Returns whether it was loaded.
++  virtual absl::StatusOr<bool> ReleaseVisionExecutor() {
++    return absl::UnimplementedError("ReleaseVisionExecutor not implemented.");
++  }
++
++  // CyanBridge patch: returns whether the vision executor is loaded.
++  virtual absl::StatusOr<bool> IsVisionExecutorLoaded() {
++    return absl::UnimplementedError("IsVisionExecutorLoaded not implemented.");
++  }
++
+   // Waits until all tasks are done or the timeout is reached.
+   // Returns:
+   // - OK if all tasks are done.
+diff --git a/runtime/framework/resource_management/resource_manager.cc b/runtime/framework/resource_management/resource_manager.cc
+index df97ff6b..fc35e6c2 100644
+--- a/runtime/framework/resource_management/resource_manager.cc
++++ b/runtime/framework/resource_management/resource_manager.cc
+@@ -27,6 +27,7 @@
+ 
+ #include "absl/base/nullability.h"  // from @com_google_absl
+ #include "absl/container/flat_hash_map.h"  // from @com_google_absl
++#include "absl/log/absl_log.h"  // from @com_google_absl
+ #include "absl/status/status.h"  // from @com_google_absl
+ #include "absl/status/status_macros.h"  // from @com_google_absl
+ #include "absl/status/statusor.h"  // from @com_google_absl
+@@ -888,14 +889,47 @@ absl::Status ResourceManager::TryLoadingVisionExecutor() {
+ 
+ absl::StatusOr<std::unique_ptr<VisionExecutor>>
+ ResourceManager::AcquireVisionExecutor() {
+-  MovableMutexLock lock(&vision_executor_mutex_);
+-  if (vision_executor_ == nullptr) {
+-    return absl::InvalidArgumentError(
+-        "Vision executor should not be null, please TryLoadingVisionExecutor() "
+-        "first.");
++  // CyanBridge patch: lazy (re)load. A session created without vision (or
++  // after ReleaseVisionExecutor()) loads the vision executor on its first image.
++  for (int attempt = 0; attempt < 2; ++attempt) {
++    {
++      MovableMutexLock lock(&vision_executor_mutex_);
++      if (vision_executor_ != nullptr) {
++        return std::make_unique<LockedVisionExecutor>(vision_executor_,
++                                                      std::move(lock));
++      }
++      if (!vision_executor_settings_) {
++        break;
++      }
++    }
++    ABSL_LOG(INFO) << "Loading the vision executor on first use.";
++    ABSL_RETURN_IF_ERROR(TryLoadingVisionExecutor());
++  }
++  return absl::InvalidArgumentError(
++      "Vision executor should not be null, please TryLoadingVisionExecutor() "
++      "first.");
++}
++
++bool ResourceManager::ReleaseVisionExecutor() {
++  std::shared_ptr<VisionExecutor> released;
++  {
++    absl::MutexLock lock(vision_executor_mutex_);
++    released = std::move(vision_executor_);
++    vision_executor_ = nullptr;
++  }
++  // Destroyed outside the lock (LockedVisionExecutor holds the lock while an
++  // encode runs, so nothing uses it here).
++  const bool was_loaded = released != nullptr;
++  released.reset();
++  if (was_loaded) {
++    ABSL_LOG(INFO) << "Released the vision executor.";
+   }
+-  return std::make_unique<LockedVisionExecutor>(vision_executor_,
+-                                                std::move(lock));
++  return was_loaded;
++}
++
++bool ResourceManager::IsVisionExecutorLoaded() {
++  absl::MutexLock lock(vision_executor_mutex_);
++  return vision_executor_ != nullptr;
+ }
+ 
+ absl::Status ResourceManager::TryLoadingAudioExecutor() {
+diff --git a/runtime/framework/resource_management/resource_manager.h b/runtime/framework/resource_management/resource_manager.h
+index 5cf3115d..353a98f1 100644
+--- a/runtime/framework/resource_management/resource_manager.h
++++ b/runtime/framework/resource_management/resource_manager.h
+@@ -137,9 +137,20 @@ class ResourceManager {
+       ABSL_LOCKS_EXCLUDED(vision_executor_mutex_);
+ 
+   // Acquires the vision executor.
++  // CyanBridge patch: loads the vision executor first if it is not loaded
++  // (never loaded because no session enabled vision, or released by
++  // ReleaseVisionExecutor()) and the engine has vision executor settings.
+   absl::StatusOr<std::unique_ptr<VisionExecutor>> AcquireVisionExecutor()
+       ABSL_LOCKS_EXCLUDED(vision_executor_mutex_);
+ 
++  // CyanBridge patch: destroys the vision executor (its compiled models and
++  // buffers) if it is loaded, waiting for a running vision encode to finish.
++  // The next image input loads it again. Returns whether it was loaded.
++  bool ReleaseVisionExecutor() ABSL_LOCKS_EXCLUDED(vision_executor_mutex_);
++
++  // CyanBridge patch: returns whether the vision executor is loaded.
++  bool IsVisionExecutorLoaded() ABSL_LOCKS_EXCLUDED(vision_executor_mutex_);
++
+   // Try to load the audio executor if the audio executor is not loaded.
+   absl::Status TryLoadingAudioExecutor()
+       ABSL_LOCKS_EXCLUDED(audio_executor_mutex_);
+diff --git a/runtime/framework/resource_management/serial_execution_manager.h b/runtime/framework/resource_management/serial_execution_manager.h
+index 87fa1892..c5e048d3 100644
+--- a/runtime/framework/resource_management/serial_execution_manager.h
++++ b/runtime/framework/resource_management/serial_execution_manager.h
+@@ -115,6 +115,14 @@ class SerialExecutionManager : public ExecutionManager {
+   absl::Status UpdateGpuEnableMetalResidencySet(
+       bool enable_metal_residency_set) override;
+ 
++  // CyanBridge patch.
++  absl::StatusOr<bool> ReleaseVisionExecutor() override {
++    return resource_manager_->ReleaseVisionExecutor();
++  }
++  absl::StatusOr<bool> IsVisionExecutorLoaded() override {
++    return resource_manager_->IsVisionExecutorLoaded();
++  }
++
+   // Cancels all tasks in the session with the given session ID.
+   absl::Status CancelAllTasksInSession(SessionId session_id) override;
+ 
+diff --git a/runtime/framework/resource_management/threaded_execution_manager.h b/runtime/framework/resource_management/threaded_execution_manager.h
+index 6f9a5666..45b7b2b1 100644
+--- a/runtime/framework/resource_management/threaded_execution_manager.h
++++ b/runtime/framework/resource_management/threaded_execution_manager.h
+@@ -124,6 +124,14 @@ class ThreadedExecutionManager : public ExecutionManager {
+   absl::Status UpdateGpuEnableMetalResidencySet(
+       bool enable_metal_residency_set) override;
+ 
++  // CyanBridge patch.
++  absl::StatusOr<bool> ReleaseVisionExecutor() override {
++    return resource_manager_->ReleaseVisionExecutor();
++  }
++  absl::StatusOr<bool> IsVisionExecutorLoaded() override {
++    return resource_manager_->IsVisionExecutorLoaded();
++  }
++
+   // Cancels all tasks in the session with the given session ID.
+   absl::Status CancelAllTasksInSession(SessionId session_id) override
+       ABSL_LOCKS_EXCLUDED(session_and_task_lookup_mutex_);
+-- 
+2.34.1
+

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Spoken replies to SMART plugin voice commands (PluginVoiceCommands). -->
+<resources>
+    <string name="plugin_voice_name_walk">Asistente de Caminata</string>
+    <string name="plugin_voice_name_captions">Subtítulos</string>
+    <string name="plugin_voice_name_translate">Traductor</string>
+    <string name="plugin_voice_name_notes">Notas de reuniones</string>
+    <string name="plugin_voice_name_errand">Recuérdame</string>
+    <string name="plugin_voice_started">%1$s: activado.</string>
+    <string name="plugin_voice_stopped">%1$s: desactivado.</string>
+    <string name="plugin_voice_already_on">%1$s ya está activado.</string>
+    <string name="plugin_voice_turn_on_first">Primero activa %1$s en Plugins.</string>
+    <string name="plugin_voice_unsupported">%1$s no funciona con estas gafas.</string>
+    <string name="plugin_voice_needs_mic">Abre CyanBridge y permite el micrófono para %1$s.</string>
+    <string name="plugin_voice_finish_setup">Abre %1$s en CyanBridge una vez para terminar la configuración.</string>
+    <string name="plugin_voice_failed">Lo siento, %1$s no se inició.</string>
+    <string name="plugin_voice_no_task">No entendí la tarea. Dila otra vez, por favor.</string>
+    <string name="plugin_voice_notes_summary">Preparando las notas de la reunión.</string>
+    <string name="plugin_voice_task_added">Añadido a tu lista: %1$s.</string>
+    <string name="plugin_voice_reminder_set">Recordatorio creado: %1$s.</string>
+    <string name="plugin_remind_me_name">Recuérdame</string>
+    <string name="plugin_remind_me_description">Alarmas, temporizadores, recordatorios y tareas desde tus preguntas a las gafas. Las alarmas y temporizadores van a la app Reloj; sin Tasker.</string>
+    <string name="plugin_remind_me_help">En una pregunta a las gafas, di una tarea, “recuérdame a las 6 de la tarde que…”, “despiértame a las 7” o “temporizador de 10 minutos”. Las alarmas y temporizadores van a la app Reloj; los recordatorios se dicen en las gafas o van a tu calendario.</string>
+    <string name="plugin_remind_me_list_title">Tu lista</string>
+    <string name="plugin_remind_me_list_empty">Nada todavía. Pregunta a tus gafas: “recuérdame comprar leche.”</string>
+    <string name="plugin_remind_me_list_reminder">%1$s · %2$s</string>
+    <string name="plugin_remind_me_delete">Eliminar</string>
+    <string name="plugin_remind_me_channel_description">Recordatorios pedidos en una pregunta a las gafas</string>
+    <string name="plugin_remind_me_spoken_reminder">Recordatorio: %1$s.</string>
+    <string name="plugin_keep_running_label">Seguir hasta que lo detenga</string>
+    <string name="plugin_keep_running_on_hint">Activado: funciona hasta que lo detengas (Detener en la notificación, o di “detener”).</string>
+    <string name="plugin_keep_running_off_hint">Desactivado: se detiene solo tras %1$d minutos.</string>
+    <string name="plugin_session_stops_at">Se detiene a las %1$s</string>
+    <string name="plugin_session_until_stopped">Funciona hasta que lo detengas</string>
+    <string name="plugin_session_auto_stopped">%1$s se detuvo tras %2$d minutos.</string>
+    <string name="plugin_voice_alarm_set">Alarma puesta a las %1$s.</string>
+    <string name="plugin_voice_alarm_tap">Toca la notificación del teléfono para poner la alarma de las %1$s.</string>
+    <string name="plugin_voice_timer_set">Temporizador de %1$d minutos iniciado.</string>
+    <string name="plugin_voice_timer_tap">Toca la notificación del teléfono para iniciar el temporizador de %1$d minutos.</string>
+    <string name="plugin_voice_reminder_calendar">Añadido a tu calendario: %1$s, %2$s.</string>
+    <string name="plugin_voice_reminder_at">Recordatorio creado: %1$s, %2$s.</string>
+    <string name="plugin_remind_me_tap_alarm">Toca para poner la alarma de las %1$s</string>
+    <string name="plugin_remind_me_tap_timer">Toca para iniciar el temporizador</string>
+    <string name="plugin_remind_me_save_to">Guardar recordatorios con hora en</string>
+    <string name="plugin_remind_me_target_app">CyanBridge (se dicen en las gafas)</string>
+    <string name="plugin_remind_me_target_calendar">Mi calendario</string>
+    <string name="plugin_remind_me_no_calendar">No se encontró ningún calendario donde añadir eventos.</string>
+    <string name="plugin_remind_me_exact_label">Avisar a la hora exacta</string>
+    <string name="plugin_remind_me_exact_off">Android puede retrasarlos unos minutos. Toca para permitir “Alarmas y recordatorios”.</string>
+    <string name="plugin_remind_me_exact_on">Permitido: los recordatorios suenan a su hora.</string>
+    <string name="plugin_paused_for_question">En pausa durante una pregunta a las gafas</string>
+</resources>

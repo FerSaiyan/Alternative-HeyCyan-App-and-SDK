@@ -164,6 +164,25 @@ fun LocalModelsConfigureScreen(
                 }
             }
 
+            state.weakPhone?.let { weak ->
+                item {
+                    ScreenCard(weak.title) {
+                        SupportingText(weak.text)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().testTag("local_models_weak_phone_cloud"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(weak.cloudLabel)
+                                SupportingText(weak.cloudSummary)
+                            }
+                            Switch(checked = weak.useCloud, onCheckedChange = { onAction(LocalModelsAction.SetWeakPhoneCloud(it)) })
+                        }
+                    }
+                }
+            }
+
             item {
                 ScreenCard("Performance") {
                     val generation = state.generation

@@ -74,4 +74,15 @@
     <string name="voice_profile_delete_title">Удалить голосовой профиль?</string>
     <string name="voice_profile_delete_body">С этого телефона будут удалены записанные фразы и шаблоны вашего голоса.</string>
     <string name="voice_profile_delete_confirm">Удалить</string>
+    <string name="plugin_voices_section">Голоса</string>
+    <string name="plugin_voice_profile_hint">Настройте голосовой профиль, чтобы CyanBridge отличал ваш голос от голосов других людей.</string>
+    <string name="plugin_voice_profile_setup">Настроить голосовой профиль</string>
+    <string name="translator_own_voice_note">Ваш собственный голос не переводится.</string>
+    <string name="captions_own_voice_note">Ваш собственный голос не попадает в субтитры.</string>
+    <string name="translator_two_way">Разговор в обе стороны</string>
+    <string name="translator_two_way_desc">Речь других людей переводится на ваш язык и звучит у вас в ухе. Ваши слова переводятся на их язык и звучат из динамика телефона.</string>
+    <string name="translator_two_way_needs_profile">Нужен голосовой профиль.</string>
+    <string name="translator_two_way_needs_android13">Нужен Android 13 или новее.</string>
+    <string name="translator_two_way_needs_recognizer">Нужно распознавание речи на устройстве для обоих языков.</string>
+    <string name="translator_two_way_needs_language">Выберите их язык (отключите автоопределение).</string>
 </resources>

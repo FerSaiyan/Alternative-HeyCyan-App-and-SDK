@@ -12,4 +12,9 @@
     <string name="fw_offer_failed_title">Update nicht abgeschlossen</string>
     <string name="fw_offer_failed_body">Das Update wurde nicht abgeschlossen. Halten Sie die Brille geladen und in der Nähe Ihres Handys und verbinden Sie sie erneut, um es noch einmal zu versuchen.</string>
     <string name="fw_offer_ok">OK</string>
+    <string name="fw_offer_sent_title">Update gesendet</string>
+    <string name="fw_offer_sent_body">Deine Brille hat das Update erhalten und startet neu. CyanBridge bestätigt die neue Version, sobald sie wieder verbunden ist.</string>
+    <string name="fw_offer_battery_title">Lade zuerst deine Brille</string>
+    <string name="fw_offer_battery_body">Deine Brille hat %1$d%%. Das Update braucht mindestens %2$d%%. CyanBridge bietet es wieder an, sobald der Akku bereit ist.</string>
+    <string name="fw_offer_battery_unknown_body">CyanBridge konnte den Akku deiner Brille nicht lesen. Das Update braucht mindestens %1$d%%. CyanBridge bietet es wieder an, sobald der Akku bereit ist.</string>
 </resources>

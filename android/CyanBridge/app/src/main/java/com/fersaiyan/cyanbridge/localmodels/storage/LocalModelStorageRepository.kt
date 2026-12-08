@@ -97,6 +97,8 @@ object LocalModelStorageRepository {
             setSelectedModelId(context, current.firstOrNull()?.id)
         }
         runCatching { File(model.absolutePath).delete() }
+        // Its LiteRT-LM caches (up to ~1 GB) would never be read again.
+        runCatching { com.fersaiyan.cyanbridge.localmodels.engine.LiteRtCacheFiles.deleteFor(context, File(model.absolutePath).name) }
         LocalModelProjectorStore.remove(context, model.id)
         // A new download of this model is prepared again before questions use it.
         LocalModelRegistry.preparedVersion[model.id].remove(context)

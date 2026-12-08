@@ -45,6 +45,7 @@ class LiveCaptionRelayStore {
                         .put("sourceLanguage", caption.sourceLanguage)
                         .put("targetLanguage", caption.targetLanguage ?: JSONObject.NULL)
                         .put("confidence", caption.confidence.toDouble())
+                        .put("speaker", caption.speaker ?: JSONObject.NULL)
                 )
             }
             PluginPrefs.LiveCaptionRelayStore.captionsJson[context] = arr.toString()
@@ -73,6 +74,7 @@ class LiveCaptionRelayStore {
                         sourceLanguage = obj.optString("sourceLanguage", "en"),
                         targetLanguage = obj.optString("targetLanguage").takeIf { it.isNotBlank() },
                         confidence = obj.optDouble("confidence", 0.8).toFloat(),
+                        speaker = obj.optString("speaker").takeIf { it == "you" || it == "other" },
                     )
                     if (caption.originalText.isNotBlank()) {
                         captions.add(caption)

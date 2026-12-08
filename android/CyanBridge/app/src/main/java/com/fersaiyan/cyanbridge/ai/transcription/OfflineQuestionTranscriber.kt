@@ -42,6 +42,41 @@ class OfflineQuestionTranscriber(private val context: Context) {
         }
     }
 
+    /**
+     * The installed on-device recognition locale for [languageTag] (Android 13+, Google's on-device service), or
+     * null when this phone cannot transcribe that language from the app's own audio. Takes up to ~3 s.
+     */
+    suspend fun installedLocale(languageTag: String): String? {
+        if (Build.VERSION.SDK_INT < 33) return null
+        return try {
+            installedLocaleSupported(languageTag)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "On-device recognition support check failed: ${error.javaClass.simpleName}")
+            null
+        }
+    }
+
+    @RequiresApi(33)
+    private suspend fun installedLocaleSupported(languageTag: String): String? = withContext(Dispatchers.Main) {
+        if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) return@withContext null
+        val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+        try {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            val support = CompletableDeferred<RecognitionSupport?>()
+            recognizer.checkRecognitionSupport(intent, context.mainExecutor, object : RecognitionSupportCallback {
+                override fun onSupportResult(result: RecognitionSupport) { support.complete(result) }
+                override fun onError(error: Int) { support.complete(null) }
+            })
+            val installed = kotlinx.coroutines.withTimeoutOrNull(3_000) { support.await() }?.installedOnDeviceLanguages
+            installed?.let { selectInstalledLocale(languageTag, it) }
+        } finally {
+            withContext(NonCancellable + Dispatchers.Main) { recognizer.destroy() }
+        }
+    }
+
     @RequiresApi(33)
     private suspend fun transcribeSupported(wav: File, languageTag: String): String? = withContext(Dispatchers.Main) {
         if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) return@withContext null

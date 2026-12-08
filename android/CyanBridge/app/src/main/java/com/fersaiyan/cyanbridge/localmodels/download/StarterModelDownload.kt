@@ -21,7 +21,7 @@ object StarterModelDownload {
     /** The starter onboarding recommends for this phone's RAM, or null (unknown RAM, or none fits). */
     fun recommended(context: Context): LocalModelCatalogEntry? =
         LocalModelCatalogRepository.recommendedStarterForRam(
-            DeviceCapabilityService.totalRamGb(DeviceCapabilityService.snapshot(context).totalRamBytes),
+            DeviceCapabilityService.ramTierGb(context),
         )
 
     /** Starts [entry]'s download, or selects it when installed; false (with a toast) when this phone can't take it. */

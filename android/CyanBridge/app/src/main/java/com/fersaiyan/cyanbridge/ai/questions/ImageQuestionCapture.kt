@@ -91,6 +91,13 @@ internal class ImageQuestionCapture(
         photo: QuestionPhotoSource? = env.host?.questionPhoto(),
     ) {
         env.warmRelayForQuestion()
+        // Hybrid vision (test flag): the GPU vision encoder loads while the glasses take and send the photo. Not while
+        // free cloud chosen (weak-phone screen or Settings) answers it (FreeCloudLoadDeferral); the residency grace still starts.
+        if (com.fersaiyan.cyanbridge.ai.router.FreeCloudRoute.loadDeferred(env.context)) {
+            com.fersaiyan.cyanbridge.localmodels.session.LocalChatSessionManager.noteQuestionActivity()
+        } else {
+            com.fersaiyan.cyanbridge.localmodels.engine.LocalVision.photoLikely(env.context, com.fersaiyan.cyanbridge.localmodels.engine.LocalVision.PHOTO_BUTTON)
+        }
         Log.i(
             "ImageQuestionTransfer",
             "[$sourceTag] Image request triggerCapture=$triggerCapture source=${source.wireName} " +

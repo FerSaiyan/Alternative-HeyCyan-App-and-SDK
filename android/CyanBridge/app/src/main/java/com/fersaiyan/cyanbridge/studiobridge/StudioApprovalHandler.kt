@@ -12,6 +12,8 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.fersaiyan.cyanbridge.ai.questions.SpokenApprovalReplies
+import com.fersaiyan.cyanbridge.ai.speaker.ApprovalVoicePolicy
 import com.fersaiyan.cyanbridge.audio.AudioSessionCoordinator
 import com.fersaiyan.cyanbridge.audio.TtsSpeaker
 import com.fersaiyan.cyanbridge.localmodels.remote.RemoteOpenAiClient
@@ -32,7 +34,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Handles approval requests from the Studio bridge:
  * 1. Speaks a TTS prompt on the Bluetooth speaker
- * 2. Captures the user's voice response via STT
+ * 2. Captures the user's voice response via STT (with "Answer only my voice" on: recorded, checked against the
+ *    voice profile and transcribed on the phone, see [SpokenApprovalReplies]; another voice neither allows nor denies)
  * 3. Classifies the response using an LLM (supports any language/slang)
  * 4. Sends the allow/deny decision back to the desktop
  */
@@ -189,6 +192,11 @@ class StudioApprovalHandler(private val appContext: Context) {
 
     private suspend fun captureVoiceResponse(context: Context): String? {
         if (!canCaptureVoice(context)) return null
+        // "Answer only my voice": the reply is recorded and checked; another voice hears the not-your-voice cue and the
+        // approval keeps waiting (until this attempt's timeout, as for silence).
+        if (SpokenApprovalReplies.capture(context, TAG) == ApprovalVoicePolicy.Capture.WEARER_CHECKED) {
+            return SpokenApprovalReplies.listen(context, STT_TIMEOUT_MS, TAG) { speakAndWait(it) }
+        }
         return withContext(Dispatchers.Main) {
             val session = AudioSessionCoordinator.tryOpen(context, AudioSessionRequest.VoiceCapture(TAG))
                 ?: return@withContext null

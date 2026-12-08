@@ -1,6 +1,11 @@
 package com.fersaiyan.cyanbridge.customization
 
+import com.fersaiyan.cyanbridge.devices.eyevue.EyevueCameraPart
 import com.fersaiyan.cyanbridge.shared.customization.CustomizationFamily
+import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueBundleOrder
+import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueBundlePart
+import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueCameraClass
+import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueCameraImageSpec
 import com.fersaiyan.cyanbridge.shared.customization.GlassesFirmwareInfo
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -36,8 +41,9 @@ data class CustomFirmwareBundle(
     val baseWifiFirmwareVersion: String?,
     /** The version the new image reports, when the worker states it (TuneBuds GET_INFO). */
     val firmwareVersion: String?,
-    val ble: FirmwareFile,
-    /** An attached Wi-Fi `.swu` (fallback bundles only). */
+    /** The Bluetooth image; null only for an EyeVue bundle that changes the camera chip alone. */
+    val ble: FirmwareFile?,
+    /** An attached Wi-Fi `.swu` (HeyCyan fallback bundles only). */
     val wifi: FirmwareFile?,
     /**
      * HeyCyan: the build changes nothing on the Wi-Fi chip (`install.wifi_unchanged`, or no Wi-Fi file nor reference):
@@ -46,7 +52,18 @@ data class CustomFirmwareBundle(
     val wifiUnchanged: Boolean = false,
     /** The catalog `.swu` to fetch (HeyCyan bundles without an attached `.swu`). */
     val wifiCatalog: WifiCatalogRef? = null,
-)
+    /** EyeVue: the camera-chip (Wi-Fi/camera) image (`role: wifi`). */
+    val camera: EyevueCameraPart? = null,
+    /** EyeVue: the parts in install order (see [EyevueBundleOrder]); empty for the other families. */
+    val eyevueOrder: List<EyevueBundlePart> = emptyList(),
+    /** The model code the bundle was built for (EyeVue project + customer), when the manifest states it. */
+    val baseModelCode: String? = null,
+    /** EyeVue: the camera firmware version the glasses report after the install, when the manifest states it. */
+    val cameraVersionAfter: String? = null,
+) {
+    /** The Bluetooth image of a family whose bundles always carry one. */
+    fun requireBle(): FirmwareFile = ble ?: throw IllegalArgumentException("The firmware zip has no Bluetooth image")
+}
 
 /**
  * Reads the emailed attachment. The format (recorded in the E2E contract, section 5):
@@ -56,7 +73,10 @@ data class CustomFirmwareBundle(
  *     "files": [{"role": "ble", "name": "x.bin", "sha256": "..."}],
  *     "wifi": {"channel": "led|pure", "wifi_hardware_version": "...", "wifi_firmware_version": "...", "sha256": "...", "size": 1}}`
  *   HeyCyan: `ble` (.bin) plus the `wifi` catalog reference (or, as a fallback, a `wifi` role file with the
- *   full .swu); EyeVue `ble` (.ufw); TuneBuds `ble` (.fot/.fota/.bin).
+ *   full .swu); TuneBuds `ble` (.fot/.fota/.bin).
+ *   EyeVue: `ble` (.ufw) and/or `wifi` (the camera-chip `.bin`, with `size` and `camera_class`), plus
+ *   `base_model_code` (required with a `wifi` file), `base_camera_firmware_version` (or `base_wifi_firmware_version`),
+ *   optional `camera_firmware_version` (after the install) and `install.order` (`["wifi", "ble"]`).
  * - a bare `.ufw` (EyeVue) or `.fot`/`.fota` (TuneBuds), without base-version checks.
  */
 object CustomFirmwareBundleReader {
@@ -69,7 +89,10 @@ object CustomFirmwareBundleReader {
         val lower = fileName.lowercase()
         return when {
             lower.endsWith(".zip") || isZip(bytes) -> readZip(bytes)
-            lower.endsWith(".ufw") -> CustomFirmwareBundle(CustomizationFamily.EYEVUE, null, null, null, FirmwareFile(fileName, bytes), null)
+            lower.endsWith(".ufw") -> CustomFirmwareBundle(
+                CustomizationFamily.EYEVUE, null, null, null, FirmwareFile(fileName, bytes), null,
+                eyevueOrder = listOf(EyevueBundlePart.BLUETOOTH),
+            )
             lower.endsWith(".fot") || lower.endsWith(".fota") ->
                 CustomFirmwareBundle(CustomizationFamily.TUNEBUDS, null, null, null, FirmwareFile(fileName, bytes), null)
             else -> throw IllegalArgumentException("Pick the .zip (or .ufw / .fot) file from the firmware email.")
@@ -125,6 +148,7 @@ object CustomFirmwareBundleReader {
         require(formatVersion == 1) { "Update CyanBridge to install this firmware (format $formatVersion)" }
         val family = CustomizationFamily.fromWire(str("device_family"))
             ?: throw IllegalArgumentException("The firmware manifest names no known device family")
+        val fileMeta = mutableMapOf<String, JsonObject>()
         val files = (manifest["files"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.associate { file ->
             fun fileStr(key: String) = (file[key] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
             val role = fileStr("role").lowercase()
@@ -133,10 +157,15 @@ object CustomFirmwareBundleReader {
             val expected = fileStr("sha256").lowercase()
             require(expected.matches(Regex("[0-9a-f]{64}"))) { "The manifest has no valid sha256 for $name" }
             require(sha256Hex(data) == expected) { "$name is damaged (sha256 mismatch)" }
+            (file["size"] as? JsonPrimitive)?.longOrNull?.let { size ->
+                require(size == data.size.toLong()) { "$name is incomplete ($size bytes expected, ${data.size} found)" }
+            }
+            require(fileMeta.put(role, file) == null) { "The firmware manifest names two $role files" }
             role to FirmwareFile(name.substringAfterLast('/'), data)
         }
-        val ble = files["ble"] ?: throw IllegalArgumentException("The firmware zip has no Bluetooth image")
-        val wifi = files["wifi"]
+        val ble = files["ble"]
+        if (family != CustomizationFamily.EYEVUE && ble == null) throw IllegalArgumentException("The firmware zip has no Bluetooth image")
+        val wifi = files["wifi"].takeIf { family != CustomizationFamily.EYEVUE }
         val wifiCatalog = (manifest["wifi"] as? JsonObject)?.let { ref ->
             fun refStr(key: String) = (ref[key] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
             val channel = refStr("channel").lowercase()
@@ -153,21 +182,52 @@ object CustomFirmwareBundleReader {
                 size = size,
             )
         }
-        val installWifiUnchanged = ((manifest["install"] as? JsonObject)?.get("wifi_unchanged") as? JsonPrimitive)?.booleanOrNull == true
+        val install = manifest["install"] as? JsonObject
+        val installWifiUnchanged = (install?.get("wifi_unchanged") as? JsonPrimitive)?.booleanOrNull == true
         val wifiUnchanged = installWifiUnchanged || (wifi == null && wifiCatalog == null)
         when (family) {
             CustomizationFamily.HEYCYAN -> {
-                require(ble.name.endsWith(".bin", ignoreCase = true)) { "The HeyCyan Bluetooth image must be a .bin" }
+                require(ble!!.name.endsWith(".bin", ignoreCase = true)) { "The HeyCyan Bluetooth image must be a .bin" }
                 require(wifi == null || wifi.name.endsWith(".swu", ignoreCase = true)) { "The HeyCyan Wi-Fi image must be a .swu" }
                 require(!(installWifiUnchanged && (wifi != null || wifiCatalog != null))) {
                     "The firmware manifest says the Wi-Fi firmware is unchanged but also names a Wi-Fi file"
                 }
             }
-            CustomizationFamily.EYEVUE -> require(ble.name.endsWith(".ufw", ignoreCase = true)) { "The EyeVue image must be a .ufw" }
+            CustomizationFamily.EYEVUE -> require(ble == null || ble.name.endsWith(".ufw", ignoreCase = true)) { "The EyeVue image must be a .ufw" }
             CustomizationFamily.TUNEBUDS -> require(
-                listOf(".fot", ".fota", ".bin").any { ble.name.endsWith(it, ignoreCase = true) },
+                listOf(".fot", ".fota", ".bin").any { ble!!.name.endsWith(it, ignoreCase = true) },
             ) { "The TuneBuds image must be a .fot" }
         }
+        val baseModelCode = str("base_model_code") ?: str("device_model_code")
+        val camera = if (family == CustomizationFamily.EYEVUE) files["wifi"]?.let { file ->
+            val meta = fileMeta.getValue("wifi")
+            fun metaStr(key: String) = (meta[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+            require(file.name.endsWith(".bin", ignoreCase = true)) { "The EyeVue camera image must be a .bin" }
+            val size = (meta["size"] as? JsonPrimitive)?.longOrNull
+                ?: throw IllegalArgumentException("The manifest has no size for the camera image")
+            val cameraClass = metaStr("camera_class")
+                ?: throw IllegalArgumentException("The manifest does not say which camera the camera image is for")
+            require(EyevueCameraClass.fromWire(cameraClass) != null) { "The manifest names an unknown camera ($cameraClass)" }
+            require(baseModelCode != null) { "The manifest does not say which EyeVue model the camera image is for" }
+            EyevueCameraPart(
+                fileName = file.name,
+                bytes = file.bytes,
+                spec = EyevueCameraImageSpec(
+                    sha256 = metaStr("sha256")!!.lowercase(),
+                    size = size,
+                    cameraClass = cameraClass,
+                    baseModelCode = baseModelCode,
+                    baseCameraVersion = str("base_camera_firmware_version") ?: str("base_wifi_firmware_version"),
+                ),
+            )
+        } else null
+        if (family == CustomizationFamily.EYEVUE) {
+            require(ble != null || camera != null) { "The firmware zip has no EyeVue image" }
+        }
+        val order = if (family == CustomizationFamily.EYEVUE) {
+            val named = (install?.get("order") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            EyevueBundleOrder.resolve(named, hasBluetooth = ble != null, hasCamera = camera != null)
+        } else emptyList()
         return CustomFirmwareBundle(
             family = family,
             baseBleFirmwareVersion = str("base_ble_firmware_version"),
@@ -176,7 +236,11 @@ object CustomFirmwareBundleReader {
             ble = ble,
             wifi = wifi,
             wifiCatalog = wifiCatalog,
-            wifiUnchanged = wifiUnchanged,
+            wifiUnchanged = if (family == CustomizationFamily.EYEVUE) camera == null else wifiUnchanged,
+            camera = camera,
+            eyevueOrder = order,
+            baseModelCode = baseModelCode,
+            cameraVersionAfter = str("camera_firmware_version") ?: camera?.spec?.baseCameraVersion,
         )
     }
 

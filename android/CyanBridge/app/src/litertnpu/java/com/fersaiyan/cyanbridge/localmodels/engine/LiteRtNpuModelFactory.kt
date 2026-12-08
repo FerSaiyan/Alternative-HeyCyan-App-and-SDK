@@ -13,13 +13,12 @@ object LiteRtNpuModelFactory {
     const val AVAILABLE = true
 
     /**
-     * [highPerformance]: on Qualcomm, vote the Hexagon NPU to HIGH_PERFORMANCE for as long as the model is open. At the
-     * default vote LiteRT runs the NPU at low clocks: Device Run 2026-12-01, Parakeet encoder on the S24 Ultra 154-205 ms
-     * default vs 34 ms high performance per 5 s window, same outputs (S23U 49, S25 32, S26 30 ms). The Kotlin options
-     * have no per-inference (auto) vote, so models that stay open while idle should pass false. Other vendors ignore it
-     * (MediaTek's turbo mode changed nothing on MT6989).
+     * [vote]: the Hexagon clock vote (Qualcomm only). Leave it at [NpuVotePolicy.APP]: the dispatch library keeps the
+     * vote of the first NPU model opened in the process for the life of the process (see [NpuVotePolicy]), so a
+     * different vote here would only take effect when this model happens to open first. Default vote vs high
+     * performance: Parakeet encoder on the S24 Ultra 154-205 vs 34 ms per 5 s window (Device Run 2026-12-01).
      */
-    fun open(context: Context, modelPath: String, highPerformance: Boolean = true): LiteRtNpuModel {
+    fun open(context: Context, modelPath: String, vote: NpuVote = NpuVotePolicy.APP): LiteRtNpuModel {
         val status = LiteRtNpuSupport.status(context)
         val env = Environment.create(
             mapOf(
@@ -27,9 +26,16 @@ object LiteRtNpuModelFactory {
             ),
         )
         val options = CompiledModel.Options(Accelerator.NPU).apply {
-            if (highPerformance && status.vendor == LiteRtNpuSupport.Vendor.QUALCOMM) {
+            NpuVotePolicy.requested(status.vendor, vote)?.let { requested ->
                 qualcommOptions = CompiledModel.QualcommOptions(
-                    htpPerformanceMode = CompiledModel.QualcommOptions.HtpPerformanceMode.HIGH_PERFORMANCE,
+                    // Info (the default) logs every graph execution; that slowed LiteRT-LM's Gemma decode when these
+                    // options were the ones the dispatch library kept.
+                    logLevel = CompiledModel.QualcommOptions.LogLevel.OFF,
+                    htpPerformanceMode = when (requested) {
+                        NpuVote.BURST -> CompiledModel.QualcommOptions.HtpPerformanceMode.BURST
+                        NpuVote.HIGH_PERFORMANCE -> CompiledModel.QualcommOptions.HtpPerformanceMode.HIGH_PERFORMANCE
+                        NpuVote.DEFAULT -> CompiledModel.QualcommOptions.HtpPerformanceMode.DEFAULT
+                    },
                 )
             }
         }

@@ -8,12 +8,16 @@ import androidx.lifecycle.viewModelScope
 import com.fersaiyan.cyanbridge.shared.platform.PlatformPreferences
 import com.fersaiyan.cyanbridge.shared.prefs.PluginPrefs.WalkingAid
 import com.fersaiyan.cyanbridge.shared.prefs.get
+import com.fersaiyan.cyanbridge.shared.speech.StreamingSpeechChunker
 import kotlinx.coroutines.launch
 
 /** Answers questions about the latest Walking Aid photo and reads answers aloud. */
 interface WalkingAidChatPlatform {
-    suspend fun answer(question: String, imagePath: String?): String
+    /** The answer; an on-device model also streams it to [onToken] while it writes. */
+    suspend fun answer(question: String, imagePath: String?, onToken: (String) -> Unit = {}): String
     fun speak(text: String)
+    /** Speaks [text] after what is already being spoken (the next phrase of a streamed answer). */
+    fun speakNext(text: String) = speak(text)
     fun close()
 }
 
@@ -39,9 +43,21 @@ class WalkingAidChatViewModel(
         val userQuestion = question.trim()
         question = ""
         viewModelScope.launch {
-            val reply = platform.answer(userQuestion, latestImagePath)
+            val speakAloud = store[WalkingAid.ttsEnabled]
+            // A streamed (on-device) answer is spoken phrase by phrase while it is written, like glasses answers.
+            val chunker = StreamingSpeechChunker { phrase ->
+                if (speakAloud) platform.speakNext(phrase)
+            }
+            var first = true
+            val reply = platform.answer(userQuestion, latestImagePath) { delta ->
+                if (delta.isEmpty()) return@answer
+                if (first) { first = false; chunker.reset() }
+                chunker.append(delta)
+            }
             response = reply.trim()
-            if (store[WalkingAid.ttsEnabled] && reply.isNotBlank()) platform.speak(reply)
+            if (speakAloud && reply.isNotBlank()) {
+                if (first) platform.speak(reply) else chunker.finish() // not streamed (relay): all at once
+            }
             isLoading = false
         }
     }

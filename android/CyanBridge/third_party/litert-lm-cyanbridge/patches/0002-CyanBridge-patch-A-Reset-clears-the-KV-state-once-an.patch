@@ -1,0 +1,291 @@
+From 83df6d140d2ae8245d33e0f4b0c92d2ad4d71313 Mon Sep 17 00:00:00 2001
+From: FerSaiyan <fernandotezuka@usp.br>
+Date: Mon, 7 Dec 2026 11:41:55 -0300
+Subject: [PATCH 2/6] CyanBridge patch A: Reset() clears the KV state once, and
+ only what a new sequence needs (#4828)
+
+v0.20.0 (e1f86b0) made LlmLiteRtCompiledModelExecutorBase::Reset() zero every
+state buffer, and Reset() runs twice per conversation (ResetCurrentHandler on
+release, RestoreContext at step 0 for the next conversation).
+
+- StateInterface::ClearForNewSequence() (default: Clear()); LitertState zeroes
+  only linear-attention and local (sliding-window) KV buffers, in both banks.
+  Global KV entries past the current step are masked by position and kept, as
+  in <= 0.19.1.
+- The executor tracks whether the state was used since the last clear and
+  skips the clear when it was not (the second Reset() of a conversation).
+- Tests updated for the kept global KV cache.
+---
+ runtime/executor/litert/state.cc              | 17 ++++++++++
+ runtime/executor/litert/state.h               |  4 +++
+ .../llm_litert_compiled_model_executor.cc     | 33 ++++++++++++++-----
+ .../llm_litert_compiled_model_executor.h      |  7 ++++
+ ...llm_litert_compiled_model_executor_test.cc | 29 +++++++++++-----
+ runtime/executor/state_interface.h            |  8 +++++
+ 6 files changed, 81 insertions(+), 17 deletions(-)
+
+diff --git a/runtime/executor/litert/state.cc b/runtime/executor/litert/state.cc
+index 27acad42..9c7469d9 100644
+--- a/runtime/executor/litert/state.cc
++++ b/runtime/executor/litert/state.cc
+@@ -479,6 +479,23 @@ absl::Status LitertState::Clear() {
+   return absl::OkStatus();
+ }
+ 
++absl::Status LitertState::ClearForNewSequence() {
++  auto clear_bank =
++      [](absl::flat_hash_map<std::string, StateBuffer>& bank) -> absl::Status {
++    for (auto& [_, state_buffer] : bank) {
++      if (IsLocalOrRecurrentStateBuffer(state_buffer.type)) {
++        LITERT_RETURN_IF_ERROR(state_buffer.buffer.Clear());
++      }
++    }
++    return absl::OkStatus();
++  };
++  ABSL_RETURN_IF_ERROR(clear_bank(bank_1_state_buffers_));
++  if (bank_2_state_buffers_.has_value()) {
++    ABSL_RETURN_IF_ERROR(clear_bank(*bank_2_state_buffers_));
++  }
++  return absl::OkStatus();
++}
++
+ absl::Status LitertState::Resize(CompiledModel& compiled_model,
+                                  absl::string_view signature_name,
+                                  int num_entries) {
+diff --git a/runtime/executor/litert/state.h b/runtime/executor/litert/state.h
+index e420458b..7d21eda1 100644
+--- a/runtime/executor/litert/state.h
++++ b/runtime/executor/litert/state.h
+@@ -93,6 +93,10 @@ class LitertState : public StateInterface {
+ 
+   absl::Status Clear() override;
+ 
++  // CyanBridge patch (#4828): zeroes the local KV cache and linear attention
++  // buffers of both banks, and keeps the global KV cache.
++  absl::Status ClearForNewSequence() override;
++
+   // Returns true if all state buffers are backed by host memory.
+   bool IsHostMemory() const;
+ 
+diff --git a/runtime/executor/llm_litert_compiled_model_executor.cc b/runtime/executor/llm_litert_compiled_model_executor.cc
+index eb57d957..c4cd2779 100644
+--- a/runtime/executor/llm_litert_compiled_model_executor.cc
++++ b/runtime/executor/llm_litert_compiled_model_executor.cc
+@@ -652,6 +652,7 @@ absl::Status LlmLiteRtCompiledModelExecutorBase::PrepareFirstPrefillAfterDecode(
+                                .ReduceTokenCandidates(token_index_to_reduce));
+     RET_CHECK(state_ != nullptr);
+     RET_CHECK(decode_state_ != nullptr);
++    MarkStateUsed();
+     LITERT_RETURN_IF_ERROR(
+         state_->SelectAndCopyFrom(*decode_state_, token_index_to_reduce));
+   }
+@@ -928,6 +929,7 @@ absl::Status LlmLiteRtCompiledModelExecutorBase::RunSignature(
+     absl::flat_hash_map<absl::string_view, TensorBuffer>& input_buffers,
+     absl::flat_hash_map<absl::string_view, TensorBuffer>& output_buffers,
+     bool async) {
++  MarkStateUsed();
+ 
+   ABSL_ASSIGN_OR_RETURN(const int current_step, GetCurrentStep());
+   if (pre_graph_run_callback_) {
+@@ -1288,6 +1290,7 @@ absl::Status LlmLiteRtCompiledModelExecutorBase::PrepareFirstDecode() {
+ 
+   RET_CHECK(state_ != nullptr);
+   RET_CHECK(decode_state_ != nullptr);
++  MarkStateUsed();
+   LITERT_RETURN_IF_ERROR(decode_state_->BroadcastAndCopyFrom(*state_));
+ 
+   return absl::OkStatus();
+@@ -1711,6 +1714,7 @@ LlmLiteRtCompiledModelExecutorBase::CloneState() const {
+ 
+ absl::Status LlmLiteRtCompiledModelExecutorBase::RestoreState(
+     std::unique_ptr<StateInterface> state) {
++  MarkStateUsed();
+   mtp_primed_ = false;
+   if (sampler_ != nullptr && sampler_->HandlesInput()) {
+     ABSL_RETURN_IF_ERROR(SetSamplerInputHandling(/*reset=*/true));
+@@ -1776,6 +1780,7 @@ LlmLiteRtCompiledModelExecutorBase::CloneLocalOrRecurrentState() const {
+ 
+ absl::Status LlmLiteRtCompiledModelExecutorBase::RestoreLocalOrRecurrentState(
+     std::unique_ptr<StateInterface> state) {
++  MarkStateUsed();
+   mtp_primed_ = false;
+   if (sampler_ != nullptr && sampler_->HandlesInput()) {
+     ABSL_RETURN_IF_ERROR(SetSamplerInputHandling(/*reset=*/true));
+@@ -2197,15 +2202,22 @@ absl::Status LlmLiteRtCompiledModelExecutorBase::Reset() {
+   if (sampler_ != nullptr && sampler_->HandlesInput()) {
+     ABSL_RETURN_IF_ERROR(SetSamplerInputHandling(/*reset=*/true));
+   }
+-  // Zero out every state buffer, so that a new sequence does not continue from
+-  // the previous one. The KV cache alone could be kept, since its entries past
+-  // the current step are masked by position, but a linear attention state is a
+-  // running summary of every token processed so far.
+-  if (state_ != nullptr) {
+-    ABSL_RETURN_IF_ERROR(state_->Clear());
+-  }
+-  if (decode_state_ != nullptr) {
+-    ABSL_RETURN_IF_ERROR(decode_state_->Clear());
++  // Zero out the state buffers that a new sequence must not inherit. The
++  // global KV cache is kept, since its entries past the current step are
++  // masked by position, but a linear attention state is a running summary of
++  // every token processed so far, and local (sliding-window) KV caches are
++  // cleared too to be safe.
++  // CyanBridge patch (#4828): v0.20.0 zeroed every state buffer here, and
++  // Reset() runs twice per conversation. Clear only the buffers above, and
++  // only if the state was used since the last clear.
++  if (!state_ready_for_new_sequence_) {
++    if (state_ != nullptr) {
++      ABSL_RETURN_IF_ERROR(state_->ClearForNewSequence());
++    }
++    if (decode_state_ != nullptr) {
++      ABSL_RETURN_IF_ERROR(decode_state_->ClearForNewSequence());
++    }
++    state_ready_for_new_sequence_ = true;
+   }
+   return absl::OkStatus();
+ }
+@@ -2641,6 +2653,7 @@ absl::StatusOr<DraftVerificationResult>
+ LlmLiteRtCompiledModelExecutorStatic::VerifyDraft(
+     absl::Span<const int> draft_token_ids,
+     const ExecutorDecodeParams& decode_params) {
++  MarkStateUsed();
+ 
+   // Checks everything that can fail before any state changes.
+   ABSL_RETURN_IF_ERROR(CheckDraftVerificationSupport());
+@@ -2839,6 +2852,7 @@ absl::Status LlmLiteRtCompiledModelExecutorDynamic::Prefill(
+ 
+ absl::Status LlmLiteRtCompiledModelExecutorDynamic::PrefillInternal(
+     absl::Span<int> ids, const ExecutorPrefillParams& params) {
++  MarkStateUsed();
+   ABSL_RETURN_IF_ERROR(RollBackProcessedTokens());
+   // Check if have a pending input token. Note that 'internal_start_step' is
+   // always equal to the number of processed tokens plus 1.
+@@ -2893,6 +2907,7 @@ absl::Status LlmLiteRtCompiledModelExecutorDynamic::PrefillInternal(
+ absl::Status LlmLiteRtCompiledModelExecutorDynamic::DecodeInternal(
+     const std::vector<std::shared_ptr<TokenData>>& token,
+     TensorBuffer& output_logits) {
++  MarkStateUsed();
+   auto* litert_state = dynamic_cast<LitertState*>(state_.get());
+   RET_CHECK(litert_state != nullptr);
+ 
+diff --git a/runtime/executor/llm_litert_compiled_model_executor.h b/runtime/executor/llm_litert_compiled_model_executor.h
+index 229a0135..d664806e 100644
+--- a/runtime/executor/llm_litert_compiled_model_executor.h
++++ b/runtime/executor/llm_litert_compiled_model_executor.h
+@@ -558,6 +558,13 @@ class LlmLiteRtCompiledModelExecutorBase : public LlmExecutor {
+   // Whether the executor needs to prepare the kvcache buffers before execution.
+   bool force_prepare_needed_ = false;
+ 
++  // CyanBridge patch (#4828): true while `state_` and `decode_state_` are ready
++  // for a new sequence (cleared by `Reset()` and not written since). `Reset()`
++  // runs twice per conversation (on release and when the next conversation
++  // restores its step-0 context); the second one then skips the clear.
++  bool state_ready_for_new_sequence_ = false;
++  void MarkStateUsed() { state_ready_for_new_sequence_ = false; }
++
+   // Sampler for internal sampling.
+   std::unique_ptr<Sampler> sampler_;
+   // The uniforms of the current `SampleLogits()` call.
+diff --git a/runtime/executor/llm_litert_compiled_model_executor_test.cc b/runtime/executor/llm_litert_compiled_model_executor_test.cc
+index 15ee9fc0..cd22d002 100644
+--- a/runtime/executor/llm_litert_compiled_model_executor_test.cc
++++ b/runtime/executor/llm_litert_compiled_model_executor_test.cc
+@@ -2094,7 +2094,9 @@ TEST_F(LlmLiteRtCompiledModelExecutorLinearAttentionTest,
+   ASSERT_OK(Prefill());
+ 
+   EXPECT_THAT(key_cache_, Each(0));
+-  EXPECT_THAT(value_cache_, Each(0));
++  // CyanBridge patch (#4828): the global KV cache is masked by position and
++  // kept by Reset().
++  EXPECT_THAT(value_cache_, Contains(Ne(0)));
+ }
+ 
+ TEST_F(LlmLiteRtCompiledModelExecutorLinearAttentionTest,
+@@ -2114,7 +2116,9 @@ TEST_F(LlmLiteRtCompiledModelExecutorLinearAttentionTest,
+   ASSERT_OK(Prefill());
+ 
+   EXPECT_THAT(key_cache_, Each(0));
+-  EXPECT_THAT(value_cache_, Each(0));
++  // CyanBridge patch (#4828): the global KV cache is masked by position and
++  // kept by Reset().
++  EXPECT_THAT(value_cache_, Contains(Ne(0)));
+ }
+ 
+ TEST_F(LlmLiteRtCompiledModelExecutorLinearAttentionTest,
+@@ -2135,7 +2139,9 @@ TEST_F(LlmLiteRtCompiledModelExecutorLinearAttentionTest,
+   ASSERT_OK(Prefill());
+ 
+   EXPECT_THAT(key_cache_, Each(0));
+-  EXPECT_THAT(value_cache_, Each(0));
++  // CyanBridge patch (#4828): the global KV cache is masked by position and
++  // kept by Reset().
++  EXPECT_THAT(value_cache_, Contains(Ne(0)));
+ }
+ 
+ TEST_F(LlmLiteRtCompiledModelExecutorLinearAttentionTest,
+@@ -2151,7 +2157,9 @@ TEST_F(LlmLiteRtCompiledModelExecutorLinearAttentionTest,
+   ASSERT_OK(Prefill());
+ 
+   EXPECT_THAT(key_cache_, Each(0));
+-  EXPECT_THAT(value_cache_, Each(0));
++  // CyanBridge patch (#4828): the global KV cache is masked by position and
++  // kept by Reset().
++  EXPECT_THAT(value_cache_, Contains(Ne(0)));
+ }
+ 
+ TEST_F(LlmLiteRtCompiledModelExecutorLinearAttentionTest,
+@@ -2170,7 +2178,7 @@ TEST_F(LlmLiteRtCompiledModelExecutorLinearAttentionTest,
+ }
+ 
+ TEST_F(LlmLiteRtCompiledModelExecutorLinearAttentionTest,
+-       PrefillAfterResetStartsFromZeroKvCacheWithoutLinearAttentionState) {
++       PrefillAfterResetKeepsKvCacheWithoutLinearAttentionState) {
+   ASSERT_NO_FATAL_FAILURE(
+       CreateExecutor("magic_test_none.tflite",
+                      /*with_linear_attention_state=*/false));
+@@ -2182,8 +2190,11 @@ TEST_F(LlmLiteRtCompiledModelExecutorLinearAttentionTest,
+   RecordStateBuffersBeforeEachGraphRun();
+   ASSERT_OK(Prefill());
+ 
+-  EXPECT_THAT(key_cache_, Each(0));
+-  EXPECT_THAT(value_cache_, Each(0));
++  // CyanBridge patch (#4828): without executor metadata the KV cache buffers
++  // are untyped global caches, masked by position, and Reset() keeps them (as
++  // in LiteRT-LM <= 0.19.1).
++  EXPECT_THAT(key_cache_, Contains(Ne(0)));
++  EXPECT_THAT(value_cache_, Contains(Ne(0)));
+ }
+ 
+ TEST_F(LlmLiteRtCompiledModelExecutorLinearAttentionTest,
+@@ -2203,7 +2214,9 @@ TEST_F(LlmLiteRtCompiledModelExecutorLinearAttentionTest,
+   ASSERT_OK(Prefill());
+ 
+   EXPECT_THAT(key_cache_, Each(0));
+-  EXPECT_THAT(value_cache_, Each(0));
++  // CyanBridge patch (#4828): the global KV cache is masked by position and
++  // kept by Reset().
++  EXPECT_THAT(value_cache_, Contains(Ne(0)));
+ }
+ 
+ absl::StatusOr<
+diff --git a/runtime/executor/state_interface.h b/runtime/executor/state_interface.h
+index f390abc6..c3abcf19 100644
+--- a/runtime/executor/state_interface.h
++++ b/runtime/executor/state_interface.h
+@@ -87,6 +87,14 @@ class StateInterface {
+   // perform the operation asynchronously if the underlying buffers support
+   // asynchronous operations.
+   virtual absl::Status Clear() = 0;
++
++  // CyanBridge patch (LiteRT-LM issue #4828): zeroes only the buffers that a
++  // new sequence must not inherit, i.e. state that is not masked by position
++  // (linear attention state, local / sliding-window KV caches). Global KV cache
++  // entries past the current step are masked by position, so they are kept, as
++  // in LiteRT-LM <= 0.19.1. Containers that cannot tell buffer types apart
++  // clear everything.
++  virtual absl::Status ClearForNewSequence() { return Clear(); }
+ };
+ 
+ }  // namespace litert::lm
+-- 
+2.34.1
+

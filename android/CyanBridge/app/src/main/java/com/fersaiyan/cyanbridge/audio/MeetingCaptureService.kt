@@ -1,4 +1,5 @@
 package com.fersaiyan.cyanbridge.audio
+import com.fersaiyan.cyanbridge.plugins.PluginSessions
 import com.fersaiyan.cyanbridge.ui.findFragmentActivity
 import com.fersaiyan.cyanbridge.shared.settings.CaptureSource
 
@@ -339,6 +340,14 @@ class MeetingCaptureService : Service() {
                     stopPi
                 ).build()
             )
+            .apply {
+                // How long it has been recording, and when the meeting timer stops it.
+                val started = startedAtMs
+                if (isRecording && started != null && started > 0L) {
+                    setShowWhen(true).setWhen(started).setUsesChronometer(true)
+                    setSubText(PluginSessions.stopText(this@MeetingCaptureService, timerDurationSec?.let { started + it * 1000L }))
+                }
+            }
             .build()
     }
 

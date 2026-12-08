@@ -463,7 +463,12 @@ class DeviceBindDestination : NavScreen() {
             }
 
             DeviceClass.TUNEBUDS -> {
-                TuneBudsManager.getInstance(this).connect(device.connectionAddress, device.advertisedName)
+                val tuneBuds = TuneBudsManager.getInstance(this)
+                // The project id is only in the advertisement; keep it for the device info and customization.
+                device.manufacturerData[TuneBudsProtocol.PROJECT_ADVERT_COMPANY_ID]
+                    ?.let(TuneBudsProtocol::projectIdFromAdvert)
+                    ?.let { projectId -> tuneBuds.rememberAdvertisedProjectId(projectId, device.connectionAddress, device.macAddress) }
+                tuneBuds.connect(device.connectionAddress, device.advertisedName)
                 Toast.makeText(this@DeviceBindDestination, "Connecting to TuneBuds.", Toast.LENGTH_SHORT).show()
                 finish()
             }

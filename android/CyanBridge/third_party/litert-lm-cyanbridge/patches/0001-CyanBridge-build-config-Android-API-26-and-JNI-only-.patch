@@ -1,0 +1,104 @@
+From 5692e8093e70f3f7cdc9a416255ab6a2bcf5491a Mon Sep 17 00:00:00 2001
+From: FerSaiyan <fernandotezuka@usp.br>
+Date: Mon, 7 Dec 2026 11:57:38 -0300
+Subject: [PATCH 1/6] CyanBridge build config: Android API 26 and JNI-only
+ exports, like the official AAR
+
+- WORKSPACE: android_ndk_repository api_level = 26 (rules_android_ndk
+  defaults to 31; the official litertlm-android 0.20.0 .so targets 26).
+- litertlm_jni: version script exporting only Java_* / JNI_OnLoad /
+  JNI_OnUnload (the official .so exports 48 JNI symbols; without it ~28k
+  symbols are exported and --gc-sections cannot drop unused code).
+---
+ WORKSPACE                                           |  3 +++
+ kotlin/java/com/google/ai/edge/litertlm/BUILD       | 10 ++++++++++
+ kotlin/java/com/google/ai/edge/litertlm/jni/BUILD   | 13 +++++++++++++
+ .../com/google/ai/edge/litertlm/jni/jni_exports.lds |  7 +++++++
+ 4 files changed, 33 insertions(+)
+ create mode 100644 kotlin/java/com/google/ai/edge/litertlm/jni/jni_exports.lds
+
+diff --git a/WORKSPACE b/WORKSPACE
+index 059ac6f5..e0141f40 100644
+--- a/WORKSPACE
++++ b/WORKSPACE
+@@ -715,6 +715,9 @@ load("@rules_android_ndk//:rules.bzl", "android_ndk_repository")
+ maybe(
+     android_ndk_repository,
+     name = "androidndk",
++    # CyanBridge build config: API 26, like the official litertlm-android AAR
++    # (rules_android_ndk defaults to 31, above the app's minSdk 29).
++    api_level = 26,
+     path = ANDROID_NDK_PATH,
+ )
+ 
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/BUILD b/kotlin/java/com/google/ai/edge/litertlm/BUILD
+index bfe625b2..54deda3c 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/BUILD
++++ b/kotlin/java/com/google/ai/edge/litertlm/BUILD
+@@ -13,6 +13,7 @@
+ # limitations under the License.
+ 
+ load("@rules_kotlin//kotlin:android.bzl", "kt_android_library")
++load("@rules_kotlin//kotlin:core.bzl", "kt_kotlinc_options")
+ load("@rules_kotlin//kotlin:jvm.bzl", "kt_jvm_library")
+ 
+ package(default_visibility = ["//visibility:public"])
+@@ -30,9 +31,18 @@ kt_jvm_library(
+ )
+ 
+ # Note: To build with dynamic linking, use the following build flags:
++# CyanBridge build config: match the official AAR's class files (interface
++# default methods without DefaultImpls; the same internal-name mangling).
++kt_kotlinc_options(
++    name = "official_aar_kotlinc_options",
++    jvm_default = "no-compatibility",
++)
++
+ kt_android_library(
+     name = "litertlm-android",
+     srcs = glob(["*.kt"]),
++    kotlinc_opts = ":official_aar_kotlinc_options",
++    module_name = "third_party_odml_litert_lm_kotlin_java_com_google_ai_edge_litertlm_litertlm_android",
+     deps = [
+         "@rules_kotlin//kotlin/compiler:kotlin-reflect",
+         "@maven//:com_google_code_gson_gson",
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/jni/BUILD b/kotlin/java/com/google/ai/edge/litertlm/jni/BUILD
+index 4ef68a9f..b7c9477d 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/jni/BUILD
++++ b/kotlin/java/com/google/ai/edge/litertlm/jni/BUILD
+@@ -24,6 +24,19 @@ exports_files(["litertlm.cc"])
+ cc_binary(
+     name = "litertlm_jni",
+     srcs = ["litertlm.cc"],
++    # CyanBridge build config: export only the JNI entry points, like the
++    # official litertlm-android AAR (lets --gc-sections drop unused code).
++    additional_linker_inputs = ["jni_exports.lds"],
++    linkopts = select({
++        "@platforms//os:android": [
++            "-Wl,--version-script=$(location jni_exports.lds)",
++            # 16 KB ELF segment alignment (Android 15+ 16 KB page devices,
++            # Google Play requirement), like the official AAR; the NDK
++            # toolchain config passes -z max-page-size=4096 for arm64.
++            "-Wl,-z,max-page-size=16384",
++        ],
++        "//conditions:default": [],
++    }),
+     linkshared = 1,
+     deps = [
+         ":jni_utils",
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/jni/jni_exports.lds b/kotlin/java/com/google/ai/edge/litertlm/jni/jni_exports.lds
+new file mode 100644
+index 00000000..662279e2
+--- /dev/null
++++ b/kotlin/java/com/google/ai/edge/litertlm/jni/jni_exports.lds
+@@ -0,0 +1,7 @@
++VERS_1.0 {
++  global:
++    Java_*;
++    JNI_On*;
++  local:
++    *;
++};
+-- 
+2.34.1
+

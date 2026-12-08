@@ -34,7 +34,8 @@ class DeviceCapabilityServiceTest {
         // model id, RAM in GiB, expected ramSuitable/supported
         listOf(
             Triple("gemma4-e2b-it-litert", 6L, true),
-            Triple("gemma4-e2b-it-litert", 4L, false),
+            Triple("gemma4-e2b-it-litert", 4L, true),
+            Triple("gemma4-e2b-it-litert", 3L, false),
             Triple("gemma4-e4b-it-litert", 6L, false),
             Triple("qwen3.5-0.8b-q4", 4L, true),
         ).forEach { (model, ramGb, expected) ->
@@ -56,10 +57,19 @@ class DeviceCapabilityServiceTest {
         assertTrue(storage.blockers.any { it.contains("free storage", ignoreCase = true) })
     }
 
+    private fun tier(total: Long, advertised: Long = 0L) =
+        DeviceSnapshot("arm64-v8a", listOf("arm64-v8a"), total, 8 * gib, 8, advertisedRamBytes = advertised).ramTierGb
+
     @Test
     fun total_ram_uses_nominal_device_tiers_instead_of_binary_gib() {
-        assertEquals(8.0, DeviceCapabilityService.totalRamGb(7_730_000_000L), 0.0)
-        assertEquals(12.0, DeviceCapabilityService.totalRamGb(12_000_000_000L), 0.0)
-        assertEquals(8.0, DeviceCapabilityService.totalRamGb(8L * gib), 0.0)
+        assertEquals(8.0, tier(7_730_000_000L), 0.0)
+        assertEquals(12.0, tier(12_000_000_000L), 0.0)
+        assertEquals(8.0, tier(8L * gib), 0.0)
+        // Fold6 (10.86 GiB) is a 12 GB phone, A35 (5.30 GiB) a 6 GB one; the advertised size wins when known.
+        assertEquals(12.0, tier((10.86 * gib).toLong()), 0.0)
+        assertEquals(6.0, tier((5.30 * gib).toLong()), 0.0)
+        assertEquals(12.0, tier((10.86 * gib).toLong(), advertised = 12L * gib), 0.0)
+        // The assessment compares the same tier with the catalog's minRamGb.
+        assertTrue(assess("gemma4-e4b-it-litert", (7.21 * gib).toLong(), storageBytes = 10 * gib).ramSuitable)
     }
 }

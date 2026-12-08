@@ -4,6 +4,9 @@
     <string name="family_ota_description_eyevue">通过蓝牙更新眼镜的蓝牙固件（杰理升级服务）。摄像头（Wi-Fi）固件不会改变。</string>
     <string name="family_ota_description_tunebuds">通过蓝牙更新眼镜的蓝牙固件（AB Mate 升级）。摄像头（Wi-Fi）固件不会改变。</string>
     <string name="family_ota_installed">型号 %1$s · 固件 %2$s</string>
+    <string name="family_ota_model_code">型号代码 %1$s</string>
+    <string name="family_ota_camera">相机固件 %1$s</string>
+    <string name="family_ota_camera_chip">相机芯片 %1$s · 固件 %2$s</string>
     <string name="family_ota_unknown">未知</string>
     <string name="family_ota_warning">在更新完成前，请让眼镜保持开机、放在充电盒外并靠近手机。不要关闭眼镜或 CyanBridge。电量必须至少为 %1$s。</string>
     <string name="family_ota_check">检查更新</string>

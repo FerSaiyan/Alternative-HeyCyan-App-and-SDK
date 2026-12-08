@@ -9,6 +9,7 @@ import com.fersaiyan.cyanbridge.localmodels.provider.LocalModelsProvider
 import com.fersaiyan.cyanbridge.shared.ai.AiProviderReplies
 import com.fersaiyan.cyanbridge.shared.ai.AiProviderRouting
 import com.fersaiyan.cyanbridge.shared.ai.CliRelayBackend
+import com.fersaiyan.cyanbridge.shared.ai.FreeCloudFollowup
 import com.fersaiyan.cyanbridge.shared.ai.RelayTranscript
 import com.fersaiyan.cyanbridge.shared.ai.RelayTurn
 import com.fersaiyan.cyanbridge.shared.ai.RelayClient
@@ -50,6 +51,12 @@ private class AndroidRelaySettings(private val context: Context) : RelaySettings
 
     /** A reply's chained ticket goes where [RelayPrepare] keeps its own, for the next reply request. */
     override fun offerReplyTicket(ticket: RelayTicket) = RelayPrepare.offerTicket(ticket.value, ticket.expiresAtMs)
+
+    /** Free cloud: a continued turn sends the last free answer's follow-up token, so the relay doesn't count it. */
+    override fun followUpHeaders(continued: Boolean): Map<String, String> =
+        FreeCloudFollowup.headers(continued, System.currentTimeMillis())
+
+    override fun offerFollowUpToken(token: RelayTicket) = FreeCloudFollowup.offer(token)
 }
 
 /**
@@ -61,7 +68,6 @@ object CliRelayClient {
     private fun relay(context: Context) = RelayClient(
         settings = AndroidRelaySettings(context),
         transport = UrlConnectionHttpTransport,
-        capabilities = RelayServerCapabilitiesClient.cache,
     )
 
     suspend fun healthCheck(context: Context): Result<String> = relay(context).healthCheck()
@@ -249,6 +255,9 @@ object AiAssistantRouter {
                     onToken = { callbacks?.onToken(it) },
                     imagePaths = imagePaths,
                     audioPath = audioPath,
+                    // The thread stays open in the engine: the next message prefills only itself.
+                    keepOpenKey = "chat_$chatId",
+                    owner = com.fersaiyan.cyanbridge.localmodels.provider.LocalGenerationOwner.CHAT,
                 )
             }
         }
@@ -257,7 +266,13 @@ object AiAssistantRouter {
     /**
      * Non-chat, single-shot text prompt helper.
      */
-    suspend fun textReply(context: Context, prompt: String): String {
+    suspend fun textReply(
+        context: Context,
+        prompt: String,
+        /** Local models: LOW for background work (memory extraction), so glasses questions and the chat go first. */
+        priority: com.fersaiyan.cyanbridge.localmodels.provider.LocalModelRequestPriority =
+            com.fersaiyan.cyanbridge.localmodels.provider.LocalModelRequestPriority.HIGH,
+    ): String {
         val providerType = AiProviderPrefs.getProvider(context)
 
         return when (providerType) {
@@ -277,6 +292,7 @@ object AiAssistantRouter {
                 localModelsProvider.streamChat(
                     context = context,
                     messages = listOf(mapOf("role" to "User", "content" to prompt)),
+                    requestPriority = priority,
                 )
             }
         }
@@ -284,7 +300,7 @@ object AiAssistantRouter {
 
     suspend fun cancelCurrentGeneration(context: Context) {
         if (AiProviderPrefs.getProvider(context) == AiProviderType.LOCAL_MODELS) {
-            localModelsProvider.cancelGeneration()
+            localModelsProvider.cancelGeneration(com.fersaiyan.cyanbridge.localmodels.provider.LocalGenerationOwner.CHAT)
         }
     }
 }

@@ -65,6 +65,22 @@ class FirmwareCensusTest {
     }
 
     @Test
+    fun unconfirmedRecordRoundTripsAndA260RecordStillDecodes() {
+        val record = FirmwareCensus.AwaitingReconnect("AA:BB:CC:DD:EE:FF", "A02S_5.40.14", "A02S_5.40.91", 1_700_000_000_000L, unconfirmed = true)
+        assertEquals(record, FirmwareCensus.decodeAwaiting(FirmwareCensus.encodeAwaiting(record)))
+        // 2.6.0 wrote four fields: still a confirmed (completed) update after the upgrade to 2.6.1.
+        val legacy = FirmwareCensus.decodeAwaiting("AA:BB\u0001base\u0001target\u000112")
+        assertEquals(FirmwareCensus.AwaitingReconnect("AA:BB", "base", "target", 12L, unconfirmed = false), legacy)
+    }
+
+    @Test
+    fun updateStageOutcomesMatchTheWebsiteValues() {
+        assertEquals("failure_download", FirmwareCensus.OUTCOME_FAILURE_DOWNLOAD)
+        assertEquals("failure_transfer", FirmwareCensus.OUTCOME_FAILURE_TRANSFER)
+        assertEquals("unconfirmed", FirmwareCensus.OUTCOME_UNCONFIRMED)
+    }
+
+    @Test
     fun decodeAwaitingRejectsBlankOrIncompleteRecords() {
         assertNull(FirmwareCensus.decodeAwaiting(""))
         assertNull(FirmwareCensus.decodeAwaiting("AA:BB\u0001base"))

@@ -17,6 +17,8 @@ class LocalModelLoadAnnouncer(
     private var loadingModelId: String? = null
     private var listener: ((String) -> Unit)? = null
     private var announced = false
+    /** The armed question does not announce (it already heard why the model loads); a new question arms afresh. */
+    private var quiet = false
 
     val isColdLoading: Boolean get() = synchronized(lock) { loadingModelId != null }
 
@@ -35,7 +37,10 @@ class LocalModelLoadAnnouncer(
     /** Re-arming during the same question keeps the once-only guarantee. */
     fun arm(onColdLoad: (modelId: String) -> Unit) {
         val (fire, id) = synchronized(lock) {
-            if (listener == null) armedAtMs = clock()
+            if (listener == null) {
+                armedAtMs = clock()
+                quiet = false
+            }
             listener = onColdLoad
             val id = loadingModelId
             (if (id != null) takeListenerLocked() else null) to id
@@ -47,11 +52,21 @@ class LocalModelLoadAnnouncer(
         synchronized(lock) {
             listener = null
             announced = false
+            quiet = false
         }
     }
 
+    /**
+     * The question armed now stays silent for any cold load (the free cloud daily-limit warm: its spoken limit sentence
+     * already says the phone's AI answers next). Re-arming the same question keeps it silent; the next question
+     * (disarm, then arm) announces as usual.
+     */
+    fun quietForArmedQuestion() {
+        synchronized(lock) { if (listener != null) quiet = true }
+    }
+
     private fun takeListenerLocked(): ((String) -> Unit)? {
-        if (announced) return null
+        if (announced || quiet) return null
         val current = listener ?: return null
         if (clock() - armedAtMs > armTtlMs) return null
         announced = true

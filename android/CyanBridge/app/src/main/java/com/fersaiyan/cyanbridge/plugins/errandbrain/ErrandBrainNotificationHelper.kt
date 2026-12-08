@@ -11,94 +11,46 @@ import androidx.core.app.NotificationCompat
 import com.fersaiyan.cyanbridge.MainActivity
 import com.fersaiyan.cyanbridge.R
 
+/** Remind Me's due-reminder notification. */
 object ErrandBrainNotificationHelper {
-    const val CHANNEL_ID = "errand_brain_service"
-    const val NOTIFICATION_ID = 77425
+    // A new channel: the old "errand_brain_service" one was default importance and named after the listening service.
+    private const val REMINDER_CHANNEL_ID = "remind_me_reminders"
+    private const val REMINDER_NOTIFICATION_OFFSET = 100_000
 
-    fun ensureChannel(context: Context) {
+    private fun ensureReminderChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val ch = NotificationChannel(
-            CHANNEL_ID,
-            "Errand Brain",
-            NotificationManager.IMPORTANCE_DEFAULT
+            REMINDER_CHANNEL_ID,
+            context.getString(R.string.plugin_remind_me_name),
+            NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = "Manages tasks and reminders from voice notes"
-            setShowBadge(false)
+            description = context.getString(R.string.plugin_remind_me_channel_description)
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         }
         nm.createNotificationChannel(ch)
     }
 
-    fun buildNotification(context: Context, content: String): Notification {
-        val openIntent = Intent(context, MainActivity::class.java)
-        val openPi = PendingIntent.getActivity(
-            context,
-            0,
-            openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        val stopIntent = Intent(context, ErrandBrainService::class.java).apply {
-            action = ErrandBrainService.ACTION_STOP
-        }
-        val stopPi = PendingIntent.getService(
-            context,
-            1,
-            stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        return NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Errand Brain")
-            .setContentText(content)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(content))
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setOnlyAlertOnce(true)
-            .setShowWhen(false)
-            .setOngoing(true)
-            .setContentIntent(openPi)
-            .addAction(
-                NotificationCompat.Action.Builder(
-                    0,
-                    "Stop",
-                    stopPi
-                ).build()
-            )
-            .build()
-    }
-
-    fun updateNotification(context: Context, content: String) {
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        runCatching {
-            nm.notify(NOTIFICATION_ID, buildNotification(context, content))
-        }
-    }
-
     fun showReminder(context: Context, reminderId: String, title: String, description: String) {
-        ensureChannel(context)
-        val openIntent = Intent(context, MainActivity::class.java)
+        ensureReminderChannel(context)
         val openPi = PendingIntent.getActivity(
             context,
             reminderId.hashCode(),
-            openIntent,
+            Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val content = description.ifBlank { title }
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val notification = NotificationCompat.Builder(context, REMINDER_CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Errand Brain reminder")
+            .setContentTitle(context.getString(R.string.plugin_remind_me_name))
             .setContentText(title)
             .setStyle(NotificationCompat.BigTextStyle().bigText(content))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(openPi)
             .build()
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(REMINDER_NOTIFICATION_OFFSET + reminderId.hashCode(), notification)
+        runCatching { nm.notify(REMINDER_NOTIFICATION_OFFSET + reminderId.hashCode(), notification) }
     }
-
-    private const val REMINDER_NOTIFICATION_OFFSET = 100_000
 }

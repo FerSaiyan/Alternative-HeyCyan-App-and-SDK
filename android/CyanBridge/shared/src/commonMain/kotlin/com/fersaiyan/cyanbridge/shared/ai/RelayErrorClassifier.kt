@@ -15,6 +15,9 @@ object RelayErrorClassifier {
         /** "Authentication failed"; no argument. */
         AUTHENTICATION_REQUIRED,
 
+        /** Today's free cloud questions are used up (no plan); argument is the server's localized sentence, or "". */
+        FREE_CLOUD_DAILY_LIMIT,
+
         /** "Relay error: %s"; argument is the detail. */
         GENERIC,
     }
@@ -29,6 +32,11 @@ object RelayErrorClassifier {
         val raw = message?.trim().orEmpty()
         val lower = raw.lowercase()
 
+        if (lower.contains("free_cloud_daily_limit")) {
+            // The relay sends "free_cloud_daily_limit: <sentence in the user's language>".
+            val sentence = raw.substringAfter("free_cloud_daily_limit", "").trimStart(':', ' ').trim()
+            return RelayError(Kind.FREE_CLOUD_DAILY_LIMIT, sentence)
+        }
         val isQuota = isQuotaMessage(lower)
         val isSubscription = lower.contains("subscription_required") || lower.contains("subscription required") ||
             lower.contains("403") && lower.contains("subscription")

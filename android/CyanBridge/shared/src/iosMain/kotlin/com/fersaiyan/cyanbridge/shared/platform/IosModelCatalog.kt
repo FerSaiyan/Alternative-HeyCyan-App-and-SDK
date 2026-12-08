@@ -20,7 +20,7 @@ import platform.Foundation.NSFileSystemFreeSize
 import platform.Foundation.NSHomeDirectory
 import platform.Foundation.NSNumber
 import platform.Foundation.NSProcessInfo
-import kotlin.math.abs
+import com.fersaiyan.cyanbridge.localmodels.device.RamTier
 import kotlin.math.roundToInt
 
 /**
@@ -132,7 +132,6 @@ internal object IosDeviceCapability {
         val supported: Boolean get() = blockers.isEmpty()
     }
 
-    private val COMMON_DEVICE_RAM_GB = doubleArrayOf(1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0, 18.0, 24.0, 32.0)
     private const val GIB = 1024.0 * 1024.0 * 1024.0
 
     /** The simulator reports the Mac's memory, so it is treated as an 8 GB Pro Max-class iPhone. */
@@ -142,7 +141,7 @@ internal object IosDeviceCapability {
     val ramGb: Double by lazy {
         if (isSimulator) return@lazy SIMULATED_RAM_GB
         val decimalGb = NSProcessInfo.processInfo.physicalMemory.toDouble() / 1_000_000_000.0
-        COMMON_DEVICE_RAM_GB.minBy { abs(it - decimalGb) }
+        RamTier.fromReportedGb(decimalGb)
     }
 
     private const val SIMULATED_RAM_GB = 8.0

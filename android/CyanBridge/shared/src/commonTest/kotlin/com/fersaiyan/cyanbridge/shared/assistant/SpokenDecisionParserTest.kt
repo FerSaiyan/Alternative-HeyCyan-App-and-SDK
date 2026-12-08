@@ -160,4 +160,36 @@ class SpokenDecisionParserTest {
         // A phone task keeps its length but loses a glued answer.
         assertEquals("Call mom", SpokenDecisionParser.parse("[phone] Call momThe call is starting now.").payload)
     }
+
+    @Test fun pluginTagsKeepTheirOneLinePayload() {
+        assertEquals(SpokenDecision(SpokenRoute.WALK, "start", tagged = true), SpokenDecisionParser.parse("[walk] start\nStarting now."))
+        assertEquals(SpokenRoute.TRANSLATE, SpokenDecisionParser.parse("[Translate] stop").route)
+        assertEquals("Buy milk", SpokenDecisionParser.parse("[remind] Buy milk. [answer] Done.").payload.trimEnd('.'))
+        assertTrue(SpokenDecisionParser.isComplete("[captions] start\n"))
+        assertFalse(SpokenDecisionParser.isComplete("[captions] sta"))
+        assertTrue(SpokenRoute.NOTES.isPlugin)
+        assertFalse(SpokenRoute.PHONE.isPlugin)
+    }
+
+    @Test fun pluginTagsNeverReachSpeech() {
+        assertEquals("Okay.", SpokenDecisionParser.clean("Okay. [translate]"))
+        // The longest tag may still be streaming in: held back until it is complete.
+        assertEquals("Sure", SpokenDecisionParser.speakablePrefix("[answer] Sure [translat"))
+        assertEquals("Sure", SpokenDecisionParser.speakablePrefix("[answer] Sure\ntranslate"))
+    }
+
+    @Test fun pluginCommandsFromPayloads() {
+        assertEquals(PluginCommand.Start, PluginCommand.of(SpokenRoute.WALK, "start"))
+        assertEquals(PluginCommand.Start, PluginCommand.of(SpokenRoute.CAPTIONS, ""))
+        assertEquals(PluginCommand.Stop, PluginCommand.of(SpokenRoute.CAPTIONS, "stop"))
+        assertEquals(PluginCommand.Stop, PluginCommand.of(SpokenRoute.TRANSLATE, "Parar"))
+        assertEquals(PluginCommand.Summary, PluginCommand.of(SpokenRoute.NOTES, "summary"))
+        assertEquals(PluginCommand.Summary, PluginCommand.of(SpokenRoute.NOTES, "resumo"))
+        assertEquals(PluginCommand.Task("Call Ana in 1 hour"), PluginCommand.of(SpokenRoute.REMIND, "Call Ana in 1 hour."))
+        // A bare "stop" is no task; a task that merely contains "stop" stays a task.
+        assertNull(PluginCommand.of(SpokenRoute.REMIND, "stop"))
+        assertEquals(PluginCommand.Task("Stop by the bank"), PluginCommand.of(SpokenRoute.REMIND, "Stop by the bank"))
+        assertNull(PluginCommand.of(SpokenRoute.REMIND, "  "))
+        assertNull(PluginCommand.of(SpokenRoute.PHONE, "start"))
+    }
 }

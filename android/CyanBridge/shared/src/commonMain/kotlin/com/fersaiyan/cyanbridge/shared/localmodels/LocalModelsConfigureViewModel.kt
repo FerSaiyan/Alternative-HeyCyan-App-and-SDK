@@ -23,6 +23,20 @@ data class LocalModelsOverview(
     val installedModels: List<InstalledModelUiItem>,
     val selectedModelId: String?,
     val selectedModelName: String?,
+    /** The weak-phone line (Android), or null when this phone isn't rated too slow and nothing was chosen. */
+    val weakPhone: WeakPhoneUiState? = null,
+)
+
+/**
+ * Settings > Local models' line for a phone the speed probe rates too slow (owner 2026-12-08): the predicted times and
+ * the free cloud questions switch (weak_phone_choice). Texts come from the platform, already localized.
+ */
+data class WeakPhoneUiState(
+    val title: String,
+    val text: String,
+    val cloudLabel: String,
+    val cloudSummary: String,
+    val useCloud: Boolean,
 )
 
 /** Why a change was refused; [long] messages stay on screen longer. */
@@ -111,6 +125,9 @@ interface LocalModelsPlatform {
     fun removeModel(id: String)
     fun selectedModelInfo(runtimeIndex: Int): ModelInfo?
     fun catalogInfo(catalogId: String): ModelInfo?
+
+    /** The weak-phone line's switch: true = free cloud questions (weak_phone_choice=cloud), false = the on-phone AI. */
+    fun setWeakPhoneCloud(enabled: Boolean) = Unit
 }
 
 /** Opens the platform's file picker for a model file. */
@@ -217,6 +234,10 @@ class LocalModelsConfigureViewModel(
                 ),
             )
             LocalModelsAction.SaveStudioBridge -> saveStudioBridge()
+            is LocalModelsAction.SetWeakPhoneCloud -> {
+                platform.setWeakPhoneCloud(action.enabled)
+                publish()
+            }
         }
     }
 
@@ -274,6 +295,7 @@ class LocalModelsConfigureViewModel(
             emptyStateMessage = overview.emptyStateMessage,
             installedModels = overview.installedModels,
             selectedInstalledModelId = overview.selectedModelId,
+            weakPhone = overview.weakPhone,
             catalog = platform.catalog(generation.huggingFaceToken),
             catalogExpanded = platform.isSectionExpanded(LocalModelsSection.CATALOG),
             remoteServerExpanded = platform.isSectionExpanded(LocalModelsSection.REMOTE_SERVER),

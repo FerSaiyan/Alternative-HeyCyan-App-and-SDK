@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="controls_guide_locale">de</string>
+    <string name="controls_guide_title">Brillensteuerung</string>
+    <string name="controls_guide_offer_title">Lerne die Steuerung deiner Brille kennen</string>
+    <string name="controls_guide_offer_body">Eine kurze Tour durch die Bedienung für jeden Tag: Foto, KI, Lautstärke und Musik.</string>
+    <string name="controls_guide_offer_start">Zeigen</string>
+    <string name="controls_guide_not_now">Nicht jetzt</string>
+    <string name="controls_guide_back">Zurück</string>
+    <string name="controls_guide_none">Verbinde deine Brille, um zu sehen, was ihre Tasten tun.</string>
+    <string name="controls_guide_unknown">Für diese Brille gibt es noch keine Anleitung. Diese Grundlagen funktionieren bei den meisten Brillen.</string>
+    <string name="controls_guide_read_all">Alles vorlesen</string>
+    <string name="controls_guide_read_aloud">Vorlesen</string>
+    <string name="controls_guide_stop_reading">Vorlesen beenden</string>
+    <string name="controls_guide_may_differ">Diese Anleitung kann bei deiner Brille leicht abweichen. Probiere jede Bedienung aus.</string>
+    <string name="controls_guide_loading">Anleitung wird geladen…</string>
+    <string name="controls_guide_tour_title">Bedienung für jeden Tag</string>
+    <string name="controls_guide_tour_step">%1$d von %2$d</string>
+    <string name="controls_guide_previous">Zurück</string>
+    <string name="controls_guide_next">Weiter</string>
+    <string name="controls_guide_see_all">Alle Bedienelemente</string>
+</resources>

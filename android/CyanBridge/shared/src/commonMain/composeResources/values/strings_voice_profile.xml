@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings ▸ Voice profile on hosts that use the shared Settings screen (iOS); same text as the Android app's voice_profile_* strings. -->
+    <string name="settings_voice_profile_status_none">Not set up.</string>
+    <string name="settings_voice_profile_status_enrolled">Set up on %1$s.</string>
+    <string name="settings_voice_profile_status_model_ready">Voice model: %1$s (installed)</string>
+    <string name="settings_voice_profile_status_model_missing">Voice model %1$s is not installed yet. Until it is, every voice is answered.</string>
+    <string name="settings_voice_profile_status_model_downloading">Downloading voice model %1$s…</string>
+    <string name="settings_voice_profile_delete_title">Delete voice profile?</string>
+    <string name="settings_voice_profile_delete_body">This removes your recorded phrases and voice templates from this phone.</string>
+    <string name="settings_voice_profile_delete_confirm">Delete</string>
+</resources>

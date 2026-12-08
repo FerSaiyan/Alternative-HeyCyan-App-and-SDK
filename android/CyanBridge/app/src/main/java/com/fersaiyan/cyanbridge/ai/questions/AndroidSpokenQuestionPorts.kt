@@ -15,14 +15,17 @@ import com.fersaiyan.cyanbridge.localmodels.engine.SessionTurn
 import com.fersaiyan.cyanbridge.localmodels.engine.SessionUnavailableException
 import com.fersaiyan.cyanbridge.localmodels.provider.LocalModelsProvider
 import com.fersaiyan.cyanbridge.localmodels.session.LocalChatSessionManager
+import com.fersaiyan.cyanbridge.plugins.PluginVoiceCommands
 import com.fersaiyan.cyanbridge.shared.ai.RelayTurn
 import com.fersaiyan.cyanbridge.shared.assistant.LivePhoto
+import com.fersaiyan.cyanbridge.shared.assistant.PluginCommand
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenAnswerStream
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenConversation
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenCue
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenQuestionActions
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenQuestionBrain
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenQuestionSpeech
+import com.fersaiyan.cyanbridge.shared.assistant.SpokenRoute
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenSessionTurn
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenSessionUnavailableException
 import com.fersaiyan.cyanbridge.shared.assistant.WebSearchOutcome
@@ -58,6 +61,12 @@ internal class AndroidSpokenQuestionPorts(
         provider == AgentProviderType.LOCAL_AGENT || provider == AgentProviderType.PRO_SUBSCRIPTION
 
     private val relay: Boolean get() = provider == AgentProviderType.PRO_SUBSCRIPTION
+
+    // Early start may prefill before the voice check only where the recording stays on the phone: the local model,
+    // not a remote OpenAI-compatible server behind the same provider, not the relay.
+    override val prefillBeforeVerdict: Boolean
+        get() = provider == AgentProviderType.LOCAL_AGENT &&
+            !com.fersaiyan.cyanbridge.localmodels.remote.RemoteOpenAiPrefs.isActive(env.context)
 
     private fun SpokenSessionTurn.engineTurn() = SessionTurn(key, continueConversation, note)
 
@@ -141,7 +150,10 @@ internal class AndroidSpokenQuestionPorts(
     }
 
     override fun stopGeneration() {
-        env.scope.launch(Dispatchers.IO) { LocalModelsProvider().cancelGeneration() }
+        env.scope.launch(Dispatchers.IO) {
+            // Only the question's own generation (not a chat reply or a plugin running next to it).
+            LocalModelsProvider().cancelGeneration(com.fersaiyan.cyanbridge.localmodels.provider.LocalGenerationOwner.QUESTION)
+        }
     }
 
     override suspend fun answerRecording(
@@ -151,6 +163,8 @@ internal class AndroidSpokenQuestionPorts(
         onToken: (String) -> Unit,
     ): String =
         withContext(Dispatchers.IO) {
+            // Free cloud: the second request of the same question ([camera] photo, web results) is no new question.
+            if (relay) com.fersaiyan.cyanbridge.shared.ai.FreeCloudFollowup.markNextContinues(System.currentTimeMillis())
             providers.query(
                 userPrompt = "",
                 providerType = provider,
@@ -200,6 +214,11 @@ internal class AndroidSpokenQuestionPorts(
 
     override suspend fun takePhoto(): String? = requestPhoto().await()
 
+    /** Hybrid vision (test flag): loads the GPU vision encoder before the photo arrives. */
+    override fun photoLikely(reason: String) {
+        if (!relay) com.fersaiyan.cyanbridge.localmodels.engine.LocalVision.photoLikely(env.context, reason)
+    }
+
     override fun deletePhoto(path: String) {
         // Pro follow-ups resend the photo a [camera] reply took; RelayConversation deletes it when the conversation ends.
         if (relay && RelayConversation.keeps(path)) return
@@ -233,6 +252,9 @@ internal class AndroidSpokenQuestionPorts(
 
     override fun phoneTaskAvailable(): Boolean =
         !photoQuestion || LocalAgentController.unavailableReason(env.context) == null
+
+    override suspend fun runPluginCommand(route: SpokenRoute, command: PluginCommand?): String =
+        withContext(Dispatchers.Main) { PluginVoiceCommands.run(env.context, route, command) }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     override fun startLive(prompt: String, photo: LivePhoto?) {

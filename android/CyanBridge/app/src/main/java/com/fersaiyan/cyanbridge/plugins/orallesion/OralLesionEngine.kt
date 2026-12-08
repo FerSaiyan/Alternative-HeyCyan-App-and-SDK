@@ -105,7 +105,7 @@ internal class OralLesionEngine(private val context: Context) {
             visionBackend = vision,
             audioBackend = null,
             maxNumTokens = MAX_TOKENS,
-            cacheDir = context.cacheDir.path,
+            cacheDir = com.fersaiyan.cyanbridge.localmodels.engine.LiteRtCacheFiles.dir(context).path,
         )
         synchronized(ExperimentalFlags) {
             val previous = ExperimentalFlags.enableBenchmark

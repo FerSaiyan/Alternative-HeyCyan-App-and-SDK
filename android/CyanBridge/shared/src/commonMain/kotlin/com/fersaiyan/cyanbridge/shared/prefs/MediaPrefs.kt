@@ -25,6 +25,8 @@ object MediaPrefs {
         val source = optionalString("source")
         val audioPath = optionalString("audio_path")
         val deviceClass = optionalString("device_class")
+        /** The timer of the last meeting started on the dashboard (null: no timer); a voice start uses it too. */
+        val lastTimerSec = optionalLong("last_timer_sec")
     }
 
     object SyncWarnings : PrefsFile("media_sync_warnings") {

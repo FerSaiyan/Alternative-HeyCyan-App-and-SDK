@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Spoken replies to SMART plugin voice commands (PluginVoiceCommands). -->
+<resources>
+    <string name="plugin_voice_name_walk">Aide à la Marche</string>
+    <string name="plugin_voice_name_captions">Sous-titres</string>
+    <string name="plugin_voice_name_translate">Traducteur</string>
+    <string name="plugin_voice_name_notes">Notes de réunion</string>
+    <string name="plugin_voice_name_errand">Rappelle-moi</string>
+    <string name="plugin_voice_started">%1$s : activé.</string>
+    <string name="plugin_voice_stopped">%1$s : désactivé.</string>
+    <string name="plugin_voice_already_on">%1$s est déjà activé.</string>
+    <string name="plugin_voice_turn_on_first">Activez d\'abord %1$s dans Plugins.</string>
+    <string name="plugin_voice_unsupported">%1$s ne fonctionne pas avec ces lunettes.</string>
+    <string name="plugin_voice_needs_mic">Ouvrez CyanBridge et autorisez le micro pour %1$s.</string>
+    <string name="plugin_voice_finish_setup">Ouvrez %1$s dans CyanBridge une fois pour terminer la configuration.</string>
+    <string name="plugin_voice_failed">Désolé, %1$s n\'a pas démarré.</string>
+    <string name="plugin_voice_no_task">Je n\'ai pas compris la tâche. Répétez-la, s\'il vous plaît.</string>
+    <string name="plugin_voice_notes_summary">Je prépare vos notes de réunion.</string>
+    <string name="plugin_voice_task_added">Ajouté à votre liste : %1$s.</string>
+    <string name="plugin_voice_reminder_set">Rappel créé : %1$s.</string>
+    <string name="plugin_remind_me_name">Rappelle-moi</string>
+    <string name="plugin_remind_me_description">Alarmes, minuteurs, rappels et tâches depuis vos questions aux lunettes. Les alarmes et minuteurs vont dans l\'app Horloge ; pas besoin de Tasker.</string>
+    <string name="plugin_remind_me_help">Dans une question aux lunettes, dites une tâche, « rappelle-moi à 18 h de… », « réveille-moi à 7 h » ou « minuteur de 10 minutes ». Les alarmes et minuteurs vont dans l\'app Horloge ; les rappels sont dits dans les lunettes ou ajoutés à votre agenda.</string>
+    <string name="plugin_remind_me_list_title">Votre liste</string>
+    <string name="plugin_remind_me_list_empty">Rien pour l\'instant. Demandez à vos lunettes : « rappelle-moi d\'acheter du lait. »</string>
+    <string name="plugin_remind_me_list_reminder">%1$s · %2$s</string>
+    <string name="plugin_remind_me_delete">Supprimer</string>
+    <string name="plugin_remind_me_channel_description">Rappels demandés dans une question aux lunettes</string>
+    <string name="plugin_remind_me_spoken_reminder">Rappel : %1$s.</string>
+    <string name="plugin_keep_running_label">Continuer jusqu\'à ce que je l\'arrête</string>
+    <string name="plugin_keep_running_on_hint">Activé : fonctionne jusqu\'à ce que vous l\'arrêtiez (Arrêter dans la notification, ou dites « stop »).</string>
+    <string name="plugin_keep_running_off_hint">Désactivé : s\'arrête seul après %1$d minutes.</string>
+    <string name="plugin_session_stops_at">S\'arrête à %1$s</string>
+    <string name="plugin_session_until_stopped">Fonctionne jusqu\'à ce que vous l\'arrêtiez</string>
+    <string name="plugin_session_auto_stopped">%1$s arrêté après %2$d minutes.</string>
+    <string name="plugin_voice_alarm_set">Alarme réglée à %1$s.</string>
+    <string name="plugin_voice_alarm_tap">Touchez la notification du téléphone pour régler l\'alarme de %1$s.</string>
+    <string name="plugin_voice_timer_set">Minuteur de %1$d minutes lancé.</string>
+    <string name="plugin_voice_timer_tap">Touchez la notification du téléphone pour lancer le minuteur de %1$d minutes.</string>
+    <string name="plugin_voice_reminder_calendar">Ajouté à votre agenda : %1$s, %2$s.</string>
+    <string name="plugin_voice_reminder_at">Rappel créé : %1$s, %2$s.</string>
+    <string name="plugin_remind_me_tap_alarm">Touchez pour régler l\'alarme de %1$s</string>
+    <string name="plugin_remind_me_tap_timer">Touchez pour lancer le minuteur</string>
+    <string name="plugin_remind_me_save_to">Enregistrer les rappels avec heure dans</string>
+    <string name="plugin_remind_me_target_app">CyanBridge (dit dans les lunettes)</string>
+    <string name="plugin_remind_me_target_calendar">Mon agenda</string>
+    <string name="plugin_remind_me_no_calendar">Aucun agenda où ajouter des événements n\'a été trouvé.</string>
+    <string name="plugin_remind_me_exact_label">Rappels à l\'heure exacte</string>
+    <string name="plugin_remind_me_exact_off">Android peut les retarder de quelques minutes. Touchez pour autoriser « Alarmes et rappels ».</string>
+    <string name="plugin_remind_me_exact_on">Autorisé : les rappels sonnent à l\'heure.</string>
+    <string name="plugin_paused_for_question">En pause pendant une question aux lunettes</string>
+</resources>

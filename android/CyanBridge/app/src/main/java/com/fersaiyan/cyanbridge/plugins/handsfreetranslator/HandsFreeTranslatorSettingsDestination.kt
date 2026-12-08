@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.plugins.handsfreetranslator
 
+import com.fersaiyan.cyanbridge.plugins.settings.KeepRunningRow
 import com.fersaiyan.cyanbridge.ui.nav.NavScreen
 import android.os.Bundle
 import androidx.compose.foundation.layout.Arrangement
@@ -8,6 +9,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -20,6 +27,11 @@ import com.fersaiyan.cyanbridge.plugins.settings.PluginSettingsCard
 import com.fersaiyan.cyanbridge.plugins.settings.PluginSettingsScaffold
 import com.fersaiyan.cyanbridge.plugins.settings.PluginSettingsSectionTitle
 import com.fersaiyan.cyanbridge.plugins.settings.PluginSwitchRow
+import com.fersaiyan.cyanbridge.plugins.settings.PluginVoices
+import com.fersaiyan.cyanbridge.plugins.settings.PluginVoicesCard
+import com.fersaiyan.cyanbridge.plugins.settings.PluginVoicesUi
+import com.fersaiyan.cyanbridge.plugins.settings.TwoWayConversationRow
+import com.fersaiyan.cyanbridge.ui.voiceprofile.VoiceEnrollmentDestination
 import com.fersaiyan.cyanbridge.plugins.settings.nativePluginViewModel
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
 import com.fersaiyan.cyanbridge.shared.plugins.settings.HandsFreeTranslatorSettingsViewModel
@@ -30,18 +42,45 @@ class HandsFreeTranslatorSettingsDestination : NavScreen() {
 
     internal val viewModel by nativePluginViewModel(HandsFreeTranslator, ::HandsFreeTranslatorSettingsViewModel)
 
+    /** Bumped on resume, so the voice card updates after setting up a voice profile. */
+    private var resumes by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { HandsFreeTranslatorSettingsScreen(viewModel, onBack = ::finish) }
+        setContent {
+            val state = viewModel.state
+            var voices by remember { mutableStateOf<PluginVoicesUi?>(null) }
+            LaunchedEffect(resumes, state.autoDetect, state.sourceLanguage, state.targetLanguage) {
+                val blocker = TranslatorTwoWay.blocker(this@HandsFreeTranslatorSettingsDestination)
+                voices = PluginVoices.load(
+                    this@HandsFreeTranslatorSettingsDestination,
+                    state.sourceLanguage.takeUnless { state.autoDetect },
+                    blocker,
+                )
+            }
+            HandsFreeTranslatorSettingsScreen(
+                viewModel,
+                onBack = ::finish,
+                voices = voices,
+                onSetUpVoiceProfile = { startActivity(VoiceEnrollmentDestination.intent(this)) },
+            )
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumes++
     }
 }
 
 private val languageOptions = listOf("en", "es", "fr", "de", "it", "pt", "zh", "ja", "ko")
 
 @Composable
-fun HandsFreeTranslatorSettingsScreen(
+internal fun HandsFreeTranslatorSettingsScreen(
     viewModel: HandsFreeTranslatorSettingsViewModel,
     onBack: () -> Unit,
+    voices: PluginVoicesUi? = null,
+    onSetUpVoiceProfile: () -> Unit = {},
 ) {
     val state = viewModel.state
     PluginSettingsScaffold(
@@ -56,6 +95,8 @@ fun HandsFreeTranslatorSettingsScreen(
                 checked = state.enabled,
                 onCheckedChange = viewModel::onEnabledChange,
             )
+            Spacer(modifier = Modifier.height(12.dp))
+            KeepRunningRow(NativePluginIds.HANDS_FREE_TRANSLATOR, R.string.plugin_voice_name_translate) { HandsFreeTranslatorService.stop(it) }
         }
 
         PluginSettingsSectionTitle(stringResource(R.string.compose_glasses_tab))
@@ -108,6 +149,21 @@ fun HandsFreeTranslatorSettingsScreen(
                 }
             }
         }
+
+        // Section: Voices (the wearer's own phrases; two-way conversation)
+        PluginVoicesCard(
+            voices = voices,
+            // Two-way translates the wearer's phrases too (for the other person); its row says how.
+            ownVoiceNote = stringResource(R.string.translator_own_voice_note).takeUnless { state.twoWay && voices?.twoWayBlocker == null },
+            onSetUpVoiceProfile = onSetUpVoiceProfile,
+            twoWay = {
+                TwoWayConversationRow(
+                    checked = state.twoWay,
+                    blocker = voices?.twoWayBlocker,
+                    onCheckedChange = viewModel::onTwoWayChange,
+                )
+            },
+        )
 
         // Section: Output
         PluginSettingsSectionTitle(stringResource(R.string.compose_output))

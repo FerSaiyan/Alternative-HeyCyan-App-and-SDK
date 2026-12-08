@@ -12,4 +12,9 @@
     <string name="fw_offer_failed_title">Aggiornamento non completato</string>
     <string name="fw_offer_failed_body">L\'aggiornamento non è terminato. Tieni gli occhiali carichi e vicino al telefono, poi ricollegali per riprovare.</string>
     <string name="fw_offer_ok">OK</string>
+    <string name="fw_offer_sent_title">Aggiornamento inviato</string>
+    <string name="fw_offer_sent_body">I tuoi occhiali hanno ricevuto l\'aggiornamento e si stanno riavviando. CyanBridge confermerà la nuova versione quando si ricollegheranno.</string>
+    <string name="fw_offer_battery_title">Prima ricarica gli occhiali</string>
+    <string name="fw_offer_battery_body">Gli occhiali sono al %1$d%%. L\'aggiornamento richiede almeno il %2$d%%. CyanBridge lo riproporrà quando la batteria sarà pronta.</string>
+    <string name="fw_offer_battery_unknown_body">CyanBridge non è riuscito a leggere la batteria degli occhiali. L\'aggiornamento richiede almeno il %1$d%%. CyanBridge lo riproporrà quando la batteria sarà pronta.</string>
 </resources>

@@ -74,4 +74,15 @@
     <string name="voice_profile_delete_title">删除声纹档案？</string>
     <string name="voice_profile_delete_body">这会从这部手机上删除你录制的句子和声纹模板。</string>
     <string name="voice_profile_delete_confirm">删除</string>
+    <string name="plugin_voices_section">声音</string>
+    <string name="plugin_voice_profile_hint">设置声纹档案后，CyanBridge 就能区分你的声音和其他人的声音。</string>
+    <string name="plugin_voice_profile_setup">设置声纹档案</string>
+    <string name="translator_own_voice_note">不翻译你自己的声音。</string>
+    <string name="captions_own_voice_note">不为你自己的声音生成字幕。</string>
+    <string name="translator_two_way">双向对话</string>
+    <string name="translator_two_way_desc">其他人说的话会翻译成你的语言，在你耳边播放。你说的话会翻译成对方的语言，从手机扬声器播放。</string>
+    <string name="translator_two_way_needs_profile">需要声纹档案。</string>
+    <string name="translator_two_way_needs_android13">需要 Android 13 或更高版本。</string>
+    <string name="translator_two_way_needs_recognizer">两种语言都需要设备端语音识别。</string>
+    <string name="translator_two_way_needs_language">请选择对方的语言（关闭自动检测）。</string>
 </resources>

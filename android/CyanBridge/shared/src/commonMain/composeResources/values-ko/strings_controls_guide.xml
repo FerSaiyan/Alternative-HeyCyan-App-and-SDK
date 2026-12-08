@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dashboard_controls_guide">이 버튼은 무슨 기능인가요?</string>
+    <string name="settings_glasses_controls">안경 조작법</string>
+    <string name="settings_glasses_controls_description">안경의 각 버튼과 터치 동작이 하는 일.</string>
+</resources>

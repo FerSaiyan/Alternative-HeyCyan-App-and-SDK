@@ -12,8 +12,6 @@ import com.fersaiyan.cyanbridge.shared.platform.HttpTransport
 import com.fersaiyan.cyanbridge.shared.platform.platformCurrentTimeMillis
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -53,6 +51,15 @@ interface RelaySettings {
      * for [takeReplyHeaders] unless a ticket that expires later is already kept.
      */
     fun offerReplyTicket(ticket: RelayTicket) = Unit
+
+    /**
+     * Headers for a question request that may continue the open conversation ([continued]: a spoken follow-up with
+     * history): the free cloud follow-up token ([FreeCloudFollowup]); none by default.
+     */
+    fun followUpHeaders(continued: Boolean): Map<String, String> = emptyMap()
+
+    /** A reply carried a free cloud follow-up token ([RelayEventStream.freeCloudFollowup]); keep it for [followUpHeaders]. */
+    fun offerFollowUpToken(token: RelayTicket) = Unit
 }
 
 data class RelaySettingsSnapshot(
@@ -79,89 +86,6 @@ data class VoiceQueryDetails(
     val telemetry: VoiceQueryTelemetry,
 )
 
-data class RelayServerCapabilities(
-    val raw: JsonObject,
-    val chat: Boolean,
-    val voiceQuery: Boolean,
-    val imageQuery: Boolean,
-    val openAiChatCompletions: Boolean,
-    val subscriptionVerify: Boolean,
-    val transcriptionHttp: Boolean,
-) {
-    companion object {
-        fun parse(payload: JsonObject): RelayServerCapabilities {
-            val caps = payload.optJsonObject("capabilities") ?: payload
-            return RelayServerCapabilities(
-                raw = payload,
-                chat = caps.optBoolean("chat", true),
-                voiceQuery = caps.optBoolean("voice_query", caps.optBoolean("chat", true)),
-                imageQuery = caps.optBoolean("image_query", true),
-                openAiChatCompletions = caps.optBoolean("openai_chat_completions", true),
-                subscriptionVerify = caps.optBoolean("subscription_verify", false),
-                transcriptionHttp = caps.optBoolean("transcription_http", false),
-            )
-        }
-    }
-}
-
-/** GET /capabilities, cached for a minute per relay URL. */
-class RelayCapabilitiesCache(
-    private val transport: HttpTransport,
-    private val clock: () -> Long = ::platformCurrentTimeMillis,
-) {
-    private val mutex = Mutex()
-    private var cachedAtMs: Long = 0L
-    private var cachedBaseUrl: String = ""
-    private var cachedCapabilities: RelayServerCapabilities? = null
-
-    suspend fun get(relayBaseUrl: String, forceRefresh: Boolean = false): Result<RelayServerCapabilities> = mutex.withLock {
-        val baseUrl = relayBaseUrl.trim().trimEnd('/')
-        if (baseUrl.isBlank()) {
-            return Result.failure(IllegalStateException("Relay base URL is blank"))
-        }
-        if (!baseUrl.startsWith("http://") && !baseUrl.startsWith("https://")) {
-            return Result.failure(IllegalStateException("Relay base URL must start with http:// or https://"))
-        }
-
-        val now = clock()
-        val cached = cachedCapabilities
-        if (!forceRefresh && cached != null && cachedBaseUrl == baseUrl && now - cachedAtMs <= CACHE_TTL_MS) {
-            return Result.success(cached)
-        }
-
-        runCatching {
-            val response = transport.execute(
-                HttpRequest(
-                    method = "GET",
-                    url = "$baseUrl/capabilities",
-                    connectTimeoutMs = CONNECT_TIMEOUT_MS,
-                    readTimeoutMs = READ_TIMEOUT_MS,
-                ),
-            )
-            if (!response.isSuccessful) {
-                throw IllegalStateException("Capabilities HTTP ${response.statusCode}: ${response.body}")
-            }
-            RelayServerCapabilities.parse(parseJsonObject(response.body)).also { parsed ->
-                cachedBaseUrl = baseUrl
-                cachedAtMs = now
-                cachedCapabilities = parsed
-            }
-        }
-    }
-
-    suspend fun clear() = mutex.withLock {
-        cachedCapabilities = null
-        cachedAtMs = 0L
-        cachedBaseUrl = ""
-    }
-
-    private companion object {
-        const val CONNECT_TIMEOUT_MS = 5000
-        const val READ_TIMEOUT_MS = 10000
-        const val CACHE_TTL_MS = 60_000L
-    }
-}
-
 /**
  * Client for the CyanBridge relay: /health, /chat, /voice-query, /image-query and
  * /audio-query. Failures come back as [Result.failure]; HTTP errors carry the relay's
@@ -175,7 +99,6 @@ class RelayCapabilitiesCache(
 class RelayClient(
     private val settings: RelaySettings,
     private val transport: HttpTransport,
-    private val capabilities: RelayCapabilitiesCache? = null,
     private val clock: () -> Long = ::platformCurrentTimeMillis,
     private val sleep: suspend (Long) -> Unit = { delay(it) },
 ) {
@@ -199,8 +122,6 @@ class RelayClient(
         modelOverride: String? = null,
         onDelta: ((String) -> Unit)? = null,
     ): Result<String> = runCatching {
-        requireCapability("chat") { it.chat }
-
         retry {
             val systemPrompt = settings.systemPrompt
             val response = postReply(
@@ -247,8 +168,6 @@ class RelayClient(
         modelOverride: String? = null,
         onDelta: ((String) -> Unit)? = null,
     ): Result<VoiceQueryDetails> = runCatching {
-        requireCapability("voice_query") { it.voiceQuery }
-
         retry {
             val started = clock()
             val response = postReply(
@@ -290,8 +209,6 @@ class RelayClient(
         history: List<RelayTurn> = emptyList(),
         onDelta: ((String) -> Unit)? = null,
     ): Result<String> = runCatching {
-        requireCapability("image_query") { it.imageQuery }
-
         val imageBase64 = Base64.encode(image.read())
         val audioBase64 = audio?.let { Base64.encode(it.read()) }
         val response = postReply(
@@ -312,6 +229,7 @@ class RelayClient(
                 systemContext?.takeIf { it.isNotBlank() }?.let { put("system_context", it) }
                 putSpokenTurn(spokenQuestion, turnNote, history)
             },
+            continued = spokenQuestion && history.isNotEmpty(),
         )
         response.optString("reply").ifBlank {
             throw IllegalStateException("Relay returned empty image reply")
@@ -347,6 +265,7 @@ class RelayClient(
                 systemContext?.takeIf { it.isNotBlank() }?.let { put("system_context", it) }
                 putSpokenTurn(spokenQuestion, turnNote, history)
             },
+            continued = spokenQuestion && history.isNotEmpty(),
         )
         response.optString("reply").ifBlank {
             throw IllegalStateException("Relay returned empty audio reply")
@@ -465,14 +384,6 @@ class RelayClient(
         )
     }
 
-    private suspend fun requireCapability(name: String, supported: (RelayServerCapabilities) -> Boolean) {
-        capabilities?.get(settings.baseUrl)?.getOrNull()?.let { caps ->
-            if (!supported(caps)) {
-                throw IllegalStateException("Server capability unavailable: $name")
-            }
-        }
-    }
-
     private fun kotlinx.serialization.json.JsonObjectBuilder.putModel(modelOverride: String?) {
         val model = modelOverride?.trim().orEmpty()
         if (model.isNotBlank()) put("model", model)
@@ -516,8 +427,22 @@ class RelayClient(
      * POSTs a reply request: streamed when [RelaySettings.streamReplies] (deltas to [onDelta]), else
      * plain JSON. Either way the reply object (`reply`, `model`, `usage`, ...) comes back.
      */
-    private suspend fun postReply(onDelta: ((String) -> Unit)?, url: String, payload: JsonObject): JsonObject {
-        if (!settings.streamReplies) return postJson(url, payload)
+    /**
+     * [continued]: the request continues the open spoken conversation (it carries `history`), so it may send the free
+     * cloud follow-up token ([RelaySettings.followUpHeaders]).
+     */
+    private suspend fun postReply(
+        onDelta: ((String) -> Unit)?,
+        url: String,
+        payload: JsonObject,
+        continued: Boolean = false,
+    ): JsonObject {
+        val followUp = settings.followUpHeaders(continued)
+        if (!settings.streamReplies) {
+            return postJson(url, payload, followUp).also { reply ->
+                RelayEventStream.freeCloudFollowup(reply)?.let(settings::offerFollowUpToken)
+            }
+        }
         val stream = RelayEventStream(onDelta)
         var streamed = false
         val response = try {
@@ -528,7 +453,7 @@ class RelayClient(
                     headers = mapOf(
                         "Content-Type" to "application/json; charset=utf-8",
                         "Accept" to RelayEventStream.CONTENT_TYPE,
-                    ) + settings.headers + settings.takeReplyHeaders(),
+                    ) + settings.headers + settings.takeReplyHeaders() + followUp,
                     body = payload.toString(),
                     connectTimeoutMs = CONNECT_TIMEOUT_MS,
                     readTimeoutMs = READ_TIMEOUT_MS,
@@ -550,15 +475,16 @@ class RelayClient(
         // An older server ignores the Accept header and answers with JSON.
         val reply = if (!streamed && !RelayEventStream.isEventStream(response)) parseJsonObject(response.body) else stream.result()
         RelayEventStream.nextTicket(reply)?.let(settings::offerReplyTicket)
+        RelayEventStream.freeCloudFollowup(reply)?.let(settings::offerFollowUpToken)
         return reply
     }
 
-    private suspend fun postJson(url: String, payload: JsonObject): JsonObject {
+    private suspend fun postJson(url: String, payload: JsonObject, extraHeaders: Map<String, String> = emptyMap()): JsonObject {
         val response = transport.execute(
             HttpRequest(
                 method = "POST",
                 url = url,
-                headers = mapOf("Content-Type" to "application/json; charset=utf-8") + settings.headers,
+                headers = mapOf("Content-Type" to "application/json; charset=utf-8") + settings.headers + extraHeaders,
                 body = payload.toString(),
                 connectTimeoutMs = CONNECT_TIMEOUT_MS,
                 readTimeoutMs = READ_TIMEOUT_MS,

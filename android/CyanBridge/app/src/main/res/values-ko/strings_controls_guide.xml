@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="controls_guide_locale">ko</string>
+    <string name="controls_guide_title">안경 조작법</string>
+    <string name="controls_guide_offer_title">안경 조작법 알아보기</string>
+    <string name="controls_guide_offer_body">매일 쓰는 조작을 짧게 둘러봅니다: 사진, AI, 볼륨, 음악.</string>
+    <string name="controls_guide_offer_start">보기</string>
+    <string name="controls_guide_not_now">나중에</string>
+    <string name="controls_guide_back">뒤로</string>
+    <string name="controls_guide_none">안경을 연결하면 각 버튼의 기능을 볼 수 있습니다.</string>
+    <string name="controls_guide_unknown">이 안경의 가이드는 아직 없습니다. 아래 기본 조작은 대부분의 안경에서 작동합니다.</string>
+    <string name="controls_guide_read_all">모두 소리 내어 읽기</string>
+    <string name="controls_guide_read_aloud">소리 내어 읽기</string>
+    <string name="controls_guide_stop_reading">읽기 중지</string>
+    <string name="controls_guide_may_differ">이 가이드는 사용 중인 안경과 조금 다를 수 있습니다. 각 조작을 직접 해 보세요.</string>
+    <string name="controls_guide_loading">가이드를 불러오는 중…</string>
+    <string name="controls_guide_tour_title">매일 쓰는 조작</string>
+    <string name="controls_guide_tour_step">%1$d / %2$d</string>
+    <string name="controls_guide_previous">이전</string>
+    <string name="controls_guide_next">다음</string>
+    <string name="controls_guide_see_all">모든 조작 보기</string>
+</resources>

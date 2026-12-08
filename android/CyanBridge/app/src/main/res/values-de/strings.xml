@@ -74,4 +74,15 @@
     <string name="voice_profile_delete_title">Stimmprofil löschen?</string>
     <string name="voice_profile_delete_body">Dadurch werden deine aufgenommenen Sätze und Stimmvorlagen von diesem Telefon entfernt.</string>
     <string name="voice_profile_delete_confirm">Löschen</string>
+    <string name="plugin_voices_section">Stimmen</string>
+    <string name="plugin_voice_profile_hint">Richte ein Stimmprofil ein, damit CyanBridge deine Stimme von anderen unterscheiden kann.</string>
+    <string name="plugin_voice_profile_setup">Stimmprofil einrichten</string>
+    <string name="translator_own_voice_note">Deine eigene Stimme wird nicht übersetzt.</string>
+    <string name="captions_own_voice_note">Deine eigene Stimme wird nicht untertitelt.</string>
+    <string name="translator_two_way">Gespräch in beide Richtungen</string>
+    <string name="translator_two_way_desc">Andere werden in deine Sprache übersetzt, in deinem Ohr. Was du sagst, wird in ihre Sprache übersetzt, über den Handylautsprecher.</string>
+    <string name="translator_two_way_needs_profile">Benötigt ein Stimmprofil.</string>
+    <string name="translator_two_way_needs_android13">Benötigt Android 13 oder neuer.</string>
+    <string name="translator_two_way_needs_recognizer">Benötigt Spracherkennung auf dem Gerät für beide Sprachen.</string>
+    <string name="translator_two_way_needs_language">Wähle ihre Sprache (automatische Erkennung aus).</string>
 </resources>

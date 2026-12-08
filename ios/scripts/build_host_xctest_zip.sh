@@ -2,7 +2,8 @@
 # Builds the signed CyanBridge iOS app + its XCTest bundle as the archive Google Device Run takes
 # (https://docs.cloud.google.com/developer-device-platform/device-run/ios): Debug-iphoneos products and the
 # .xctestrun at the zip root, limited to CyanBridgeKMPHostTests/testLiteRtModelsDownloadAndRun (the LiteRT model
-# download + run self-test). Also checks that the LiteRT 2.4.0 framework binds to CLiteRT, never to LiteRT-LM's copy.
+# download + run self-test) and testVoiceProfileEnrollAndCheck (voice profile on bundled LibriSpeech clips). Also
+# checks that the LiteRT 2.4.0 framework binds to CLiteRT, never to LiteRT-LM's copy.
 #
 # Usage: DEVELOPMENT_TEAM=MZ7DJZ88T2 [DEVELOPER_DIR=<Xcode.app>] ios/scripts/build_host_xctest_zip.sh [<out.zip>]
 #   The app's bundle id (com.fersaiyan.cyanbridge) and Hotspot / Wi-Fi entitlements need the CyanBridge team MZ7DJZ88T2.
@@ -33,7 +34,8 @@ PRODUCTS="$BUILD/Build/Products"
 APP="$PRODUCTS/Debug-iphoneos/CyanBridgeKMPHost.app"
 XCTESTRUN="$(ls "$PRODUCTS"/*.xctestrun 2>/dev/null | head -1 || true)"
 missing=0
-for need in "$APP" "$APP/PlugIns/CyanBridgeKMPHostTests.xctest" "$APP/Frameworks/CyanBridgeShared.framework" \
+for need in "$APP" "$APP/PlugIns/CyanBridgeKMPHostTests.xctest" "$APP/PlugIns/CyanBridgeKMPHostTests.xctest/voice_clips/A_enroll1.wav" \
+            "$APP/Frameworks/CyanBridgeShared.framework" \
             "$APP/Frameworks/CyanLiteRtModels.framework" "$APP/Frameworks/CLiteRT.framework" \
             "$APP/Frameworks/LiteRtMetalAccelerator.framework" "$APP/Frameworks/CLiteRTLM.framework" "$XCTESTRUN"; do
   if [ -z "$need" ] || [ ! -e "$need" ]; then echo "missing: ${need:-<.xctestrun>}" >&2; missing=1; fi
@@ -52,12 +54,13 @@ if [ -n "$WRONG" ]; then
 fi
 echo "LiteRT 2.4.0 symbols bound to CLiteRT: $(nm -m "$BIN" | grep -c 'undefined.*_LiteRt.*(from CLiteRT)')"
 
-# Run only the LiteRT self-test on Device Run (the other test drives XCUIApplication, which a unit-test bundle cannot).
+# Run only the LiteRT and voice-profile self-tests on Device Run (testAppLaunches drives XCUIApplication, which a
+# unit-test bundle cannot).
 /usr/bin/python3 - "$XCTESTRUN" <<'EOF'
 import plistlib, sys
 path = sys.argv[1]
 plist = plistlib.load(open(path, "rb"))
-only = ["CyanBridgeKMPHostTests/testLiteRtModelsDownloadAndRun"]
+only = ["CyanBridgeKMPHostTests/testLiteRtModelsDownloadAndRun", "CyanBridgeKMPHostTests/testVoiceProfileEnrollAndCheck"]
 targets = []
 if "TestConfigurations" in plist:  # FormatVersion 2
     for cfg in plist["TestConfigurations"]:
@@ -81,7 +84,7 @@ cat > "$PRODUCTS/BUILD_INFO.json" <<EOF
   "git_dirty": $( [ -n "$(git status --porcelain -- ios android/CyanBridge/shared | grep -v '^?? ios/out/')" ] && echo true || echo false ),
   "xcode": "$(xcodebuild -version | tr '\n' ' ' | sed 's/ *$//')",
   "macos": "$(sw_vers -productVersion)",
-  "test": "CyanBridgeKMPHostTests/testLiteRtModelsDownloadAndRun",
+  "test": "CyanBridgeKMPHostTests/testLiteRtModelsDownloadAndRun CyanBridgeKMPHostTests/testVoiceProfileEnrollAndCheck",
   "built_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }
 EOF

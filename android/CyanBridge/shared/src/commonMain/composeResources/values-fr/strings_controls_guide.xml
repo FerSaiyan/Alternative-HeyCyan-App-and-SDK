@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dashboard_controls_guide">À quoi sert ce bouton ?</string>
+    <string name="settings_glasses_controls">Commandes des lunettes</string>
+    <string name="settings_glasses_controls_description">Ce que fait chaque bouton et chaque geste tactile sur vos lunettes.</string>
+</resources>

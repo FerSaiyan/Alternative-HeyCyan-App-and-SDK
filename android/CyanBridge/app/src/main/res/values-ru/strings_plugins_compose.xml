@@ -35,7 +35,7 @@
     <string name="compose_max_tokens_per_bullet">Максимум токенов на пункт</string>
     <string name="compose_shared_memory_privacy">Конфиденциальность общей памяти</string>
     <string name="compose_shared_memory_description">Синхронизация OCR, хранение, удаление и управление хранилищем общие для AutoDiary, Visual Diary и Local Agent. Управление: Настройки &gt; Конфиденциальность памяти.</string>
-    <string name="compose_errand_enabled">Errand Brain включен</string>
+    <string name="compose_errand_enabled">«Напомни мне» включено</string>
     <string name="compose_auto_create_tasks_voice">Автоматически создавать задачи из голоса</string>
     <string name="compose_voice_commands">Голосовые команды</string>
     <string name="compose_reminders">Напоминания</string>
@@ -184,5 +184,5 @@
     <string name="compose_plugin_name_meeting_spark_notes">Заметки встреч</string>
     <string name="compose_plugin_name_live_caption_relay">Ретрансляция живых субтитров</string>
     <string name="compose_plugin_name_handsfree_translator">Переводчик без рук</string>
-    <string name="compose_plugin_name_errand_brain">Помощник поручений</string>
+    <string name="compose_plugin_name_errand_brain">Напомни мне</string>
 </resources>

@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.ai.questions
 
+import com.fersaiyan.cyanbridge.plugins.PluginQuestionPause
+import com.fersaiyan.cyanbridge.shared.plugins.QuestionPluginPause
 import android.content.Context
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
@@ -93,6 +95,12 @@ class AssistantSpeaker(context: Context) {
      * false closes the session and clears the signal.
      */
     fun answerPlayback(playing: Boolean) {
+        // A glasses question's answer keeps the listening plugins paused while it plays (PluginQuestionPause).
+        if (playing) {
+            if (PluginQuestionPause.questionActive()) PluginQuestionPause.acquire(QuestionPluginPause.ANSWER)
+        } else {
+            PluginQuestionPause.release(QuestionPluginPause.ANSWER)
+        }
         val ended = synchronized(this) {
             if (playing) {
                 if (playbackSession == null) {
@@ -160,11 +168,17 @@ class AssistantSpeaker(context: Context) {
         val params = streamType?.let { stream ->
             Bundle().apply { putString(TextToSpeech.Engine.KEY_PARAM_STREAM, stream.toString()) }
         }
+        // Speech of a glasses question (cues, errors, answers) keeps the listening plugins paused until it ends, even
+        // when the flow ends without waiting for it (PluginQuestionPause).
+        val pauseKey = QuestionPluginPause.speechKey(utteranceId ?: "$id:${System.nanoTime()}")
+            .takeIf { PluginQuestionPause.questionActive() }
+        pauseKey?.let(PluginQuestionPause::acquire)
         val finished: (TtsUtteranceOutcome) -> Unit = { outcome ->
             try {
                 onFinished(outcome == TtsUtteranceOutcome.STOPPED)
             } finally {
                 AudioSessionCoordinator.markSpeechIdle()
+                pauseKey?.let(PluginQuestionPause::release)
             }
         }
         AudioSessionCoordinator.markSpeechBusy()
@@ -181,6 +195,7 @@ class AssistantSpeaker(context: Context) {
     /** Drops the completion of [utteranceId] (a cue that already timed out or was cancelled). */
     fun forgetUtterance(utteranceId: String) {
         tts?.forget(utteranceId)
+        PluginQuestionPause.release(QuestionPluginPause.speechKey(utteranceId))
     }
 
     fun configureForVoiceCommunication(reason: String) {

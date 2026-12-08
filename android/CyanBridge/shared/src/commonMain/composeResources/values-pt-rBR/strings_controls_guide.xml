@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dashboard_controls_guide">O que este botão faz?</string>
+    <string name="settings_glasses_controls">Controles dos óculos</string>
+    <string name="settings_glasses_controls_description">O que cada botão e gesto de toque faz nos seus óculos.</string>
+</resources>

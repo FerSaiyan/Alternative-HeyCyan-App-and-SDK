@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_voice_profile_status_none">Nicht eingerichtet.</string>
+    <string name="settings_voice_profile_status_enrolled">Eingerichtet am %1$s.</string>
+    <string name="settings_voice_profile_status_model_ready">Stimmmodell: %1$s (installiert)</string>
+    <string name="settings_voice_profile_status_model_missing">Das Stimmmodell %1$s ist noch nicht installiert. Bis dahin wird jeder Stimme geantwortet.</string>
+    <string name="settings_voice_profile_status_model_downloading">Stimmmodell %1$s wird geladen…</string>
+    <string name="settings_voice_profile_delete_title">Stimmprofil löschen?</string>
+    <string name="settings_voice_profile_delete_body">Dadurch werden deine aufgenommenen Sätze und Stimmvorlagen von diesem Telefon entfernt.</string>
+    <string name="settings_voice_profile_delete_confirm">Löschen</string>
+</resources>

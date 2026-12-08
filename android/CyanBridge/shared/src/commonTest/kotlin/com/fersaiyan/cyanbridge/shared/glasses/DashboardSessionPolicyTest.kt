@@ -34,6 +34,7 @@ class DashboardSessionPolicyTest {
         GlassesDashboardAction.StartSync,
         GlassesDashboardAction.StopSync,
         GlassesDashboardAction.ToggleAdvanced,
+        GlassesDashboardAction.OpenControlsGuide,
         GlassesDashboardAction.StartAgent,
         GlassesDashboardAction.StopAgent,
         GlassesDashboardAction.RunAgentDemo,
@@ -88,6 +89,7 @@ class DashboardSessionPolicyTest {
         "SetAiWakeWordRoute",
         "DismissFirmwarePatchRequest",
         "MetaSendDiagnostics",
+        "OpenControlsGuide",
     )
 
     private val allowedDuringMetaCamera = setOf(
@@ -147,6 +149,7 @@ class DashboardSessionPolicyTest {
         GlassesDashboardAction.StartSync,
         GlassesDashboardAction.StopSync,
         GlassesDashboardAction.ToggleAdvanced,
+        GlassesDashboardAction.OpenControlsGuide,
         GlassesDashboardAction.StartAgent,
         GlassesDashboardAction.StopAgent,
         GlassesDashboardAction.RunAgentDemo,
@@ -197,7 +200,7 @@ class DashboardSessionPolicyTest {
     @Test
     fun everyDashboardActionIsListedOnce() {
         allActions.forEach(::requireListed)
-        assertEquals(72, allActions.size)
+        assertEquals(73, allActions.size)
         assertEquals(allActions.size, allActions.map { it.name() }.toSet().size)
     }
 

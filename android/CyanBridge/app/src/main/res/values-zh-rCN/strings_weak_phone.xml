@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Weak-phone setup screen (owner-approved text 2026-12-08; localmodels/readiness/WeakPhoneNotice) and its
+         Settings > Local models line; the spoken line when a weak phone's free cloud questions run out. -->
+    <string name="weak_phone_title">这部手机运行本机 AI 较慢</string>
+    <string name="weak_phone_body">你的手机有 %1$s GB 内存，处理器较旧。在这里，手机上的 AI 回答一个问题大约需要 %2$d 秒，需要照片时大约需要 %3$d 秒。你可以改用我们的云端 AI：每天 %4$d 个免费问题，以及 Gemini Live。如果你希望一切都留在手机上，仍然可以使用手机上的 AI。想要快速、私密的手机 AI，一部二手 Galaxy S24 或 S24 Ultra 大约 2 秒就能回答，带照片也只需 4 秒。</string>
+    <string name="weak_phone_use_cloud">使用免费云端问题</string>
+    <string name="weak_phone_use_local">仍然使用手机上的 AI</string>
+    <string name="weak_phone_settings_times">在这里，手机上的 AI 回答一个问题大约需要 %1$d 秒，需要照片时大约需要 %2$d 秒。</string>
+    <string name="weak_phone_settings_cloud_desc">每天 %1$d 个免费问题，以及 Gemini Live。用完后由手机上的 AI 回答。</string>
+    <string name="weak_phone_notification_text">点按以选择 CyanBridge 如何回答眼镜提出的问题。</string>
+    <string name="relay_free_cloud_limit_local">你今天的 %1$d 次免费云端回答已用完。再问一次，手机上的 AI 就会回答。</string>
+</resources>

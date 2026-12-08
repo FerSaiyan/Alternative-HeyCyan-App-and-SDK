@@ -25,7 +25,8 @@ object ChatMemoryExtractor {
                 assistantReply = assistantReply,
             )
 
-            val raw = AiAssistantRouter.textReply(context, prompt)
+            // Background extraction after a chat turn: LOW, so a glasses question stops it (retried after).
+            val raw = AiAssistantRouter.textReply(context, prompt, com.fersaiyan.cyanbridge.localmodels.provider.LocalModelRequestPriority.LOW)
             val obj = JSONObject(extractJsonObject(raw))
 
             fun arr(key: String): List<String> {

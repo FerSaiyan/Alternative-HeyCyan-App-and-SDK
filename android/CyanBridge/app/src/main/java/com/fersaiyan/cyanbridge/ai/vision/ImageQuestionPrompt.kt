@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.ai.vision
 
+import com.fersaiyan.cyanbridge.shared.assistant.SpokenRoute
 import java.util.Locale
 
 data class ImageQuestionSettings(
@@ -202,9 +203,103 @@ object ImageQuestionDefaults {
         )
         .also { check("[phone]" !in it) }
 
-    /** The route list of a decision turn: with [phone] only when the Local Agent can run phone tasks. */
-    fun spokenDecisionRoutes(phoneTasks: Boolean): String =
-        if (phoneTasks) SPOKEN_DECISION_ROUTES else SPOKEN_DECISION_ROUTES_NO_PHONE
+    /**
+     * A native plugin the decision turn can start and stop by voice: its rule goes before the [ignore] rule and its
+     * example before the Live examples, only while the plugin is on in Plugins (PluginVoiceRoutes). Kept short: each
+     * one costs the small local models tokens in the cached system turn. Kept in sync with
+     * tools/benchmarks/eval_spoken_route_tags.py (PLUGIN_ROUTES), where they are scored on the host.
+     */
+    enum class PluginRoute(
+        val route: SpokenRoute,
+        val rule: String,
+        val example: String,
+        val stopExample: String?,
+        /** Named in the user turn while the plugin runs ([runningPluginsInstruction]); null: never named. */
+        val runningName: String?,
+    ) {
+        WALK(
+            SpokenRoute.WALK,
+            "[walk] start or stop: Walking Aid, which describes the way ahead and warns of obstacles while they walk.\n",
+            "\"Help me walk to the bus stop.\" -> [walk] start\n",
+            "\"Stop the walking aid.\" -> [walk] stop\n",
+            "Walking Aid",
+        ),
+        CAPTIONS(
+            SpokenRoute.CAPTIONS,
+            "[captions] start or stop: live captions of what people around them say.\n",
+            "\"Turn on captions.\" -> [captions] start\n",
+            "\"Stop the captions.\" -> [captions] stop\n",
+            "live captions",
+        ),
+        TRANSLATE(
+            SpokenRoute.TRANSLATE,
+            "[translate] start or stop: keep translating what people around them say (one phrase to translate is [answer]).\n",
+            "\"Translate what she's saying.\" -> [translate] start\n",
+            "\"Stop translating.\" -> [translate] stop\n",
+            "translation",
+        ),
+        NOTES(
+            SpokenRoute.NOTES,
+            "[notes] start, stop or summary: record a meeting or class and make notes of it.\n",
+            "\"Take notes of this meeting.\" -> [notes] start\n",
+            "\"Stop the meeting notes.\" -> [notes] stop\n",
+            "meeting notes",
+        ),
+        REMIND(
+            SpokenRoute.REMIND,
+            // Natural English with 12-hour times won the host bench (2026-12-06, N2): the model copies "6 PM" far better
+            // than it converts it, and structured kinds sent timed reminders to alarms on photo questions.
+            "[remind] then the task in a few English words with its time as today, tomorrow or a weekday plus the time " +
+                "with AM or PM, or in N minutes/hours: alarms, timers, reminders and to-dos (wake me up, set an alarm or " +
+                "timer, remind me to, add to my list).\n",
+            "\"Wake me up at six tomorrow.\" -> [remind] Alarm tomorrow 6 AM.\n" +
+                "\"Remind me in an hour to call Ana.\" -> [remind] Call Ana in 1 hour.\n",
+            null,
+            null,
+        ),
+    }
+
+    private const val IGNORE_RULE_START = "[ignore] alone:"
+    // While Remind Me is on it owns alarms and timers: [phone] (and the no-phone answer) no longer list them, and one
+    // more talk-to-others example keeps such speech on [ignore] (it drifted to the reminder tag on the host).
+    private const val PHONE_TASKS_WITH_ALARMS = "call, send a message, set a timer or alarm, turn something on or off, navigate)"
+    private const val PHONE_TASKS_WITHOUT_ALARMS = "call, send a message, turn something on or off, navigate)"
+    private const val NO_PHONE_TASKS_WITH_ALARMS = "call, send a message, set a timer or alarm)"
+    private const val NO_PHONE_TASKS_WITHOUT_ALARMS = "call, send a message)"
+    private const val LAST_TALK_TO_OTHERS_EXAMPLE = "\"Pedro, pass me the salt.\" -> [ignore]\n"
+    private const val EXTRA_IGNORE_EXAMPLE = "\"Mom, can you hand me my jacket?\" -> [ignore]\n"
+    private const val LIVE_EXAMPLE_START = "\"Can you start Gemini Live?\" -> [live]\n"
+
+    /**
+     * The user-turn line naming the plugins running now (after the clock), or null when none is. Without it Gemma 4
+     * E2B almost never routed a "stop" to its plugin (host 2026-12-05: stop rows 0-2/9 per plugin, with it 5-9/9).
+     * It is not in the cached system turn, so it costs no prefill.
+     */
+    fun runningPluginsInstruction(running: Collection<PluginRoute>): String? =
+        PluginRoute.entries.filter { it in running }.mapNotNull { it.runningName }.takeIf { it.isNotEmpty() }
+            ?.joinToString(", ", prefix = "Running now: ", postfix = ".")
+
+    /**
+     * The route list of a decision turn: with [phone] only when the Local Agent can run phone tasks, plus the rule and
+     * example of each plugin in [plugins] (in [PluginRoute] order, so one setup always gives the same text and the same
+     * prefill-cache key), and one "stop" example for the first plugin that has one.
+     */
+    fun spokenDecisionRoutes(phoneTasks: Boolean, plugins: Set<PluginRoute> = emptySet()): String {
+        val base = if (phoneTasks) SPOKEN_DECISION_ROUTES else SPOKEN_DECISION_ROUTES_NO_PHONE
+        val on = PluginRoute.entries.filter { it in plugins }
+        if (on.isEmpty()) return base
+        check(IGNORE_RULE_START in base && LIVE_EXAMPLE_START in base)
+        val examples = on.joinToString("") { it.example } + on.firstNotNullOfOrNull { it.stopExample }.orEmpty()
+        val routes = base
+            .replace(IGNORE_RULE_START, on.joinToString("") { it.rule } + IGNORE_RULE_START)
+            .replace(LIVE_EXAMPLE_START, examples + LIVE_EXAMPLE_START)
+        if (PluginRoute.REMIND !in plugins) return routes
+        check(LAST_TALK_TO_OTHERS_EXAMPLE in routes)
+        return routes
+            .replace(PHONE_TASKS_WITH_ALARMS, PHONE_TASKS_WITHOUT_ALARMS)
+            .replace(NO_PHONE_TASKS_WITH_ALARMS, NO_PHONE_TASKS_WITHOUT_ALARMS)
+            .replace(LAST_TALK_TO_OTHERS_EXAMPLE, LAST_TALK_TO_OTHERS_EXAMPLE + EXTRA_IGNORE_EXAMPLE)
+    }
 
     /**
      * A photo question decided with [SPOKEN_DECISION_ROUTES] (the photo button with the SMART decision): the system

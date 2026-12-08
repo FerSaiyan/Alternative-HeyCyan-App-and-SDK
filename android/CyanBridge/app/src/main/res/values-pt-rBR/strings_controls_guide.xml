@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="controls_guide_locale">pt-BR</string>
+    <string name="controls_guide_title">Controles dos óculos</string>
+    <string name="controls_guide_offer_title">Conheça os controles dos seus óculos</string>
+    <string name="controls_guide_offer_body">Um tour rápido pelos controles do dia a dia: foto, IA, volume e música.</string>
+    <string name="controls_guide_offer_start">Mostrar</string>
+    <string name="controls_guide_not_now">Agora não</string>
+    <string name="controls_guide_back">Voltar</string>
+    <string name="controls_guide_none">Conecte seus óculos para ver o que cada botão faz.</string>
+    <string name="controls_guide_unknown">Ainda não temos um guia para estes óculos. O básico abaixo funciona na maioria deles.</string>
+    <string name="controls_guide_read_all">Ler tudo em voz alta</string>
+    <string name="controls_guide_read_aloud">Ler em voz alta</string>
+    <string name="controls_guide_stop_reading">Parar leitura</string>
+    <string name="controls_guide_may_differ">Este guia pode ser um pouco diferente nos seus óculos. Teste cada controle.</string>
+    <string name="controls_guide_loading">Carregando o guia…</string>
+    <string name="controls_guide_tour_title">Controles do dia a dia</string>
+    <string name="controls_guide_tour_step">%1$d de %2$d</string>
+    <string name="controls_guide_previous">Anterior</string>
+    <string name="controls_guide_next">Próximo</string>
+    <string name="controls_guide_see_all">Ver todos os controles</string>
+</resources>

@@ -15,6 +15,12 @@ object SpeakerMath {
 
     /** Trims leading/trailing non-speech frames, keeping [padFrames] of context on each side. */
     fun trimToSpeech(pcm: ShortArray, padFrames: Int = 5): ShortArray {
+        val bounds = speechBounds(pcm, padFrames) ?: return ShortArray(0)
+        return pcm.copyOfRange(bounds.first, bounds.last + 1)
+    }
+
+    /** The sample range [trimToSpeech] keeps, or null when no frame is voiced. */
+    fun speechBounds(pcm: ShortArray, padFrames: Int = 5): IntRange? {
         val frames = pcm.size / FRAME_SAMPLES
         var first = -1
         var last = -1
@@ -24,10 +30,10 @@ object SpeakerMath {
                 last = f
             }
         }
-        if (first < 0) return ShortArray(0)
+        if (first < 0) return null
         val start = (first - padFrames).coerceAtLeast(0) * FRAME_SAMPLES
         val end = ((last + 1 + padFrames) * FRAME_SAMPLES).coerceAtMost(pcm.size)
-        return pcm.copyOfRange(start, end)
+        return start until end
     }
 
     fun voicedMs(pcm: ShortArray): Long {
@@ -50,19 +56,30 @@ object SpeakerMath {
         hopSamples: Int = SAMPLE_RATE,
         minSamples: Int = SAMPLE_RATE,
     ): List<FloatArray> {
-        if (pcm.size < minSamples) return emptyList()
-        if (pcm.size <= windowSamples) {
-            return listOf(FloatArray(windowSamples) { pcm[it % pcm.size] / PCM_SCALE })
-        }
+        val starts = windowStarts(pcm.size, windowSamples, hopSamples, minSamples)
+            ?: return listOf(FloatArray(windowSamples) { pcm[it % pcm.size] / PCM_SCALE })
+        return starts.map { s -> window(pcm, s, windowSamples) }
+    }
+
+    /** One fixed window of [pcm] from [start]. */
+    fun window(pcm: ShortArray, start: Int, windowSamples: Int): FloatArray = FloatArray(windowSamples) { pcm[start + it] / PCM_SCALE }
+
+    /**
+     * Where [windows] cuts speech of [length] samples: the start of each fixed window (empty when shorter than
+     * [minSamples]), or null when the speech is tiled into a single window (at most [windowSamples] long).
+     */
+    fun windowStarts(length: Int, windowSamples: Int, hopSamples: Int = SAMPLE_RATE, minSamples: Int = SAMPLE_RATE): List<Int>? {
+        if (length < minSamples) return emptyList()
+        if (length <= windowSamples) return null
         val starts = mutableListOf<Int>()
         var start = 0
-        while (start + windowSamples <= pcm.size) {
+        while (start + windowSamples <= length) {
             starts += start
             start += hopSamples
         }
-        val tailStart = pcm.size - windowSamples
+        val tailStart = length - windowSamples
         if (tailStart - starts.last() > hopSamples / 2) starts += tailStart
-        return starts.map { s -> FloatArray(windowSamples) { pcm[s + it] / PCM_SCALE } }
+        return starts
     }
 
     fun l2Normalize(v: FloatArray): FloatArray {

@@ -12,4 +12,9 @@
     <string name="fw_offer_failed_title">업데이트 미완료</string>
     <string name="fw_offer_failed_body">업데이트가 끝나지 않았습니다. 안경을 충전하고 휴대폰 가까이에 둔 다음 다시 연결해 다시 시도하세요.</string>
     <string name="fw_offer_ok">확인</string>
+    <string name="fw_offer_sent_title">업데이트 전송됨</string>
+    <string name="fw_offer_sent_body">안경이 업데이트를 받고 다시 시작하는 중이에요. 다시 연결되면 CyanBridge가 새 버전을 확인해 드려요.</string>
+    <string name="fw_offer_battery_title">먼저 안경을 충전하세요</string>
+    <string name="fw_offer_battery_body">안경 배터리가 %1$d%%예요. 업데이트하려면 %2$d%% 이상이 필요해요. 배터리가 준비되면 CyanBridge가 다시 알려 드려요.</string>
+    <string name="fw_offer_battery_unknown_body">CyanBridge가 안경 배터리를 읽지 못했어요. 업데이트하려면 %1$d%% 이상이 필요해요. 배터리가 준비되면 CyanBridge가 다시 알려 드려요.</string>
 </resources>

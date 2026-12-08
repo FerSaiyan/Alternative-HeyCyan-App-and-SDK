@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.plugins.livecaptionrelay
 
+import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
+import com.fersaiyan.cyanbridge.plugins.PluginSessions
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -67,6 +69,7 @@ object LiveCaptionRelayNotificationHelper {
                     stopPi
                 ).build()
             )
+            .let { PluginSessions.decorate(it, context, NativePluginIds.LIVE_CAPTION_RELAY) }
             .build()
     }
 

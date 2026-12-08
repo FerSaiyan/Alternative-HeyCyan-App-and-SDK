@@ -2,6 +2,7 @@ package com.fersaiyan.cyanbridge.shared.customization
 
 import com.fersaiyan.cyanbridge.shared.viewmodel.ScreenDialog
 import com.fersaiyan.cyanbridge.shared.viewmodel.ScreenEffect
+import com.fersaiyan.cyanbridge.shared.devices.GlassesIdentity
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -44,6 +45,8 @@ class GlassesCustomizationViewModelTest {
     /** A relay that accepts everything and a glasses mic that returns a 1 s tone. */
     private class FakePlatform(var plan: String = "standard") : CustomizationPlatform {
         val calls = mutableListOf<String>()
+        /** Every API path with its query string. */
+        val paths = mutableListOf<String>()
         val bodies = mutableMapOf<String, String>()
         val puts = mutableListOf<AssetPut>()
         var createStatus = 201
@@ -60,6 +63,7 @@ class GlassesCustomizationViewModelTest {
 
         override suspend fun api(method: String, path: String, body: String?): HttpResult {
             calls += "$method ${path.substringBefore('?')}"
+            paths += path
             body?.let { bodies["$method ${path.substringBefore('?')}"] = it }
             return when {
                 !apiDeployed -> HttpResult(404, "<!DOCTYPE html><title>404: This page could not be found.</title>")
@@ -172,6 +176,7 @@ class GlassesCustomizationViewModelTest {
         assertEquals("heycyan", created["device_family"]!!.jsonPrimitive.content)
         assertEquals("A4:C1:38:0B:5E:7F", created["unitMac"]!!.jsonPrimitive.content)
         assertEquals("2.0.1", created["ble_firmware_version"]!!.jsonPrimitive.content)
+        assertNull(created["device_model_code"], "no model code was reported, so none is sent")
         assertEquals("8", created["wake_sample_count"]!!.jsonPrimitive.content)
         assertEquals("true", created["options"]!!.jsonObject["disable_led_flash"]!!.jsonPrimitive.content)
         assertEquals("2026-11-17", created["consent"]!!.jsonObject["version"]!!.jsonPrimitive.content)
@@ -194,6 +199,28 @@ class GlassesCustomizationViewModelTest {
         assertEquals(emptyList(), after.samples)
         assertEquals("queued", after.jobs.single().status)
         assertTrue(after.progress!!.startsWith("Sent"))
+    }
+
+    @Test
+    fun theReportedModelCodeSelectsTheConfigAndGoesWithTheRequest() = runTest(dispatcher) {
+        val eyevue = GlassesFirmwareInfo(
+            CustomizationFamily.EYEVUE, "S3_C1", "S3CY02", "1.3.6", null, "1.3.6", unitMac = "A4:C1:38:0B:5E:7F",
+            identity = GlassesIdentity(deviceModelCode = "S3CY02", cameraVersion = "1.3.6"),
+        )
+        val platform = FakePlatform().apply { glasses = eyevue }
+        val vm = GlassesCustomizationViewModel(platform, dispatcher)
+
+        vm.toggleExpanded()
+        val configPath = platform.paths.first { it.startsWith("/api/customization/config") }
+        assertTrue("device_model_code=S3CY02" in configPath, configPath)
+        assertTrue("device_family=eyevue" in configPath, configPath)
+
+        vm.onTonePicked("power_on", "content://tone")
+        vm.setConsent(true)
+        vm.submit()
+        val created = Json.parseToJsonElement(platform.bodies.getValue("POST /api/customization/jobs")).jsonObject
+        assertEquals("S3CY02", created["device_model_code"]!!.jsonPrimitive.content)
+        assertEquals("1.3.6", created["camera_version"]!!.jsonPrimitive.content)
     }
 
     @Test

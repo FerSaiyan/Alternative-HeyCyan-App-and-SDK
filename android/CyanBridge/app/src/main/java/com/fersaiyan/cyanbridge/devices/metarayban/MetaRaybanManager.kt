@@ -69,6 +69,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -201,6 +202,13 @@ class MetaRaybanManager private constructor(context: Context) {
 
     private val _selectedDeviceLinkState = MutableStateFlow<LinkState?>(null)
     val selectedDeviceLinkState: StateFlow<LinkState?> = _selectedDeviceLinkState.asStateFlow()
+
+    init {
+        com.fersaiyan.cyanbridge.glasses.GlassesLinkState.follow(
+            com.fersaiyan.cyanbridge.glasses.GlassesLinkState.Source.META,
+            _selectedDeviceLinkState.map { it == LinkState.CONNECTED },
+        )
+    }
     private val _cameraPermissionGranted = MutableStateFlow(false)
     val cameraPermissionGranted: StateFlow<Boolean> = _cameraPermissionGranted.asStateFlow()
 

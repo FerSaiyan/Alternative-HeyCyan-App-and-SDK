@@ -99,4 +99,15 @@
     <string name="voice_profile_delete_title">Delete voice profile?</string>
     <string name="voice_profile_delete_body">This removes your recorded phrases and voice templates from this phone.</string>
     <string name="voice_profile_delete_confirm">Delete</string>
+    <string name="plugin_voices_section">Voices</string>
+    <string name="plugin_voice_profile_hint">Set up a voice profile so CyanBridge can tell your voice from other people\'s.</string>
+    <string name="plugin_voice_profile_setup">Set up voice profile</string>
+    <string name="translator_own_voice_note">Your own voice is not translated.</string>
+    <string name="captions_own_voice_note">Your own voice is not captioned.</string>
+    <string name="translator_two_way">Two-way conversation</string>
+    <string name="translator_two_way_desc">Other people are translated into your language, in your ear. What you say is translated into their language, on the phone speaker.</string>
+    <string name="translator_two_way_needs_profile">Needs a voice profile.</string>
+    <string name="translator_two_way_needs_android13">Needs Android 13 or newer.</string>
+    <string name="translator_two_way_needs_recognizer">Needs on-device speech recognition for both languages.</string>
+    <string name="translator_two_way_needs_language">Choose their language (turn off auto-detect).</string>
 </resources>

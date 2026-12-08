@@ -59,6 +59,11 @@ object AutoPairManager {
     fun setAutoReconnectSuppressed(suppressed: Boolean, reason: String) {
         suppressAutoReconnect = suppressed
         Log.i(TAG, "autoReconnectSuppressed=$suppressed ($reason)")
+        com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.info(
+            com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.BLE,
+            if (suppressed) "auto-reconnect off" else "auto-reconnect on",
+            mapOf("reason" to reason),
+        )
     }
 
     fun start(context: Context) {
@@ -77,6 +82,16 @@ object AutoPairManager {
             while (isActive) {
                 if (suppressAutoReconnect) {
                     // User explicitly disconnected; keep the list stable until manual reconnect.
+                    // Recorded (folds into one event) so a report shows why nothing reconnects.
+                    com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.info(
+                        com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.BLE,
+                        "auto-pair skipped",
+                        mapOf(
+                            "family" to DeviceProfileStore.selectedClass(appContext).name,
+                            "reason" to "loop",
+                            "suppressed" to "true",
+                        ),
+                    )
                     delay(10_000L)
                     continue
                 }

@@ -167,14 +167,14 @@ object LocalModelReadinessCues {
     }
 
     private fun unsupported(lang: String): String = when (lang) {
-        "pt" -> "Este celular não consegue rodar IA no aparelho. Respostas pela nuvem precisam do CyanBridge Pro."
-        "es" -> "Este teléfono no puede ejecutar IA en el dispositivo. Las respuestas en la nube necesitan CyanBridge Pro."
-        "de" -> "Dieses Telefon kann keine KI auf dem Gerät ausführen. Antworten aus der Cloud brauchen CyanBridge Pro."
-        "fr" -> "Ce téléphone ne peut pas exécuter d'IA sur l'appareil. Les réponses dans le cloud nécessitent CyanBridge Pro."
-        "it" -> "Questo telefono non può eseguire l'IA sul dispositivo. Le risposte dal cloud richiedono CyanBridge Pro."
-        "zh" -> "这部手机无法在本机运行 AI。云端回答需要 CyanBridge Pro。"
-        "ko" -> "이 휴대폰에서는 기기 내 AI를 실행할 수 없어요. 클라우드 답변은 CyanBridge Pro가 필요해요."
-        "ru" -> "Этот телефон не может запускать ИИ на устройстве. Для ответов из облака нужен CyanBridge Pro."
-        else -> "This phone can't run on-device AI. Cloud answers need CyanBridge Pro."
+        "pt" -> "Este celular não consegue rodar IA no aparelho. Você tem 10 respostas grátis na nuvem por dia, ou comece o teste grátis no CyanBridge."
+        "es" -> "Este teléfono no puede ejecutar IA en el dispositivo. Tienes 10 respuestas gratis en la nube al día, o empieza la prueba gratis en CyanBridge."
+        "de" -> "Dieses Telefon kann keine KI auf dem Gerät ausführen. Du hast 10 kostenlose Cloud-Antworten pro Tag, oder starte die kostenlose Testphase in CyanBridge."
+        "fr" -> "Ce téléphone ne peut pas exécuter d'IA sur l'appareil. Vous avez 10 réponses gratuites dans le cloud par jour, ou commencez l'essai gratuit dans CyanBridge."
+        "it" -> "Questo telefono non può eseguire l'IA sul dispositivo. Hai 10 risposte gratuite nel cloud al giorno, oppure inizia la prova gratuita in CyanBridge."
+        "zh" -> "这部手机无法在本机运行 AI。你每天有 10 次免费云端回答，也可以在 CyanBridge 中开始免费试用。"
+        "ko" -> "이 휴대폰에서는 기기 내 AI를 실행할 수 없어요. 하루에 무료 클라우드 답변 10회를 쓸 수 있고, CyanBridge에서 무료 체험을 시작할 수도 있어요."
+        "ru" -> "Этот телефон не может запускать ИИ на устройстве. У вас 10 бесплатных облачных ответов в день, или начните бесплатный пробный период в CyanBridge."
+        else -> "This phone can't run on-device AI. You get 10 free cloud answers a day, or start the free trial in CyanBridge."
     }
 }

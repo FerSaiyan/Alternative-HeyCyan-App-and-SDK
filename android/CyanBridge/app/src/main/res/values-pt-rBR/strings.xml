@@ -83,4 +83,15 @@
     <string name="voice_profile_delete_title">Excluir perfil de voz?</string>
     <string name="voice_profile_delete_body">Isso remove deste celular suas frases gravadas e os modelos da sua voz.</string>
     <string name="voice_profile_delete_confirm">Excluir</string>
+    <string name="plugin_voices_section">Vozes</string>
+    <string name="plugin_voice_profile_hint">Configure um perfil de voz para o CyanBridge diferenciar a sua voz da de outras pessoas.</string>
+    <string name="plugin_voice_profile_setup">Configurar perfil de voz</string>
+    <string name="translator_own_voice_note">A sua própria voz não é traduzida.</string>
+    <string name="captions_own_voice_note">A sua própria voz não vira legenda.</string>
+    <string name="translator_two_way">Conversa nos dois sentidos</string>
+    <string name="translator_two_way_desc">O que outras pessoas dizem é traduzido para o seu idioma, no seu ouvido. O que você diz é traduzido para o idioma delas, no alto-falante do celular.</string>
+    <string name="translator_two_way_needs_profile">Precisa de um perfil de voz.</string>
+    <string name="translator_two_way_needs_android13">Precisa do Android 13 ou mais recente.</string>
+    <string name="translator_two_way_needs_recognizer">Precisa de reconhecimento de voz no aparelho para os dois idiomas.</string>
+    <string name="translator_two_way_needs_language">Escolha o idioma delas (desative a detecção automática).</string>
 </resources>

@@ -156,7 +156,14 @@ class TuneBudsSppClient(context: Context) : TuneBudsTransport {
                     }
                 }
             } catch (error: Throwable) {
-                if (isActive) Log.w(TAG, "RFCOMM read loop ended: ${error.message}")
+                if (isActive) {
+                    Log.w(TAG, "RFCOMM read loop ended: ${error.message}")
+                    com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.warn(
+                        com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.BLE,
+                        "tunebuds RFCOMM read loop ended",
+                        mapOf("error" to (error.message ?: error::class.simpleName.orEmpty())),
+                    )
+                }
             } finally {
                 if (socket === connectedSocket) {
                     disconnectInternal(closeReadJob = false)

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_voice_profile_status_none">Sin configurar.</string>
+    <string name="settings_voice_profile_status_enrolled">Configurado el %1$s.</string>
+    <string name="settings_voice_profile_status_model_ready">Modelo de voz: %1$s (instalado)</string>
+    <string name="settings_voice_profile_status_model_missing">El modelo de voz %1$s aún no está instalado. Hasta entonces se responde a cualquier voz.</string>
+    <string name="settings_voice_profile_status_model_downloading">Descargando el modelo de voz %1$s…</string>
+    <string name="settings_voice_profile_delete_title">¿Eliminar perfil de voz?</string>
+    <string name="settings_voice_profile_delete_body">Esto elimina de este teléfono tus frases grabadas y las plantillas de tu voz.</string>
+    <string name="settings_voice_profile_delete_confirm">Eliminar</string>
+</resources>

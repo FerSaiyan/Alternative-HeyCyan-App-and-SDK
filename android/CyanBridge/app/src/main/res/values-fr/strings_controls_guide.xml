@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="controls_guide_locale">fr</string>
+    <string name="controls_guide_title">Commandes des lunettes</string>
+    <string name="controls_guide_offer_title">Découvrez les commandes de vos lunettes</string>
+    <string name="controls_guide_offer_body">Une courte visite des commandes de tous les jours : photo, IA, volume et musique.</string>
+    <string name="controls_guide_offer_start">Montrer</string>
+    <string name="controls_guide_not_now">Pas maintenant</string>
+    <string name="controls_guide_back">Retour</string>
+    <string name="controls_guide_none">Connectez vos lunettes pour voir à quoi servent leurs boutons.</string>
+    <string name="controls_guide_unknown">Nous n\'avons pas encore de guide pour ces lunettes. Ces bases fonctionnent sur la plupart des lunettes.</string>
+    <string name="controls_guide_read_all">Tout lire à voix haute</string>
+    <string name="controls_guide_read_aloud">Lire à voix haute</string>
+    <string name="controls_guide_stop_reading">Arrêter la lecture</string>
+    <string name="controls_guide_may_differ">Ce guide peut légèrement différer sur vos lunettes. Essayez chaque commande.</string>
+    <string name="controls_guide_loading">Chargement du guide…</string>
+    <string name="controls_guide_tour_title">Commandes de tous les jours</string>
+    <string name="controls_guide_tour_step">%1$d sur %2$d</string>
+    <string name="controls_guide_previous">Précédent</string>
+    <string name="controls_guide_next">Suivant</string>
+    <string name="controls_guide_see_all">Voir toutes les commandes</string>
+</resources>

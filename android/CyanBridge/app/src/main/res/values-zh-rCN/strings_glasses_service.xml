@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- GlassesConnectionService (connectedDevice foreground service while glasses are connected) -->
+    <string name="glasses_service_channel">已连接的眼镜</string>
+    <string name="glasses_service_title">眼镜已连接</string>
+    <string name="glasses_service_text">AI 随时准备回答你的问题</string>
+</resources>

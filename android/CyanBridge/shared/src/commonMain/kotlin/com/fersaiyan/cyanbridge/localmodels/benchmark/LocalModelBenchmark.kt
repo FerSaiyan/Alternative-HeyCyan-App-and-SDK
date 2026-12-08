@@ -30,6 +30,8 @@ data class LocalModelBenchmarkResult(
     val recommendMtp: Boolean,
     val mtpOnFailure: String? = null,
     val mtpOnTimedOut: Boolean = false,
+    /** Why the MTP-on run was not attempted although the package supports MTP (e.g. MTP is not used on the CPU). */
+    val mtpSkippedReason: String? = null,
 ) {
     val decodeSpeedChangePercent: Double?
         get() = mtpOn?.let { on ->

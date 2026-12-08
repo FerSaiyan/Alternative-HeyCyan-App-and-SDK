@@ -76,7 +76,7 @@ enum class AppRoute(
     MEETING_SPARK_NOTES_SETTINGS(labelText = "Meeting Spark Notes Settings"),
     LIVE_CAPTION_RELAY_SETTINGS(labelText = "Live Caption Relay Settings"),
     HANDS_FREE_TRANSLATOR_SETTINGS(labelText = "Hands-Free Translator Settings"),
-    ERRAND_BRAIN_SETTINGS(labelText = "Errand Brain Settings"),
+    ERRAND_BRAIN_SETTINGS(labelText = "Remind Me Settings"),
     AUTO_DIARY_SETTINGS(labelText = "AutoDiary Settings"),
     LOCAL_AGENT_SETTINGS(labelText = "Local Agent Settings"),
     AUTO_AUDIO_SETTINGS(labelText = "Auto Audio Settings"),
@@ -101,6 +101,7 @@ enum class AppRoute(
     WELCOME,
     BATTERY_GUIDE(labelRes = R.string.battery_opt_title),
     ONBOARDING_FEATURE(labelText = "Setup"),
+    GLASSES_CONTROLS(labelRes = R.string.controls_guide_title),
     ;
 
     fun label(context: Context): String = labelText ?: context.getString(labelRes)
@@ -152,6 +153,7 @@ enum class AppRoute(
         WELCOME -> WelcomeDestination()
         BATTERY_GUIDE -> BatteryOptimizationGuideDestination()
         ONBOARDING_FEATURE -> OnboardingFeatureDestination()
+        GLASSES_CONTROLS -> com.fersaiyan.cyanbridge.ui.guide.GlassesControlsDestination()
     }
 
     companion object {

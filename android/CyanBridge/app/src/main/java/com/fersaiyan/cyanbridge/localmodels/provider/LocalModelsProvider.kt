@@ -1,8 +1,10 @@
 package com.fersaiyan.cyanbridge.localmodels.provider
 
 import android.content.Context
+import android.util.Log
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogRepository
 import com.fersaiyan.cyanbridge.localmodels.engine.DecideOnceRequest
+import com.fersaiyan.cyanbridge.localmodels.engine.ChatTurn
 import com.fersaiyan.cyanbridge.localmodels.engine.SessionTurn
 import com.fersaiyan.cyanbridge.localmodels.engine.SessionUnavailableException
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelUnavailableException
@@ -22,9 +24,23 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 enum class LocalModelRequestPriority {
+    /**
+     * A glasses question (its decision and answer turns, its photo prefill): waits for nothing but a running HIGH
+     * request, and stops a running LOW generation, which is retried after the question (LocalChatSessionManager).
+     */
+    QUESTION,
+    /** The user waits for it (chat screen, plugins on screen). */
     HIGH,
+    /** Background work: runs only when no QUESTION or HIGH request runs or waits, and not in a question's follow-up window. */
     LOW,
+    ;
+
+    /** Counted as waiting work that LOW requests let go first. */
+    val urgent: Boolean get() = this != LOW
 }
+
+/** Who started a local generation: a stop button cancels only its own (LocalChatSessionManager.cancelActiveGeneration). */
+enum class LocalGenerationOwner { QUESTION, CHAT, OTHER }
 
 /**
  * LiteRT-LM media requests: one user turn with the attachments, plus every system instruction
@@ -48,6 +64,10 @@ const val TURN_CONTEXT_ROLE = "turn_context"
  */
 const val PHOTO_NOTE_ROLE = "photo_note"
 
+/** The configured assistant system prompt a [LocalModelsProvider.streamChat] call starts its system turn with ("" without). */
+internal fun configuredSystemPrompt(settingsPrompt: String, assistantSystemPrompt: Boolean): String =
+    if (assistantSystemPrompt) settingsPrompt.trim() else ""
+
 internal fun buildMultimodalPrompt(
     configuredSystemPrompt: String,
     messages: List<PromptMessage>,
@@ -67,9 +87,65 @@ internal fun buildMultimodalPrompt(
     return MultimodalPrompt(systemInstructions.joinToString("\n\n"), userRequest)
 }
 
+/** A LiteRT text request: the system turn, the earlier turns and the new user turn. */
+internal data class LiteRtTextRequest(val systemInstruction: String, val history: List<ChatTurn>, val prompt: String)
+
+internal fun isModelRole(role: String): Boolean =
+    role.equals("assistant", ignoreCase = true) || role.equals("model", ignoreCase = true) || role.equals("bot", ignoreCase = true)
+
+/**
+ * Splits chat [messages] for LiteRT-LM: system messages (and [configuredSystemPrompt]) into the system turn, the last
+ * user message as the prompt, the turns before it as history (user or model).
+ */
+internal fun buildLiteRtTextRequest(configuredSystemPrompt: String, messages: List<PromptMessage>): LiteRtTextRequest {
+    val system = buildMultimodalPrompt(configuredSystemPrompt, messages).systemInstruction
+    val turns = messages.filterNot { it.role.equals("system", ignoreCase = true) }
+    val lastUser = turns.indexOfLast { !isModelRole(it.role) }
+    val history = (if (lastUser >= 0) turns.take(lastUser) else turns).map { ChatTurn(fromUser = !isModelRole(it.role), text = it.content) }
+    return LiteRtTextRequest(system, history, if (lastUser >= 0) turns[lastUser].content else "")
+}
+
+/**
+ * Text chats kept open in the LiteRT engine (chat threads, Local Agent runs): what each holds, so the next call knows
+ * whether it can continue. The engine keeps one conversation; anything else that runs closes it and the next call
+ * starts again from the full history (SessionUnavailableException).
+ */
+internal object OpenChats {
+    private data class Held(val system: String, val transcript: List<ChatTurn>)
+    private val held = object : LinkedHashMap<String, Held>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Held>?) = size > 8
+    }
+
+    class Plan(val key: String, val turn: SessionTurn, val history: List<ChatTurn>, val fullHistory: List<ChatTurn>, val request: LiteRtTextRequest) {
+        @Volatile var base: List<ChatTurn> = if (turn.continueExisting) emptyList() else history
+    }
+
+    private fun norm(turns: List<ChatTurn>) = turns.map { it.fromUser to it.text.trim() }
+
+    @Synchronized fun plan(key: String, request: LiteRtTextRequest, appendTurns: Boolean): Plan {
+        val open = held[key]?.takeIf { it.system == request.systemInstruction }
+        val continues = open != null && if (appendTurns) request.history.isEmpty() else norm(open.transcript) == norm(request.history)
+        // A planner run that outgrew the context starts again with this step alone (its steps are self-contained).
+        val full = if (appendTurns) emptyList() else request.history
+        return Plan(key, SessionTurn(key, continueExisting = continues), request.history, full, request).also { plan ->
+            plan.base = if (continues) open!!.transcript else request.history
+        }
+    }
+
+    @Synchronized fun restarted(plan: Plan) { plan.base = plan.fullHistory }
+
+    @Synchronized fun answered(plan: Plan, reply: String) {
+        if (reply.isBlank()) { held.remove(plan.key); return }
+        held[plan.key] = Held(plan.request.systemInstruction, plan.base + ChatTurn(true, plan.request.prompt) + ChatTurn(false, reply))
+    }
+
+    @Synchronized internal fun clearForTest() = held.clear()
+}
+
 class LocalModelsProvider {
     companion object {
         const val STATUS_MAX_TOKENS_REACHED = "__MAX_TOKENS_REACHED__"
+        private const val TAG = "LocalModelsProvider"
 
         /**
          * True when a spoken question can go to a local model as audio instead of through on-device
@@ -112,8 +188,8 @@ class LocalModelsProvider {
 
             LocalModelStorageRepository.cleanupMissingModels(context)
             val selected = LocalModelStorageRepository.resolveSelectedModel(context) ?: return@withContext null
-            val catalogEntry = LocalModelCatalogRepository.findById(selected.catalogId)
-            val settings = LocalModelSettingsRepository.getForModel(context, selected.id)
+            // The same inputs as the preparation step (ModelDownloadForegroundService.prepareForThisPhone).
+            val (catalogEntry, settings) = LocalChatSessionManager.loadInputs(context, selected)
             if (settings.modelRuntime == LocalModelRuntime.REMOTE_OPENAI) return@withContext null
 
             onStatus?.invoke("Preparing ${selected.displayName}...")
@@ -139,6 +215,27 @@ class LocalModelsProvider {
         decideOnce: DecideOnceRequest? = null,
         /** Multi-turn conversation kept open in LiteRT-LM (see SessionTurn); other runtimes have none. */
         session: SessionTurn? = null,
+        /** A glasses question's decision turn: may use the prepared system turn (GenerationConfig.cacheSystemTurn). */
+        cacheSystemTurn: Boolean = false,
+        /**
+         * LiteRT text chats: keep the conversation open under this key between calls (the chat screen's thread, a Local
+         * Agent run), so the next call prefills only its new turn. [messages] carry the whole history each time; when
+         * it is the open conversation's plus one new user turn the conversation continues, else a new one starts.
+         */
+        keepOpenKey: String? = null,
+        /**
+         * With [keepOpenKey]: each call sends only the same system turn and a new user turn (the Local Agent planner's
+         * steps); it is appended to the open conversation, which then also holds the earlier steps.
+         */
+        appendTurns: Boolean = false,
+        /** Who asks: a stop elsewhere does not cancel this generation ([cancelGeneration] with another owner). */
+        owner: LocalGenerationOwner = LocalGenerationOwner.OTHER,
+        /**
+         * Prepend the model's configured assistant system prompt (default "Answer the user's request directly...").
+         * Plugin turns that transcribe or translate pass false: with it Gemma answered the speech it was asked to
+         * caption ("...what I should buy for dinner tonight" captioned with dinner ideas, moto g05 2026-12-08).
+         */
+        assistantSystemPrompt: Boolean = true,
     ): String {
         return withContext(Dispatchers.IO) {
             // Check if remote OpenAI server is enabled.
@@ -198,12 +295,7 @@ class LocalModelsProvider {
                 ?: PromptTemplateRegistry.inferForFileName(selected.fileName)
                 ?: "generic_chatml"
 
-            val systemPrompt = buildString {
-                val settingsSystem = settings.systemPromptOverride.trim()
-                if (settingsSystem.isNotBlank()) {
-                    append(settingsSystem)
-                }
-            }
+            val systemPrompt = configuredSystemPrompt(settings.systemPromptOverride, assistantSystemPrompt)
 
             val litertMediaTurn = hasMediaAttachments && settings.modelRuntime == LocalModelRuntime.LITERT
             val chatMessages = messages
@@ -226,11 +318,19 @@ class LocalModelsProvider {
             val litertMedia = if (litertMediaTurn) {
                 buildMultimodalPrompt(systemPrompt, chatMessages.filterNot { it.role == TURN_CONTEXT_ROLE || it.role == PHOTO_NOTE_ROLE })
             } else null
+            // LiteRT text: a real system turn and earlier turns as messages; LiteRT-LM applies the model's own template.
+            // (The rendered catalog template sent Gemma 3 <start_of_turn> tags to Gemma 4 inside one user message.)
+            val litertText = if (!hasMediaAttachments && session == null && settings.modelRuntime == LocalModelRuntime.LITERT) {
+                buildLiteRtTextRequest(systemPrompt, chatMessages)
+            } else null
+            val keepOpen = if (litertText != null && keepOpenKey != null) OpenChats.plan(keepOpenKey, litertText, appendTurns) else null
             val effectivePrompt = if (session?.continueExisting == true) {
                 // The open conversation already has the system turn and earlier turns: send only this one.
                 chatMessages.lastOrNull { it.role.equals("user", ignoreCase = true) }?.content.orEmpty()
             } else if (litertMedia != null) {
                 litertMedia.userRequest
+            } else if (litertText != null) {
+                litertText.prompt
             } else if (hasMediaAttachments) {
                 val lastUser = chatMessages.indexOfLast { it.role.equals("user", true) }
                 require(lastUser >= 0) { "Media request needs a user message" }
@@ -263,7 +363,7 @@ class LocalModelsProvider {
                 }
             }
 
-            val firstReply = LocalChatSessionManager.streamGenerate(
+            suspend fun generate(turn: SessionTurn?, history: List<ChatTurn>) = LocalChatSessionManager.streamGenerate(
                 settings = settings,
                 prompt = effectivePrompt,
                 onToken = { token -> onToken?.invoke(token) },
@@ -271,12 +371,29 @@ class LocalModelsProvider {
                 audioPath = audioPath,
                 requestPriority = requestPriority,
                 maxTokensOverride = maxTokens,
-                systemInstruction = litertMedia?.systemInstruction,
+                systemInstruction = litertMedia?.systemInstruction ?: litertText?.systemInstruction,
                 decideOnce = decideOnce,
-                session = session,
+                session = turn,
                 turnContext = turnContext,
                 photoNote = photoNote,
+                cacheSystemTurn = cacheSystemTurn,
+                history = history,
+                owner = owner,
             )
+            val firstReply = if (keepOpen != null) {
+                // A kept chat: continue its conversation, or start one with the history when it is gone.
+                val reply = try {
+                    generate(keepOpen.turn, if (keepOpen.turn.continueExisting) emptyList() else keepOpen.history)
+                } catch (gone: SessionUnavailableException) {
+                    if (!keepOpen.turn.continueExisting) throw gone
+                    Log.i(TAG, "Kept chat ${keepOpen.key} is gone (${gone.message}); starting it again")
+                    generate(SessionTurn(keepOpen.key, false), keepOpen.fullHistory).also { OpenChats.restarted(keepOpen) }
+                }
+                OpenChats.answered(keepOpen, reply)
+                reply
+            } else {
+                generate(session, litertText?.history.orEmpty())
+            }
 
             val firstCapped = LocalChatSessionManager.consumeLastGenerationCappedFlag()
             if (firstCapped) {
@@ -284,9 +401,31 @@ class LocalModelsProvider {
             }
 
             // Reloading would drop the session; its caller handles an empty reply.
-            if (firstReply.isNotBlank() || session != null) {
+            if (firstReply.isNotBlank() || session != null || keepOpen != null) {
                 return@withContext firstReply
             }
+
+            // An empty reply is usually a one-off: ask again in a fresh conversation on the loaded model first (owner
+            // 2026-12-07); unloading and reloading costs seconds to tens of seconds and drops every prompt cache.
+            Log.w(TAG, "Empty local reply; retrying once in a fresh conversation")
+            val freshReply = LocalChatSessionManager.streamGenerate(
+                settings = settings,
+                prompt = effectivePrompt,
+                onToken = { token -> onToken?.invoke(token) },
+                imagePaths = imagePaths,
+                audioPath = audioPath,
+                requestPriority = requestPriority,
+                maxTokensOverride = maxTokens,
+                systemInstruction = litertMedia?.systemInstruction ?: litertText?.systemInstruction,
+                decideOnce = decideOnce,
+                turnContext = turnContext,
+                photoNote = photoNote,
+                cacheSystemTurn = cacheSystemTurn,
+                history = litertText?.history.orEmpty(),
+                owner = owner,
+            )
+            if (LocalChatSessionManager.consumeLastGenerationCappedFlag()) onStatus?.invoke(STATUS_MAX_TOKENS_REACHED)
+            if (freshReply.isNotBlank()) return@withContext freshReply
 
             onStatus?.invoke("Loading model and retrying...")
             runCatching { LocalChatSessionManager.unload() }
@@ -315,10 +454,13 @@ class LocalModelsProvider {
                 audioPath = audioPath,
                 requestPriority = requestPriority,
                 maxTokensOverride = maxTokens,
-                systemInstruction = litertMedia?.systemInstruction,
+                systemInstruction = litertMedia?.systemInstruction ?: litertText?.systemInstruction,
                 decideOnce = decideOnce,
                 turnContext = turnContext,
                 photoNote = photoNote,
+                cacheSystemTurn = cacheSystemTurn,
+                history = litertText?.history.orEmpty(),
+                owner = owner,
             )
 
             val retryCapped = LocalChatSessionManager.consumeLastGenerationCappedFlag()
@@ -365,8 +507,9 @@ class LocalModelsProvider {
         }
     }
 
-    suspend fun cancelGeneration() {
-        LocalChatSessionManager.cancelActiveGeneration()
+    /** Stops the running local generation; with [owner], only when that owner started it. */
+    suspend fun cancelGeneration(owner: LocalGenerationOwner? = null) {
+        LocalChatSessionManager.cancelActiveGeneration(owner)
     }
 
     /**

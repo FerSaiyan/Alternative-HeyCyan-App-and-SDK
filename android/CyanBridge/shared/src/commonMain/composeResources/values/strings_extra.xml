@@ -387,7 +387,7 @@
     <string name="live_tip_body">The AI model on this phone answers your glasses questions. To talk with Gemini Live, just say &quot;Start live&quot; or &quot;Begin live mode&quot; to your glasses and the assistant starts it for you. You can also tap Start Gemini Live now on the Glasses screen.</string>
     <string name="live_tip_ok">Got it</string>
     <string name="no_local_model_title">No local model downloaded</string>
-    <string name="no_local_model_body">Local Models is selected, but no model is downloaded yet. Download one (about %1$s GB) to answer questions on your phone, or start Gemini Live from the dashboard.</string>
+    <string name="no_local_model_body">Local Models is selected, but no model is downloaded yet. Download one (about %1$s GB) to answer questions on your phone. Until then, you get 10 free cloud answers a day.</string>
     <string name="no_local_model_download">Download recommended model</string>
     <string name="no_local_model_start_live">Start Gemini Live</string>
     <string name="no_local_model_later">Later</string>
@@ -536,6 +536,7 @@
     <string name="settings_voice_profile_delete">Delete voice profile</string>
     <string name="settings_voice_model_download">Download voice model (%1$s)</string>
     <string name="settings_voice_filter_desc">Questions in other voices are not answered.</string>
+    <string name="settings_voice_filter_unfiltered">Questions sent to Tasker or the phone assistant are not checked.</string>
     <string name="settings_voice_filter">Answer only my voice</string>
     <string name="voice_enroll_agree_record">Agree and record</string>
     <string name="voice_enroll_title">Teach CyanBridge your voice</string>

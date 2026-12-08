@@ -128,8 +128,9 @@ object AssistantTestReadiness {
         )
         LocalModelReadiness.Unsupported -> AssistantSetupIssue(
             title = "On-device AI not available",
-            message = "This phone can't run on-device AI models. Cloud answers need CyanBridge Pro. " +
-                "You can still start Gemini Live from the Glasses screen.",
+            message = "This phone can't run on-device AI models. Glasses questions get " +
+                "${com.fersaiyan.cyanbridge.shared.localmodels.FreeCloudFallback.DAILY_FREE_QUESTIONS} free cloud answers a day; " +
+                "the free trial or CyanBridge Pro removes the limit.",
             actionLabel = "View Pro plans",
             destination = AssistantSetupDestination.PRO_SUBSCRIPTION,
             readiness = readiness,
@@ -142,6 +143,8 @@ object AssistantTestReadiness {
      */
     private fun proIssue(context: Context): AssistantSetupIssue? {
         if (ProSubscriptionVerifier.localStatus(context).active) return null
+        // No usable local model and no plan: the relay's free daily cloud questions (it says when they run out).
+        if (FreeCloudRoute.active(context)) return null
         return AssistantSetupIssue(
             title = "Pro subscription required",
             message = "The selected Pro provider has no active subscription. Choose Local Models instead or activate a Pro plan.",

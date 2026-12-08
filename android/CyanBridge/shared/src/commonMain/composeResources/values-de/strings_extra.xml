@@ -372,7 +372,7 @@
     <string name="live_tip_body">Das KI-Modell auf diesem Telefon beantwortet deine Brillenfragen. Um mit Gemini Live zu sprechen, sag einfach &quot;Live starten&quot; oder &quot;Live-Modus beginnen&quot; zu deiner Brille, und der Assistent startet es für dich. Du kannst auch auf der Brillenseite auf Gemini Live jetzt starten tippen.</string>
     <string name="live_tip_ok">Verstanden</string>
     <string name="no_local_model_title">Kein lokales Modell heruntergeladen</string>
-    <string name="no_local_model_body">Lokale Modelle ist ausgewählt, aber noch kein Modell ist heruntergeladen. Lade eins herunter (etwa %1$s GB), um Fragen auf deinem Telefon zu beantworten, oder starte Gemini Live im Dashboard.</string>
+    <string name="no_local_model_body">Lokale Modelle ist ausgewählt, aber noch kein Modell ist heruntergeladen. Lade eins herunter (etwa %1$s GB), um Fragen auf deinem Telefon zu beantworten. Bis dahin hast du 10 kostenlose Cloud-Antworten pro Tag.</string>
     <string name="no_local_model_download">Empfohlenes Modell herunterladen</string>
     <string name="no_local_model_start_live">Gemini Live starten</string>
     <string name="no_local_model_later">Später</string>
@@ -469,6 +469,7 @@
     <string name="settings_voice_profile_delete">Stimmprofil löschen</string>
     <string name="settings_voice_model_download">Stimmmodell laden (%1$s)</string>
     <string name="settings_voice_filter_desc">Fragen mit anderen Stimmen werden nicht beantwortet.</string>
+    <string name="settings_voice_filter_unfiltered">Fragen an Tasker oder den Telefonassistenten werden nicht geprüft.</string>
     <string name="settings_voice_filter">Nur meiner Stimme antworten</string>
     <string name="voice_enroll_agree_record">Zustimmen und aufnehmen</string>
     <string name="voice_enroll_title">Bring CyanBridge deine Stimme bei</string>

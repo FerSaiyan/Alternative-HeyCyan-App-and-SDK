@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Glasses controls guide and its walkthrough offer (readers: ui/guide, glasses/guide). -->
+<resources>
+    <!-- The guide language for this app language; one of the guide endpoint's locales. -->
+    <string name="controls_guide_locale">en</string>
+    <string name="controls_guide_title">Glasses controls</string>
+    <string name="controls_guide_offer_title">Learn your glasses\' controls</string>
+    <string name="controls_guide_offer_body">A short tour of the controls you will use every day: photo, AI, volume and music.</string>
+    <string name="controls_guide_offer_start">Show me</string>
+    <string name="controls_guide_not_now">Not now</string>
+    <string name="controls_guide_back">Back</string>
+    <string name="controls_guide_none">Connect your glasses to see what their buttons do.</string>
+    <string name="controls_guide_unknown">We don\'t have a guide for these glasses yet. These basics work on most glasses.</string>
+    <string name="controls_guide_read_all">Read all aloud</string>
+    <string name="controls_guide_read_aloud">Read aloud</string>
+    <string name="controls_guide_stop_reading">Stop reading</string>
+    <string name="controls_guide_may_differ">This guide may differ slightly on your glasses. Try each control.</string>
+    <string name="controls_guide_loading">Loading the guide…</string>
+    <string name="controls_guide_tour_title">Everyday controls</string>
+    <string name="controls_guide_tour_step">%1$d of %2$d</string>
+    <string name="controls_guide_previous">Previous</string>
+    <string name="controls_guide_next">Next</string>
+    <string name="controls_guide_see_all">See all controls</string>
+</resources>

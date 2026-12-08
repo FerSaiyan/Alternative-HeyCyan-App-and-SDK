@@ -35,7 +35,7 @@
     <string name="compose_max_tokens_per_bullet">글머리 기호당 최대 토큰</string>
     <string name="compose_shared_memory_privacy">공유 메모리 개인정보 보호</string>
     <string name="compose_shared_memory_description">OCR 동기화, 보존, 삭제 및 보관함 제어는 AutoDiary, Visual Diary 및 Local Agent에서 공유됩니다. 설정 &gt; 메모리 개인정보 보호에서 관리하세요.</string>
-    <string name="compose_errand_enabled">Errand Brain 사용 설정됨</string>
+    <string name="compose_errand_enabled">리마인더 사용 설정됨</string>
     <string name="compose_auto_create_tasks_voice">음성으로 작업 자동 생성</string>
     <string name="compose_voice_commands">음성 명령</string>
     <string name="compose_reminders">알림</string>
@@ -184,5 +184,5 @@
     <string name="compose_plugin_name_meeting_spark_notes">회의 메모</string>
     <string name="compose_plugin_name_live_caption_relay">실시간 자막 릴레이</string>
     <string name="compose_plugin_name_handsfree_translator">핸즈프리 번역기</string>
-    <string name="compose_plugin_name_errand_brain">심부름 도우미</string>
+    <string name="compose_plugin_name_errand_brain">리마인더</string>
 </resources>

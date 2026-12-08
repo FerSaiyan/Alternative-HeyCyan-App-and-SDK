@@ -58,20 +58,34 @@ class LocalModelTestViewModelTest {
         assertEquals("Automatic will enable MTP for this model and backend on this device.", state.recommendation)
         assertEquals("MTP recommended (+50.0% decode speed)", runner.summary)
     }
+
+    @Test
+    fun cpuComparisonSaysMtpIsNotUsed() = runTest(dispatcher) {
+        val reason = "MTP is not used on CPU, so only the MTP-off speed was measured."
+        val result = LocalModelBenchmarkResult(true, measurement(false, 10.0), null, recommendMtp = false, mtpSkippedReason = reason)
+        val runner = FakeRunner(LocalModelTestTarget("Gemma", "LiteRT", "CPU", liteRt = true), result)
+        val vm = LocalModelTestViewModel(runner)
+        vm.start()
+
+        assertEquals(reason, vm.state.value.recommendation)
+        assertEquals("MTP not used", runner.summary)
+    }
 }
 
 private fun measurement(mtp: Boolean, decode: Double) = LocalModelBenchmarkMeasurement(mtp, 10, 20, 30, 40, 50.0, decode)
 
-private class FakeRunner(private val target: LocalModelTestTarget?) : LocalModelTestRunner {
+private class FakeRunner(
+    private val target: LocalModelTestTarget?,
+    private val result: LocalModelBenchmarkResult =
+        LocalModelBenchmarkResult(true, measurement(false, 10.0), measurement(true, 15.0), recommendMtp = true),
+) : LocalModelTestRunner {
     var summary = ""
     override fun target() = target
     override suspend fun releaseActiveModel() = Unit
     override suspend fun runComparison(onProgress: (LocalModelBenchmarkProgress) -> Unit) {
         onProgress(LocalModelBenchmarkProgress.CapabilityReady(mtpSupported = true))
         onProgress(
-            LocalModelBenchmarkProgress.Finished(
-                LocalModelBenchmarkResult(true, measurement(false, 10.0), measurement(true, 15.0), recommendMtp = true),
-            ),
+            LocalModelBenchmarkProgress.Finished(result),
         )
     }
 

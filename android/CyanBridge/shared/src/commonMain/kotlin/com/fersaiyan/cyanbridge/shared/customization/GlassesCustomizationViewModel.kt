@@ -195,6 +195,7 @@ class GlassesCustomizationViewModel(
             append("/api/customization/config?device_family=").append(found.family.wire)
             append("&ble_firmware_version=").append(encodeQuery(found.bleFirmwareVersion))
             found.wifiFirmwareVersion?.takeIf { it.isNotBlank() }?.let { append("&wifi_firmware_version=").append(encodeQuery(it)) }
+            found.identity.deviceModelCode?.let { append("&device_model_code=").append(encodeQuery(it)) }
         }
         val cfg = CustomizationJson.parseConfig(call("GET", query))
         config = cfg

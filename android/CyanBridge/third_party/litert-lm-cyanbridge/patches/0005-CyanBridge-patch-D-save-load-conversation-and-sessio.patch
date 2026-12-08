@@ -1,0 +1,1624 @@
+From 2444f57a3f3ab75acd6e115b2dacc7b9e325dcd3 Mon Sep 17 00:00:00 2001
+From: FerSaiyan <fernandotezuka@usp.br>
+Date: Mon, 7 Dec 2026 12:24:19 -0300
+Subject: [PATCH 5/6] CyanBridge patch D: save/load conversation and session
+ state (KV cache, tokens, history) with fingerprints (#4527)
+
+---
+ .../google/ai/edge/litertlm/Conversation.kt   |  14 +
+ .../com/google/ai/edge/litertlm/Engine.kt     |  26 ++
+ .../google/ai/edge/litertlm/LiteRtLmJni.kt    |  15 +
+ .../com/google/ai/edge/litertlm/Session.kt    |  20 ++
+ .../google/ai/edge/litertlm/jni/litertlm.cc   | 110 ++++++-
+ runtime/conversation/conversation.cc          | 121 ++++++-
+ runtime/conversation/conversation.h           |  26 ++
+ runtime/core/BUILD                            |   3 +
+ runtime/core/session_advanced.cc              | 172 ++++++++++
+ runtime/core/session_advanced.h               |   4 +
+ runtime/engine/engine.h                       |  16 +
+ runtime/executor/litert/state.cc              | 298 ++++++++++++++++++
+ runtime/executor/litert/state.h               |  28 +-
+ runtime/executor/litert/state_test.cc         |  95 +++++-
+ runtime/executor/llm_executor_base.h          |  17 +
+ .../llm_litert_compiled_model_executor.cc     | 182 +++++++++++
+ .../llm_litert_compiled_model_executor.h      |  13 +
+ .../resource_management/execution_manager.h   |  13 +
+ .../resource_management/resource_manager.cc   |   8 +
+ .../serial_execution_manager.cc               |  17 +
+ .../serial_execution_manager.h                |   6 +
+ .../threaded_execution_manager.cc             |  17 +
+ .../threaded_execution_manager.h              |   6 +
+ 23 files changed, 1205 insertions(+), 22 deletions(-)
+
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/Conversation.kt b/kotlin/java/com/google/ai/edge/litertlm/Conversation.kt
+index a2296ef9..3a23b234 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/Conversation.kt
++++ b/kotlin/java/com/google/ai/edge/litertlm/Conversation.kt
+@@ -810,6 +810,20 @@ class Conversation(
+    * @throws IllegalStateException if the conversation is not alive.
+    * @throws LiteRtLmJniException if the native clone operation fails.
+    */
++  /**
++   * CyanBridge patch D: waits for pending work, then saves this conversation's state (message
++   * history, KV cache and processed tokens, with fingerprints of the model file, backend,
++   * `maxNumTokens`, runtime build and preface) to [path], written atomically. Restore it with
++   * [Engine.createConversationFromState], possibly in another process.
++   *
++   * @return The number of bytes written.
++   * @throws LiteRtLmJniException if the backend does not support it or the file cannot be written.
++   */
++  fun saveState(path: String): Long {
++    checkIsAlive()
++    return LiteRtLmJni.nativeConversationSaveState(handle, path)
++  }
++
+   fun clone(): Conversation {
+     checkIsAlive()
+     return Conversation(
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/Engine.kt b/kotlin/java/com/google/ai/edge/litertlm/Engine.kt
+index 9979b2b3..098f070b 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/Engine.kt
++++ b/kotlin/java/com/google/ai/edge/litertlm/Engine.kt
+@@ -133,6 +133,31 @@ class Engine(val engineConfig: EngineConfig) : AutoCloseable {
+    */
+   fun createConversation(
+     conversationConfig: ConversationConfig = ConversationConfig()
++  ): Conversation = createConversationInternal(conversationConfig, null)
++
++  /**
++   * CyanBridge patch D: creates a [Conversation] from a state saved by [Conversation.saveState],
++   * possibly by another process, instead of prefilling it again. The history, KV cache and
++   * processed tokens come from the file; the preface is not prefilled.
++   *
++   * [conversationConfig] must have the same system instruction, initial messages, tools, extra
++   * context, chat template and `prefillPrefaceOnInit` as the saved conversation, and this engine the
++   * same model file, backend, `maxNumTokens` and runtime build. Otherwise (or if the file is not a
++   * valid state) a [LiteRtLmJniException] is thrown and nothing is created; fall back to
++   * [createConversation].
++   *
++   * Supported backends: CPU (GPU when the GPU KV buffers can be read and written from the host; see
++   * the CyanBridge patch notes). Sampler state is not saved: use greedy decoding for
++   * token-identical continuations.
++   */
++  fun createConversationFromState(
++    conversationConfig: ConversationConfig,
++    statePath: String,
++  ): Conversation = createConversationInternal(conversationConfig, statePath)
++
++  private fun createConversationInternal(
++    conversationConfig: ConversationConfig,
++    statePath: String?,
+   ): Conversation {
+     synchronized(lock) {
+       checkInitialized()
+@@ -186,6 +211,7 @@ class Engine(val engineConfig: EngineConfig) : AutoCloseable {
+           conversationConfig.speculativeDecodingConfig?.mode?.value,
+           conversationConfig.speculativeDecodingConfig?.lenience,
+           conversationConfig.visionEnabled,
++          statePath,
+         ),
+         toolManager,
+         conversationConfig.automaticToolCalling,
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/LiteRtLmJni.kt b/kotlin/java/com/google/ai/edge/litertlm/LiteRtLmJni.kt
+index b6133f7e..a1d343ff 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/LiteRtLmJni.kt
++++ b/kotlin/java/com/google/ai/edge/litertlm/LiteRtLmJni.kt
+@@ -318,6 +318,8 @@ internal object LiteRtLmJni {
+    *   null to inherit the engine's.
+    * @param enableVision CyanBridge patch B: whether the conversation loads the vision executor
+    *   when it is created. Null: yes if the engine has a vision backend.
++   * @param savedStatePath CyanBridge patch D: create the conversation from this saved state (see
++   *   [nativeConversationSaveState]) instead of prefilling its preface.
+    * @return A pointer to the native conversation instance.
+    */
+   external fun nativeCreateConversation(
+@@ -340,8 +342,21 @@ internal object LiteRtLmJni {
+     speculativeDecodingMode: Int?,
+     speculativeLenience: Float?,
+     enableVision: Boolean?,
++    savedStatePath: String? = null,
+   ): Long
+ 
++  /**
++   * CyanBridge patch D: saves the conversation state (history, KV cache, processed tokens, with
++   * fingerprints) to [path] (written atomically). Returns the number of bytes written.
++   */
++  external fun nativeConversationSaveState(conversationPointer: Long, path: String): Long
++
++  /** CyanBridge patch D: saves the session state to [path]. Returns the number of bytes written. */
++  external fun nativeSessionSaveState(sessionPointer: Long, path: String): Long
++
++  /** CyanBridge patch D: loads a saved session state from [path] into a fresh session. */
++  external fun nativeSessionLoadState(sessionPointer: Long, path: String)
++
+   /**
+    * Deletes the LiteRT-LM conversation.
+    *
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/Session.kt b/kotlin/java/com/google/ai/edge/litertlm/Session.kt
+index 7731217e..71c77731 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/Session.kt
++++ b/kotlin/java/com/google/ai/edge/litertlm/Session.kt
+@@ -44,6 +44,26 @@ class Session(private val handle: Long) : AutoCloseable {
+     }
+   }
+ 
++  /**
++   * CyanBridge patch D: waits for pending work, then saves this session's state (KV cache,
++   * processed tokens, step; fingerprinted like [Conversation.saveState]) to [path].
++   *
++   * @return The number of bytes written.
++   */
++  fun saveState(path: String): Long {
++    checkIsAlive()
++    return LiteRtLmJni.nativeSessionSaveState(handle, path)
++  }
++
++  /**
++   * CyanBridge patch D: loads a state saved by [saveState] into this session, which must be fresh
++   * (nothing prefilled). Throws [LiteRtLmJniException] if the state does not match the engine.
++   */
++  fun loadState(path: String) {
++    checkIsAlive()
++    LiteRtLmJni.nativeSessionLoadState(handle, path)
++  }
++
+   /**
+    * Adds the [InputData] and starts the prefilling process.
+    *
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/jni/litertlm.cc b/kotlin/java/com/google/ai/edge/litertlm/jni/litertlm.cc
+index 05ec8192..a6d80b42 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/jni/litertlm.cc
++++ b/kotlin/java/com/google/ai/edge/litertlm/jni/litertlm.cc
+@@ -22,6 +22,7 @@
+ #include <cstring>
+ #include <memory>
+ #include <optional>
++#include <cstdio>
+ #include <string>
+ #include <utility>
+ #include <variant>
+@@ -639,6 +640,42 @@ void ApplyOptionalGpuWeightSettings(JNIEnv* env,
+   main_settings.SetAdvancedSettings(advanced_settings);
+ }
+ 
++// CyanBridge patch D: whole-file read/atomic write for saved states.
++absl::StatusOr<std::string> ReadStateFile(const std::string& path) {
++  std::FILE* f = std::fopen(path.c_str(), "rb");
++  if (f == nullptr) {
++    return absl::NotFoundError(absl::StrCat("Cannot open state file: ", path));
++  }
++  std::string data;
++  char buf[1 << 16];
++  size_t n;
++  while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) data.append(buf, n);
++  const bool error = std::ferror(f) != 0;
++  std::fclose(f);
++  if (error) {
++    return absl::DataLossError(absl::StrCat("Cannot read state file: ", path));
++  }
++  return data;
++}
++
++absl::Status WriteStateFileAtomically(const std::string& path,
++                                      absl::string_view data) {
++  const std::string tmp = path + ".tmp";
++  std::FILE* f = std::fopen(tmp.c_str(), "wb");
++  if (f == nullptr) {
++    return absl::PermissionDeniedError(
++        absl::StrCat("Cannot create state file: ", tmp));
++  }
++  const bool ok = std::fwrite(data.data(), 1, data.size(), f) == data.size() &&
++                  std::fflush(f) == 0;
++  std::fclose(f);
++  if (!ok || std::rename(tmp.c_str(), path.c_str()) != 0) {
++    std::remove(tmp.c_str());
++    return absl::DataLossError(absl::StrCat("Cannot write state file: ", path));
++  }
++  return absl::OkStatus();
++}
++
+ // CyanBridge patch B: whether a new session or conversation enables vision.
+ // Null (the default) keeps the stock behaviour: vision is enabled when the
+ // engine has a vision backend. False skips loading the vision executor when the
+@@ -1447,7 +1484,7 @@ LITERTLM_JNIEXPORT jlong JNICALL JNI_METHOD(nativeCreateConversation)(
+     jint max_output_token, jobject thinking_config_obj,
+     jboolean enable_response_format, jobject enable_speculative_decoding,
+     jobject speculative_decoding_mode, jobject speculative_lenience,
+-    jobject enable_vision) {
++    jobject enable_vision, jstring saved_state_path) {
+   Engine* engine = reinterpret_cast<Engine*>(engine_pointer);
+ 
+   // Create a native SessionConfig
+@@ -1603,7 +1640,20 @@ LITERTLM_JNIEXPORT jlong JNICALL JNI_METHOD(nativeCreateConversation)(
+                                        conversation_config.status().ToString());
+     return 0;
+   }
+-  auto conversation = Conversation::Create(*engine, *conversation_config);
++  // CyanBridge patch D: create from a saved state (no preface prefill).
++  absl::StatusOr<std::unique_ptr<Conversation>> conversation;
++  if (saved_state_path != nullptr) {
++    auto saved = ReadStateFile(JStringToString(env, saved_state_path));
++    if (!saved.ok()) {
++      ThrowLiteRtLmJniException(env, "Failed to read the conversation state: " +
++                                         saved.status().ToString());
++      return 0;
++    }
++    conversation = Conversation::CreateFromSavedState(
++        *engine, *conversation_config, *saved);
++  } else {
++    conversation = Conversation::Create(*engine, *conversation_config);
++  }
+   if (!conversation.ok()) {
+     ThrowLiteRtLmJniException(env, "Failed to create conversation: " +
+                                        conversation.status().ToString());
+@@ -1632,6 +1682,62 @@ LITERTLM_JNIEXPORT jlong JNICALL JNI_METHOD(nativeCloneConversation)(
+   return reinterpret_cast<jlong>(cloned_conversation->release());
+ }
+ 
++// CyanBridge patch D.
++LITERTLM_JNIEXPORT jlong JNICALL JNI_METHOD(nativeConversationSaveState)(
++    JNIEnv* env, jclass thiz, jlong conversation_pointer, jstring path) {
++  Conversation* conversation =
++      reinterpret_cast<Conversation*>(conversation_pointer);
++  auto state = conversation->SaveState();
++  if (!state.ok()) {
++    ThrowLiteRtLmJniException(env, "Failed to save the conversation state: " +
++                                       state.status().ToString());
++    return 0;
++  }
++  auto status = WriteStateFileAtomically(JStringToString(env, path), *state);
++  if (!status.ok()) {
++    ThrowLiteRtLmJniException(env, status.ToString());
++    return 0;
++  }
++  return static_cast<jlong>(state->size());
++}
++
++// CyanBridge patch D.
++LITERTLM_JNIEXPORT jlong JNICALL JNI_METHOD(nativeSessionSaveState)(
++    JNIEnv* env, jclass thiz, jlong session_pointer, jstring path) {
++  Engine::Session* session =
++      reinterpret_cast<Engine::Session*>(session_pointer);
++  auto state = session->SerializeState();
++  if (!state.ok()) {
++    ThrowLiteRtLmJniException(env, "Failed to save the session state: " +
++                                       state.status().ToString());
++    return 0;
++  }
++  auto status = WriteStateFileAtomically(JStringToString(env, path), *state);
++  if (!status.ok()) {
++    ThrowLiteRtLmJniException(env, status.ToString());
++    return 0;
++  }
++  return static_cast<jlong>(state->size());
++}
++
++// CyanBridge patch D.
++LITERTLM_JNIEXPORT void JNICALL JNI_METHOD(nativeSessionLoadState)(
++    JNIEnv* env, jclass thiz, jlong session_pointer, jstring path) {
++  Engine::Session* session =
++      reinterpret_cast<Engine::Session*>(session_pointer);
++  auto state = ReadStateFile(JStringToString(env, path));
++  if (!state.ok()) {
++    ThrowLiteRtLmJniException(env, "Failed to read the session state: " +
++                                       state.status().ToString());
++    return;
++  }
++  auto status = session->LoadState(*state);
++  if (!status.ok()) {
++    ThrowLiteRtLmJniException(env, "Failed to load the session state: " +
++                                       status.ToString());
++  }
++}
++
+ LITERTLM_JNIEXPORT void JNICALL JNI_METHOD(nativeSendMessageAsync)(
+     JNIEnv* env, jclass thiz, jlong conversation_pointer,
+     jstring messageJSONString, jstring extraContextJsonString, jobject callback,
+diff --git a/runtime/conversation/conversation.cc b/runtime/conversation/conversation.cc
+index 4dcd8e15..1ee1e676 100644
+--- a/runtime/conversation/conversation.cc
++++ b/runtime/conversation/conversation.cc
+@@ -14,6 +14,8 @@
+ 
+ #include "runtime/conversation/conversation.h"
+ 
++#include <cstdint>
++#include <cstring>
+ #include <memory>
+ #include <optional>
+ #include <string>
+@@ -608,6 +610,12 @@ absl::StatusOr<DecodeConfig> Conversation::CreateDecodeConfig(
+ 
+ absl::StatusOr<std::unique_ptr<Conversation>> Conversation::Create(
+     Engine& engine, const ConversationConfig& config) {
++  return CreateImpl(engine, config, /*skip_preface_prefill=*/false);
++}
++
++absl::StatusOr<std::unique_ptr<Conversation>> Conversation::CreateImpl(
++    Engine& engine, const ConversationConfig& config,
++    bool skip_preface_prefill) {
+   absl::Time start_time = absl::Now();
+   if (!std::holds_alternative<JsonPreface>(config.GetPreface())) {
+     return absl::InvalidArgumentError("Only JsonPreface is supported for now.");
+@@ -632,7 +640,7 @@ absl::StatusOr<std::unique_ptr<Conversation>> Conversation::Create(
+       engine, std::move(session), std::move(model_data_processor),
+       config.GetPreface(), config.GetPromptTemplate(), config,
+       std::move(constraint_provider)));
+-  if (config.prefill_preface_on_init() &&
++  if (!skip_preface_prefill && config.prefill_preface_on_init() &&
+       !IsEmptyPreface(config.GetPreface())) {
+     std::string single_turn_text;
+     if (conversation->prompt_template_.GetCapabilities().supports_single_turn) {
+@@ -685,6 +693,117 @@ absl::StatusOr<std::unique_ptr<Conversation>> Conversation::Create(
+   return conversation;
+ }
+ 
++namespace {
++
++// CyanBridge patch D: conversation state format.
++//   "CBCV" u32 header_len, header (JSON: format, version, preface hash,
++//   history, is_appending_message), session state (SerializeState()).
++constexpr char kConversationStateMagic[4] = {'C', 'B', 'C', 'V'};
++constexpr int kConversationStateVersion = 1;
++
++std::string HashHex(absl::string_view data) {
++  uint64_t hash = 1469598103934665603ULL;
++  for (unsigned char c : data) {
++    hash ^= c;
++    hash *= 1099511628211ULL;
++  }
++  return absl::StrCat(absl::Hex(hash, absl::kZeroPad16));
++}
++
++}  // namespace
++
++std::string Conversation::PrefaceFingerprint() const {
++  std::string data;
++  if (const auto* json_preface = std::get_if<JsonPreface>(&preface_)) {
++    absl::StrAppend(&data, json_preface->messages.dump(), "\n",
++                    json_preface->tools.dump(), "\n",
++                    json_preface->extra_context.dump(), "\n");
++  }
++  absl::StrAppend(&data, prompt_template_.GetTemplateSource(), "\n",
++                  config_.prefill_preface_on_init() ? "prefill" : "lazy");
++  return HashHex(data);
++}
++
++absl::StatusOr<std::string> Conversation::SaveState() {
++  ABSL_RETURN_IF_ERROR(session_->WaitUntilDone());
++  nlohmann::ordered_json header = nlohmann::ordered_json::object();
++  header["format"] = "cyanbridge-litertlm-conversation";
++  header["version"] = kConversationStateVersion;
++  header["preface_hash"] = PrefaceFingerprint();
++  {
++    absl::MutexLock lock(history_mutex_);  // NOLINT
++    if (checkpoint_message_index_.has_value()) {
++      return absl::UnimplementedError(
++          "Saving a conversation with a pending channel content checkpoint "
++          "(filter_channel_content_from_kv_cache) is not supported.");
++    }
++    header["history"] = nlohmann::ordered_json::array();
++    for (const auto& message : history_) {
++      header["history"].push_back(message);
++    }
++    header["is_appending_message"] = is_appending_message_;
++  }
++  ABSL_ASSIGN_OR_RETURN(std::string session_state, session_->SerializeState());
++  const std::string header_str = header.dump();
++  std::string out;
++  out.reserve(8 + header_str.size() + session_state.size());
++  out.append(kConversationStateMagic, sizeof(kConversationStateMagic));
++  const uint32_t header_len = header_str.size();
++  out.append(reinterpret_cast<const char*>(&header_len), sizeof(header_len));
++  out.append(header_str);
++  out.append(session_state);
++  return out;
++}
++
++absl::Status Conversation::LoadState(absl::string_view saved_state) {
++  if (saved_state.size() < 8 ||
++      saved_state.substr(0, 4) !=
++          absl::string_view(kConversationStateMagic, 4)) {
++    return absl::InvalidArgumentError(
++        "Not a saved LiteRT-LM conversation state.");
++  }
++  uint32_t header_len = 0;
++  std::memcpy(&header_len, saved_state.data() + 4, sizeof(header_len));
++  if (saved_state.size() - 8 < header_len) {
++    return absl::DataLossError("Truncated conversation state.");
++  }
++  nlohmann::ordered_json header = nlohmann::ordered_json::parse(
++      saved_state.substr(8, header_len), nullptr, /*allow_exceptions=*/false);
++  if (header.is_discarded() || !header.is_object() ||
++      header.value("format", "") != "cyanbridge-litertlm-conversation" ||
++      header.value("version", 0) != kConversationStateVersion ||
++      !header.contains("history") || !header["history"].is_array()) {
++    return absl::InvalidArgumentError("Unsupported conversation state header.");
++  }
++  const std::string preface_hash = PrefaceFingerprint();
++  if (header.value("preface_hash", "") != preface_hash) {
++    return absl::FailedPreconditionError(absl::StrCat(
++        "Saved state does not match this conversation: preface_hash is ",
++        header.value("preface_hash", ""), ", expected ", preface_hash,
++        " (system instruction, initial messages, tools, extra context, "
++        "template or prefillPrefaceOnInit differ)."));
++  }
++  ABSL_RETURN_IF_ERROR(session_->LoadState(saved_state.substr(8 + header_len)));
++  absl::MutexLock lock(history_mutex_);  // NOLINT
++  history_.clear();
++  for (const auto& message : header["history"]) {
++    history_.push_back(message);
++  }
++  is_appending_message_ = header.value("is_appending_message", false);
++  return absl::OkStatus();
++}
++
++absl::StatusOr<std::unique_ptr<Conversation>>
++Conversation::CreateFromSavedState(Engine& engine,
++                                   const ConversationConfig& config,
++                                   absl::string_view saved_state) {
++  ABSL_ASSIGN_OR_RETURN(
++      std::unique_ptr<Conversation> conversation,
++      CreateImpl(engine, config, /*skip_preface_prefill=*/true));
++  ABSL_RETURN_IF_ERROR(conversation->LoadState(saved_state));
++  return conversation;
++}
++
+ void Conversation::AddTaskController(
+     const std::optional<std::string>& task_group_id,
+     std::unique_ptr<Engine::Session::TaskController> task_controller) {
+diff --git a/runtime/conversation/conversation.h b/runtime/conversation/conversation.h
+index 986fa1a6..b8ac9bb8 100644
+--- a/runtime/conversation/conversation.h
++++ b/runtime/conversation/conversation.h
+@@ -544,6 +544,22 @@ class Conversation {
+   static absl::StatusOr<std::unique_ptr<Conversation>> Create(
+       Engine& engine, const ConversationConfig& config);
+ 
++  // CyanBridge patch D (LiteRT-LM issue #4527): creates a conversation from a
++  // state saved by `SaveState()`, possibly in another process. The config must
++  // have the same preface (system instruction, initial messages, tools, extra
++  // context), prompt template and `prefill_preface_on_init`, and the engine the
++  // same model file, backend, max_num_tokens and runtime; otherwise it returns
++  // FAILED_PRECONDITION. The preface is not prefilled again: its KV cache comes
++  // from the saved state.
++  static absl::StatusOr<std::unique_ptr<Conversation>> CreateFromSavedState(
++      Engine& engine, const ConversationConfig& config,
++      absl::string_view saved_state);
++
++  // CyanBridge patch D: waits for pending tasks, then serializes the
++  // conversation (history, KV cache, processed tokens) with fingerprints of
++  // the preface and of the engine. CPU backend; see CYANBRIDGE_PATCHES.md.
++  absl::StatusOr<std::string> SaveState();
++
+   // Sends a message to the LLM and returns the complete message.
+   // Args:
+   // - `message`: The message (a JSON object) to be sent to the LLM.
+@@ -695,6 +711,16 @@ class Conversation {
+   // ongoing tasks.
+   absl::StatusOr<std::unique_ptr<Conversation>> Clone();
+ 
++ private:
++  // CyanBridge patch D.
++  static absl::StatusOr<std::unique_ptr<Conversation>> CreateImpl(
++      Engine& engine, const ConversationConfig& config,
++      bool skip_preface_prefill);
++  std::string PrefaceFingerprint() const;
++  absl::Status LoadState(absl::string_view saved_state);
++
++ public:
++
+   // Cancels all ongoing asynchronous tasks with the given task_group_id.
+   // Args:
+   // - `task_group_id`: The id of the task group to cancel.
+diff --git a/runtime/core/BUILD b/runtime/core/BUILD
+index 54381b45..2f44376c 100644
+--- a/runtime/core/BUILD
++++ b/runtime/core/BUILD
+@@ -372,6 +372,9 @@ cc_library(
+     hdrs = ["session_advanced.h"],
+     deps = [
+         ":session_utils",
++        ":version",  # CyanBridge patch D
++        "@nlohmann_json//:json",  # CyanBridge patch D
++        "//runtime/executor:executor_settings_base",  # CyanBridge patch D
+         "@com_google_absl//absl/base:core_headers",
+         "@com_google_absl//absl/base:nullability",
+         "@com_google_absl//absl/container:flat_hash_map",
+diff --git a/runtime/core/session_advanced.cc b/runtime/core/session_advanced.cc
+index b0257560..440faf05 100644
+--- a/runtime/core/session_advanced.cc
++++ b/runtime/core/session_advanced.cc
+@@ -16,6 +16,9 @@
+ 
+ #include <algorithm>
+ #include <atomic>
++#include <cstdint>
++#include <cstdio>
++#include <cstring>
+ #include <memory>
+ #include <optional>
+ #include <string>
+@@ -35,6 +38,9 @@
+ #include "absl/strings/str_cat.h"  // from @com_google_absl
+ #include "absl/strings/string_view.h"  // from @com_google_absl
+ #include "absl/synchronization/mutex.h"  // from @com_google_absl
++#include "nlohmann/json.hpp"  // from @nlohmann_json
++#include "runtime/core/version.h"
++#include "runtime/executor/executor_settings_base.h"
+ #include "litert/cc/litert_environment.h"  // from @litert  // IWYU pragma: keep
+ #include "runtime/core/session_utils.h"
+ #include "runtime/engine/engine.h"
+@@ -651,6 +657,172 @@ absl::Status SessionAdvanced::RewindToStep(int step) {
+   return execution_manager_lock->SetCurrentStep(*session_info_, step);
+ }
+ 
++namespace {
++
++// CyanBridge patch D: session state format.
++//   "CBSS" u32 header_len, header (JSON), executor context
++//   (LlmExecutor::SerializeContextState()).
++constexpr char kSessionStateMagic[4] = {'C', 'B', 'S', 'S'};
++constexpr int kSessionStateVersion = 1;
++constexpr absl::string_view kPatchLevel = "cb-d1";
++
++uint64_t Fnv1a64(absl::string_view data, uint64_t hash = 1469598103934665603ULL) {
++  for (unsigned char c : data) {
++    hash ^= c;
++    hash *= 1099511628211ULL;
++  }
++  return hash;
++}
++
++std::string Hex64(uint64_t v) {
++  char buf[17];
++  std::snprintf(buf, sizeof(buf), "%016llx", static_cast<unsigned long long>(v));
++  return buf;
++}
++
++// Fingerprint of the model file: size and a hash of its first and last 4 MiB
++// (the .litertlm header, metadata and section table are at the start).
++absl::StatusOr<nlohmann::ordered_json> ModelFingerprint(const Engine& engine) {
++  nlohmann::ordered_json fp = nlohmann::ordered_json::object();
++  auto path = engine.GetEngineSettings()
++                  .GetMainExecutorSettings()
++                  .GetModelAssets()
++                  .GetPath();
++  if (!path.ok()) {
++    return absl::FailedPreconditionError(
++        "State persistence needs an engine created from a model path.");
++  }
++  std::FILE* f = std::fopen(std::string(*path).c_str(), "rb");
++  if (f == nullptr) {
++    return absl::NotFoundError(absl::StrCat("Cannot open model: ", *path));
++  }
++  std::fseek(f, 0, SEEK_END);
++  const long long size = std::ftell(f);
++  constexpr long long kChunk = 4 << 20;
++  std::string buf;
++  uint64_t hash = Fnv1a64(absl::StrCat(size));
++  for (long long offset : {0LL, std::max(0LL, size - kChunk)}) {
++    const long long n = std::min(kChunk, size - offset);
++    buf.resize(n);
++    std::fseek(f, offset, SEEK_SET);
++    if (std::fread(buf.data(), 1, n, f) != static_cast<size_t>(n)) {
++      std::fclose(f);
++      return absl::DataLossError(absl::StrCat("Cannot read model: ", *path));
++    }
++    hash = Fnv1a64(buf, hash);
++  }
++  std::fclose(f);
++  fp["model_size"] = size;
++  fp["model_hash"] = Hex64(hash);
++  return fp;
++}
++
++absl::StatusOr<nlohmann::ordered_json> EngineFingerprint(const Engine& engine) {
++  ABSL_ASSIGN_OR_RETURN(nlohmann::ordered_json fp, ModelFingerprint(engine));
++  const auto& main = engine.GetEngineSettings().GetMainExecutorSettings();
++  fp["backend"] = GetBackendString(main.GetBackend());
++  fp["max_num_tokens"] = main.GetMaxNumTokens();
++  fp["runtime"] = absl::StrCat(LITERT_LM_VERSION, "+", kPatchLevel);
++  return fp;
++}
++
++}  // namespace
++
++absl::StatusOr<std::string> SessionAdvanced::SerializeState() {
++  if (engine_ == nullptr) {
++    return absl::FailedPreconditionError("Engine is not available.");
++  }
++  ABSL_RETURN_IF_ERROR(WaitUntilDone());
++  absl::MutexLock lock(mutex_);
++  auto execution_manager_lock = execution_manager_.lock();
++  if (execution_manager_lock == nullptr) {
++    return absl::FailedPreconditionError("Execution manager is not available.");
++  }
++  ABSL_ASSIGN_OR_RETURN(
++      std::string context,
++      execution_manager_lock->SerializeSessionState(*session_info_));
++  ABSL_ASSIGN_OR_RETURN(nlohmann::ordered_json header,
++                        EngineFingerprint(*engine_));
++  header["format"] = "cyanbridge-litertlm-session";
++  header["version"] = kSessionStateVersion;
++  header["session_state"] = static_cast<int>(session_state_);
++  header["context_bytes"] = context.size();
++  header["context_hash"] = Hex64(Fnv1a64(context));
++  const std::string header_str = header.dump();
++  std::string out;
++  out.reserve(sizeof(kSessionStateMagic) + 4 + header_str.size() +
++              context.size());
++  out.append(kSessionStateMagic, sizeof(kSessionStateMagic));
++  const uint32_t header_len = header_str.size();
++  out.append(reinterpret_cast<const char*>(&header_len), sizeof(header_len));
++  out.append(header_str);
++  out.append(context);
++  return out;
++}
++
++absl::Status SessionAdvanced::LoadState(absl::string_view serialized) {
++  if (engine_ == nullptr) {
++    return absl::FailedPreconditionError("Engine is not available.");
++  }
++  if (serialized.size() < sizeof(kSessionStateMagic) + 4 ||
++      serialized.substr(0, sizeof(kSessionStateMagic)) !=
++          absl::string_view(kSessionStateMagic, sizeof(kSessionStateMagic))) {
++    return absl::InvalidArgumentError("Not a saved LiteRT-LM session state.");
++  }
++  uint32_t header_len = 0;
++  std::memcpy(&header_len, serialized.data() + sizeof(kSessionStateMagic),
++              sizeof(header_len));
++  const size_t header_pos = sizeof(kSessionStateMagic) + sizeof(header_len);
++  if (serialized.size() - header_pos < header_len) {
++    return absl::DataLossError("Truncated session state.");
++  }
++  nlohmann::ordered_json header = nlohmann::ordered_json::parse(
++      serialized.substr(header_pos, header_len), nullptr,
++      /*allow_exceptions=*/false);
++  if (header.is_discarded() || !header.is_object() ||
++      header.value("format", "") != "cyanbridge-litertlm-session" ||
++      header.value("version", 0) != kSessionStateVersion) {
++    return absl::InvalidArgumentError("Unsupported session state header.");
++  }
++  const absl::string_view context =
++      serialized.substr(header_pos + header_len);
++  if (header.value("context_bytes", static_cast<size_t>(0)) != context.size() ||
++      header.value("context_hash", "") != Hex64(Fnv1a64(context))) {
++    return absl::DataLossError("Session state is corrupted.");
++  }
++  ABSL_ASSIGN_OR_RETURN(nlohmann::ordered_json fp, EngineFingerprint(*engine_));
++  for (const auto& [key, value] : fp.items()) {
++    if (!header.contains(key) || header[key] != value) {
++      return absl::FailedPreconditionError(absl::StrCat(
++          "Saved state does not match this engine: ", key, " is ",
++          header.contains(key) ? header[key].dump() : "missing",
++          ", expected ", value.dump()));
++    }
++  }
++
++  ABSL_RETURN_IF_ERROR(WaitUntilDone());
++  absl::MutexLock lock(mutex_);
++  if (session_state_ != SessionState::kFresh) {
++    return absl::FailedPreconditionError(
++        "A saved state can only be loaded into a fresh session.");
++  }
++  auto execution_manager_lock = execution_manager_.lock();
++  if (execution_manager_lock == nullptr) {
++    return absl::FailedPreconditionError("Execution manager is not available.");
++  }
++  ABSL_RETURN_IF_ERROR(
++      execution_manager_lock->LoadSessionState(*session_info_, context));
++  const int state = header.value("session_state", 0);
++  session_state_ = state == static_cast<int>(SessionState::kDecoded)
++                       ? SessionState::kDecoded
++                       : (state == static_cast<int>(SessionState::kPrefilled)
++                              ? SessionState::kPrefilled
++                              : SessionState::kFresh);
++  last_task_ids_.clear();
++  checkpoint_map_.clear();
++  return absl::OkStatus();
++}
++
+ absl::StatusOr<int> SessionAdvanced::GetCurrentStep() const {
+   auto execution_manager_lock = execution_manager_.lock();
+   if (execution_manager_lock == nullptr) {
+diff --git a/runtime/core/session_advanced.h b/runtime/core/session_advanced.h
+index 78ec64cf..3ed76c8f 100644
+--- a/runtime/core/session_advanced.h
++++ b/runtime/core/session_advanced.h
+@@ -187,6 +187,10 @@ class SessionAdvanced : public SessionInterface {
+   // Rewinds the session to a specific step number.
+   absl::Status RewindToStep(int step) override;
+ 
++  // CyanBridge patch D.
++  absl::StatusOr<std::string> SerializeState() override;
++  absl::Status LoadState(absl::string_view serialized) override;
++
+   // Get the current step of the session.
+   absl::StatusOr<int> GetCurrentStep() const override;
+ 
+diff --git a/runtime/engine/engine.h b/runtime/engine/engine.h
+index 86db8064..04388afc 100644
+--- a/runtime/engine/engine.h
++++ b/runtime/engine/engine.h
+@@ -347,6 +347,22 @@ class SessionInterface {
+     return absl::UnimplementedError("RestoreContext not implemented.");
+   }
+ 
++  // CyanBridge patch D (LiteRT-LM issue #4527): serializes the session's
++  // state (KV cache, processed tokens, step) with a fingerprint of the model
++  // file, backend, KV cache size and runtime, after waiting for its pending
++  // tasks. Load it into a fresh session of another engine/process with
++  // `LoadState()`.
++  virtual absl::StatusOr<std::string> SerializeState() {
++    return absl::UnimplementedError("SerializeState not implemented.");
++  }
++
++  // CyanBridge patch D: loads a state serialized by `SerializeState()` into
++  // this session, which must be fresh (nothing prefilled). Refuses a state
++  // whose fingerprint does not match this engine (FAILED_PRECONDITION).
++  virtual absl::Status LoadState(absl::string_view serialized) {
++    return absl::UnimplementedError("LoadState not implemented.");
++  }
++
+   // Rewinds the session to a specific step number.
+   virtual absl::Status RewindToStep(int step) {
+     return absl::UnimplementedError("RewindToStep not implemented.");
+diff --git a/runtime/executor/litert/state.cc b/runtime/executor/litert/state.cc
+index 9c7469d9..8e6e4908 100644
+--- a/runtime/executor/litert/state.cc
++++ b/runtime/executor/litert/state.cc
+@@ -479,6 +479,304 @@ absl::Status LitertState::Clear() {
+   return absl::OkStatus();
+ }
+ 
++namespace {
++
++// CyanBridge patch D: serialized state format.
++//   "CBLS" u32 version, i32 batch_size, i32 num_entries, i32 valid_entries,
++//   u32 buffer_count, then per buffer (sorted by name):
++//   u32 name_len, name, i32 type, u32 rank, i64 dims[rank], i32 seq_axis
++//   (-1 = whole buffer), u64 element_bytes_x_count (packed size), u64 bytes,
++//   data.
++constexpr char kStateMagic[4] = {'C', 'B', 'L', 'S'};
++constexpr uint32_t kStateVersion = 1;
++
++template <typename T>
++void AppendPod(std::string& out, T value) {
++  out.append(reinterpret_cast<const char*>(&value), sizeof(T));
++}
++
++class Reader {
++ public:
++  explicit Reader(absl::string_view data) : data_(data) {}
++  template <typename T>
++  absl::StatusOr<T> Read() {
++    if (data_.size() - pos_ < sizeof(T)) {
++      return absl::DataLossError("Truncated serialized state.");
++    }
++    T value;
++    std::memcpy(&value, data_.data() + pos_, sizeof(T));
++    pos_ += sizeof(T);
++    return value;
++  }
++  absl::StatusOr<absl::string_view> ReadBytes(size_t n) {
++    if (data_.size() - pos_ < n) {
++      return absl::DataLossError("Truncated serialized state.");
++    }
++    absl::string_view out = data_.substr(pos_, n);
++    pos_ += n;
++    return out;
++  }
++  bool AtEnd() const { return pos_ == data_.size(); }
++
++ private:
++  absl::string_view data_;
++  size_t pos_ = 0;
++};
++
++// Returns the sequence axis of a position-indexed KV buffer: the only axis whose
++// size is `num_entries`. Returns -1 when there is none or more than one, or for
++// local KV caches and linear attention state, which are serialized whole.
++int SequenceAxisForSerialization(proto::StateBuffer::Type type,
++                                 const std::vector<int64_t>& dims,
++                                 int num_entries) {
++  if (IsLocalOrRecurrentStateBuffer(type)) return -1;
++  int axis = -1;
++  for (int i = 0; i < static_cast<int>(dims.size()); ++i) {
++    if (dims[i] == num_entries) {
++      if (axis != -1) return -1;
++      axis = i;
++    }
++  }
++  return axis;
++}
++
++struct AxisSlicing {
++  size_t outer = 1;       // product of dims before the axis
++  size_t axis_bytes = 0;  // bytes of one full row along the axis
++  size_t keep_bytes = 0;  // bytes kept per outer index
++};
++
++absl::StatusOr<AxisSlicing> ComputeAxisSlicing(const std::vector<int64_t>& dims,
++                                               int axis, int keep,
++                                               size_t packed_size) {
++  size_t count = 1;
++  for (int64_t d : dims) count *= static_cast<size_t>(d);
++  RET_CHECK_GT(count, 0u);
++  RET_CHECK_EQ(packed_size % count, 0u);
++  const size_t element_bytes = packed_size / count;
++  size_t inner = element_bytes;
++  for (int i = axis + 1; i < static_cast<int>(dims.size()); ++i) {
++    inner *= static_cast<size_t>(dims[i]);
++  }
++  AxisSlicing s;
++  for (int i = 0; i < axis; ++i) s.outer *= static_cast<size_t>(dims[i]);
++  s.axis_bytes = inner * static_cast<size_t>(dims[axis]);
++  s.keep_bytes = inner * static_cast<size_t>(keep);
++  return s;
++}
++
++}  // namespace
++
++absl::StatusOr<std::string> LitertState::SerializeEntries(
++    int valid_entries) const {
++  RET_CHECK_GE(valid_entries, 0);
++  RET_CHECK_LE(valid_entries, num_entries_);
++  const auto& bank = ActiveInputBank();
++  std::vector<std::string> names;
++  names.reserve(bank.size());
++  for (const auto& [name, _] : bank) names.push_back(name);
++  std::sort(names.begin(), names.end());
++
++  std::string out;
++  out.append(kStateMagic, sizeof(kStateMagic));
++  AppendPod<uint32_t>(out, kStateVersion);
++  AppendPod<int32_t>(out, batch_size_);
++  AppendPod<int32_t>(out, num_entries_);
++  AppendPod<int32_t>(out, valid_entries);
++  AppendPod<uint32_t>(out, static_cast<uint32_t>(names.size()));
++  for (const std::string& name : names) {
++    const StateBuffer& state_buffer = bank.at(name);
++    auto& buffer = const_cast<TensorBuffer&>(state_buffer.buffer);
++    LITERT_ASSIGN_OR_RETURN(auto tensor_type, buffer.TensorType());
++    // A strided buffer (e.g. a GPU KV cache with padded rows) is serialized as
++    // its raw locked bytes, whole.
++    const bool strided = tensor_type.Layout().HasStrides();
++    std::vector<int64_t> dims;
++    for (auto d : tensor_type.Layout().Dimensions()) dims.push_back(d);
++    size_t packed_size = 0;
++    if (strided) {
++      LITERT_ASSIGN_OR_RETURN(packed_size, buffer.Size());
++    } else {
++      LITERT_ASSIGN_OR_RETURN(packed_size, buffer.PackedSize());
++    }
++    const int axis =
++        strided ? -1
++                : SequenceAxisForSerialization(state_buffer.type, dims,
++                                               num_entries_);
++
++    AppendPod<uint32_t>(out, static_cast<uint32_t>(name.size()));
++    out.append(name);
++    AppendPod<int32_t>(out, static_cast<int32_t>(state_buffer.type));
++    AppendPod<uint32_t>(out, static_cast<uint32_t>(dims.size()));
++    for (int64_t d : dims) AppendPod<int64_t>(out, d);
++    AppendPod<int32_t>(out, axis);
++    AppendPod<uint64_t>(out, packed_size);
++
++    LITERT_ASSIGN_OR_RETURN(
++        auto lock_and_addr,
++        ::litert::TensorBufferScopedLock::Create(
++            buffer, ::litert::TensorBuffer::LockMode::kRead));
++    const char* data = static_cast<const char*>(lock_and_addr.second);
++    if (axis < 0) {
++      AppendPod<uint64_t>(out, packed_size);
++      out.append(data, packed_size);
++    } else {
++      ABSL_ASSIGN_OR_RETURN(
++          AxisSlicing s,
++          ComputeAxisSlicing(dims, axis, valid_entries, packed_size));
++      AppendPod<uint64_t>(out, s.outer * s.keep_bytes);
++      for (size_t o = 0; o < s.outer; ++o) {
++        out.append(data + o * s.axis_bytes, s.keep_bytes);
++      }
++    }
++  }
++  return out;
++}
++
++absl::StatusOr<int> LitertState::PeekSerializedNumEntries(
++    absl::string_view serialized_state) {
++  Reader r(serialized_state);
++  ABSL_ASSIGN_OR_RETURN(auto magic, r.ReadBytes(sizeof(kStateMagic)));
++  if (magic != absl::string_view(kStateMagic, sizeof(kStateMagic))) {
++    return absl::InvalidArgumentError("Not a serialized LiteRT-LM state.");
++  }
++  ABSL_ASSIGN_OR_RETURN(uint32_t version, r.Read<uint32_t>());
++  if (version != kStateVersion) {
++    return absl::InvalidArgumentError(
++        absl::StrCat("Unsupported serialized state version ", version));
++  }
++  ABSL_ASSIGN_OR_RETURN(int32_t batch_size, r.Read<int32_t>());
++  (void)batch_size;
++  ABSL_ASSIGN_OR_RETURN(int32_t num_entries, r.Read<int32_t>());
++  return num_entries;
++}
++
++absl::Status LitertState::Load(absl::string_view serialized_state) {
++  Reader r(serialized_state);
++  ABSL_ASSIGN_OR_RETURN(auto magic, r.ReadBytes(sizeof(kStateMagic)));
++  if (magic != absl::string_view(kStateMagic, sizeof(kStateMagic))) {
++    return absl::InvalidArgumentError("Not a serialized LiteRT-LM state.");
++  }
++  ABSL_ASSIGN_OR_RETURN(uint32_t version, r.Read<uint32_t>());
++  if (version != kStateVersion) {
++    return absl::InvalidArgumentError(
++        absl::StrCat("Unsupported serialized state version ", version));
++  }
++  ABSL_ASSIGN_OR_RETURN(int32_t batch_size, r.Read<int32_t>());
++  ABSL_ASSIGN_OR_RETURN(int32_t num_entries, r.Read<int32_t>());
++  ABSL_ASSIGN_OR_RETURN(int32_t valid_entries, r.Read<int32_t>());
++  ABSL_ASSIGN_OR_RETURN(uint32_t count, r.Read<uint32_t>());
++  // A dynamic KV cache may have grown past the serialized number of entries;
++  // only the first `valid_entries` entries are written.
++  if (batch_size != batch_size_ || valid_entries > num_entries_) {
++    return absl::FailedPreconditionError(absl::StrCat(
++        "State layout mismatch: serialized batch ", batch_size, " entries ",
++        num_entries, " (", valid_entries, " valid), current batch ",
++        batch_size_, " entries ", num_entries_));
++  }
++  auto& bank = ActiveInputBank();
++  if (count != bank.size()) {
++    return absl::FailedPreconditionError(
++        absl::StrCat("State buffer count mismatch: serialized ", count,
++                     ", current ", bank.size()));
++  }
++  for (uint32_t i = 0; i < count; ++i) {
++    ABSL_ASSIGN_OR_RETURN(uint32_t name_len, r.Read<uint32_t>());
++    ABSL_ASSIGN_OR_RETURN(absl::string_view name, r.ReadBytes(name_len));
++    ABSL_ASSIGN_OR_RETURN(int32_t type, r.Read<int32_t>());
++    ABSL_ASSIGN_OR_RETURN(uint32_t rank, r.Read<uint32_t>());
++    std::vector<int64_t> dims(rank);
++    for (uint32_t d = 0; d < rank; ++d) {
++      ABSL_ASSIGN_OR_RETURN(dims[d], r.Read<int64_t>());
++    }
++    ABSL_ASSIGN_OR_RETURN(int32_t axis, r.Read<int32_t>());
++    ABSL_ASSIGN_OR_RETURN(uint64_t packed_size, r.Read<uint64_t>());
++    ABSL_ASSIGN_OR_RETURN(uint64_t data_size, r.Read<uint64_t>());
++    ABSL_ASSIGN_OR_RETURN(absl::string_view data, r.ReadBytes(data_size));
++
++    auto it = bank.find(name);
++    if (it == bank.end()) {
++      return absl::FailedPreconditionError(
++          absl::StrCat("Unknown state buffer: ", name));
++    }
++    StateBuffer& state_buffer = it->second;
++    if (static_cast<int32_t>(state_buffer.type) != type) {
++      return absl::FailedPreconditionError(
++          absl::StrCat("State buffer type mismatch: ", name));
++    }
++    LITERT_ASSIGN_OR_RETURN(auto tensor_type, state_buffer.buffer.TensorType());
++    std::vector<int64_t> cur_dims;
++    for (auto d : tensor_type.Layout().Dimensions()) cur_dims.push_back(d);
++    const bool cur_strided = tensor_type.Layout().HasStrides();
++    size_t cur_packed = 0;
++    if (cur_strided) {
++      LITERT_ASSIGN_OR_RETURN(cur_packed, state_buffer.buffer.Size());
++    } else {
++      LITERT_ASSIGN_OR_RETURN(cur_packed, state_buffer.buffer.PackedSize());
++    }
++    if ((cur_strided && axis >= 0) || cur_dims.size() != dims.size()) {
++      return absl::FailedPreconditionError(
++          absl::StrCat("State buffer shape mismatch: ", name));
++    }
++    bool same_shape = cur_dims == dims && cur_packed == packed_size;
++    if (axis >= 0 && !same_shape) {
++      // Only the sequence axis may differ (dynamic KV cache), and the element
++      // size must be the same.
++      RET_CHECK_LT(axis, static_cast<int32_t>(rank));
++      bool other_dims_equal = true;
++      for (uint32_t d = 0; d < rank; ++d) {
++        if (static_cast<int32_t>(d) != axis && cur_dims[d] != dims[d]) {
++          other_dims_equal = false;
++        }
++      }
++      const size_t saved_count = packed_size / std::max<int64_t>(1, dims[axis]);
++      const size_t cur_count = cur_packed / std::max<int64_t>(1, cur_dims[axis]);
++      if (!other_dims_equal || saved_count != cur_count ||
++          cur_dims[axis] < valid_entries) {
++        return absl::FailedPreconditionError(
++            absl::StrCat("State buffer shape mismatch: ", name));
++      }
++    } else if (!same_shape) {
++      return absl::FailedPreconditionError(
++          absl::StrCat("State buffer shape mismatch: ", name));
++    }
++    if (axis < 0) {
++      if (data_size != packed_size) {
++        return absl::DataLossError(absl::StrCat("Bad size for ", name));
++      }
++      LITERT_ASSIGN_OR_RETURN(
++          auto lock_and_addr,
++          ::litert::TensorBufferScopedLock::Create(
++              state_buffer.buffer, ::litert::TensorBuffer::LockMode::kWrite));
++      std::memcpy(lock_and_addr.second, data.data(), data_size);
++    } else {
++      RET_CHECK_LT(axis, static_cast<int32_t>(rank));
++      // Slicing of the current buffer (its sequence axis may be longer).
++      ABSL_ASSIGN_OR_RETURN(
++          AxisSlicing s,
++          ComputeAxisSlicing(cur_dims, axis, valid_entries, cur_packed));
++      if (data_size != s.outer * s.keep_bytes) {
++        return absl::DataLossError(absl::StrCat("Bad size for ", name));
++      }
++      // Read-write lock: the entries past `valid_entries` are kept.
++      LITERT_ASSIGN_OR_RETURN(
++          auto lock_and_addr,
++          ::litert::TensorBufferScopedLock::Create(
++              state_buffer.buffer,
++              ::litert::TensorBuffer::LockMode::kReadWrite));
++      char* dst = static_cast<char*>(lock_and_addr.second);
++      for (size_t o = 0; o < s.outer; ++o) {
++        std::memcpy(dst + o * s.axis_bytes, data.data() + o * s.keep_bytes,
++                    s.keep_bytes);
++      }
++    }
++  }
++  if (!r.AtEnd()) {
++    return absl::DataLossError("Trailing bytes in serialized state.");
++  }
++  return absl::OkStatus();
++}
++
+ absl::Status LitertState::ClearForNewSequence() {
+   auto clear_bank =
+       [](absl::flat_hash_map<std::string, StateBuffer>& bank) -> absl::Status {
+diff --git a/runtime/executor/litert/state.h b/runtime/executor/litert/state.h
+index 7d21eda1..8d66a511 100644
+--- a/runtime/executor/litert/state.h
++++ b/runtime/executor/litert/state.h
+@@ -62,13 +62,33 @@ class LitertState : public StateInterface {
+ 
+   int GetBatchSize() const override { return batch_size_; }
+ 
++  // CyanBridge patch D (LiteRT-LM issue #4527): serializes the contents of the
++  // active input bank (all state buffers). Same as SerializeEntries(
++  // GetNumEntries()).
+   absl::StatusOr<std::string> Serialize() const override {
+-    return absl::UnimplementedError("Not implemented");
++    return SerializeEntries(num_entries_);
+   }
+ 
+-  absl::Status Load(absl::string_view serialized_state) override {
+-    return absl::UnimplementedError("Not implemented");
+-  }
++  // CyanBridge patch D: serializes the active input bank, keeping only the
++  // first `valid_entries` entries along the sequence axis of position-indexed
++  // (global or untyped) KV cache buffers; entries past the current step are
++  // masked by position. Local KV caches and linear attention state are always
++  // serialized whole. Buffers must be lockable for reading (host memory, or a
++  // device buffer that LiteRT can download).
++  absl::StatusOr<std::string> SerializeEntries(int valid_entries) const;
++
++  // CyanBridge patch D: writes a state serialized by `SerializeEntries()` into
++  // this state's active input bank in place. The buffer names, types, element
++  // sizes and shapes (including `GetNumEntries()`) must match; resize a
++  // dynamic KV cache to the serialized number of entries first (see
++  // `PeekSerializedNumEntries()`). Entries past the serialized ones are left
++  // as they are (masked by position).
++  absl::Status Load(absl::string_view serialized_state) override;
++
++  // CyanBridge patch D: returns the number of KV cache entries of a state
++  // serialized by `SerializeEntries()`.
++  static absl::StatusOr<int> PeekSerializedNumEntries(
++      absl::string_view serialized_state);
+ 
+   absl::Status SelectAndCopyFrom(StateInterface& other,
+                                  int batch_index) override;
+diff --git a/runtime/executor/litert/state_test.cc b/runtime/executor/litert/state_test.cc
+index 96afc2c0..b18dc363 100644
+--- a/runtime/executor/litert/state_test.cc
++++ b/runtime/executor/litert/state_test.cc
+@@ -140,21 +140,6 @@ TEST_F(LitertStateTest, CanCreateKVWithClearFlagFalse) {
+   EXPECT_EQ(kv_cache_->GetNumEntries(), 128);
+ }
+ 
+-TEST_F(LitertStateTest, SerializeNotSupported) {
+-  ASSERT_NO_FATAL_FAILURE(SetUpKV(kTestStaticModelPath,
+-                                  LitertState::AllocationPolicy::kInplace,
+-                                  /*batch_size=*/1));
+-  EXPECT_THAT(kv_cache_->Serialize(),
+-              StatusIs(absl::StatusCode::kUnimplemented));
+-}
+-
+-TEST_F(LitertStateTest, LoadNotSupported) {
+-  ASSERT_NO_FATAL_FAILURE(SetUpKV(kTestStaticModelPath,
+-                                  LitertState::AllocationPolicy::kInplace,
+-                                  /*batch_size=*/1));
+-  EXPECT_THAT(kv_cache_->Load(""), StatusIs(absl::StatusCode::kUnimplemented));
+-}
+-
+ TEST_F(LitertStateTest, StaticKVNotResizeable) {
+   ASSERT_NO_FATAL_FAILURE(SetUpKV(kTestStaticModelPath,
+                                   LitertState::AllocationPolicy::kInplace,
+@@ -429,5 +414,85 @@ TEST_F(LitertStateTest, DeepCopyToHostMemoryPreservesPingPongBanksAndContents) {
+   }
+ }
+ 
++// CyanBridge patch D: Serialize/Load round trips (LiteRT-LM issue #4527).
++TEST_F(LitertStateTest, SerializeLoadRoundTrip) {
++  ASSERT_NO_FATAL_FAILURE(SetUpKV(kTestStaticModelPath,
++                                  LitertState::AllocationPolicy::kInplace,
++                                  /*batch_size=*/1));
++  {
++    ASSERT_OK_AND_ASSIGN(auto step, kv_cache_->GetStateBuffers(
++                                        *compiled_model_, kDecodeSignatureRunner));
++    for (auto& [_, buffer] : step.input_buffers) {
++      ASSERT_NO_FATAL_FAILURE(FillBuffer(buffer, 5));
++    }
++  }
++  ASSERT_OK_AND_ASSIGN(std::string serialized, kv_cache_->Serialize());
++  ASSERT_OK_AND_ASSIGN(int entries,
++                       LitertState::PeekSerializedNumEntries(serialized));
++  EXPECT_EQ(entries, kv_cache_->GetNumEntries());
++  ASSERT_OK(kv_cache_->Clear());
++  ASSERT_OK(kv_cache_->Load(serialized));
++  ASSERT_OK_AND_ASSIGN(auto step, kv_cache_->GetStateBuffers(
++                                      *compiled_model_, kDecodeSignatureRunner));
++  for (auto& [name, buffer] : step.input_buffers) {
++    ASSERT_NO_FATAL_FAILURE(ExpectBufferFilledWith(buffer, 5)) << name;
++  }
++}
++
++TEST_F(LitertStateTest, SerializeEntriesLoadsOnlyValidEntries) {
++  ASSERT_NO_FATAL_FAILURE(SetUpKV(kTestStaticModelPath,
++                                  LitertState::AllocationPolicy::kInplace,
++                                  /*batch_size=*/1));
++  const int entries = kv_cache_->GetNumEntries();
++  ASSERT_GT(entries, 2);
++  {
++    ASSERT_OK_AND_ASSIGN(auto step, kv_cache_->GetStateBuffers(
++                                        *compiled_model_, kDecodeSignatureRunner));
++    for (auto& [_, buffer] : step.input_buffers) {
++      ASSERT_NO_FATAL_FAILURE(FillBuffer(buffer, 5));
++    }
++  }
++  ASSERT_OK_AND_ASSIGN(std::string partial, kv_cache_->SerializeEntries(1));
++  ASSERT_OK_AND_ASSIGN(std::string full, kv_cache_->Serialize());
++  // Buffers whose sequence axis is ambiguous are saved whole.
++  EXPECT_LE(partial.size(), full.size());
++  const bool truncated = partial.size() < full.size();
++  {
++    ASSERT_OK_AND_ASSIGN(auto step, kv_cache_->GetStateBuffers(
++                                        *compiled_model_, kDecodeSignatureRunner));
++    for (auto& [_, buffer] : step.input_buffers) {
++      ASSERT_NO_FATAL_FAILURE(FillBuffer(buffer, 9));
++    }
++  }
++  ASSERT_OK(kv_cache_->Load(partial));
++  ASSERT_OK_AND_ASSIGN(auto step, kv_cache_->GetStateBuffers(
++                                      *compiled_model_, kDecodeSignatureRunner));
++  for (auto& [name, buffer] : step.input_buffers) {
++    LITERT_ASSERT_OK_AND_ASSIGN(size_t size, buffer.PackedSize());
++    LITERT_ASSERT_OK_AND_ASSIGN(
++        auto lock, TensorBufferScopedLock::Create(
++                       buffer, TensorBuffer::LockMode::kRead));
++    const auto* data = static_cast<const uint8_t*>(lock.second);
++    size_t fives = 0;
++    for (size_t i = 0; i < size; ++i) fives += data[i] == 5;
++    // With truncation, one of `entries` entries comes from the saved state
++    // and the rest is kept; otherwise the whole buffer is restored.
++    if (truncated) {
++      EXPECT_TRUE(fives * entries == size || fives == size) << name;
++    } else {
++      EXPECT_EQ(fives, size) << name;
++    }
++  }
++}
++
++TEST_F(LitertStateTest, LoadRejectsInvalidState) {
++  ASSERT_NO_FATAL_FAILURE(SetUpKV(kTestStaticModelPath,
++                                  LitertState::AllocationPolicy::kInplace,
++                                  /*batch_size=*/1));
++  EXPECT_FALSE(kv_cache_->Load("").ok());
++  EXPECT_THAT(kv_cache_->Load("XXXXXXXXXXXX"),
++              StatusIs(absl::StatusCode::kInvalidArgument));
++}
++
+ }  // namespace
+ }  // namespace litert::lm
+diff --git a/runtime/executor/llm_executor_base.h b/runtime/executor/llm_executor_base.h
+index 2e3e7ed6..fbc07c2b 100644
+--- a/runtime/executor/llm_executor_base.h
++++ b/runtime/executor/llm_executor_base.h
+@@ -265,6 +265,23 @@ class LlmExecutorBase {
+         "RestoreContext not implemented for backend: ", ExecutorBackendName()));
+   }
+ 
++  // CyanBridge patch D (LiteRT-LM issue #4527): serializes the context of the
++  // executor (state buffers, processed tokens, step) so that a new process
++  // can load it into a fresh context with `LoadContextState()`.
++  virtual absl::StatusOr<std::string> SerializeContextState() {
++    return absl::UnimplementedError(
++        absl::StrCat("SerializeContextState not implemented for backend: ",
++                     ExecutorBackendName()));
++  }
++
++  // CyanBridge patch D: loads a context serialized by `SerializeContextState()`
++  // into the current context, which must be at step 0.
++  virtual absl::Status LoadContextState(absl::string_view serialized) {
++    return absl::UnimplementedError(
++        absl::StrCat("LoadContextState not implemented for backend: ",
++                     ExecutorBackendName()));
++  }
++
+   // ------------Profiling APIs------------:
+   // Starts profiling if supported by the underlying executor/backend.
+   virtual absl::Status StartProfiling() {
+diff --git a/runtime/executor/llm_litert_compiled_model_executor.cc b/runtime/executor/llm_litert_compiled_model_executor.cc
+index c4cd2779..50431ee2 100644
+--- a/runtime/executor/llm_litert_compiled_model_executor.cc
++++ b/runtime/executor/llm_litert_compiled_model_executor.cc
+@@ -2222,6 +2222,188 @@ absl::Status LlmLiteRtCompiledModelExecutorBase::Reset() {
+   return absl::OkStatus();
+ }
+ 
++namespace {
++
++// CyanBridge patch D: executor context format.
++//   "CBEX" u32 version, i32 current_step, u8 ran_decode, i32 kv_valid,
++//   u32 n, i32 token_ids[n], u8 has_pending, i32 pending_id,
++//   u64 state_len, state (LitertState::SerializeEntries()).
++constexpr char kContextMagic[4] = {'C', 'B', 'E', 'X'};
++constexpr uint32_t kContextVersion = 1;
++
++template <typename T>
++void AppendContextPod(std::string& out, T value) {
++  out.append(reinterpret_cast<const char*>(&value), sizeof(T));
++}
++
++template <typename T>
++absl::StatusOr<T> ReadContextPod(absl::string_view data, size_t& pos) {
++  if (data.size() - pos < sizeof(T)) {
++    return absl::DataLossError("Truncated serialized context.");
++  }
++  T value;
++  std::memcpy(&value, data.data() + pos, sizeof(T));
++  pos += sizeof(T);
++  return value;
++}
++
++}  // namespace
++
++absl::Status LlmLiteRtCompiledModelExecutorBase::EnsureStateEntriesForLoad(
++    int num_entries) {
++  if (state_->GetNumEntries() < num_entries) {
++    return absl::FailedPreconditionError(
++        absl::StrCat("The KV cache holds ", state_->GetNumEntries(),
++                     " entries, the saved state needs ", num_entries,
++                     " (use the same max_num_tokens)."));
++  }
++  return absl::OkStatus();
++}
++
++absl::Status LlmLiteRtCompiledModelExecutorDynamic::EnsureStateEntriesForLoad(
++    int num_entries) {
++  auto* litert_state = dynamic_cast<LitertState*>(state_.get());
++  RET_CHECK(litert_state != nullptr);
++  if (litert_state->GetNumEntries() < num_entries) {
++    LITERT_RETURN_IF_ERROR(litert_state->Resize(
++        *compiled_model_, kPrefillSignatureRunner, num_entries));
++  }
++  return LlmLiteRtCompiledModelExecutorBase::EnsureStateEntriesForLoad(
++      num_entries);
++}
++
++absl::StatusOr<std::string>
++LlmLiteRtCompiledModelExecutorBase::SerializeContextState() {
++  if (llm_context_->runtime_config().output_heads.value_or(1) != 1) {
++    return absl::UnimplementedError(
++        "State persistence supports a single output candidate only.");
++  }
++  auto* litert_state = dynamic_cast<LitertState*>(state_.get());
++  if (litert_state == nullptr) {
++    return absl::UnimplementedError("State persistence needs a LitertState.");
++  }
++  // Apply a pending rewind first, as the next prefill or decode would.
++  ABSL_RETURN_IF_ERROR(RollBackProcessedTokens());
++  const ProcessedTokens& processed_tokens =
++      llm_context_->processed_context().processed_tokens();
++  const int current_step = llm_context_->runtime_state().current_step;
++  RET_CHECK_EQ(current_step, processed_tokens.TokenCount());
++  const ProcessedTokens::StepAndToken next =
++      processed_tokens.GetNextUnprocessedToken();
++  const bool has_pending = !next.token.empty();
++  // One token list per output candidate (with the pending token appended).
++  std::vector<std::vector<int>> all_tokens = processed_tokens.GetCopyOfTokens();
++  RET_CHECK_EQ(all_tokens.size(), 1u);
++  std::vector<int> token_ids = std::move(all_tokens[0]);
++  int pending_id = -1;
++  if (has_pending) {
++    RET_CHECK_EQ(next.token.size(), 1u);
++    RET_CHECK(!token_ids.empty());
++    pending_id = next.token[0]->id();
++    RET_CHECK_EQ(token_ids.back(), pending_id);
++    token_ids.pop_back();
++  }
++  // Entries of the KV cache that hold processed tokens.
++  const int kv_valid = next.step;
++  RET_CHECK_EQ(kv_valid, static_cast<int>(token_ids.size()));
++  ABSL_ASSIGN_OR_RETURN(std::string state_blob,
++                        litert_state->SerializeEntries(kv_valid));
++
++  std::string out;
++  out.append(kContextMagic, sizeof(kContextMagic));
++  AppendContextPod<uint32_t>(out, kContextVersion);
++  AppendContextPod<int32_t>(out, current_step);
++  AppendContextPod<uint8_t>(out, llm_context_->runtime_state().ran_decode);
++  AppendContextPod<int32_t>(out, kv_valid);
++  AppendContextPod<uint32_t>(out, static_cast<uint32_t>(token_ids.size()));
++  for (int id : token_ids) AppendContextPod<int32_t>(out, id);
++  AppendContextPod<uint8_t>(out, has_pending ? 1 : 0);
++  AppendContextPod<int32_t>(out, pending_id);
++  AppendContextPod<uint64_t>(out, state_blob.size());
++  out.append(state_blob);
++  return out;
++}
++
++absl::Status LlmLiteRtCompiledModelExecutorBase::LoadContextState(
++    absl::string_view serialized) {
++  if (llm_context_->runtime_config().output_heads.value_or(1) != 1) {
++    return absl::UnimplementedError(
++        "State persistence supports a single output candidate only.");
++  }
++  if (llm_context_->runtime_state().current_step != 0) {
++    return absl::FailedPreconditionError(
++        "A saved state can only be loaded into a fresh context (step 0).");
++  }
++  size_t pos = 0;
++  if (serialized.size() < sizeof(kContextMagic) ||
++      serialized.substr(0, sizeof(kContextMagic)) !=
++          absl::string_view(kContextMagic, sizeof(kContextMagic))) {
++    return absl::InvalidArgumentError("Not a serialized LiteRT-LM context.");
++  }
++  pos += sizeof(kContextMagic);
++  ABSL_ASSIGN_OR_RETURN(uint32_t version,
++                        ReadContextPod<uint32_t>(serialized, pos));
++  if (version != kContextVersion) {
++    return absl::InvalidArgumentError(
++        absl::StrCat("Unsupported serialized context version ", version));
++  }
++  ABSL_ASSIGN_OR_RETURN(int32_t current_step,
++                        ReadContextPod<int32_t>(serialized, pos));
++  ABSL_ASSIGN_OR_RETURN(uint8_t ran_decode,
++                        ReadContextPod<uint8_t>(serialized, pos));
++  ABSL_ASSIGN_OR_RETURN(int32_t kv_valid,
++                        ReadContextPod<int32_t>(serialized, pos));
++  ABSL_ASSIGN_OR_RETURN(uint32_t n, ReadContextPod<uint32_t>(serialized, pos));
++  if (n > (serialized.size() - pos) / sizeof(int32_t)) {
++    return absl::DataLossError("Truncated serialized context.");
++  }
++  std::vector<int> token_ids(n);
++  for (uint32_t i = 0; i < n; ++i) {
++    ABSL_ASSIGN_OR_RETURN(token_ids[i],
++                          ReadContextPod<int32_t>(serialized, pos));
++  }
++  ABSL_ASSIGN_OR_RETURN(uint8_t has_pending,
++                        ReadContextPod<uint8_t>(serialized, pos));
++  ABSL_ASSIGN_OR_RETURN(int32_t pending_id,
++                        ReadContextPod<int32_t>(serialized, pos));
++  ABSL_ASSIGN_OR_RETURN(uint64_t state_len,
++                        ReadContextPod<uint64_t>(serialized, pos));
++  if (serialized.size() - pos != state_len) {
++    return absl::DataLossError("Bad serialized context length.");
++  }
++  const absl::string_view state_blob = serialized.substr(pos);
++  RET_CHECK_EQ(kv_valid, static_cast<int>(n));
++  RET_CHECK_EQ(current_step, static_cast<int>(n) + (has_pending ? 1 : 0));
++
++  auto* litert_state = dynamic_cast<LitertState*>(state_.get());
++  if (litert_state == nullptr) {
++    return absl::UnimplementedError("State persistence needs a LitertState.");
++  }
++  ABSL_RETURN_IF_ERROR(EnsureStateEntriesForLoad(kv_valid));
++  MarkStateUsed();
++  litert_state = dynamic_cast<LitertState*>(state_.get());
++  ABSL_RETURN_IF_ERROR(litert_state->Load(state_blob));
++
++  ProcessedTokens processed_tokens;
++  processed_tokens.AddProcessedTokens(token_ids);
++  if (has_pending) {
++    auto pending_token = std::make_shared<TokenData>(pending_id);
++    ABSL_RETURN_IF_ERROR(LookupPendingTokenEmbeddings(*pending_token));
++    ABSL_RETURN_IF_ERROR(
++        processed_tokens.AddPendingInputToken({std::move(pending_token)}));
++  }
++  llm_context_->processed_context().processed_tokens() =
++      std::move(processed_tokens);
++  llm_context_->runtime_state().current_step = current_step;
++  llm_context_->runtime_state().ran_decode = ran_decode != 0;
++  mtp_primed_ = false;
++  if (sampler_ != nullptr && sampler_->HandlesInput()) {
++    ABSL_RETURN_IF_ERROR(SetSamplerInputHandling(/*reset=*/true));
++  }
++  force_prepare_needed_ = true;
++  return absl::OkStatus();
++}
++
+ absl::StatusOr<int> LlmLiteRtCompiledModelExecutorBase::GetVocabSize() {
+   if (!decode_output_buffers_.contains(signatures_.output_logits)) {
+     return absl::NotFoundError("Output logits info not found.");
+diff --git a/runtime/executor/llm_litert_compiled_model_executor.h b/runtime/executor/llm_litert_compiled_model_executor.h
+index d664806e..bb30c3e2 100644
+--- a/runtime/executor/llm_litert_compiled_model_executor.h
++++ b/runtime/executor/llm_litert_compiled_model_executor.h
+@@ -173,6 +173,10 @@ class LlmLiteRtCompiledModelExecutorBase : public LlmExecutor {
+   // Resets all of the internal states.
+   absl::Status Reset() override;
+ 
++  // CyanBridge patch D: CPU (and host-lockable GPU) state persistence.
++  absl::StatusOr<std::string> SerializeContextState() override;
++  absl::Status LoadContextState(absl::string_view serialized) override;
++
+   absl::StatusOr<int> GetVocabSize() override;
+ 
+   // Initializes the sampler.
+@@ -318,6 +322,11 @@ class LlmLiteRtCompiledModelExecutorBase : public LlmExecutor {
+   }
+ 
+  protected:
++  // CyanBridge patch D: makes the KV cache hold at least `num_entries`
++  // entries before a serialized state is loaded. The static executor's cache
++  // has a fixed size; the dynamic executor grows its cache.
++  virtual absl::Status EnsureStateEntriesForLoad(int num_entries);
++
+   // Lazily initializes and loads the MTP drafter if it has not already been
+   // loaded.
+   absl::Status EnsureMtpDrafterLoaded();
+@@ -755,6 +764,10 @@ class LlmLiteRtCompiledModelExecutorDynamic
+   absl::Status Prefill(const ExecutorInputs& inputs,
+                        const ExecutorPrefillParams& params) override;
+ 
++ protected:
++  // CyanBridge patch D.
++  absl::Status EnsureStateEntriesForLoad(int num_entries) override;
++
+  private:
+   LlmLiteRtCompiledModelExecutorDynamic(
+       LlmExecutorSettings executor_settings, Environment& env,
+diff --git a/runtime/framework/resource_management/execution_manager.h b/runtime/framework/resource_management/execution_manager.h
+index 470f2cb4..cdc1ddbb 100644
+--- a/runtime/framework/resource_management/execution_manager.h
++++ b/runtime/framework/resource_management/execution_manager.h
+@@ -288,6 +288,19 @@ class ExecutionManager {
+       const SessionInfo& session_info,
+       std::unique_ptr<ProcessedContext> processed_context) = 0;
+ 
++  // CyanBridge patch D: serializes the executor context of the session (see
++  // LlmExecutor::SerializeContextState()).
++  virtual absl::StatusOr<std::string> SerializeSessionState(
++      const SessionInfo& session_info) {
++    return absl::UnimplementedError("SerializeSessionState not implemented.");
++  }
++
++  // CyanBridge patch D: loads a serialized executor context into the session.
++  virtual absl::Status LoadSessionState(const SessionInfo& session_info,
++                                        absl::string_view serialized) {
++    return absl::UnimplementedError("LoadSessionState not implemented.");
++  }
++
+   // Returns the audio executor properties.
+   virtual absl::StatusOr<AudioExecutorProperties> GetAudioExecutorProperties()
+       const = 0;
+diff --git a/runtime/framework/resource_management/resource_manager.cc b/runtime/framework/resource_management/resource_manager.cc
+index fc35e6c2..544e385f 100644
+--- a/runtime/framework/resource_management/resource_manager.cc
++++ b/runtime/framework/resource_management/resource_manager.cc
+@@ -401,6 +401,14 @@ class LockedLlmExecutor : public LlmExecutor {
+     return llm_executor_->SaveContext();
+   }
+ 
++  // CyanBridge patch D.
++  absl::StatusOr<std::string> SerializeContextState() override {
++    return llm_executor_->SerializeContextState();
++  }
++  absl::Status LoadContextState(absl::string_view serialized) override {
++    return llm_executor_->LoadContextState(serialized);
++  }
++
+   absl::Status RestoreContext(
+       std::unique_ptr<ProcessedContext> processed_context) override {
+     return llm_executor_->RestoreContext(std::move(processed_context));
+diff --git a/runtime/framework/resource_management/serial_execution_manager.cc b/runtime/framework/resource_management/serial_execution_manager.cc
+index 62e59f6c..b362aa10 100644
+--- a/runtime/framework/resource_management/serial_execution_manager.cc
++++ b/runtime/framework/resource_management/serial_execution_manager.cc
+@@ -1200,6 +1200,23 @@ absl::Status SerialExecutionManager::RestoreContext(
+   return llm_executor->RestoreContext(std::move(processed_context));
+ }
+ 
++// CyanBridge patch D.
++absl::StatusOr<std::string> SerialExecutionManager::SerializeSessionState(
++    const SessionInfo& session_info) {
++  ABSL_ASSIGN_OR_RETURN(auto llm_executor,
++                        resource_manager_->AcquireExecutorWithContextHandler(
++                            session_info.context_handler));
++  return llm_executor->SerializeContextState();
++}
++
++absl::Status SerialExecutionManager::LoadSessionState(const SessionInfo& session_info,
++                                     absl::string_view serialized) {
++  ABSL_ASSIGN_OR_RETURN(auto llm_executor,
++                        resource_manager_->AcquireExecutorWithContextHandler(
++                            session_info.context_handler));
++  return llm_executor->LoadContextState(serialized);
++}
++
+ absl::StatusOr<AudioExecutorProperties>
+ SerialExecutionManager::GetAudioExecutorProperties() const {
+   return resource_manager_->GetAudioExecutorProperties();
+diff --git a/runtime/framework/resource_management/serial_execution_manager.h b/runtime/framework/resource_management/serial_execution_manager.h
+index c5e048d3..c112bef1 100644
+--- a/runtime/framework/resource_management/serial_execution_manager.h
++++ b/runtime/framework/resource_management/serial_execution_manager.h
+@@ -244,6 +244,12 @@ class SerialExecutionManager : public ExecutionManager {
+       const SessionInfo& session_info,
+       std::unique_ptr<ProcessedContext> processed_context) override;
+ 
++  // CyanBridge patch D.
++  absl::StatusOr<std::string> SerializeSessionState(
++      const SessionInfo& session_info) override;
++  absl::Status LoadSessionState(const SessionInfo& session_info,
++                                absl::string_view serialized) override;
++
+   // Returns the audio executor properties.
+   absl::StatusOr<AudioExecutorProperties> GetAudioExecutorProperties()
+       const override;
+diff --git a/runtime/framework/resource_management/threaded_execution_manager.cc b/runtime/framework/resource_management/threaded_execution_manager.cc
+index 1b956748..43cc755a 100644
+--- a/runtime/framework/resource_management/threaded_execution_manager.cc
++++ b/runtime/framework/resource_management/threaded_execution_manager.cc
+@@ -1463,6 +1463,23 @@ absl::Status ThreadedExecutionManager::RestoreContext(
+   return llm_executor->RestoreContext(std::move(processed_context));
+ }
+ 
++// CyanBridge patch D.
++absl::StatusOr<std::string> ThreadedExecutionManager::SerializeSessionState(
++    const SessionInfo& session_info) {
++  ABSL_ASSIGN_OR_RETURN(auto llm_executor,
++                        resource_manager_->AcquireExecutorWithContextHandler(
++                            session_info.context_handler));
++  return llm_executor->SerializeContextState();
++}
++
++absl::Status ThreadedExecutionManager::LoadSessionState(const SessionInfo& session_info,
++                                     absl::string_view serialized) {
++  ABSL_ASSIGN_OR_RETURN(auto llm_executor,
++                        resource_manager_->AcquireExecutorWithContextHandler(
++                            session_info.context_handler));
++  return llm_executor->LoadContextState(serialized);
++}
++
+ absl::StatusOr<AudioExecutorProperties>
+ ThreadedExecutionManager::GetAudioExecutorProperties() const {
+   return resource_manager_->GetAudioExecutorProperties();
+diff --git a/runtime/framework/resource_management/threaded_execution_manager.h b/runtime/framework/resource_management/threaded_execution_manager.h
+index 45b7b2b1..6fa6ddb1 100644
+--- a/runtime/framework/resource_management/threaded_execution_manager.h
++++ b/runtime/framework/resource_management/threaded_execution_manager.h
+@@ -263,6 +263,12 @@ class ThreadedExecutionManager : public ExecutionManager {
+       const SessionInfo& session_info,
+       std::unique_ptr<ProcessedContext> processed_context) override;
+ 
++  // CyanBridge patch D.
++  absl::StatusOr<std::string> SerializeSessionState(
++      const SessionInfo& session_info) override;
++  absl::Status LoadSessionState(const SessionInfo& session_info,
++                                absl::string_view serialized) override;
++
+   // Returns the audio executor properties.
+   absl::StatusOr<AudioExecutorProperties> GetAudioExecutorProperties()
+       const override;
+-- 
+2.34.1
+

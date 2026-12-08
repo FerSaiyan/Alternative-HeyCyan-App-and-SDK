@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_keep_ai_ready">Keep AI ready while glasses are connected</string>
+    <string name="settings_keep_ai_ready_desc">Keeps the local model loaded while glasses are connected, with a notification, so answers start sooner. Uses more memory.</string>
+</resources>

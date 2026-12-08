@@ -35,7 +35,7 @@
     <string name="compose_max_tokens_per_bullet">Tokens maximum par puce</string>
     <string name="compose_shared_memory_privacy">Confidentialite de la memoire partagee</string>
     <string name="compose_shared_memory_description">La synchronisation OCR, la conservation, la suppression et le coffre sont partages entre AutoDiary, Visual Diary et Local Agent. Gerez-les dans Parametres &gt; Confidentialite de la memoire.</string>
-    <string name="compose_errand_enabled">Errand Brain active</string>
+    <string name="compose_errand_enabled">Rappelle-moi activé</string>
     <string name="compose_auto_create_tasks_voice">Creer automatiquement des taches depuis la voix</string>
     <string name="compose_voice_commands">Commandes vocales</string>
     <string name="compose_reminders">Rappels</string>
@@ -184,5 +184,5 @@
     <string name="compose_plugin_name_meeting_spark_notes">Notes de réunion</string>
     <string name="compose_plugin_name_live_caption_relay">Relais de sous-titres en direct</string>
     <string name="compose_plugin_name_handsfree_translator">Traducteur mains libres</string>
-    <string name="compose_plugin_name_errand_brain">Assistant de courses</string>
+    <string name="compose_plugin_name_errand_brain">Rappelle-moi</string>
 </resources>

@@ -80,6 +80,53 @@ object AssistantPrefs {
         val speakerNpuBrokenBuild = int("speaker_npu_broken_build", -1)
         /** App versionCode in which the GPU voice model failed to load here (that build uses the CPU model); -1 none. */
         val speakerGpuBrokenBuild = int("speaker_gpu_broken_build", -1)
+        /** Debug builds: the LatencyExperiments test flag (early start, scoring while recording); off by default. */
+        val latencyExperiments = boolean("latency_experiments", true)
+        /**
+         * Settings > "Keep AI ready while glasses are connected" (owner 2026-12-07, default on): keep the local model
+         * loaded and primed while glasses are connected (ModelResidency), with a connected-device foreground service
+         * and its notification so Android keeps the app and the model during background glasses sessions.
+         */
+        val keepAiReady = boolean("keep_ai_ready", true)
+        /**
+         * MTP in AUTO mode on GPU engines (LocalMtpResolver). Off by default (owner 2026-12-07: MTP gave no audible gain
+         * on spoken answers and cost 0.7-1 s per load); an explicit per-model ON in the model settings still wins.
+         */
+        val gpuMtp = boolean("gpu_mtp", false)
+        /**
+         * CPU text engines encode photos on the GPU (LocalVision, "hybrid"). Unset: LocalVision.defaultHybrid (on for the
+         * 6 GB tier, owner 2026-12-07); a stored value overrides it.
+         */
+        val hybridVision = boolean("hybrid_vision", false)
+        /**
+         * Patched LiteRT-LM: on Adreno GPUs keep the converted GPU weights in a cache file (convertWeightsOnGpu=false:
+         * warm loads 4.6 -> 2.6 s on the Fold6, ~750 MB on disk, written by the preparation step's cold load; the load's
+         * storage gate reserves for it). On by default (owner 2026-12-07).
+         */
+        val adrenoWeightCache = boolean("adreno_weight_cache", true)
+        /**
+         * Test flag, off (2026-12-07, owner decision pending): ask the glasses for a photo as soon as a spoken question
+         * is recorded and the microphone route is released, next to the route decision (SpokenQuestionSettings
+         * .photoAtSpeechEnd). Not in the settings screen.
+         */
+        val photoAtSpeechEnd = boolean("photo_at_speech_end", false)
+        /**
+         * The weak-phone setup screen's answer ("cloud" or "local"; empty = not asked), owner 2026-12-08: "cloud" sends
+         * glasses voice and camera questions to free cloud while the day's free questions last (FreeCloudFallback.routes).
+         * Shown after the preparation's speed probe rates the phone too slow; changed in Settings > Local models.
+         */
+        val weakPhoneChoice = string("weak_phone_choice", "")
+        /**
+         * Where [weakPhoneChoice] was set: "popup" (the weak-phone screen) or "settings" (Settings > Local models);
+         * empty = not recorded. "cloud" from either source defers the local model's load until the day's free cloud
+         * questions are used up (shared localmodels/FreeCloudLoadDeferral, owner 2026-12-08); empty does not.
+         */
+        val weakPhoneChoiceSource = string("weak_phone_choice_source", "")
+        /**
+         * The weak-phone screen is waiting for the glasses screen (the model id it is about; app
+         * localmodels/readiness/WeakPhoneNotice): set when it could only be a notification, cleared when answered.
+         */
+        val weakPhonePending = string("weak_phone_pending", "")
     }
 
     val files: List<PrefsFile> = listOf(

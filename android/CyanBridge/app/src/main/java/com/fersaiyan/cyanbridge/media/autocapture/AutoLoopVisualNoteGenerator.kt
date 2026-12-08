@@ -181,7 +181,8 @@ object AutoLoopVisualNoteGenerator {
                 ),
             ),
             imagePaths = listOf(image.absolutePath),
-            requestPriority = LocalModelRequestPriority.HIGH,
+            // Background visual notes: after glasses questions and on-screen work (owner 2026-12-07).
+            requestPriority = LocalModelRequestPriority.LOW,
         ).trim()
 
         if (raw.isBlank()) {

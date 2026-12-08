@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Free cloud questions offer (FreeCloudOffer) and the relay limit line (RelayErrorLocalizer). -->
+    <string name="free_cloud_offer_title">免费回答更多问题</string>
+    <string name="free_cloud_offer_body">你每天有 %1$d 次免费云端回答。想继续免费提问，可以下载在手机上回答的模型，或开始 30 天免费试用。</string>
+    <string name="free_cloud_offer_body_limit">你今天的 %1$d 次免费云端回答已用完。下载在手机上免费回答的模型，或开始 30 天免费试用。</string>
+    <string name="free_cloud_offer_gemma">下载 Gemma 4 E2B（推荐，%1$s GB）</string>
+    <string name="free_cloud_offer_qwen">下载 Qwen 0.8B（更小，%1$s GB）</string>
+    <string name="free_cloud_offer_trial">开始 30 天免费试用</string>
+    <string name="free_cloud_offer_later">稍后</string>
+    <string name="relay_free_cloud_daily_limit">你今天的 %1$d 次免费云端回答已用完。在 CyanBridge 中下载本地模型即可继续免费提问，或开始免费试用。</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Weak-phone setup screen (owner-approved text 2026-12-08; localmodels/readiness/WeakPhoneNotice) and its
+         Settings > Local models line; the spoken line when a weak phone's free cloud questions run out. -->
+    <string name="weak_phone_title">Dieses Telefon ist langsam für KI auf dem Gerät</string>
+    <string name="weak_phone_body">Dein Telefon hat %1$s GB Arbeitsspeicher und einen älteren Prozessor. Hier braucht die KI auf dem Telefon etwa %2$d Sekunden, um eine Frage zu beantworten, und etwa %3$d Sekunden, wenn sie ein Foto braucht. Du kannst stattdessen unsere Cloud-KI nutzen: %4$d kostenlose Fragen pro Tag und Gemini Live. Du kannst die KI auf dem Telefon trotzdem nutzen, wenn du lieber alles auf deinem Telefon behältst. Für schnelle, private KI auf dem Telefon antwortet ein gebrauchtes Galaxy S24 oder S24 Ultra in etwa 2 Sekunden, mit einem Foto in 4 Sekunden.</string>
+    <string name="weak_phone_use_cloud">Kostenlose Cloud-Fragen nutzen</string>
+    <string name="weak_phone_use_local">Trotzdem die KI auf dem Telefon nutzen</string>
+    <string name="weak_phone_settings_times">Hier braucht die KI auf dem Telefon etwa %1$d Sekunden, um eine Frage zu beantworten, und etwa %2$d Sekunden, wenn sie ein Foto braucht.</string>
+    <string name="weak_phone_settings_cloud_desc">%1$d kostenlose Fragen pro Tag und Gemini Live. Danach antwortet die KI auf dem Telefon.</string>
+    <string name="weak_phone_notification_text">Tippe, um zu wählen, wie CyanBridge deine Brillenfragen beantwortet.</string>
+    <string name="relay_free_cloud_limit_local">Du hast die %1$d kostenlosen Cloud-Antworten für heute verbraucht. Frag noch einmal, dann antwortet die KI auf deinem Telefon.</string>
+</resources>

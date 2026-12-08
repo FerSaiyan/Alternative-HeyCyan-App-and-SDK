@@ -42,6 +42,8 @@ data class GlassesDashboardUiState(
     val showHeyCyanControls: Boolean = false,
     val showEyevueControls: Boolean = false,
     val showTuneBudsControls: Boolean = false,
+    /** The "What does this button do?" entry to the controls guide (HeyCyan glasses, Android host). */
+    val controlsGuideAvailable: Boolean = false,
     val isVideoRecording: Boolean = false,
     val isAudioRecording: Boolean = false,
     val showCaptureSettings: Boolean = false,
@@ -454,6 +456,9 @@ sealed interface GlassesDashboardAction {
     data object StartSync : GlassesDashboardAction
     data object StopSync : GlassesDashboardAction
     data object ToggleAdvanced : GlassesDashboardAction
+
+    /** Opens the controls guide of the connected glasses. */
+    data object OpenControlsGuide : GlassesDashboardAction
     data object StartAgent : GlassesDashboardAction
     data object StopAgent : GlassesDashboardAction
     data object RunAgentDemo : GlassesDashboardAction

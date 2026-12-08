@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.plugins.walkingaid
 
+import com.fersaiyan.cyanbridge.plugins.settings.KeepRunningRow
 import androidx.compose.material3.ButtonDefaults
 import com.fersaiyan.cyanbridge.ui.nav.AppRoute
 import com.fersaiyan.cyanbridge.ui.nav.NavScreen
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fersaiyan.cyanbridge.R
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
+import com.fersaiyan.cyanbridge.ai.questions.SpokenSystemTurnPrimer
 import com.fersaiyan.cyanbridge.devices.metarayban.MetaDatPermissions
 import com.fersaiyan.cyanbridge.devices.metarayban.MetaRaybanManager
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
@@ -84,8 +86,14 @@ class WalkingAidSettingsDestination : NavScreen() {
         setContent {
             WalkingAidSettingsScreen(
                 onBack = ::finish,
-                onStartService = ::startWithPermissions,
-                onStopService = { WalkingAidService.stop(this) },
+                onStartService = {
+                    startWithPermissions()
+                    SpokenSystemTurnPrimer.onSetupMaybeChanged(this, "Walking Aid settings")
+                },
+                onStopService = {
+                    WalkingAidService.stop(this)
+                    SpokenSystemTurnPrimer.onSetupMaybeChanged(this, "Walking Aid settings")
+                },
             )
         }
     }
@@ -288,6 +296,9 @@ fun WalkingAidSettingsScreen(
                             onCheckedChange = { vm.onEnabledChange(it, onStartService, onStopService) },
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    KeepRunningRow(NativePluginIds.WALKING_AID, R.string.plugin_voice_name_walk) { WalkingAidService.stop(it) }
 
                     Spacer(modifier = Modifier.height(12.dp))
 

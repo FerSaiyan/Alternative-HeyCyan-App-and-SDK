@@ -258,6 +258,9 @@ object AgentInferenceRouter {
                 context = context,
                 messages = messages,
                 maxTokens = maxTokens ?: if (purpose == AgentInferencePurpose.CLASSIFICATION) 256 else 512,
+                // Planner steps share the system turn: keep the run's conversation open, add each step to it.
+                keepOpenKey = sessionId.takeIf { purpose == AgentInferencePurpose.UI_PLANNING },
+                appendTurns = true,
             )
 
             AgentProviderType.PRO_SUBSCRIPTION -> CliRelayClient.chat(
@@ -315,6 +318,8 @@ object AgentInferenceRouter {
                 context = context,
                 messages = messages,
                 maxTokens = maxTokens ?: if (purpose == AgentInferencePurpose.CLASSIFICATION) 256 else 512,
+                keepOpenKey = sessionId.takeIf { purpose == AgentInferencePurpose.UI_PLANNING },
+                appendTurns = true,
             )
 
             AiProviderType.MOCK -> throw IllegalStateException("Mock provider cannot classify or plan agent tasks")

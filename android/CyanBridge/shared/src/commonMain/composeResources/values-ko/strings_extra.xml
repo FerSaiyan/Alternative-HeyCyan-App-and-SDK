@@ -351,7 +351,7 @@
     <string name="live_tip_body">안경 질문에는 이 휴대폰의 AI 모델이 답해요. Gemini Live와 대화하려면 안경에 &quot;라이브 시작&quot; 또는 &quot;라이브 모드 시작해&quot;라고 말하면 어시스턴트가 시작해 줘요. 안경 화면에서 '지금 Gemini Live 시작'을 눌러도 돼요.</string>
     <string name="live_tip_ok">확인</string>
     <string name="no_local_model_title">다운로드된 로컬 모델 없음</string>
-    <string name="no_local_model_body">로컬 모델이 선택되어 있지만 아직 다운로드된 모델이 없어요. 휴대폰에서 질문에 답하려면 모델(약 %1$sGB)을 다운로드하거나, 대시보드에서 Gemini Live를 시작하세요.</string>
+    <string name="no_local_model_body">로컬 모델이 선택되어 있지만 아직 다운로드된 모델이 없어요. 휴대폰에서 질문에 답하려면 모델(약 %1$sGB)을 다운로드하세요. 그동안에는 하루에 무료 클라우드 답변 10회를 쓸 수 있어요.</string>
     <string name="no_local_model_download">추천 모델 다운로드</string>
     <string name="no_local_model_start_live">Gemini Live 시작</string>
     <string name="no_local_model_later">나중에</string>
@@ -469,6 +469,7 @@
     <string name="settings_voice_profile_delete">음성 프로필 삭제</string>
     <string name="settings_voice_model_download">음성 모델 다운로드(%1$s)</string>
     <string name="settings_voice_filter_desc">다른 목소리의 질문에는 답하지 않습니다.</string>
+    <string name="settings_voice_filter_unfiltered">Tasker나 휴대전화 어시스턴트로 보내는 질문은 확인하지 않습니다.</string>
     <string name="settings_voice_filter">내 목소리에만 답하기</string>
     <string name="voice_enroll_agree_record">동의하고 녹음</string>
     <string name="voice_enroll_title">CyanBridge에 내 목소리 알려주기</string>

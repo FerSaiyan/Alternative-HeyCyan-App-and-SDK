@@ -94,7 +94,7 @@ class RelayImageAiService(
 
 private fun relayClient(baseUrl: String, httpClient: PlatformHttpClient): RelayClient {
     val transport = PlatformHttpTransport(httpClient)
-    return RelayClient(RelaySettingsSnapshot(baseUrl), transport, RelayCapabilitiesCache(transport))
+    return RelayClient(RelaySettingsSnapshot(baseUrl), transport)
 }
 
 /** Models offered by the relay: GET /models, cached; the two relay defaults when it fails. */

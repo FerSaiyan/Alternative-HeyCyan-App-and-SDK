@@ -44,6 +44,29 @@ class ErrandBrainStore {
         }
     }
 
+    /** The newest [maxCount] tasks, oldest first. */
+    fun getTasks(maxCount: Int): List<TaskEntry> {
+        synchronized(lock) {
+            if (tasks.isEmpty()) return emptyList()
+            return tasks.takeLast(maxCount.coerceIn(1, tasks.size)).toList()
+        }
+    }
+
+    fun setTaskCompleted(taskId: String, completed: Boolean) {
+        synchronized(lock) {
+            val index = tasks.indexOfFirst { it.id == taskId }
+            if (index >= 0) tasks[index] = tasks[index].copy(isCompleted = completed)
+        }
+    }
+
+    fun deleteTask(taskId: String) {
+        synchronized(lock) { tasks.removeAll { it.id == taskId } }
+    }
+
+    fun deleteReminder(reminderId: String): ReminderEntry? = synchronized(lock) {
+        reminders.firstOrNull { it.id == reminderId }?.also { found -> reminders.removeAll { it.id == found.id } }
+    }
+
     fun markReminderTriggered(reminderId: String) {
         synchronized(lock) {
             val index = reminders.indexOfFirst { it.id == reminderId }
@@ -102,7 +125,7 @@ class ErrandBrainStore {
     }
 
     fun persist(context: Context, maxHistory: Int) {
-        persistInternal(context, maxHistory)
+        synchronized(lock) { persistInternal(context, maxHistory) }
     }
 
     fun load(context: Context) {

@@ -13,6 +13,7 @@ data class HandsFreeTranslatorSettingsState(
     val speakTranslation: Boolean,
     val maxHistory: Int,
     val customPrompt: String,
+    val twoWay: Boolean = false,
 )
 
 class HandsFreeTranslatorSettingsViewModel(
@@ -30,6 +31,7 @@ class HandsFreeTranslatorSettingsViewModel(
             speakTranslation = this[HandsFreeTranslator.speakTranslation],
             maxHistory = this[HandsFreeTranslator.maxHistory],
             customPrompt = this[HandsFreeTranslator.customPrompt],
+            twoWay = this[HandsFreeTranslator.twoWay],
         )
     },
 ) {
@@ -43,6 +45,7 @@ class HandsFreeTranslatorSettingsViewModel(
         save(HandsFreeTranslator.speakTranslation, enabled) { copy(speakTranslation = it) }
     fun onCustomPromptChange(prompt: String) =
         savePrompt(HandsFreeTranslator.customPrompt, prompt, MAX_CUSTOM_PROMPT_LENGTH) { copy(customPrompt = it) }
+    fun onTwoWayChange(enabled: Boolean) = save(HandsFreeTranslator.twoWay, enabled) { copy(twoWay = it) }
     fun onMaxHistoryChange(maxHistory: Int) = save(HandsFreeTranslator.maxHistory, maxHistory) { copy(maxHistory = it) }
 
     companion object {

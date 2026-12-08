@@ -11,6 +11,18 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal object GlassesDeviceInfoReader {
 
     /**
+     * The BLE hardware and firmware strings from the last device-info reply of this connection, so other
+     * connect-time readers need not ask again. Cleared on disconnect ([clearCached]).
+     */
+    @Volatile
+    var lastBleVersions: Pair<String, String>? = null
+        private set
+
+    fun clearCached() {
+        lastBleVersions = null
+    }
+
+    /**
      * Read the full [DeviceInfoResponse] from the glasses via BLE syncDeviceInfo.
      * Returns null if BLE is not connected or the request times out.
      *
@@ -23,7 +35,12 @@ internal object GlassesDeviceInfoReader {
             suspendCancellableCoroutine { cont ->
                 try {
                     LargeDataHandler.getInstance().syncDeviceInfo { _, response ->
-                        response?.let { GlassesWifiChipInfo.record(it.wifiHardwareVersion, it.wifiFirmwareVersion) }
+                        response?.let {
+                            GlassesWifiChipInfo.record(it.wifiHardwareVersion, it.wifiFirmwareVersion)
+                            val hw = it.hardwareVersion?.trim().orEmpty()
+                            val fw = it.firmwareVersion?.trim().orEmpty()
+                            if (hw.isNotEmpty() && fw.isNotEmpty()) lastBleVersions = hw to fw
+                        }
                         if (cont.isActive) {
                             cont.resume(response) {}
                         }

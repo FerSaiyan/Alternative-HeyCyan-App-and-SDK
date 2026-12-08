@@ -96,6 +96,22 @@ object AgentPrefs {
          * questions wait while its first preparation runs.
          */
         val preparedVersion = optionalLongFamily("prepared_*")
+
+        /**
+         * What the last finished preparation of each model was done with (localmodels/readiness/PreparationFingerprint;
+         * "failed:" + it after a failure). Unset: never prepared, skipped, or deferred because another model was loaded.
+         * A different value makes the app prepare again in the background; questions never wait for that.
+         */
+        val preparedFingerprint = optionalStringFamily("fingerprint_*")
+
+        /**
+         * The preparation speed probe of each model on this phone (localmodels/readiness/PhoneSpeed; SpeedProbeResult
+         * encoding with the fingerprint of the preparation that ran it). Unset: never probed (or probed before 2.6.1).
+         */
+        val speedProbe = optionalStringFamily("speed_probe_*")
+
+        /** GPU prompt-state persistence on this phone: "<decision key>|true" when restoring beat prefilling (PromptStateFiles). */
+        val gpuStateRestore = optionalString("gpu_state_restore")
     }
 
     /** Parakeet transcription: CPU after the NPU build failed on this phone (unset = the best one); the encoder being opened. */
@@ -115,6 +131,8 @@ object AgentPrefs {
     object NpuModelFallback : PrefsFile("npu_model_fallback") {
         val brokenModel = optionalString("broken_model")
         val openingModel = optionalString("opening_model")
+        /** `<model id>@<versionCode>` entries, comma separated: a GPU load whose first answer failed (CPU from then on). */
+        val gpuInferenceFailed = optionalString("gpu_inference_failed")
     }
 
     /** Projector GGUF path per installed model id. */

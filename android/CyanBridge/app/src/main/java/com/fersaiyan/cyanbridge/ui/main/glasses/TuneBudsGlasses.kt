@@ -36,6 +36,8 @@ internal class TuneBudsGlasses(private val context: GlassesDeviceContext) : Andr
         }
 
         override fun reconnect() {
+            // As EyeVue/MYVU/MemoMind: Reconnect undoes Disconnect, so the link comes back by itself again later.
+            AutoPairManager.setAutoReconnectSuppressed(false, reason = "user_reconnect_button")
             DeviceProfileStore.loadLastSelected(activity)?.let { profile ->
                 manager.connect(profile.macAddress, profile.advertisedName)
             } ?: activity.startActivity(AppRoute.DEVICE_BIND.intent(activity))

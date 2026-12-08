@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Spoken replies to SMART plugin voice commands (PluginVoiceCommands). -->
+<resources>
+    <string name="plugin_voice_name_walk">Ausilio per la Camminata</string>
+    <string name="plugin_voice_name_captions">Sottotitoli</string>
+    <string name="plugin_voice_name_translate">Traduttore</string>
+    <string name="plugin_voice_name_notes">Note riunione</string>
+    <string name="plugin_voice_name_errand">Ricordami</string>
+    <string name="plugin_voice_started">%1$s: attivo.</string>
+    <string name="plugin_voice_stopped">%1$s: disattivato.</string>
+    <string name="plugin_voice_already_on">%1$s è già attivo.</string>
+    <string name="plugin_voice_turn_on_first">Prima attiva %1$s in Plugin.</string>
+    <string name="plugin_voice_unsupported">%1$s non funziona con questi occhiali.</string>
+    <string name="plugin_voice_needs_mic">Apri CyanBridge e consenti il microfono per %1$s.</string>
+    <string name="plugin_voice_finish_setup">Apri %1$s in CyanBridge una volta per completare la configurazione.</string>
+    <string name="plugin_voice_failed">Spiacente, %1$s non è partito.</string>
+    <string name="plugin_voice_no_task">Non ho capito il compito. Ripetilo, per favore.</string>
+    <string name="plugin_voice_notes_summary">Preparo le note della riunione.</string>
+    <string name="plugin_voice_task_added">Aggiunto alla tua lista: %1$s.</string>
+    <string name="plugin_voice_reminder_set">Promemoria impostato: %1$s.</string>
+    <string name="plugin_remind_me_name">Ricordami</string>
+    <string name="plugin_remind_me_description">Sveglie, timer, promemoria e attività dalle tue domande agli occhiali. Sveglie e timer vanno nell\'app Orologio; niente Tasker.</string>
+    <string name="plugin_remind_me_help">In una domanda agli occhiali, di\' un\'attività, “ricordami alle 18 di…”, “svegliami alle 7” o “timer di 10 minuti”. Sveglie e timer vanno nell\'app Orologio; i promemoria vengono detti negli occhiali o aggiunti al calendario.</string>
+    <string name="plugin_remind_me_list_title">La tua lista</string>
+    <string name="plugin_remind_me_list_empty">Ancora niente. Chiedi agli occhiali: “ricordami di comprare il latte.”</string>
+    <string name="plugin_remind_me_list_reminder">%1$s · %2$s</string>
+    <string name="plugin_remind_me_delete">Elimina</string>
+    <string name="plugin_remind_me_channel_description">Promemoria chiesti in una domanda agli occhiali</string>
+    <string name="plugin_remind_me_spoken_reminder">Promemoria: %1$s.</string>
+    <string name="plugin_keep_running_label">Continua finché non lo fermo</string>
+    <string name="plugin_keep_running_on_hint">Attivo: funziona finché non lo fermi (Ferma nella notifica, o di\' “stop”).</string>
+    <string name="plugin_keep_running_off_hint">Disattivo: si ferma da solo dopo %1$d minuti.</string>
+    <string name="plugin_session_stops_at">Si ferma alle %1$s</string>
+    <string name="plugin_session_until_stopped">Funziona finché non lo fermi</string>
+    <string name="plugin_session_auto_stopped">%1$s fermato dopo %2$d minuti.</string>
+    <string name="plugin_voice_alarm_set">Sveglia impostata alle %1$s.</string>
+    <string name="plugin_voice_alarm_tap">Tocca la notifica sul telefono per impostare la sveglia delle %1$s.</string>
+    <string name="plugin_voice_timer_set">Timer di %1$d minuti avviato.</string>
+    <string name="plugin_voice_timer_tap">Tocca la notifica sul telefono per avviare il timer di %1$d minuti.</string>
+    <string name="plugin_voice_reminder_calendar">Aggiunto al tuo calendario: %1$s, %2$s.</string>
+    <string name="plugin_voice_reminder_at">Promemoria impostato: %1$s, %2$s.</string>
+    <string name="plugin_remind_me_tap_alarm">Tocca per impostare la sveglia delle %1$s</string>
+    <string name="plugin_remind_me_tap_timer">Tocca per avviare il timer</string>
+    <string name="plugin_remind_me_save_to">Salva i promemoria con orario in</string>
+    <string name="plugin_remind_me_target_app">CyanBridge (detto negli occhiali)</string>
+    <string name="plugin_remind_me_target_calendar">Il mio calendario</string>
+    <string name="plugin_remind_me_no_calendar">Nessun calendario in cui aggiungere eventi è stato trovato.</string>
+    <string name="plugin_remind_me_exact_label">Promemoria all\'ora esatta</string>
+    <string name="plugin_remind_me_exact_off">Android può ritardarli di qualche minuto. Tocca per consentire “Sveglie e promemoria”.</string>
+    <string name="plugin_remind_me_exact_on">Consentito: i promemoria suonano in orario.</string>
+    <string name="plugin_paused_for_question">In pausa durante una domanda agli occhiali</string>
+</resources>

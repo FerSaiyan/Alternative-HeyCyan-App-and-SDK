@@ -108,3 +108,44 @@ class QuestionEndpoint(
         const val VOICED_RMS_THRESHOLD = 250.0
     }
 }
+
+/**
+ * Early start (test flag, LatencyExperiments): a tentative end of the question while [QuestionEndpoint] keeps listening
+ * for its full silence. Fed the same frames as the endpoint, with the same onset rule (a voiced run of [minimumOnsetMs]),
+ * it reports [Event.TENTATIVE_END] once [tentativeSilenceMs] of silence follow speech, and [Event.RESUMED] at the first
+ * voiced frame after that (the endpoint's silence restarts on that frame too, so the question goes on).
+ */
+class TentativeEndpoint(
+    private val tentativeSilenceMs: Long = 500,
+    private val minimumOnsetMs: Long = 80,
+) {
+    enum class Event { NONE, TENTATIVE_END, RESUMED }
+
+    private var activeMs = 0L
+    private var silentMs = 0L
+    private var heardSpeech = false
+
+    /** A tentative end was reported and no speech followed it yet. */
+    var pending = false
+        private set
+
+    fun advance(voiced: Boolean, frameMs: Long): Event {
+        if (voiced) {
+            activeMs += frameMs
+            silentMs = 0
+            if (activeMs >= minimumOnsetMs) heardSpeech = true
+            if (pending) {
+                pending = false
+                return Event.RESUMED
+            }
+            return Event.NONE
+        }
+        activeMs = 0
+        silentMs += frameMs
+        if (heardSpeech && !pending && silentMs >= tentativeSilenceMs) {
+            pending = true
+            return Event.TENTATIVE_END
+        }
+        return Event.NONE
+    }
+}

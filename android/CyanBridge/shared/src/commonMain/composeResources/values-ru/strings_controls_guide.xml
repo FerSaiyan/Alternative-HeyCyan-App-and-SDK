@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dashboard_controls_guide">Что делает эта кнопка?</string>
+    <string name="settings_glasses_controls">Управление очками</string>
+    <string name="settings_glasses_controls_description">Что делает каждая кнопка и жест касания на ваших очках.</string>
+</resources>

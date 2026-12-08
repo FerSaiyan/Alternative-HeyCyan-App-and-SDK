@@ -108,7 +108,7 @@ internal class ImageQuestionFlow(
             route = route(),
             recordedQuestion = true,
             spokenProvider = spokenQuestionProvider,
-            mediaProvider = { MediaInferenceRoutingPolicy.resolve(env.context) },
+            mediaProvider = { MediaInferenceRoutingPolicy.resolveForGlassesQuestion(env.context) },
         ) == AgentProviderType.LOCAL_AGENT
     }.getOrDefault(false)
 
@@ -132,7 +132,7 @@ internal class ImageQuestionFlow(
             route = route(),
             recordedQuestion = true,
             spokenProvider = spokenQuestionProvider,
-            mediaProvider = { MediaInferenceRoutingPolicy.resolve(env.context) },
+            mediaProvider = { MediaInferenceRoutingPolicy.resolveForGlassesQuestion(env.context) },
         )?.takeIf {
             it == AgentProviderType.LOCAL_AGENT || (it == AgentProviderType.PRO_SUBSCRIPTION && !live.shouldUseForQuestions(it))
         }
@@ -382,23 +382,31 @@ internal class ImageQuestionFlow(
                 return@launch
             }
             fun offerFollowUp() {
+                // The follow-up window is part of the question: listening plugins stay paused until it closes.
+                val pauseKey = com.fersaiyan.cyanbridge.plugins.PluginQuestionPause.acquireFollowUp()
                 env.scope.launch {
-                    delay(500L)
-                    val followUp = microphone.capture(
-                        timeoutMs = FOLLOW_UP_LISTENING_TIMEOUT_MS,
-                        cue = ImageQuestionDefaults.followUpCueForLanguage(ImageQuestionPreferences.get(env.context).appLanguageTag),
-                    )
-                    val error = followUp.error
-                    if (error != null) {
-                        speaker.speak(error)
-                    } else if (followUp.heardSpeech) {
-                        triggerAssistantImageQuery(
-                            imagePath = imagePath,
-                            userQuestion = followUp.text,
-                            audioPath = followUp.audioPath,
-                            source = source,
-                            onReplySpoken = ::offerFollowUp,
+                    try {
+                        delay(500L)
+                        val followUp = microphone.capture(
+                            timeoutMs = FOLLOW_UP_LISTENING_TIMEOUT_MS,
+                            cue = ImageQuestionDefaults.followUpCueForLanguage(ImageQuestionPreferences.get(env.context).appLanguageTag),
                         )
+                        val error = followUp.error
+                        if (error != null) {
+                            speaker.speak(error)
+                        } else if (followUp.heardSpeech) {
+                            // Free cloud: a follow-up about the same photo is not counted as a new question.
+                            com.fersaiyan.cyanbridge.shared.ai.FreeCloudFollowup.markNextContinues(System.currentTimeMillis())
+                            triggerAssistantImageQuery(
+                                imagePath = imagePath,
+                                userQuestion = followUp.text,
+                                audioPath = followUp.audioPath,
+                                source = source,
+                                onReplySpoken = ::offerFollowUp,
+                            )
+                        }
+                    } finally {
+                        com.fersaiyan.cyanbridge.plugins.PluginQuestionPause.release(pauseKey)
                     }
                 }
             }
@@ -524,7 +532,7 @@ internal class ImageQuestionFlow(
             route = route(),
             recordedQuestion = audioPath != null,
             spokenProvider = spokenQuestionProvider,
-            mediaProvider = { MediaInferenceRoutingPolicy.resolve(context) },
+            mediaProvider = { MediaInferenceRoutingPolicy.resolveForGlassesQuestion(context) },
         )
         if (internalProvider != null) {
             triggerChosenProviderImageQuery(
@@ -614,7 +622,7 @@ internal class ImageQuestionFlow(
                         val context = env.context
                         // Continuous Gemini Live selections return before this one-shot query is
                         // created. Match main for an active Pro user's selected non-Live model.
-                        val questionsModel = ProSubscriptionAiPrefs.getQuestionsModel(context)
+                        val questionsModel = ProSubscriptionAiPrefs.questionsModelForRequest(context)
                         // A spoken question recorded with the photo goes along as audio (photo + bare audio).
                         val visionResult = CliRelayClient.imageQuery(
                             context = context,

@@ -38,6 +38,19 @@ class HeyCyanCapabilityReplyTest {
         }
     }
 
+    /** Payload byte 1 is the control-layout id the controls guide is looked up by (padded to two digits there). */
+    @Test
+    fun realRepliesCarryTheControlLayoutId() {
+        val expected = mapOf("AM01W 2.20.x" to 0x09, "A02S 5.40.x" to 0x09, "C11M10A 2.00.x" to 0x22, "A02S 2.40.x" to 0x09)
+        for (c in cases) {
+            val frame = HeyCyanAuthProtocol.parseBcFrame(hex(c.frame))!!
+            assertEquals(c.label, expected.getValue(c.label), HeyCyanAuthProtocol.layoutIdOf(frame.payload))
+        }
+        // A short reply (the 1-byte refusal) has no layout id.
+        assertEquals(null, HeyCyanAuthProtocol.layoutIdOf(byteArrayOf(0x03)))
+        assertEquals(null, HeyCyanAuthProtocol.layoutIdOf(ByteArray(8)))
+    }
+
     /** The glasses keep the BCD wall time and ignore the zone byte, so the zone written decides their clock. */
     @Test
     fun clockRecordIsWrittenInTheRequestedZone() {

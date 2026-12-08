@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
@@ -152,6 +153,7 @@ class MentraLiveManager private constructor(context: Context) : MentraBluetoothS
     init {
         GlassesBridge.registerAdapter(MentraLiveAdapter(this))
         GlassesBridge.registerAdapter(displayAdapter)
+        com.fersaiyan.cyanbridge.glasses.GlassesLinkState.follow(com.fersaiyan.cyanbridge.glasses.GlassesLinkState.Source.MENTRA, _glasses.map { it.ready })
     }
 
     val connected: Boolean get() = _glasses.value.connected

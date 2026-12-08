@@ -42,6 +42,8 @@ import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_blocked_au
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_blocked_battery
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_blocked_busy
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_blocked_not_connected
+import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_camera
+import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_camera_chip
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_check
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_confirm_file_eyevue
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_confirm_file_tunebuds
@@ -54,6 +56,7 @@ import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_dismiss
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_installed
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_install_file
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_install_official
+import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_model_code
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_official_unavailable_tunebuds
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_recovery
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_stage_cancelled
@@ -71,6 +74,7 @@ import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_up_to_date
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_update_available
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_warning
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_wifi_part_note
+import com.fersaiyan.cyanbridge.shared.devices.GlassesIdentity
 import com.fersaiyan.cyanbridge.shared.glasses.FamilyFirmwareCommand
 import com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaStage
 import com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaUiState
@@ -112,6 +116,7 @@ internal fun FamilyOtaSection(
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.testTag("family_ota_installed"),
         )
+        FamilyOtaIdentityLines(ota, unknown)
         WarningNote(
             icon = Icons.Outlined.WarningAmber,
             text = stringResource(Res.string.family_ota_warning, minBattery),
@@ -334,4 +339,35 @@ private fun WarningNote(icon: androidx.compose.ui.graphics.vector.ImageVector, t
             Text(text, style = MaterialTheme.typography.bodySmall)
         }
     }
+}
+
+/** The model code and camera chip the glasses reported, under the installed version (only what was reported). */
+@Composable
+private fun FamilyOtaIdentityLines(ota: FamilyOtaUiState, unknown: String) {
+    val identity = ota.identity ?: return
+    val code = identity.deviceModelCode?.takeUnless { it.equals(ota.modelCode, ignoreCase = true) }
+    val chip = identity.coprocessor?.takeUnless { it == GlassesIdentity.COPROCESSOR_NONE }?.let(::coprocessorLabel)
+    val lines = listOfNotNull(
+        code?.let { stringResource(Res.string.family_ota_model_code, it) },
+        when {
+            chip != null -> stringResource(Res.string.family_ota_camera_chip, chip, identity.cameraVersion ?: unknown)
+            identity.cameraVersion != null -> stringResource(Res.string.family_ota_camera, identity.cameraVersion)
+            else -> null
+        },
+    )
+    lines.forEach { line ->
+        Text(
+            text = line,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("family_ota_identity"),
+        )
+    }
+}
+
+private fun coprocessorLabel(token: String): String = when (token) {
+    GlassesIdentity.COPROCESSOR_V821 -> "V821"
+    GlassesIdentity.COPROCESSOR_TXW -> "Taixin"
+    GlassesIdentity.COPROCESSOR_REALTEK -> "Realtek"
+    else -> token
 }

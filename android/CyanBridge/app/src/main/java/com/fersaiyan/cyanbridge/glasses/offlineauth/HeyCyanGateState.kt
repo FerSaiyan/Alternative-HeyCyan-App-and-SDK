@@ -23,6 +23,14 @@ object HeyCyanGateState {
     @Volatile var lastUnlockResult: OfflineUnlockResult? = null
         private set
 
+    /** Control-layout id from this connection's capability reply (reader: glasses/guide). */
+    @Volatile var layoutId: Int? = null
+        private set
+
+    fun recordLayout(id: Int) {
+        layoutId = id
+    }
+
     fun recordRun(capabilityByte: Int?, deviceAuthOk: Boolean?, bindOk: Boolean?, result: OfflineUnlockResult) {
         capabilityByte?.let { this.capabilityByte = it }
         this.deviceAuthOk = deviceAuthOk
@@ -40,6 +48,7 @@ object HeyCyanGateState {
         bindOk = null
         lastNakCommand = null
         lastUnlockResult = null
+        layoutId = null
     }
 
     /** Diagnostics key/value pairs (only the fields that have been observed). */
@@ -50,6 +59,7 @@ object HeyCyanGateState {
         bindOk?.let { out["gate_bind"] = if (it) "ok" else "fail" }
         lastNakCommand?.let { out["gate_last_nak_cmd"] = "0x%02X".format(it) }
         lastUnlockResult?.let { out["gate_last_unlock_result"] = it.name }
+        layoutId?.let { out["controls_layout"] = "0x%02X".format(it) }
         return out
     }
 }

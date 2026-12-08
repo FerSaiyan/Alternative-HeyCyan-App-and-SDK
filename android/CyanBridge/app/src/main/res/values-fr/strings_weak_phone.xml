@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Weak-phone setup screen (owner-approved text 2026-12-08; localmodels/readiness/WeakPhoneNotice) and its
+         Settings > Local models line; the spoken line when a weak phone's free cloud questions run out. -->
+    <string name="weak_phone_title">Ce téléphone est lent pour l\'IA sur l\'appareil</string>
+    <string name="weak_phone_body">Votre téléphone a %1$s Go de mémoire et un processeur ancien. Ici, l\'IA du téléphone met environ %2$d secondes à répondre à une question, et environ %3$d secondes quand elle a besoin d\'une photo. Vous pouvez utiliser notre IA dans le cloud à la place : %4$d questions gratuites par jour, et Gemini Live. Vous pouvez quand même utiliser l\'IA du téléphone si vous préférez tout garder sur votre téléphone. Pour une IA rapide et privée sur le téléphone, un Galaxy S24 ou S24 Ultra d\'occasion répond en environ 2 secondes, et en 4 secondes avec une photo.</string>
+    <string name="weak_phone_use_cloud">Utiliser les questions gratuites dans le cloud</string>
+    <string name="weak_phone_use_local">Utiliser quand même l\'IA du téléphone</string>
+    <string name="weak_phone_settings_times">Ici, l\'IA du téléphone met environ %1$d secondes à répondre à une question, et environ %2$d secondes quand elle a besoin d\'une photo.</string>
+    <string name="weak_phone_settings_cloud_desc">%1$d questions gratuites par jour, et Gemini Live. Ensuite, l\'IA du téléphone répond.</string>
+    <string name="weak_phone_notification_text">Touchez pour choisir comment CyanBridge répond aux questions de vos lunettes.</string>
+    <string name="relay_free_cloud_limit_local">Vous avez utilisé les %1$d réponses gratuites dans le cloud d\'aujourd\'hui. Reposez la question et l\'IA de votre téléphone répondra.</string>
+</resources>

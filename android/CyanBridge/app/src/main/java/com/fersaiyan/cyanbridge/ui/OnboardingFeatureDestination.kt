@@ -43,9 +43,7 @@ class OnboardingFeatureDestination : NavScreen() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         featureIndex = intent.getIntExtra(EXTRA_FEATURE_INDEX, 0)
-        val ramGb = DeviceCapabilityService.totalRamGb(
-            DeviceCapabilityService.snapshot(this).totalRamBytes,
-        )
+        val ramGb = DeviceCapabilityService.ramTierGb(this)
         deviceRamGb = ramGb
         val recommended = LocalModelCatalogRepository.recommendedStarterForRam(ramGb)
         val storedModelId = getSharedPreferences(PREFS, Context.MODE_PRIVATE)

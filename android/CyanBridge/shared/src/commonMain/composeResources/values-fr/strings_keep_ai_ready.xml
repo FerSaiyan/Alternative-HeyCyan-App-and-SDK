@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_keep_ai_ready">Garder l’IA prête quand les lunettes sont connectées</string>
+    <string name="settings_keep_ai_ready_desc">Garde le modèle local chargé tant que les lunettes sont connectées, avec une notification, pour que les réponses commencent plus vite. Utilise plus de mémoire.</string>
+</resources>

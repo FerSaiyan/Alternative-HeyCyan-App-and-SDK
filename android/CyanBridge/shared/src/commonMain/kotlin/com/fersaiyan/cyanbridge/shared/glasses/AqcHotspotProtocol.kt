@@ -24,7 +24,10 @@ import kotlinx.serialization.json.jsonPrimitive
 object AqcHotspotProtocol {
     val TRANSFER_MODE_HOTSPOT: ByteArray = byteArrayOf(0x02, 0x01, 0x04, 0x02)
 
-    /** C11M10A starts its hotspot on 5 GHz; the 5th byte asks for 2.4 GHz (channel 9). */
+    /**
+     * C11M10A starts its hotspot on 5 GHz (channel 36); the 5th byte `02` asks for 2.4 GHz (channel 9). Send it only to
+     * C11M10A: other models store the hotspot mode only from the exact 4-byte command.
+     */
     val TRANSFER_MODE_HOTSPOT_24GHZ: ByteArray = byteArrayOf(0x02, 0x01, 0x04, 0x02, 0x02)
     val TRANSFER_MODE_WIFI_DIRECT: ByteArray = byteArrayOf(0x02, 0x01, 0x04, 0x01)
     val EXIT_TRANSFER_MODE: ByteArray = byteArrayOf(0x02, 0x01, 0x09)

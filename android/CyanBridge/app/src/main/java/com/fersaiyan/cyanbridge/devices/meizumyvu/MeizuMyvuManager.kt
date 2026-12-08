@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 
 data class MeizuMyvuFailure(
     val stage: String,
@@ -83,6 +84,10 @@ class MeizuMyvuManager private constructor(context: Context) : ConnectionManager
 
     init {
         GlassesBridge.registerAdapter(adapter)
+        com.fersaiyan.cyanbridge.glasses.GlassesLinkState.follow(
+            com.fersaiyan.cyanbridge.glasses.GlassesLinkState.Source.MYVU,
+            _state.map { it.protocolState == ConnectionState.READY.name && it.relayReady },
+        )
     }
 
     fun connect(

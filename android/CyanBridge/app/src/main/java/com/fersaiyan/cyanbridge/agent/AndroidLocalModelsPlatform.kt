@@ -19,6 +19,7 @@ import com.fersaiyan.cyanbridge.localmodels.settings.LocalGenerationSettings
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalModelRuntime
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalModelSettingsRepository
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalMtpMode
+import com.fersaiyan.cyanbridge.localmodels.settings.LocalMtpResolver
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalMtpSettingsRepository
 import com.fersaiyan.cyanbridge.localmodels.storage.InstalledLocalModel
 import com.fersaiyan.cyanbridge.localmodels.storage.LocalModelFileUtils
@@ -39,6 +40,9 @@ import com.fersaiyan.cyanbridge.shared.localmodels.ModelInfo
 import com.fersaiyan.cyanbridge.shared.localmodels.ProcessorChoice
 import com.fersaiyan.cyanbridge.shared.localmodels.Refusal
 import com.fersaiyan.cyanbridge.shared.localmodels.RemoteInferenceUiState
+import com.fersaiyan.cyanbridge.shared.localmodels.WeakPhone
+import com.fersaiyan.cyanbridge.shared.localmodels.WeakPhoneChoice
+import com.fersaiyan.cyanbridge.shared.localmodels.WeakPhoneUiState
 import com.fersaiyan.cyanbridge.shared.localmodels.StudioBridgeUiState
 import com.fersaiyan.cyanbridge.shared.prefs.AgentPrefs
 import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
@@ -67,7 +71,7 @@ class AndroidLocalModelsPlatform(context: Context) : LocalModelsPlatform {
 
     override fun overview(): LocalModelsOverview {
         val selected = selectedModel()
-        val ramGb = DeviceCapabilityService.totalRamGb(snapshot.totalRamBytes)
+        val ramGb = snapshot.ramTierGb
         val freeGb = snapshot.freeStorageBytes / GIB
         return LocalModelsOverview(
             engineStatus = selected?.let { "Ready for ${it.displayName}" } ?: "Runtimes available: llama.cpp + LiteRT",
@@ -81,6 +85,40 @@ class AndroidLocalModelsPlatform(context: Context) : LocalModelsPlatform {
             installedModels = installedModels.map { InstalledModelUiItem(it.id, "${it.displayName} (${humanSize(it.sizeBytes)})") },
             selectedModelId = selected?.id,
             selectedModelName = selected?.displayName,
+            weakPhone = weakPhoneLine(selected),
+        )
+    }
+
+    /** The weak-phone line (owner 2026-12-08) for a phone rated too slow for [selected], or once a choice was made. */
+    private fun weakPhoneLine(selected: InstalledLocalModel?): WeakPhoneUiState? {
+        val verdict = selected?.let { com.fersaiyan.cyanbridge.localmodels.readiness.PhoneSpeed.verdict(context, it.id) }
+        val choice = com.fersaiyan.cyanbridge.localmodels.readiness.WeakPhoneNotice.choice(context)
+        if (!WeakPhone.showsSettingsLine(verdict?.speedClass?.key, choice)) return null
+        val photoMs = verdict?.photoMs
+        return WeakPhoneUiState(
+            title = context.getString(com.fersaiyan.cyanbridge.R.string.weak_phone_title),
+            text = if (verdict != null && photoMs != null) {
+                context.getString(
+                    com.fersaiyan.cyanbridge.R.string.weak_phone_settings_times,
+                    WeakPhone.voiceSeconds(verdict.voiceMs),
+                    WeakPhone.photoSeconds(photoMs),
+                )
+            } else "",
+            cloudLabel = context.getString(com.fersaiyan.cyanbridge.R.string.weak_phone_use_cloud),
+            cloudSummary = context.getString(
+                com.fersaiyan.cyanbridge.R.string.weak_phone_settings_cloud_desc,
+                com.fersaiyan.cyanbridge.shared.localmodels.FreeCloudFallback.DAILY_FREE_QUESTIONS,
+            ),
+            useCloud = choice == WeakPhoneChoice.CLOUD,
+        )
+    }
+
+    override fun setWeakPhoneCloud(enabled: Boolean) {
+        com.fersaiyan.cyanbridge.localmodels.readiness.WeakPhoneNotice.setChoice(
+            context,
+            if (enabled) WeakPhoneChoice.CLOUD else WeakPhoneChoice.LOCAL,
+            // Cloud from the Settings switch defers the model's load like the screen's (owner 2026-12-08, FreeCloudLoadDeferral).
+            source = com.fersaiyan.cyanbridge.shared.localmodels.WeakPhoneChoiceSource.SETTINGS,
         )
     }
 
@@ -207,6 +245,9 @@ class AndroidLocalModelsPlatform(context: Context) : LocalModelsPlatform {
             templateOverrideId = templateId,
             experimentalStructuredJson = draft.experimentalStructuredJson,
             computeBackend = draft.backend,
+            // A backend other than today's default is the user's choice and stays; picking the default again follows
+            // later default changes (LocalBackendDefaults).
+            computeBackendExplicit = draft.backend != LocalModelSettingsRepository.defaultBackend(context, model.id),
             cpuThreads = draft.cpuThreads.toIntOrNull()?.coerceIn(1, 16) ?: existing.cpuThreads,
             gpuLayers = draft.gpuLayers.toIntOrNull()?.coerceIn(-1, 999) ?: existing.gpuLayers,
             modelRuntime = draft.runtime,
@@ -421,6 +462,7 @@ class AndroidLocalModelsPlatform(context: Context) : LocalModelsPlatform {
         if (model == null) return "Select a LiteRT-LM model to inspect MTP support."
         if (draft.runtime != LocalModelRuntime.LITERT) return "MTP is available only for compatible LiteRT-LM packages."
         if (supported != true) return "Not supported by this model package."
+        if (!LocalMtpResolver.usedOn(draft.backend)) return "Supported • not used on CPU."
         val file = File(model.absolutePath)
         val record = LocalMtpSettingsRepository.getBenchmark(
             context = context,

@@ -202,6 +202,8 @@ internal class DeviceConnectionCoordinator(
                 com.fersaiyan.cyanbridge.glasses.HeyCyanClassicBond.cancel("glasses disconnected")
                 com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateTrigger.onHeyCyanDisconnected()
                 com.fersaiyan.cyanbridge.ota.customFirmwareHost?.get()?.onHeyCyanDisconnected()
+                com.fersaiyan.cyanbridge.glasses.guide.GlassesControlsGuideService.onHeyCyanDisconnected()
+                com.fersaiyan.cyanbridge.glasses.GlassesDeviceInfoReader.clearCached()
                 com.fersaiyan.cyanbridge.ui.AutoPairManager.onHeyCyanDisconnected()
             }
             wifiChipLinkUp = false
@@ -213,11 +215,15 @@ internal class DeviceConnectionCoordinator(
         // HeyCyan post-update command gate: if the unit reports device-auth/bind required,
         // activate it with the device's own offline handshake + front-button bind so sync works without
         // the official app. A unit that advertises no requirement is left untouched (NOT_REQUIRED).
-        // Once that settles, a qualifying unit may be offered CyanBridge's Bluetooth firmware.
+        // Once that settles, a qualifying unit may be offered CyanBridge's Bluetooth firmware; the controls
+        // guide is refreshed and its walkthrough offered after that offer (one popup at a time).
         com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateTrigger.onHeyCyanConnected(
             activity,
             activity.lifecycleScope,
-        ) { result -> com.fersaiyan.cyanbridge.ota.customFirmwareHost?.get()?.onHeyCyanAuthorizationSettled(result) }
+        ) { result ->
+            com.fersaiyan.cyanbridge.ota.customFirmwareHost?.get()?.onHeyCyanAuthorizationSettled(result)
+            com.fersaiyan.cyanbridge.glasses.guide.GlassesControlsGuideService.onHeyCyanConnected(activity)
+        }
         // Calls/media audio need a Classic bond, which the BLE link does not create (HeyCyanClassicBond).
         com.fersaiyan.cyanbridge.glasses.HeyCyanClassicBond.onHeyCyanConnected(
             activity,
@@ -286,7 +292,7 @@ internal class DeviceConnectionCoordinator(
                 aiWakeWordRoute = AssistantPrefs.WakeWord.route[activity],
                 isDebugBuild = BuildConfig.DEBUG,
                 livePreview = device.dashboardLivePreview(),
-            )
+            ).copy(controlsGuideAvailable = true)
         }
 
         // Only poll battery for profiles that claim to support it.

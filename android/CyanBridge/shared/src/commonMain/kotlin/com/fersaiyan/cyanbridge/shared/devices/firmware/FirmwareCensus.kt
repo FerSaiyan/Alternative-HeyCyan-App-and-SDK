@@ -5,7 +5,9 @@ package com.fersaiyan.cyanbridge.shared.devices.firmware
  *
  * The app counts two phases of the Bluetooth-only HeyCyan firmware update, keyed only by
  * non-identifying version strings:
- *  - [PHASE_UPDATE]: did the OTA finish ([OUTCOME_SUCCESS] / [OUTCOME_FAILURE]).
+ *  - [PHASE_UPDATE]: did the OTA finish ([OUTCOME_SUCCESS]), and if not, where it stopped ([OUTCOME_FAILURE_DOWNLOAD],
+ *    [OUTCOME_FAILURE_TRANSFER], or [OUTCOME_UNCONFIRMED] when the transfer finished but the glasses did not come back
+ *    in time; app 2.6.0 sent a stage-less [OUTCOME_FAILURE]).
  *  - [PHASE_RECONNECT]: after a completed update, did the glasses come back and re-authorize on the
  *    new build.
  *
@@ -21,6 +23,11 @@ object FirmwareCensus {
 
     const val OUTCOME_SUCCESS = "success"
     const val OUTCOME_FAILURE = "failure"
+    const val OUTCOME_FAILURE_DOWNLOAD = "failure_download"
+    const val OUTCOME_FAILURE_TRANSFER = "failure_transfer"
+
+    /** The image was transferred but the glasses did not reconnect in time; the reconnect phase settles it. */
+    const val OUTCOME_UNCONFIRMED = "unconfirmed"
 
     /** After a completed update, a reconnect this long or sooner is still attributed to it. */
     const val RECONNECT_WINDOW_MS = 24L * 60L * 60L * 1000L
@@ -71,12 +78,16 @@ object FirmwareCensus {
         }
     }
 
-    /** Device-local record of a just-completed update we expect to reconnect. Never sent to the census. */
+    /**
+     * Device-local record of a just-completed update we expect to reconnect. Never sent to the census. [unconfirmed]:
+     * the transfer finished but the glasses were not back in time, so the user has not been told the result yet.
+     */
     data class AwaitingReconnect(
         val mac: String,
         val base: String,
         val target: String,
         val startedAtMs: Long,
+        val unconfirmed: Boolean = false,
     )
 
     private fun recordField(value: String): String = value.replace(RECORD_SEP, "")
@@ -87,15 +98,20 @@ object FirmwareCensus {
             recordField(record.base),
             recordField(record.target),
             record.startedAtMs.toString(),
+            if (record.unconfirmed) "1" else "0",
         ).joinToString(RECORD_SEP)
 
     fun decodeAwaiting(raw: String): AwaitingReconnect? {
         if (raw.isBlank()) return null
         val parts = raw.split(RECORD_SEP)
-        if (parts.size != 4) return null
+        // 4 fields: written by 2.6.0 (no unconfirmed flag).
+        if (parts.size != 4 && parts.size != 5) return null
         val startedAtMs = parts[3].toLongOrNull() ?: return null
         if (parts[0].isBlank() || parts[2].isBlank()) return null
-        return AwaitingReconnect(mac = parts[0], base = parts[1], target = parts[2], startedAtMs = startedAtMs)
+        return AwaitingReconnect(
+            mac = parts[0], base = parts[1], target = parts[2], startedAtMs = startedAtMs,
+            unconfirmed = parts.getOrNull(4) == "1",
+        )
     }
 
     /** True while a completed update's reconnect should still be attributed to it (clock-rewind safe). */

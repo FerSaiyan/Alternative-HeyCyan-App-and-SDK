@@ -9,6 +9,7 @@ import android.os.ResultReceiver
 import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtNpuSupport
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalComputeBackend
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalMtpBenchmarkRecord
+import com.fersaiyan.cyanbridge.localmodels.settings.LocalMtpResolver
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalMtpSettingsRepository
 import com.fersaiyan.cyanbridge.localmodels.storage.InstalledLocalModel
 import com.google.ai.edge.litertlm.Backend
@@ -68,7 +69,13 @@ object LocalModelBenchmarkRunner {
             is WorkerOutcome.Success -> offOutcome.measurement
             is WorkerOutcome.Failure -> throw IllegalStateException(offOutcome.message)
         }
-        val mtpSupported = offOutcome.mtpSupported
+        // MTP is never used on the CPU (LocalMtpResolver.usedOn): no MTP-on run, nothing stored for Automatic.
+        val mtpSkippedReason = if (offOutcome.mtpSupported && !LocalMtpResolver.usedOn(backend)) {
+            "MTP is not used on CPU, so only the MTP-off speed was measured."
+        } else {
+            null
+        }
+        val mtpSupported = offOutcome.mtpSupported && mtpSkippedReason == null
         onProgress(LocalModelBenchmarkProgress.MeasurementReady(false, off))
 
         val onOutcome = if (mtpSupported) {
@@ -119,7 +126,8 @@ object LocalModelBenchmarkRunner {
         }
 
         val result = LocalModelBenchmarkResult(
-            mtpSupported = mtpSupported,
+            mtpSupported = offOutcome.mtpSupported,
+            mtpSkippedReason = mtpSkippedReason,
             mtpOff = off,
             mtpOn = on,
             recommendMtp = recommend,

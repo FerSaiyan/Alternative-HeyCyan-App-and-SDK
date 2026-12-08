@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_voice_profile_status_none">설정되지 않음.</string>
+    <string name="settings_voice_profile_status_enrolled">%1$s에 설정됨.</string>
+    <string name="settings_voice_profile_status_model_ready">음성 모델: %1$s (설치됨)</string>
+    <string name="settings_voice_profile_status_model_missing">음성 모델 %1$s이(가) 아직 설치되지 않았습니다. 설치 전까지는 모든 목소리에 답합니다.</string>
+    <string name="settings_voice_profile_status_model_downloading">음성 모델 %1$s 다운로드 중…</string>
+    <string name="settings_voice_profile_delete_title">음성 프로필을 삭제할까요?</string>
+    <string name="settings_voice_profile_delete_body">이 휴대폰에서 녹음한 문장과 음성 템플릿이 삭제됩니다.</string>
+    <string name="settings_voice_profile_delete_confirm">삭제</string>
+</resources>

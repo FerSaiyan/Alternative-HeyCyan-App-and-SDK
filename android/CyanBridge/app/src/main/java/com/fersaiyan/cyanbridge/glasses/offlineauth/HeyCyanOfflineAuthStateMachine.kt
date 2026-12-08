@@ -80,6 +80,10 @@ class HeyCyanOfflineAuthStateMachine(
     /** Observed gate facts for diagnostics (null until the matching step runs). */
     var lastCapabilityByte: Int? = null
         private set
+
+    /** Control-layout id from the same capability reply (for the controls guide), null when not reported. */
+    var lastLayoutId: Int? = null
+        private set
     var deviceAuthOk: Boolean? = null
         private set
     var bindOk: Boolean? = null
@@ -92,6 +96,7 @@ class HeyCyanOfflineAuthStateMachine(
     suspend fun unlock(): OfflineUnlockResult {
         _steps.clear()
         lastCapabilityByte = null
+        lastLayoutId = null
         deviceAuthOk = null
         bindOk = null
         if (!transport.isConnected()) {
@@ -116,6 +121,7 @@ class HeyCyanOfflineAuthStateMachine(
                 return OfflineUnlockResult.TRANSPORT_ERROR
             }
         lastCapabilityByte = capByte
+        lastLayoutId = HeyCyanAuthProtocol.layoutIdOf(capResp.payload)
         val requirement = HeyCyanAuthProtocol.parseCapability(capByte)
         log("capability=0x%02X authReq=%b bindReq=%b".format(capByte, requirement.deviceAuthRequired, requirement.bindRequired))
         if (!requirement.anyRequired) {

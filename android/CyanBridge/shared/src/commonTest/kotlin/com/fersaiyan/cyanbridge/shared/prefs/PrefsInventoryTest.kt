@@ -47,6 +47,9 @@ class PrefsInventoryTest {
         cyanbridge_prefs/local_first_migration_done BOOLEAN false
         cyanbridge_prefs/live_voice_tip_shown BOOLEAN false
         cyanbridge_prefs/no_local_model_dialog_shown BOOLEAN false
+        cyanbridge_prefs/free_cloud_offer_day STRING ""
+        cyanbridge_prefs/free_cloud_offer_pending STRING ""
+        cyanbridge_prefs/free_cloud_limit_day STRING ""
         cyanbridge_prefs/media_sync_flow STRING null
         cyanbridge_onboarding/welcome_done BOOLEAN false
         appearance_settings/theme_mode STRING "SYSTEM" ios=cyanbridge_appearance/theme_mode
@@ -85,10 +88,13 @@ class PrefsInventoryTest {
         device_profile/override_* STRING null
         device_profile/server_ticket_auth_enabled BOOLEAN true
         device_profile/server_ticket_* STRING null
+        device_profile/tunebuds_project_id_* STRING null
         device_profile/server_auth_device_token STRING ""
         device_profile/aqc_mode_* BOOLEAN false
         device_profile/hotspot_preferred_* BOOLEAN false
+        device_profile/hotspot_join_approved_* BOOLEAN false
         device_profile/fw_offer_snooze_* LONG 0
+        device_profile/controls_guide_offered_* BOOLEAN false
         device_profile/fw_update_awaiting_reconnect STRING ""
         version_check/last_version_check_time LONG 0
         version_check/reminded_version STRING ""
@@ -132,6 +138,15 @@ class PrefsInventoryTest {
         question_routing/answer_only_my_voice BOOLEAN true
         question_routing/speaker_npu_broken_build INT -1
         question_routing/speaker_gpu_broken_build INT -1
+        question_routing/latency_experiments BOOLEAN true
+        question_routing/keep_ai_ready BOOLEAN true
+        question_routing/gpu_mtp BOOLEAN false
+        question_routing/hybrid_vision BOOLEAN false
+        question_routing/adreno_weight_cache BOOLEAN true
+        question_routing/photo_at_speech_end BOOLEAN false
+        question_routing/weak_phone_choice STRING ""
+        question_routing/weak_phone_choice_source STRING ""
+        question_routing/weak_phone_pending STRING ""
         local_agent_prefs/provider_type STRING null
         local_agent_prefs/glasses_assistant_mode STRING "CUSTOM_AI_PROVIDER" ios=cyanbridge_ios_glasses/assistant_mode
         local_agent_prefs/require_confirmation BOOLEAN true
@@ -175,11 +190,15 @@ class PrefsInventoryTest {
         local_models_registry/installed_models STRING "[]"
         local_models_registry/selected_model_id STRING null
         local_models_registry/prepared_* LONG null
+        local_models_registry/fingerprint_* STRING null
+        local_models_registry/speed_probe_* STRING null
+        local_models_registry/gpu_state_restore STRING null
         parakeet_transcription/encoder_fallback STRING null
         parakeet_transcription/opening_encoder STRING null
         parakeet_transcription/processor_choice STRING null
         npu_model_fallback/broken_model STRING null
         npu_model_fallback/opening_model STRING null
+        npu_model_fallback/gpu_inference_failed STRING null
         local_model_projectors/* STRING null
         local_model_mtp_settings/*_mode STRING null
         local_model_mtp_settings/*_signature STRING null
@@ -283,6 +302,7 @@ class PrefsInventoryTest {
         meeting_capture/source STRING null
         meeting_capture/audio_path STRING null
         meeting_capture/device_class STRING null
+        meeting_capture/last_timer_sec LONG null
         media_sync_warnings/official_heycyan_warning_suppressed BOOLEAN false
         adaptive_p2p_sync_profiles/*.preferred_route STRING null
         adaptive_p2p_sync_profiles/*.preferred_warmup_ms LONG null
@@ -314,6 +334,7 @@ class PrefsInventoryTest {
         community_plugins/gemini_chatgpt_image_automation BOOLEAN false
         community_plugins/glasses_tab_shortcut_plugin STRING null
         community_plugins/native_plugin_enabled_* BOOLEAN false
+        community_plugins/keep_running_* BOOLEAN false
         community_plugins/mentra_miniapps_enabled BOOLEAN false
         visual_diary_prefs/enabled BOOLEAN false
         visual_diary_prefs/interval_minutes INT 15
@@ -360,6 +381,8 @@ class PrefsInventoryTest {
         errand_brain_prefs/cloud_model_id STRING "auto"
         errand_brain_prefs/max_history INT 200
         errand_brain_prefs/custom_prompt STRING ""
+        errand_brain_prefs/reminder_target STRING "app"
+        errand_brain_prefs/calendar_id LONG null
         hands_free_translator_prefs/enabled BOOLEAN false
         hands_free_translator_prefs/source_language STRING "en"
         hands_free_translator_prefs/target_language STRING "es"
@@ -370,6 +393,7 @@ class PrefsInventoryTest {
         hands_free_translator_prefs/max_history INT 100
         hands_free_translator_prefs/cloud_model_id STRING "auto"
         hands_free_translator_prefs/custom_prompt STRING ""
+        hands_free_translator_prefs/two_way BOOLEAN false
         live_caption_relay_prefs/enabled BOOLEAN false
         live_caption_relay_prefs/source_language STRING "en"
         live_caption_relay_prefs/target_language STRING "es"

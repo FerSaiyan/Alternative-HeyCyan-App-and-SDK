@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
@@ -77,6 +78,10 @@ class MoyoungW620Manager private constructor(context: Context) {
     private var connection: CRPBleConnection? = null
 
     val state: StateFlow<MoyoungW620State> = _state.asStateFlow()
+
+    init {
+        com.fersaiyan.cyanbridge.glasses.GlassesLinkState.follow(com.fersaiyan.cyanbridge.glasses.GlassesLinkState.Source.MOYOUNG, _state.map { it.protocolState == "CONNECTED" })
+    }
 
     @Synchronized
     fun connect(address: String, deviceName: String? = null) {

@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.plugins.handsfreetranslator
 
+import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
+import com.fersaiyan.cyanbridge.plugins.PluginSessions
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -67,6 +69,7 @@ object HandsFreeTranslatorNotificationHelper {
                     stopPi
                 ).build()
             )
+            .let { PluginSessions.decorate(it, context, NativePluginIds.HANDS_FREE_TRANSLATOR) }
             .build()
     }
 

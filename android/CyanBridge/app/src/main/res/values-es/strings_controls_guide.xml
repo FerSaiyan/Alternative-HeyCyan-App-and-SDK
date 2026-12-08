@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="controls_guide_locale">es</string>
+    <string name="controls_guide_title">Controles de las gafas</string>
+    <string name="controls_guide_offer_title">Conoce los controles de tus gafas</string>
+    <string name="controls_guide_offer_body">Un recorrido corto por los controles de todos los días: foto, IA, volumen y música.</string>
+    <string name="controls_guide_offer_start">Mostrar</string>
+    <string name="controls_guide_not_now">Ahora no</string>
+    <string name="controls_guide_back">Atrás</string>
+    <string name="controls_guide_none">Conecta tus gafas para ver qué hace cada botón.</string>
+    <string name="controls_guide_unknown">Aún no tenemos una guía para estas gafas. Estos controles básicos funcionan en la mayoría.</string>
+    <string name="controls_guide_read_all">Leer todo en voz alta</string>
+    <string name="controls_guide_read_aloud">Leer en voz alta</string>
+    <string name="controls_guide_stop_reading">Dejar de leer</string>
+    <string name="controls_guide_may_differ">Esta guía puede variar un poco en tus gafas. Prueba cada control.</string>
+    <string name="controls_guide_loading">Cargando la guía…</string>
+    <string name="controls_guide_tour_title">Controles de todos los días</string>
+    <string name="controls_guide_tour_step">%1$d de %2$d</string>
+    <string name="controls_guide_previous">Anterior</string>
+    <string name="controls_guide_next">Siguiente</string>
+    <string name="controls_guide_see_all">Ver todos los controles</string>
+</resources>

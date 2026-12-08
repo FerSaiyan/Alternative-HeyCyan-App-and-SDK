@@ -203,6 +203,7 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
         announcementTts?.shutdown()
         announcementTts = null
         if (wakeLock.isHeld) wakeLock.release()
+        leaveSharedNotification()
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -290,14 +291,17 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
             .build()
 
         return runCatching {
+            // During a glasses session Live updates the glasses notification instead of adding its own.
+            val notificationId = com.fersaiyan.cyanbridge.glasses.SharedForegroundNotification.idFor(SHARED_NAME, NOTIFICATION_ID)
             ServiceCompat.startForeground(
-                this, NOTIFICATION_ID, notification,
+                this, notificationId, notification,
                 when {
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
                     else -> 0
                 }
             )
+            com.fersaiyan.cyanbridge.glasses.SharedForegroundNotification.onForeground(SHARED_NAME, notificationId)
         }.onFailure { Log.e(TAG, "Unable to start live foreground service", it) }.isSuccess
     }
 
@@ -322,9 +326,19 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
         isListening = false
         if (wakeLock.isHeld) wakeLock.release()
         stopForeground(STOP_FOREGROUND_REMOVE)
+        leaveSharedNotification()
         stopSelf()
         // Clear stored image path after stop so a restart does not resend stale file
         // The file itself remains in cache for debugging but is not reused.
+    }
+
+    /** The glasses service, when it still runs, shows its own text again in the notification Live used. */
+    private fun leaveSharedNotification() {
+        val glasses = com.fersaiyan.cyanbridge.glasses.GlassesConnectionService
+        if (SHARED_NAME !in com.fersaiyan.cyanbridge.glasses.SharedForegroundNotification.holders()) return
+        if (glasses.SERVICE in com.fersaiyan.cyanbridge.glasses.SharedForegroundNotification.onStopped(SHARED_NAME)) {
+            glasses.refreshNotification(this)
+        }
     }
 
     private fun registerHardwareButton() {
@@ -582,6 +596,7 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
         private const val TAG = "GeminiLiveService"
         private const val CHANNEL_ID = "gemini_live"
         private const val NOTIFICATION_ID = 7044
+        private const val SHARED_NAME = "live"
         private const val MAX_WORK_DURATION_MS = 15L * 60L * 1000L
         /** Gemini speaks a goodbye / hand-over line before Live ends; never wait longer than this. */
         private const val END_AFTER_REPLY_TIMEOUT_MS = 8_000L

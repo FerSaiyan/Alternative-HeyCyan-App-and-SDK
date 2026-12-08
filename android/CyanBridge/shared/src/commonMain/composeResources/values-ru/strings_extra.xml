@@ -351,7 +351,7 @@
     <string name="live_tip_body">На вопросы ваших очков отвечает ИИ-модель на этом телефоне. Чтобы поговорить с Gemini Live, просто скажите очкам «Запусти Live» или «Включи режим Live», и ассистент запустит его. Ещё можно нажать «Запустить Gemini Live сейчас» на экране «Очки».</string>
     <string name="live_tip_ok">Понятно</string>
     <string name="no_local_model_title">Локальная модель не скачана</string>
-    <string name="no_local_model_body">Выбраны локальные модели, но ни одна модель ещё не скачана. Скачайте модель (около %1$s ГБ), чтобы отвечать на вопросы на телефоне, или запустите Gemini Live с панели.</string>
+    <string name="no_local_model_body">Выбраны локальные модели, но ни одна модель ещё не скачана. Скачайте модель (около %1$s ГБ), чтобы отвечать на вопросы на телефоне. А пока у вас 10 бесплатных облачных ответов в день.</string>
     <string name="no_local_model_download">Скачать рекомендуемую модель</string>
     <string name="no_local_model_start_live">Запустить Gemini Live</string>
     <string name="no_local_model_later">Позже</string>
@@ -469,6 +469,7 @@
     <string name="settings_voice_profile_delete">Удалить голосовой профиль</string>
     <string name="settings_voice_model_download">Скачать голосовую модель (%1$s)</string>
     <string name="settings_voice_filter_desc">На вопросы другими голосами ответа не будет.</string>
+    <string name="settings_voice_filter_unfiltered">Вопросы для Tasker или ассистента телефона не проверяются.</string>
     <string name="settings_voice_filter">Отвечать только на мой голос</string>
     <string name="voice_enroll_agree_record">Согласиться и записать</string>
     <string name="voice_enroll_title">Научите CyanBridge узнавать ваш голос</string>

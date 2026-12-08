@@ -155,6 +155,7 @@ object GlassesManagerGating {
         GlassesDashboardAction.OpenExternalImageAutomationDiagnostics,
         GlassesDashboardAction.StartGeminiLive,
         GlassesDashboardAction.ToggleAdvanced,
+        GlassesDashboardAction.OpenControlsGuide,
         GlassesDashboardAction.StartAgent,
         GlassesDashboardAction.StopAgent,
         GlassesDashboardAction.RunAgentDemo,

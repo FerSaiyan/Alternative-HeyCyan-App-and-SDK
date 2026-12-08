@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="controls_guide_locale">ru</string>
+    <string name="controls_guide_title">Управление очками</string>
+    <string name="controls_guide_offer_title">Узнайте, как управлять очками</string>
+    <string name="controls_guide_offer_body">Короткий обзор действий на каждый день: фото, ИИ, громкость и музыка.</string>
+    <string name="controls_guide_offer_start">Показать</string>
+    <string name="controls_guide_not_now">Не сейчас</string>
+    <string name="controls_guide_back">Назад</string>
+    <string name="controls_guide_none">Подключите очки, чтобы узнать, что делают их кнопки.</string>
+    <string name="controls_guide_unknown">Для этих очков пока нет руководства. Эти основы подходят для большинства очков.</string>
+    <string name="controls_guide_read_all">Прочитать всё вслух</string>
+    <string name="controls_guide_read_aloud">Прочитать вслух</string>
+    <string name="controls_guide_stop_reading">Остановить чтение</string>
+    <string name="controls_guide_may_differ">На ваших очках управление может немного отличаться. Попробуйте каждое действие.</string>
+    <string name="controls_guide_loading">Загрузка руководства…</string>
+    <string name="controls_guide_tour_title">Действия на каждый день</string>
+    <string name="controls_guide_tour_step">%1$d из %2$d</string>
+    <string name="controls_guide_previous">Назад</string>
+    <string name="controls_guide_next">Далее</string>
+    <string name="controls_guide_see_all">Все действия</string>
+</resources>

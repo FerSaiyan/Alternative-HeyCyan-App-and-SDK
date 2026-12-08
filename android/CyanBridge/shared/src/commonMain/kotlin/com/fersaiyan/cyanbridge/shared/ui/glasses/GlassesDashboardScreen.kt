@@ -877,6 +877,13 @@ private fun CoreGlassesControls(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+        if (state.showHeyCyanControls && state.controlsGuideAvailable) {
+            ActionButton(
+                label = stringResource(Res.string.dashboard_controls_guide),
+                onClick = { onAction(GlassesDashboardAction.OpenControlsGuide) },
+                modifier = Modifier.fillMaxWidth().testTag("dashboard_controls_guide"),
+            )
+        }
         if (state.livePreview.isAvailable) {
             Spacer(Modifier.height(8.dp))
             SectionTitle(

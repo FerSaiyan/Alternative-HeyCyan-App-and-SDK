@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Spoken replies to SMART plugin voice commands (PluginVoiceCommands). -->
+<resources>
+    <string name="plugin_voice_name_walk">Walking Aid</string>
+    <string name="plugin_voice_name_captions">Captions</string>
+    <string name="plugin_voice_name_translate">Translator</string>
+    <string name="plugin_voice_name_notes">Meeting notes</string>
+    <string name="plugin_voice_name_errand">Remind Me</string>
+    <string name="plugin_voice_started">%1$s: on.</string>
+    <string name="plugin_voice_stopped">%1$s: off.</string>
+    <string name="plugin_voice_already_on">%1$s is already on.</string>
+    <string name="plugin_voice_turn_on_first">Turn on %1$s in Plugins first.</string>
+    <string name="plugin_voice_unsupported">%1$s doesn\'t work with these glasses.</string>
+    <string name="plugin_voice_needs_mic">Open CyanBridge and allow the microphone for %1$s.</string>
+    <string name="plugin_voice_finish_setup">Open %1$s in CyanBridge once to finish its setup.</string>
+    <string name="plugin_voice_failed">Sorry, %1$s didn\'t start.</string>
+    <string name="plugin_voice_no_task">I didn\'t catch the task. Please say it again.</string>
+    <string name="plugin_voice_notes_summary">Making your meeting notes.</string>
+    <string name="plugin_voice_task_added">Added to your list: %1$s.</string>
+    <string name="plugin_voice_reminder_set">Reminder set: %1$s.</string>
+    <string name="plugin_remind_me_name">Remind Me</string>
+    <string name="plugin_remind_me_description">Alarms, timers, reminders and to-dos from your glasses questions. Alarms and timers go to your Clock app; no Tasker needed.</string>
+    <string name="plugin_remind_me_help">In a glasses question, say a to-do, “remind me at 6 pm to…”, “wake me up at 7” or “start a 10-minute timer”. Alarms and timers go to your Clock app; reminders are spoken on the glasses or added to your calendar.</string>
+    <string name="plugin_remind_me_list_title">Your list</string>
+    <string name="plugin_remind_me_list_empty">Nothing yet. Ask your glasses: “remind me to buy milk.”</string>
+    <string name="plugin_remind_me_list_reminder">%1$s · %2$s</string>
+    <string name="plugin_remind_me_delete">Delete</string>
+    <string name="plugin_remind_me_channel_description">Reminders you asked for in a glasses question</string>
+    <string name="plugin_remind_me_spoken_reminder">Reminder: %1$s.</string>
+    <string name="plugin_keep_running_label">Keep running until I stop it</string>
+    <string name="plugin_keep_running_on_hint">On: it runs until you stop it (Stop in the notification, or say “stop”).</string>
+    <string name="plugin_keep_running_off_hint">Off: it stops by itself after %1$d minutes.</string>
+    <string name="plugin_session_stops_at">Stops at %1$s</string>
+    <string name="plugin_session_until_stopped">Runs until you stop it</string>
+    <string name="plugin_session_auto_stopped">%1$s stopped after %2$d minutes.</string>
+    <string name="plugin_voice_alarm_set">Alarm set for %1$s.</string>
+    <string name="plugin_voice_alarm_tap">Tap the notification on your phone to set the %1$s alarm.</string>
+    <string name="plugin_voice_timer_set">Timer set for %1$d minutes.</string>
+    <string name="plugin_voice_timer_tap">Tap the notification on your phone to start the %1$d-minute timer.</string>
+    <string name="plugin_voice_reminder_calendar">Added to your calendar: %1$s, %2$s.</string>
+    <string name="plugin_voice_reminder_at">Reminder set: %1$s, %2$s.</string>
+    <string name="plugin_remind_me_tap_alarm">Tap to set the %1$s alarm</string>
+    <string name="plugin_remind_me_tap_timer">Tap to start the timer</string>
+    <string name="plugin_remind_me_save_to">Save timed reminders to</string>
+    <string name="plugin_remind_me_target_app">CyanBridge (spoken on the glasses)</string>
+    <string name="plugin_remind_me_target_calendar">My calendar</string>
+    <string name="plugin_remind_me_no_calendar">No calendar you can add events to was found.</string>
+    <string name="plugin_remind_me_exact_label">Ring reminders exactly on time</string>
+    <string name="plugin_remind_me_exact_off">Android may delay them by a few minutes. Tap to allow “Alarms &amp; reminders”.</string>
+    <string name="plugin_remind_me_exact_on">Allowed: reminders ring on time.</string>
+    <!-- Listening plugin notification while a glasses question holds the microphone (owner 2026-12-08). -->
+    <string name="plugin_paused_for_question">Paused during a glasses question</string>
+</resources>

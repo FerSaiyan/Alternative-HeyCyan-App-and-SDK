@@ -375,6 +375,9 @@ internal class OtaCoordinator(
 
     fun onHeyCyanDisconnected() = cyanBridgeLine.onDisconnected()
 
+    /** The firmware update offer is pending, on screen, or reporting its result; it goes before other popups. */
+    internal fun isFirmwareOfferActive(): Boolean = cyanBridgeLine.isOfferActive()
+
     /** True while an update, media sync, live preview, recording, voice question or Live session uses the glasses. */
     internal fun isGlassesBusy(): Boolean =
         otaManager.isActive || otaPreparationJob?.isActive == true || otaSessionLease != null ||
@@ -393,7 +396,8 @@ internal class OtaCoordinator(
     internal fun startBluetoothOnlyUpdate(
         downloadingLabel: String,
         download: suspend () -> File?,
-        onFinished: (OtaState) -> Unit,
+        /** The final state, and for [OtaState.FAILED] where it stopped. */
+        onFinished: (OtaState, OtaFailureStage?) -> Unit,
     ): Boolean {
         if (!hasBluetooth(activity) || isGlassesBusy()) return false
         val otaLease = host.acquireExclusiveGlassesSession(GlassesSession.OTA) ?: return false
@@ -414,11 +418,11 @@ internal class OtaCoordinator(
                 val file = download()
                 withContext(Dispatchers.Main) {
                     if (file == null) {
-                        onFinished(OtaState.FAILED)
+                        onFinished(OtaState.FAILED, OtaFailureStage.DOWNLOAD)
                     } else {
                         startCombinedOtaWithLease(null, file, OtaFirmwareSource.PERSONAL_FILE, otaLease) { state ->
                             file.delete()
-                            onFinished(state)
+                            onFinished(state, if (state == OtaState.FAILED) otaManager.failureStage else null)
                         }
                     }
                 }
@@ -426,7 +430,7 @@ internal class OtaCoordinator(
                 throw e
             } catch (e: Exception) {
                 Log.e("Ota", "Bluetooth-only update preparation failed", e)
-                withContext(Dispatchers.Main) { onFinished(OtaState.FAILED) }
+                withContext(Dispatchers.Main) { onFinished(OtaState.FAILED, OtaFailureStage.DOWNLOAD) }
             } finally {
                 if (!otaManager.isActive) {
                     withContext(Dispatchers.Main) {
@@ -644,6 +648,7 @@ internal class OtaCoordinator(
             wifiFirmwareFile = wifiFile,
             bleFirmwareFile = bleFile,
             awaitFreshBleReadiness = bleReadiness::awaitFreshBleReadiness,
+            batteryRefusal = HeyCyanFirmwareBattery::refusal,
         ) {
             // Read before the manager resets a cancelled session's state.
             val finalState = otaManager.uiState.value.state

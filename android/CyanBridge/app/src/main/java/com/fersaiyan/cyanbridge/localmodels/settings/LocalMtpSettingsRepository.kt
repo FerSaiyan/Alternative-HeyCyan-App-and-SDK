@@ -25,18 +25,36 @@ data class LocalMtpBenchmarkRecord(
 
 /** Pure policy kept separate so it can be covered by ordinary JVM tests. */
 object LocalMtpResolver {
+    /**
+     * [backend]: the backend the model loads on; MTP is never used on the CPU ([usedOn]). [gpuAutoOn]: what AUTO means
+     * on a GPU engine (pref question_routing/gpu_mtp, owner question 2026-12-07: does MTP buy anything audible on the
+     * GPU, where decode is 35-41 tok/s against ~3-4 tok/s of speech, while costing 0.5-1.7 s per load?). Off: AUTO is
+     * off on the GPU whatever a cached benchmark recommends; an explicit ON still turns it on.
+     */
     fun resolve(
         mode: LocalMtpMode,
         supported: Boolean,
         cachedRecommendation: Boolean?,
+        backend: LocalComputeBackend? = null,
+        gpuAutoOn: Boolean = true,
     ): Boolean {
-        if (!supported) return false
+        if (!supported || (backend != null && !usedOn(backend))) return false
         return when (mode) {
             LocalMtpMode.OFF -> false
             LocalMtpMode.ON -> true
-            LocalMtpMode.AUTO -> cachedRecommendation ?: true
+            LocalMtpMode.AUTO -> if (backend == LocalComputeBackend.GPU && !gpuAutoOn) false else cachedRecommendation ?: true
         }
     }
+
+    /**
+     * MTP is off on a CPU engine whatever the setting. LiteRT-LM 0.20.x's MTP verifier keeps buffer-map keys that point
+     * into the KV-cache state of the conversation that ran its first verify pass; the CPU executor swaps state objects
+     * on every conversation switch, so with the system-prompt clone cache those keys dangle: some turns fail with
+     * "Cannot auto-resize tensor kv_cache_*: no dims_signature exists" (9/70 spoken questions on the emulator, 1/7 on
+     * the Fold6) and native memory grows ~19 MB per question (LiteRT-LM issue #4641). MTP also made CPU decoding no
+     * faster on the Fold6 (Device Run 2026-12-06).
+     */
+    fun usedOn(backend: LocalComputeBackend): Boolean = backend != LocalComputeBackend.CPU
 }
 
 object LocalMtpSettingsRepository {

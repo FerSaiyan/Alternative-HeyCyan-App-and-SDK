@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Spoken replies to SMART plugin voice commands (PluginVoiceCommands). -->
+<resources>
+    <string name="plugin_voice_name_walk">Gehhilfe</string>
+    <string name="plugin_voice_name_captions">Untertitel</string>
+    <string name="plugin_voice_name_translate">Übersetzer</string>
+    <string name="plugin_voice_name_notes">Besprechungsnotizen</string>
+    <string name="plugin_voice_name_errand">Erinnere mich</string>
+    <string name="plugin_voice_started">%1$s: an.</string>
+    <string name="plugin_voice_stopped">%1$s: aus.</string>
+    <string name="plugin_voice_already_on">%1$s ist schon an.</string>
+    <string name="plugin_voice_turn_on_first">Schalte zuerst %1$s unter Plugins ein.</string>
+    <string name="plugin_voice_unsupported">%1$s funktioniert mit dieser Brille nicht.</string>
+    <string name="plugin_voice_needs_mic">Öffne CyanBridge und erlaube das Mikrofon für %1$s.</string>
+    <string name="plugin_voice_finish_setup">Öffne %1$s einmal in CyanBridge, um die Einrichtung abzuschließen.</string>
+    <string name="plugin_voice_failed">Leider ist %1$s nicht gestartet.</string>
+    <string name="plugin_voice_no_task">Ich habe die Aufgabe nicht verstanden. Bitte sag sie noch einmal.</string>
+    <string name="plugin_voice_notes_summary">Ich erstelle deine Besprechungsnotizen.</string>
+    <string name="plugin_voice_task_added">Zu deiner Liste hinzugefügt: %1$s.</string>
+    <string name="plugin_voice_reminder_set">Erinnerung gesetzt: %1$s.</string>
+    <string name="plugin_remind_me_name">Erinnere mich</string>
+    <string name="plugin_remind_me_description">Wecker, Timer, Erinnerungen und Aufgaben aus deinen Fragen an die Brille. Wecker und Timer gehen an die Uhr-App; kein Tasker nötig.</string>
+    <string name="plugin_remind_me_help">Sag in einer Frage an die Brille eine Aufgabe, „erinnere mich um 18 Uhr an …“, „weck mich um 7“ oder „10-Minuten-Timer“. Wecker und Timer gehen an die Uhr-App; Erinnerungen werden auf der Brille gesprochen oder in deinen Kalender eingetragen.</string>
+    <string name="plugin_remind_me_list_title">Deine Liste</string>
+    <string name="plugin_remind_me_list_empty">Noch nichts. Frag deine Brille: „Erinnere mich, Milch zu kaufen.“</string>
+    <string name="plugin_remind_me_list_reminder">%1$s · %2$s</string>
+    <string name="plugin_remind_me_delete">Löschen</string>
+    <string name="plugin_remind_me_channel_description">Erinnerungen aus Fragen an die Brille</string>
+    <string name="plugin_remind_me_spoken_reminder">Erinnerung: %1$s.</string>
+    <string name="plugin_keep_running_label">Weiterlaufen, bis ich es stoppe</string>
+    <string name="plugin_keep_running_on_hint">An: läuft, bis du es stoppst (Stopp in der Benachrichtigung oder sag „stopp“).</string>
+    <string name="plugin_keep_running_off_hint">Aus: stoppt nach %1$d Minuten von selbst.</string>
+    <string name="plugin_session_stops_at">Stoppt um %1$s</string>
+    <string name="plugin_session_until_stopped">Läuft, bis du es stoppst</string>
+    <string name="plugin_session_auto_stopped">%1$s nach %2$d Minuten gestoppt.</string>
+    <string name="plugin_voice_alarm_set">Wecker gestellt auf %1$s.</string>
+    <string name="plugin_voice_alarm_tap">Tippe auf die Benachrichtigung am Handy, um den Wecker für %1$s zu stellen.</string>
+    <string name="plugin_voice_timer_set">Timer für %1$d Minuten gestartet.</string>
+    <string name="plugin_voice_timer_tap">Tippe auf die Benachrichtigung am Handy, um den %1$d-Minuten-Timer zu starten.</string>
+    <string name="plugin_voice_reminder_calendar">Zu deinem Kalender hinzugefügt: %1$s, %2$s.</string>
+    <string name="plugin_voice_reminder_at">Erinnerung gesetzt: %1$s, %2$s.</string>
+    <string name="plugin_remind_me_tap_alarm">Tippen, um den Wecker für %1$s zu stellen</string>
+    <string name="plugin_remind_me_tap_timer">Tippen, um den Timer zu starten</string>
+    <string name="plugin_remind_me_save_to">Erinnerungen mit Uhrzeit speichern in</string>
+    <string name="plugin_remind_me_target_app">CyanBridge (auf der Brille gesprochen)</string>
+    <string name="plugin_remind_me_target_calendar">Mein Kalender</string>
+    <string name="plugin_remind_me_no_calendar">Kein Kalender gefunden, in den Termine eingetragen werden können.</string>
+    <string name="plugin_remind_me_exact_label">Erinnerungen pünktlich auslösen</string>
+    <string name="plugin_remind_me_exact_off">Android kann sie um einige Minuten verzögern. Tippe, um „Wecker und Erinnerungen“ zu erlauben.</string>
+    <string name="plugin_remind_me_exact_on">Erlaubt: Erinnerungen kommen pünktlich.</string>
+    <string name="plugin_paused_for_question">Pausiert während einer Frage an die Brille</string>
+</resources>

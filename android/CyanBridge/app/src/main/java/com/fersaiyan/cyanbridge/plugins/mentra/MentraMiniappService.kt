@@ -64,6 +64,13 @@ class MentraMiniappService : Service() {
             onPartialText = { MentraMiniappHost.onTranscription(it, isFinal = false, language = languageTag) },
             onFinalText = { MentraMiniappHost.onTranscription(it, isFinal = true, language = languageTag) },
             onError = { Log.w(TAG, it) },
+            // Paused during a glasses question (PluginQuestionPause): the notification says so until it resumes.
+            onPauseChanged = { paused ->
+                runCatching {
+                    (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                        .notify(NOTIFICATION_ID, notification(this, paused))
+                }
+            },
         )
         recognizer = if (created.start()) created else null
     }
@@ -115,7 +122,7 @@ class MentraMiniappService : Service() {
             )
         }
 
-        private fun notification(context: Context): Notification {
+        private fun notification(context: Context, paused: Boolean = false): Notification {
             val open = PendingIntent.getActivity(
                 context, 0, Intent(context, MainActivity::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -127,7 +134,9 @@ class MentraMiniappService : Service() {
             return NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(context.getString(R.string.mentra_miniapps_title))
-                .setContentText(context.getString(R.string.mentra_miniapps_listening))
+                .setContentText(
+                    context.getString(if (paused) R.string.plugin_paused_for_question else R.string.mentra_miniapps_listening),
+                )
                 .setContentIntent(open)
                 .addAction(0, context.getString(R.string.mentra_miniapps_stop_all), stopAll)
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)

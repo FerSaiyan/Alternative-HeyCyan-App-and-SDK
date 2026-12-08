@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Free cloud questions offer (FreeCloudOffer) and the relay limit line (RelayErrorLocalizer). -->
+    <string name="free_cloud_offer_title">Mehr Fragen kostenlos beantworten</string>
+    <string name="free_cloud_offer_body">Du hast %1$d kostenlose Cloud-Antworten pro Tag. Um weiter kostenlos zu fragen, lade ein Modell herunter, das auf deinem Telefon antwortet, oder starte die 30-tägige kostenlose Testphase.</string>
+    <string name="free_cloud_offer_body_limit">Du hast die %1$d kostenlosen Cloud-Antworten für heute verbraucht. Lade ein Modell herunter, das kostenlos auf deinem Telefon antwortet, oder starte die 30-tägige kostenlose Testphase.</string>
+    <string name="free_cloud_offer_gemma">Gemma 4 E2B herunterladen (empfohlen, %1$s GB)</string>
+    <string name="free_cloud_offer_qwen">Qwen 0.8B herunterladen (kleiner, %1$s GB)</string>
+    <string name="free_cloud_offer_trial">30-tägige kostenlose Testphase starten</string>
+    <string name="free_cloud_offer_later">Später</string>
+    <string name="relay_free_cloud_daily_limit">Du hast die %1$d kostenlosen Cloud-Antworten für heute verbraucht. Lade in CyanBridge ein lokales Modell herunter, um weiter kostenlos zu fragen, oder starte die kostenlose Testphase.</string>
+</resources>

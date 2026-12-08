@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dashboard_controls_guide">What does this button do?</string>
+    <string name="settings_glasses_controls">Glasses controls</string>
+    <string name="settings_glasses_controls_description">What each button and touch gesture does on your glasses.</string>
+</resources>

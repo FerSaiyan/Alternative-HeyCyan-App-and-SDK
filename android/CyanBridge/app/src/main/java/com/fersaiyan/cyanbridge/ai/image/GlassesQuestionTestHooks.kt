@@ -17,6 +17,26 @@ object GlassesQuestionTestHooks {
 
     val questionAudioActive: Boolean get() = BuildConfig.DEBUG && questionAudio != null
 
+    /**
+     * While set, supplies 16 kHz mono PCM16 samples that the real capture loop (endpoint, early start, scoring while
+     * recording) reads in real time instead of the microphone, followed by silence; null means "nobody spoke".
+     * No session, route, beep or cue (latency benches).
+     */
+    @Volatile var pacedQuestionAudio: (() -> ShortArray?)? = null
+
+    val pacedQuestionAudioActive: Boolean get() = BuildConfig.DEBUG && pacedQuestionAudio != null
+
+    /**
+     * While set, a listening plugin's microphone chunk (PluginSpeechSource: Live Captions, Translator on Local Models)
+     * is overwritten with the next fixture samples after each read. The real microphone is still opened, paced and
+     * released, so pause/resume around glasses questions is exercised as on a phone (release-check tests).
+     */
+    @Volatile var pluginMicFrames: ((frame: ShortArray, count: Int) -> Unit)? = null
+
+    fun fillPluginMicFrame(frame: ShortArray, count: Int) {
+        if (BuildConfig.DEBUG) pluginMicFrames?.invoke(frame, count)
+    }
+
     /** Supplies a JPEG in place of a glasses photo capture. */
     @Volatile var photo: (() -> File?)? = null
 
@@ -49,7 +69,9 @@ object GlassesQuestionTestHooks {
 
     fun reset() {
         questionAudio = null
+        pacedQuestionAudio = null
         photo = null
+        pluginMicFrames = null
         events = null
         webResultsOnly = false
     }

@@ -23,6 +23,7 @@ import com.fersaiyan.cyanbridge.shared.ai.GlassesAssistantRoute
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantQuestionRouting
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenQuestionFlow
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenQuestionSettings
+import com.fersaiyan.cyanbridge.shared.prefs.get
 import com.fersaiyan.cyanbridge.shared.settings.AgentProviderType
 import com.fersaiyan.cyanbridge.shared.settings.QuestionRoutingMode
 import com.fersaiyan.cyanbridge.tasker.TaskerIntegrationManager
@@ -219,7 +220,7 @@ internal class VoiceQuestionFlow(
                                     )
                                 } else {
                                     val modelOverride = if (selectedProvider == AgentProviderType.PRO_SUBSCRIPTION) {
-                                        ProSubscriptionAiPrefs.getQuestionsModel(context)
+                                        ProSubscriptionAiPrefs.questionsModelForRequest(context)
                                     } else {
                                         null
                                     }
@@ -399,6 +400,10 @@ internal class VoiceQuestionFlow(
         }
         foreground.begin("Listening for question")
         val provider = spokenQuestionProvider()
+        // Not while free cloud chosen (weak-phone screen or Settings) defers the model's load (FreeCloudLoadDeferral).
+        if (provider == AgentProviderType.LOCAL_AGENT && LatencyExperiments.enabled(context) &&
+            !com.fersaiyan.cyanbridge.ai.router.FreeCloudRoute.loadDeferred(context)
+        ) primeAfterLoad()
         val ports = AndroidSpokenQuestionPorts(
             env = env,
             provider = provider,
@@ -417,6 +422,10 @@ internal class VoiceQuestionFlow(
             actions = ports,
             speech = ports,
             events = GlassesQuestionTestHooks::emit,
+            settings = SpokenQuestionSettings(
+                earlyStart = LatencyExperiments.enabled(context),
+                photoAtSpeechEnd = com.fersaiyan.cyanbridge.shared.prefs.AssistantPrefs.QuestionRouting.photoAtSpeechEnd[context],
+            ),
         )
         env.scope.launch {
             try {
@@ -424,6 +433,22 @@ internal class VoiceQuestionFlow(
             } finally {
                 if (decideOnceInProgress.compareAndSet(true, false)) foreground.finish()
             }
+        }
+    }
+
+    /**
+     * LatencyExperiments (test flag): nothing primes the spoken questions' system turn after a model load, so the first
+     * question after it prefilled it itself. Waits for the load the question's foreground service started at the press
+     * (or loads), then primes in the background, queued after the audio warm-up. Voice questions only: a photo question
+     * prefills the system turn with its photo (prepareFirstPart), and a prime first delayed that by 5 s on the CPU.
+     */
+    private fun primeAfterLoad() {
+        env.scope.launch(Dispatchers.IO) {
+            runCatching {
+                val provider = com.fersaiyan.cyanbridge.localmodels.provider.LocalModelsProvider()
+                provider.prepareSelectedModel(context) ?: return@runCatching
+                provider.primeSpokenSystemTurn(context, providers.spokenDecisionSystemTurn())
+            }.onFailure { Log.w("AIHijack", "System turn not primed after load: ${it.message}") }
         }
     }
 

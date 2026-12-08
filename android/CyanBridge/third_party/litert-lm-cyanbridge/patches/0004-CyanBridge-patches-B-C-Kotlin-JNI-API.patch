@@ -1,0 +1,453 @@
+From 9486830746b2400857e1abfefa1a7cf87f9752ee Mon Sep 17 00:00:00 2001
+From: FerSaiyan <fernandotezuka@usp.br>
+Date: Mon, 7 Dec 2026 11:44:50 -0300
+Subject: [PATCH 4/6] CyanBridge patches B+C: Kotlin/JNI API
+
+Patch B (lazy vision): ConversationConfig.visionEnabled and
+SessionConfig.visionEnabled (Boolean?, null = stock behaviour: load the vision
+executor at creation when the engine has a vision backend; false = do not, the
+first image loads it). Engine.releaseVisionExecutor(): Boolean and
+Engine.isVisionExecutorLoaded(): Boolean.
+
+Patch C (GPU weight cache): EngineConfig.gpuWeightConfig =
+GpuWeightConfig(convertWeightsOnGpu: Boolean?, cacheCompiledShadersOnly:
+Boolean?), null = runtime defaults. convertWeightsOnGpu reaches the LLM
+(AdvancedSettings) and the vision/audio GPU executors (new
+ExecutorSettingsBase::SetConvertWeightsOnGpu, read by SetCommonGpuOptions).
+---
+ .../com/google/ai/edge/litertlm/Benchmark.kt  |  1 +
+ .../com/google/ai/edge/litertlm/Config.kt     | 27 ++++++
+ .../com/google/ai/edge/litertlm/Engine.kt     | 33 +++++++
+ .../google/ai/edge/litertlm/LiteRtLmJni.kt    | 26 ++++++
+ .../google/ai/edge/litertlm/jni/litertlm.cc   | 92 ++++++++++++++++++-
+ runtime/executor/executor_settings_base.h     | 13 +++
+ .../litert_compiled_model_executor_utils.cc   |  4 +-
+ 7 files changed, 190 insertions(+), 6 deletions(-)
+
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/Benchmark.kt b/kotlin/java/com/google/ai/edge/litertlm/Benchmark.kt
+index 5de13217..ed52ccdf 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/Benchmark.kt
++++ b/kotlin/java/com/google/ai/edge/litertlm/Benchmark.kt
+@@ -168,6 +168,7 @@ fun benchmark(
+         null, // enableSpeculativeDecoding
+         null, // speculativeDecodingMode
+         null, // speculativeLenience
++        null, // enableVision (CyanBridge patch B)
+       )
+ 
+     Conversation(conversationHandle).use { conversation ->
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/Config.kt b/kotlin/java/com/google/ai/edge/litertlm/Config.kt
+index a231b35b..7e8c0f58 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/Config.kt
++++ b/kotlin/java/com/google/ai/edge/litertlm/Config.kt
+@@ -204,6 +204,8 @@ enum class ActivationDataType(val value: Int) {
+  *   [SpeculativeDecodingMode.OFF]). [SpeculativeDecodingMode.ON] and
+  *   [SpeculativeDecodingMode.ADAPTIVE] load the drafter when the engine is initialized. If set, it
+  *   takes precedence over the deprecated [ExperimentalFlags.enableSpeculativeDecoding].
++ * @property gpuWeightConfig CyanBridge patch C: GPU weight conversion and GPU cache settings. When
++ *   `null`, use the runtime defaults.
+  */
+ data class EngineConfig
+ @JvmOverloads
+@@ -217,6 +219,7 @@ constructor(
+   val cacheDir: String? = null,
+   val activationDataType: ActivationDataType? = null,
+   val speculativeDecodingConfig: SpeculativeDecodingConfig? = null,
++  val gpuWeightConfig: GpuWeightConfig? = null,
+ ) {
+   init {
+     require(maxNumTokens == null || maxNumTokens > 0) {
+@@ -228,6 +231,21 @@ constructor(
+   }
+ }
+ 
++/**
++ * CyanBridge patch C: GPU weight conversion and GPU cache settings of an [Engine]. Fields left
++ * `null` use the runtime defaults. Only executors on the GPU backend read them.
++ *
++ * @property convertWeightsOnGpu Whether the GPU executors (LLM, vision, audio) convert the weights
++ *   to the GPU layout on the GPU (LiteRT `GpuOptions.convertWeightsOnGpu`). Runtime default: `true`.
++ *   With `true`, some GPU delegates (e.g. OpenCL on Adreno) do not write a weight cache to
++ *   [EngineConfig.cacheDir]; `false` converts on the CPU and lets them write and reuse one.
++ * @property cacheCompiledShadersOnly Whether the LLM GPU executor caches only the compiled shaders
++ *   instead of the full GPU graph info. Runtime default: `false`.
++ */
++data class GpuWeightConfig
++@JvmOverloads
++constructor(val convertWeightsOnGpu: Boolean? = null, val cacheCompiledShadersOnly: Boolean? = null)
++
+ /**
+  * Configuration for a LiteRT-LM [Conversation].
+  *
+@@ -271,6 +289,10 @@ constructor(
+  * @property speculativeDecodingConfig The speculative decoding configuration for this conversation,
+  *   which overrides [EngineConfig.speculativeDecodingConfig]. Fields left `null` inherit the
+  *   engine's values. Its mode takes precedence over the deprecated [enableSpeculativeDecoding].
++ * @property visionEnabled CyanBridge patch B: whether creating this conversation loads the vision
++ *   executor. `null` (default): yes, if [EngineConfig.visionBackend] is set (stock behaviour).
++ *   `false`: text/audio conversations skip it; if an image is sent anyway, the first image loads
++ *   it. See also [Engine.releaseVisionExecutor].
+  */
+ data class ConversationConfig
+ @JvmOverloads
+@@ -291,6 +313,7 @@ constructor(
+   val enableSpeculativeDecoding: Boolean? = null,
+   val chatTemplate: String? = null,
+   val speculativeDecodingConfig: SpeculativeDecodingConfig? = null,
++  val visionEnabled: Boolean? = null,
+ ) {
+   init {
+     require(maxOutputToken == null || maxOutputToken > 0) {
+@@ -347,6 +370,9 @@ data class LoraConfig(val loraPath: String? = null, val audioLoraPath: String? =
+  * @property speculativeDecodingConfig The speculative decoding configuration for this session,
+  *   which overrides [EngineConfig.speculativeDecodingConfig]. Fields left `null` inherit the
+  *   engine's values. Its mode takes precedence over the deprecated [enableSpeculativeDecoding].
++ * @property visionEnabled CyanBridge patch B: whether creating this session loads the vision
++ *   executor. `null` (default): yes, if [EngineConfig.visionBackend] is set. `false`: the first
++ *   image input loads it.
+  */
+ data class SessionConfig
+ @JvmOverloads
+@@ -356,6 +382,7 @@ constructor(
+   @Deprecated("Use speculativeDecodingConfig (mode ON or OFF) instead.")
+   val enableSpeculativeDecoding: Boolean? = null,
+   val speculativeDecodingConfig: SpeculativeDecodingConfig? = null,
++  val visionEnabled: Boolean? = null,
+ )
+ 
+ /**
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/Engine.kt b/kotlin/java/com/google/ai/edge/litertlm/Engine.kt
+index b244af92..9979b2b3 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/Engine.kt
++++ b/kotlin/java/com/google/ai/edge/litertlm/Engine.kt
+@@ -103,6 +103,8 @@ class Engine(val engineConfig: EngineConfig) : AutoCloseable {
+           @OptIn(ExperimentalApi::class) ExperimentalFlags.useHwMaskingForNpu,
+           @OptIn(ExperimentalApi::class) ExperimentalFlags.useHwCacheUpdateForNpu,
+           @OptIn(ExperimentalApi::class) ExperimentalFlags.useHwPleForNpu,
++          engineConfig.gpuWeightConfig?.convertWeightsOnGpu,
++          engineConfig.gpuWeightConfig?.cacheCompiledShadersOnly,
+         )
+     }
+   }
+@@ -183,6 +185,7 @@ class Engine(val engineConfig: EngineConfig) : AutoCloseable {
+           conversationConfig.enableSpeculativeDecoding,
+           conversationConfig.speculativeDecodingConfig?.mode?.value,
+           conversationConfig.speculativeDecodingConfig?.lenience,
++          conversationConfig.visionEnabled,
+         ),
+         toolManager,
+         conversationConfig.automaticToolCalling,
+@@ -214,11 +217,41 @@ class Engine(val engineConfig: EngineConfig) : AutoCloseable {
+           sessionConfig.enableSpeculativeDecoding,
+           sessionConfig.speculativeDecodingConfig?.mode?.value,
+           sessionConfig.speculativeDecodingConfig?.lenience,
++          sessionConfig.visionEnabled,
+         )
+       )
+     }
+   }
+ 
++  /**
++   * CyanBridge patch B: releases the vision executor (the vision encoder and adapter, with their
++   * CPU/GPU memory) to save memory while the engine stays loaded. Conversations and sessions keep
++   * working; the next image input loads the vision executor again (taking the vision init time).
++   * Waits for a running image encode to finish. Call it, e.g., under memory pressure.
++   *
++   * @return `true` if the vision executor was loaded and is now released.
++   * @throws IllegalStateException if the engine is not initialized.
++   */
++  fun releaseVisionExecutor(): Boolean {
++    synchronized(lock) {
++      checkInitialized()
++      return LiteRtLmJni.nativeReleaseVisionExecutor(handle!!)
++    }
++  }
++
++  /**
++   * CyanBridge patch B: returns whether the vision executor is loaded (it is loaded by a
++   * conversation or session with vision enabled, or by the first image input).
++   *
++   * @throws IllegalStateException if the engine is not initialized.
++   */
++  fun isVisionExecutorLoaded(): Boolean {
++    synchronized(lock) {
++      checkInitialized()
++      return LiteRtLmJni.nativeIsVisionExecutorLoaded(handle!!)
++    }
++  }
++
+   /** Throws [IllegalStateException] if the engine is not initialized. */
+   private fun checkInitialized() {
+     check(isInitialized()) { "Engine is not initialized." }
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/LiteRtLmJni.kt b/kotlin/java/com/google/ai/edge/litertlm/LiteRtLmJni.kt
+index 4e02e647..b6133f7e 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/LiteRtLmJni.kt
++++ b/kotlin/java/com/google/ai/edge/litertlm/LiteRtLmJni.kt
+@@ -62,6 +62,10 @@ internal object LiteRtLmJni {
+    * @param useHwMaskingForNpu Whether to use handwritten masking for NPU.
+    * @param useHwCacheUpdateForNpu Whether to use handwritten KV-cache update for NPU.
+    * @param useHwPleForNpu Whether to use handwritten PLE for NPU.
++   * @param convertWeightsOnGpu CyanBridge patch C: whether GPU executors convert the weights on the
++   *   GPU. When null, use the engine's default (true).
++   * @param gpuCacheCompiledShadersOnly CyanBridge patch C: whether the LLM GPU executor caches only
++   *   the compiled shaders. When null, use the engine's default (false).
+    * @return A pointer to the native engine instance.
+    */
+   external fun nativeCreateEngine(
+@@ -89,8 +93,24 @@ internal object LiteRtLmJni {
+     useHwMaskingForNpu: Boolean? = null,
+     useHwCacheUpdateForNpu: Boolean? = null,
+     useHwPleForNpu: Boolean? = null,
++    convertWeightsOnGpu: Boolean? = null,
++    gpuCacheCompiledShadersOnly: Boolean? = null,
+   ): Long
+ 
++  /**
++   * CyanBridge patch B: releases the engine's vision executor. Returns whether it was loaded.
++   *
++   * @param enginePointer A pointer to the native engine instance.
++   */
++  external fun nativeReleaseVisionExecutor(enginePointer: Long): Boolean
++
++  /**
++   * CyanBridge patch B: returns whether the engine's vision executor is loaded.
++   *
++   * @param enginePointer A pointer to the native engine instance.
++   */
++  external fun nativeIsVisionExecutorLoaded(enginePointer: Long): Boolean
++
+   /**
+    * Creates a new LiteRT-LM engine for benchmarking.
+    *
+@@ -166,6 +186,8 @@ internal object LiteRtLmJni {
+    *   decoding config, or null to inherit the engine's.
+    * @param speculativeLenience The lenience of the session's speculative decoding config, or null
+    *   to inherit the engine's.
++   * @param enableVision CyanBridge patch B: whether the session loads the vision executor when it
++   *   is created. Null: yes if the engine has a vision backend.
+    * @return A pointer to the native session instance.
+    */
+   external fun nativeCreateSession(
+@@ -176,6 +198,7 @@ internal object LiteRtLmJni {
+     enableSpeculativeDecoding: Boolean?,
+     speculativeDecodingMode: Int?,
+     speculativeLenience: Float?,
++    enableVision: Boolean?,
+   ): Long
+ 
+   /**
+@@ -293,6 +316,8 @@ internal object LiteRtLmJni {
+    *   speculative decoding config, or null to inherit the engine's.
+    * @param speculativeLenience The lenience of the conversation's speculative decoding config, or
+    *   null to inherit the engine's.
++   * @param enableVision CyanBridge patch B: whether the conversation loads the vision executor
++   *   when it is created. Null: yes if the engine has a vision backend.
+    * @return A pointer to the native conversation instance.
+    */
+   external fun nativeCreateConversation(
+@@ -314,6 +339,7 @@ internal object LiteRtLmJni {
+     enableSpeculativeDecoding: Boolean?,
+     speculativeDecodingMode: Int?,
+     speculativeLenience: Float?,
++    enableVision: Boolean?,
+   ): Long
+ 
+   /**
+diff --git a/kotlin/java/com/google/ai/edge/litertlm/jni/litertlm.cc b/kotlin/java/com/google/ai/edge/litertlm/jni/litertlm.cc
+index 16f2b9af..05ec8192 100644
+--- a/kotlin/java/com/google/ai/edge/litertlm/jni/litertlm.cc
++++ b/kotlin/java/com/google/ai/edge/litertlm/jni/litertlm.cc
+@@ -599,6 +599,58 @@ void ApplyOptionalGpuUseIrModel(JNIEnv* env, jobject gpu_use_ir_model_obj,
+   }
+ }
+ 
++// CyanBridge patch C: GPU weight conversion and GPU cache settings, from the
++// optional `convert_weights_on_gpu_obj` and `cache_compiled_shaders_only_obj`
++// (boxed Booleans). Leaves `settings` unchanged when both are null.
++// convert_weights_on_gpu applies to the main, vision and audio executors;
++// cache_compiled_shaders_only to the main (LLM) executor.
++void ApplyOptionalGpuWeightSettings(JNIEnv* env,
++                                    jobject convert_weights_on_gpu_obj,
++                                    jobject cache_compiled_shaders_only_obj,
++                                    EngineSettings& settings) {
++  std::optional<bool> convert_weights_on_gpu =
++      GetOptionalBoolean(env, convert_weights_on_gpu_obj);
++  std::optional<bool> cache_compiled_shaders_only =
++      GetOptionalBoolean(env, cache_compiled_shaders_only_obj);
++  if (!convert_weights_on_gpu.has_value() &&
++      !cache_compiled_shaders_only.has_value()) {
++    return;
++  }
++  auto& main_settings = settings.GetMutableMainExecutorSettings();
++  litert::lm::AdvancedSettings advanced_settings =
++      main_settings.GetAdvancedSettings().value_or(
++          litert::lm::AdvancedSettings());
++  if (convert_weights_on_gpu.has_value()) {
++    advanced_settings.convert_weights_on_gpu = *convert_weights_on_gpu;
++    main_settings.SetConvertWeightsOnGpu(convert_weights_on_gpu);
++    if (auto& vision_settings = settings.GetMutableVisionExecutorSettings();
++        vision_settings.has_value()) {
++      vision_settings->SetConvertWeightsOnGpu(convert_weights_on_gpu);
++    }
++    if (auto& audio_settings = settings.GetMutableAudioExecutorSettings();
++        audio_settings.has_value()) {
++      audio_settings->SetConvertWeightsOnGpu(convert_weights_on_gpu);
++    }
++  }
++  if (cache_compiled_shaders_only.has_value()) {
++    advanced_settings.cache_compiled_shaders_only =
++        *cache_compiled_shaders_only;
++  }
++  main_settings.SetAdvancedSettings(advanced_settings);
++}
++
++// CyanBridge patch B: whether a new session or conversation enables vision.
++// Null (the default) keeps the stock behaviour: vision is enabled when the
++// engine has a vision backend. False skips loading the vision executor when the
++// session is created; the first image loads it then.
++bool SessionEnablesVision(JNIEnv* env, Engine* engine,
++                          jobject enable_vision_obj) {
++  if (!engine->GetEngineSettings().GetVisionExecutorSettings().has_value()) {
++    return false;
++  }
++  return GetOptionalBoolean(env, enable_vision_obj).value_or(true);
++}
++
+ std::optional<litert::lm::DataProcessorArguments> GetDataProcessorArguments(
+     JNIEnv* env, Conversation* conversation, jobject visual_token_budget_obj) {
+   std::optional<int> budget = GetOptionalInt(env, visual_token_budget_obj);
+@@ -679,7 +731,8 @@ LITERTLM_JNIEXPORT jlong JNICALL JNI_METHOD(nativeCreateEngine)(
+     jobject speculative_lenience, jobject gpu_use_ir_model,
+     jobject enable_neon_for_npu_greedy_sampling,
+     jobject use_hw_masking_for_npu, jobject use_hw_cache_update_for_npu,
+-    jobject use_hw_ple_for_npu) {
++    jobject use_hw_ple_for_npu, jobject convert_weights_on_gpu,
++    jobject gpu_cache_compiled_shaders_only) {
+   const char* model_path_chars = env->GetStringUTFChars(model_path, nullptr);
+   std::string model_path_str(model_path_chars);
+   env->ReleaseStringUTFChars(model_path, model_path_chars);
+@@ -864,6 +917,8 @@ LITERTLM_JNIEXPORT jlong JNICALL JNI_METHOD(nativeCreateEngine)(
+   }
+ 
+   ApplyOptionalGpuUseIrModel(env, gpu_use_ir_model, *settings);
++  ApplyOptionalGpuWeightSettings(env, convert_weights_on_gpu,
++                                 gpu_cache_compiled_shaders_only, *settings);
+ 
+   if (auto npu_config = settings->GetMutableMainExecutorSettings()
+                             .MutableBackendConfig<litert::lm::NpuConfig>();
+@@ -1072,11 +1127,37 @@ JNI_METHOD(nativeDeleteEngine)(JNIEnv* env, jclass thiz, jlong engine_pointer) {
+   delete reinterpret_cast<Engine*>(engine_pointer);
+ }
+ 
++// CyanBridge patch B.
++LITERTLM_JNIEXPORT jboolean JNICALL JNI_METHOD(nativeReleaseVisionExecutor)(
++    JNIEnv* env, jclass thiz, jlong engine_pointer) {
++  Engine* engine = reinterpret_cast<Engine*>(engine_pointer);
++  auto released = engine->ReleaseVisionExecutor();
++  if (!released.ok()) {
++    ThrowLiteRtLmJniException(env, "Failed to release the vision executor: " +
++                                       released.status().ToString());
++    return JNI_FALSE;
++  }
++  return *released ? JNI_TRUE : JNI_FALSE;
++}
++
++// CyanBridge patch B.
++LITERTLM_JNIEXPORT jboolean JNICALL JNI_METHOD(nativeIsVisionExecutorLoaded)(
++    JNIEnv* env, jclass thiz, jlong engine_pointer) {
++  Engine* engine = reinterpret_cast<Engine*>(engine_pointer);
++  auto loaded = engine->IsVisionExecutorLoaded();
++  if (!loaded.ok()) {
++    ThrowLiteRtLmJniException(env, "Failed to query the vision executor: " +
++                                       loaded.status().ToString());
++    return JNI_FALSE;
++  }
++  return *loaded ? JNI_TRUE : JNI_FALSE;
++}
++
+ LITERTLM_JNIEXPORT jlong JNICALL JNI_METHOD(nativeCreateSession)(
+     JNIEnv* env, jclass thiz, jlong engine_pointer, jobject sampler_config_obj,
+     jstring lora_path_str, jstring audio_lora_path_str,
+     jobject enable_speculative_decoding, jobject speculative_decoding_mode,
+-    jobject speculative_lenience) {
++    jobject speculative_lenience, jobject enable_vision) {
+   auto session_config = SessionConfig::CreateDefault();
+   if (!ApplyOptionalSpeculativeDecodingMode(env, speculative_decoding_mode,
+                                             enable_speculative_decoding,
+@@ -1121,7 +1202,7 @@ LITERTLM_JNIEXPORT jlong JNICALL JNI_METHOD(nativeCreateSession)(
+   if (engine->GetEngineSettings().GetAudioExecutorSettings().has_value()) {
+     session_config.SetAudioModalityEnabled(true);
+   }
+-  if (engine->GetEngineSettings().GetVisionExecutorSettings().has_value()) {
++  if (SessionEnablesVision(env, engine, enable_vision)) {
+     session_config.SetVisionModalityEnabled(true);
+   }
+ 
+@@ -1365,7 +1446,8 @@ LITERTLM_JNIEXPORT jlong JNICALL JNI_METHOD(nativeCreateConversation)(
+     jstring audio_lora_path_str, jboolean prefill_preface_on_init,
+     jint max_output_token, jobject thinking_config_obj,
+     jboolean enable_response_format, jobject enable_speculative_decoding,
+-    jobject speculative_decoding_mode, jobject speculative_lenience) {
++    jobject speculative_decoding_mode, jobject speculative_lenience,
++    jobject enable_vision) {
+   Engine* engine = reinterpret_cast<Engine*>(engine_pointer);
+ 
+   // Create a native SessionConfig
+@@ -1414,7 +1496,7 @@ LITERTLM_JNIEXPORT jlong JNICALL JNI_METHOD(nativeCreateConversation)(
+   if (engine->GetEngineSettings().GetAudioExecutorSettings().has_value()) {
+     session_config.SetAudioModalityEnabled(true);
+   }
+-  if (engine->GetEngineSettings().GetVisionExecutorSettings().has_value()) {
++  if (SessionEnablesVision(env, engine, enable_vision)) {
+     session_config.SetVisionModalityEnabled(true);
+   }
+ 
+diff --git a/runtime/executor/executor_settings_base.h b/runtime/executor/executor_settings_base.h
+index aec1775c..2d4a3d52 100644
+--- a/runtime/executor/executor_settings_base.h
++++ b/runtime/executor/executor_settings_base.h
+@@ -522,6 +522,17 @@ class ExecutorSettingsBase {
+   }
+   const std::optional<bool>& UseIrModel() const { return use_ir_model_; }
+ 
++  // CyanBridge patch: whether the GPU backend converts the weights on the GPU
++  // (LiteRT GpuOptions::SetConvertWeightsOnGpu). std::nullopt keeps the
++  // runtime default (true). The LLM executor reads
++  // AdvancedSettings::convert_weights_on_gpu instead.
++  void SetConvertWeightsOnGpu(std::optional<bool> convert_weights_on_gpu) {
++    convert_weights_on_gpu_ = convert_weights_on_gpu;
++  }
++  const std::optional<bool>& ConvertWeightsOnGpu() const {
++    return convert_weights_on_gpu_;
++  }
++
+  protected:
+   explicit ExecutorSettingsBase(ModelAssets model_assets)
+       : model_assets_(std::move(model_assets)) {}
+@@ -573,6 +584,8 @@ class ExecutorSettingsBase {
+   // Optional setting to use the IR model path on the GPU backend. If not set,
+   // the default (disabled) is used.
+   std::optional<bool> use_ir_model_;
++  // CyanBridge patch.
++  std::optional<bool> convert_weights_on_gpu_;
+ };
+ 
+ }  // namespace litert::lm
+diff --git a/runtime/executor/litert_compiled_model_executor_utils.cc b/runtime/executor/litert_compiled_model_executor_utils.cc
+index 1ad8dccb..d7711e2d 100644
+--- a/runtime/executor/litert_compiled_model_executor_utils.cc
++++ b/runtime/executor/litert_compiled_model_executor_utils.cc
+@@ -1164,7 +1164,9 @@ absl::Status SetCommonGpuOptions(
+   gpu_options.SetPreferTextureWeights(true);
+ #endif  // !__APPLE__
+   gpu_options.SetMadviseOriginalSharedTensors(true);
+-  gpu_options.SetConvertWeightsOnGpu(true);
++  // CyanBridge patch: settable per executor (default true).
++  gpu_options.SetConvertWeightsOnGpu(
++      executor_settings.ConvertWeightsOnGpu().value_or(true));
+   // "default" (unset) currently resolves to disabled.
+   LrtSetGpuOptionsUseIrModel(gpu_options.Get(),
+                              executor_settings.UseIrModel().value_or(false));
+-- 
+2.34.1
+

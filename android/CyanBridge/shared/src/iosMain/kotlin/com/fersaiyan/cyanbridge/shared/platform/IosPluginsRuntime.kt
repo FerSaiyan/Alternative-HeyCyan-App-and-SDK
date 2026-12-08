@@ -266,7 +266,7 @@ class IosPluginsRuntime(
         center.requestAuthorizationWithOptions(UNAuthorizationOptionAlert or UNAuthorizationOptionSound) { granted, _ ->
             if (!granted) return@requestAuthorizationWithOptions
             val content = UNMutableNotificationContent()
-            content.setTitle("Errand Brain")
+            content.setTitle("Remind Me")
             content.setBody(task)
             content.setSound(UNNotificationSound.defaultSound)
             val trigger = UNTimeIntervalNotificationTrigger.triggerWithTimeInterval(minutes * 60.0, repeats = false)
@@ -281,7 +281,7 @@ class IosPluginsRuntime(
             NativePluginIds.LIVE_CAPTION_RELAY -> "Live Caption"
             NativePluginIds.HANDS_FREE_TRANSLATOR -> "Hands-Free Translator"
             NativePluginIds.MEETING_SPARK_NOTES -> "Meeting Spark Notes"
-            NativePluginIds.ERRAND_BRAIN -> "Errand Brain"
+            NativePluginIds.ERRAND_BRAIN -> "Remind Me"
             else -> "Walking Aid"
         }
         val buttons = buildList {

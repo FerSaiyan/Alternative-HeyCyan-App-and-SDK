@@ -29,8 +29,8 @@ class RelayClientTest {
         headers = mapOf("Accept-Language" to "pt-BR", "Authorization" to "Bearer tok"),
     )
 
-    private fun client(transport: HttpTransport, caps: RelayCapabilitiesCache? = null, clock: () -> Long = { 0L }) =
-        RelayClient(settings, transport, caps, clock = clock, sleep = {})
+    private fun client(transport: HttpTransport, clock: () -> Long = { 0L }) =
+        RelayClient(settings, transport, clock = clock, sleep = {})
 
     @Test
     fun chatSendsSystemMessageBackendAndTrimmedModel() = runTest {
@@ -138,41 +138,6 @@ class RelayClientTest {
         assertTrue(error is IllegalArgumentException)
         assertEquals("Relay URL must start with http:// or https://", error.message)
         assertTrue(transport.requests.isEmpty())
-    }
-
-    @Test
-    fun mediaIsReadAfterTheCapabilityCheck() = runTest {
-        val transport = FakeTransport { ok("""{"capabilities":{"image_query":false}}""") }
-        val caps = RelayCapabilitiesCache(transport) { 0L }
-        var read = false
-        val result = client(transport, caps).imageQuery(RelayMedia("a") { read = true; byteArrayOf() })
-        assertEquals("Server capability unavailable: image_query", result.exceptionOrNull()?.message)
-        assertEquals(false, read)
-        assertEquals("https://relay.test/capabilities", transport.requests.single().url)
-    }
-
-    @Test
-    fun capabilitiesAreParsedWithDefaultsAndCachedForAMinute() = runTest {
-        var now = 1_000L
-        val transport = FakeTransport { ok("""{"voice_query":"false","subscription_verify":true}""") }
-        val cache = RelayCapabilitiesCache(transport) { now }
-        val caps = cache.get(" https://relay.test/ ").getOrThrow()
-        assertEquals(true, caps.chat)
-        assertEquals(false, caps.voiceQuery)
-        assertEquals(true, caps.imageQuery)
-        assertEquals(true, caps.openAiChatCompletions)
-        assertEquals(true, caps.subscriptionVerify)
-        assertEquals(false, caps.transcriptionHttp)
-        now += 60_000L
-        cache.get("https://relay.test")
-        assertEquals(1, transport.requests.size)
-        now += 1L
-        cache.get("https://relay.test")
-        assertEquals(2, transport.requests.size)
-        assertEquals(5000, transport.requests[0].connectTimeoutMs)
-        assertEquals(10000, transport.requests[0].readTimeoutMs)
-        assertEquals("Relay base URL is blank", cache.get(" ").exceptionOrNull()?.message)
-        assertEquals("Relay base URL must start with http:// or https://", cache.get("ftp://x").exceptionOrNull()?.message)
     }
 
     @Test
@@ -313,6 +278,38 @@ class RelayClientTest {
             RelayClient(streaming, FakeTransport { sse(done) }, sleep = {}).chat(chatId = null, prompt = "Hi", messages = emptyList()).getOrThrow()
             assertEquals(listOfNotNull(expected), offered, done)
         }
+    }
+
+    @Test
+    fun onlyAContinuedSpokenTurnSendsTheFreeCloudFollowUpTokenAndAReplyRenewsIt() = runTest {
+        val offered = mutableListOf<RelayTicket>()
+        val asked = mutableListOf<Boolean>()
+        val streaming = object : RelaySettings by settings.copy(streamReplies = true) {
+            override fun followUpHeaders(continued: Boolean): Map<String, String> {
+                asked += continued
+                return if (continued) mapOf(FreeCloudFollowup.HEADER to "f-1") else emptyMap()
+            }
+            override fun offerFollowUpToken(token: RelayTicket) {
+                offered += token
+            }
+        }
+        val transport = FakeTransport {
+            HttpResponse(
+                200,
+                mapOf("Content-Type" to listOf("text/event-stream")),
+                "event: done\ndata: {\"reply\":\"Hi\",\"free_cloud_followup\":\"f-2\",\"free_cloud_followup_expires_at_ms\":1767225600000}\n\n",
+            )
+        }
+        val relay = RelayClient(streaming, transport, sleep = {})
+        val audio = RelayMedia("q.m4a") { byteArrayOf(1, 2, 3) }
+        // The first question of a conversation (no history) is counted: no token.
+        relay.audioQuery(audio, spokenQuestion = true).getOrThrow()
+        // A follow-up carries the earlier turns: it sends the token.
+        relay.audioQuery(audio, spokenQuestion = true, history = listOf(RelayTurn(true, "q"), RelayTurn(false, "a"))).getOrThrow()
+        assertEquals(listOf(false, true), asked)
+        assertEquals(null, transport.requests[0].headers[FreeCloudFollowup.HEADER])
+        assertEquals("f-1", transport.requests[1].headers[FreeCloudFollowup.HEADER])
+        assertEquals(listOf(RelayTicket("f-2", 1_767_225_600_000L), RelayTicket("f-2", 1_767_225_600_000L)), offered)
     }
 
     @Test

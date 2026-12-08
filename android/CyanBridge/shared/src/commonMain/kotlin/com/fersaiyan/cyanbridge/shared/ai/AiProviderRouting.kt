@@ -62,16 +62,18 @@ object MediaInferenceRouting {
         localMediaAvailable: Boolean,
         proAvailable: Boolean,
         taskerUsesLocalModels: Boolean = false,
+        /** Glasses questions with no usable local model and no plan: the relay's free daily cloud questions. */
+        freeCloud: Boolean = false,
     ): AgentProviderType {
         return when (preferred) {
-            // LOCAL is an offline choice. Missing media support is reported locally;
-            // it must not implicitly enable the Pro/Tasker relay or Gemini Live.
-            AgentProviderType.LOCAL_AGENT -> AgentProviderType.LOCAL_AGENT
+            // LOCAL is an offline choice. Missing media support is reported locally; it must not implicitly enable
+            // the Tasker relay or Gemini Live. Only glasses questions without a usable model use free cloud.
+            AgentProviderType.LOCAL_AGENT -> if (freeCloud) AgentProviderType.PRO_SUBSCRIPTION else AgentProviderType.LOCAL_AGENT
             // Pro answers need an active plan. A saved Pro choice without one (a lapsed plan, or
             // a choice from before 2.6.0, when Pro also meant free Gemini Live) answers locally;
             // Live starts only when asked for (the SMART route or the dashboard button).
             AgentProviderType.PRO_SUBSCRIPTION ->
-                if (proAvailable) AgentProviderType.PRO_SUBSCRIPTION else AgentProviderType.LOCAL_AGENT
+                if (proAvailable || freeCloud) AgentProviderType.PRO_SUBSCRIPTION else AgentProviderType.LOCAL_AGENT
             AgentProviderType.TASKER -> when {
                 taskerUsesLocalModels && localMediaAvailable -> {
                     AgentProviderType.LOCAL_AGENT
@@ -90,18 +92,23 @@ enum class GlassesAssistantRoute {
 }
 
 object GlassesAssistantRoutingPolicy {
-    /** [proActive]: the Pro plan is active; a saved Pro choice without one answers locally, like [MediaInferenceRouting]. */
+    /**
+     * [proActive]: the Pro plan is active; a saved Pro choice without one answers locally, like [MediaInferenceRouting].
+     * [freeCloud]: no usable local model and no plan (FreeCloudFallback): Local Models and a lapsed Pro choice use the
+     * cloud on the relay's free daily questions.
+     */
     fun resolve(
         mode: GlassesAssistantMode,
         customProvider: AgentProviderType,
         proActive: Boolean,
+        freeCloud: Boolean = false,
     ): GlassesAssistantRoute {
         if (mode == GlassesAssistantMode.PHONE_ASSISTANT) {
             return GlassesAssistantRoute.PHONE_ASSISTANT
         }
         return when (customProvider) {
-            AgentProviderType.LOCAL_AGENT -> GlassesAssistantRoute.LOCAL
-            AgentProviderType.PRO_SUBSCRIPTION -> if (proActive) GlassesAssistantRoute.PRO else GlassesAssistantRoute.LOCAL
+            AgentProviderType.LOCAL_AGENT -> if (freeCloud) GlassesAssistantRoute.PRO else GlassesAssistantRoute.LOCAL
+            AgentProviderType.PRO_SUBSCRIPTION -> if (proActive || freeCloud) GlassesAssistantRoute.PRO else GlassesAssistantRoute.LOCAL
             AgentProviderType.TASKER -> GlassesAssistantRoute.TASKER_EXTERNAL_UI
         }
     }

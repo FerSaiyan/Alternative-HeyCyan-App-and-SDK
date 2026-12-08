@@ -57,6 +57,13 @@ object ProSubscriptionAiPrefs {
     /** Glasses photo/voice questions and transcription: the Non-live model. */
     fun getQuestionsModel(context: Context): String = getRequestsModel(context)
 
+    /**
+     * The model a glasses question asks the relay for: [getQuestionsModel], except free cloud questions (no usable
+     * local model, no plan: FreeCloudRoute), which always use the cheap router, where the relay gives them.
+     */
+    fun questionsModelForRequest(context: Context): String =
+        if (com.fersaiyan.cyanbridge.ai.router.FreeCloudRoute.active(context)) DEFAULT_MODEL else getQuestionsModel(context)
+
     /** Tasks, automation, daily summary and nightly notes: the Non-live model. */
     fun getTasksModel(context: Context): String = getRequestsModel(context)
 
@@ -104,14 +111,30 @@ object ProSubscriptionAiPrefs {
 
     /**
      * True when the questions model can hear a recording, so glasses questions go to the relay as
-     * audio. Unknown (never fetched) means false: on-device STT first, as before.
+     * audio. Unknown (never fetched) means false for a paid plan: on-device STT first, as before.
+     *
+     * Free cloud questions ([freeCloud], FreeCloudRoute) always ask the cheap router
+     * ([questionsModelForRequest]), which hears audio: while the relay's list is unknown (fetched without waiting
+     * at the question's start) they count it as audio-capable. Unknown used to mean "not audio" there, which sent
+     * the first free cloud voice question's recording to the local model and loaded it (moto g05 2026-12-08, bug B).
      */
-    fun questionsModelHearsAudio(context: Context): Boolean {
-        val ids = Ai.audioCapableModels[context] ?: return false
-        val model = normalizeModel(getQuestionsModel(context)).lowercase()
+    fun questionsModelHearsAudio(
+        context: Context,
+        freeCloud: Boolean = com.fersaiyan.cyanbridge.ai.router.FreeCloudRoute.active(context),
+    ): Boolean = hearsAudio(
+        audioCapableModels = Ai.audioCapableModels[context],
+        questionsModel = if (freeCloud) DEFAULT_MODEL else getQuestionsModel(context),
+        freeCloud = freeCloud,
+    )
+
+    /** [questionsModelHearsAudio] without Android: [audioCapableModels] null = the relay's list was never fetched. */
+    internal fun hearsAudio(audioCapableModels: Set<String>?, questionsModel: String, freeCloud: Boolean): Boolean {
+        val model = normalizeModel(questionsModel).lowercase()
         // "auto" (the default) and both router ids are the cheap models router; it hears audio when
         // the server lists it under either id.
-        if (model == DEFAULT_MODEL || model in CHEAP_ROUTER_MODELS) return CHEAP_ROUTER_MODELS.any { it in ids }
+        val router = model == DEFAULT_MODEL || model in CHEAP_ROUTER_MODELS
+        val ids = audioCapableModels ?: return freeCloud && router
+        if (router) return CHEAP_ROUTER_MODELS.any { it in ids }
         return model in ids
     }
 }

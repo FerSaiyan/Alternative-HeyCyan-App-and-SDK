@@ -13,6 +13,8 @@ import android.speech.SpeechRecognizer
 import androidx.core.content.ContextCompat
 import com.fersaiyan.cyanbridge.agent.LocalAgentPrefs
 import com.fersaiyan.cyanbridge.ai.AiQuestionForegroundService
+import com.fersaiyan.cyanbridge.ai.questions.SpokenApprovalReplies
+import com.fersaiyan.cyanbridge.ai.speaker.ApprovalVoicePolicy
 import com.fersaiyan.cyanbridge.audio.AudioSessionCoordinator
 import com.fersaiyan.cyanbridge.audio.TtsSpeaker
 import com.fersaiyan.cyanbridge.shared.audio.AudioSessionRequest
@@ -32,7 +34,10 @@ import kotlin.coroutines.resume
 /**
  * Hands-free approval voice loop for Local Agent high-risk actions.
  *
- * Production input is Android speech recognition using the active Bluetooth/phone microphone.
+ * Production input is Android speech recognition using the active Bluetooth/phone microphone. With
+ * "Answer only my voice" on, the reply is recorded on the question microphone instead, checked against
+ * the voice profile and transcribed on the phone ([SpokenApprovalReplies]); another voice neither
+ * approves nor denies.
  * The same dedicated microphone foreground-service lifecycle used by glasses AI questions keeps
  * the spoken confirmation alive while CyanBridge is not visible. Other trusted CyanBridge
  * surfaces can feed equivalent transcribed replies through [submitExternalReply]; HIL uses that
@@ -56,23 +61,33 @@ class LocalAgentApprovalVoiceSession(
     suspend fun askAndListen(prompt: String, timeoutMs: Long = DEFAULT_LISTEN_TIMEOUT_MS): String? {
         AiQuestionForegroundService.start(appContext, "Waiting for spoken Local Agent approval")
         return try {
-            LocalAgentPrefs.setLastApprovalVoicePrompt(appContext, prompt)
-            // Preserve the last received answer while speaking a clarification.
-            // The service clears it once when a *new* pending action begins.
-            onStatus("Speaking voice confirmation")
-            speakAndAwait(prompt)
-            onStatus("Listening for confirmation")
+            coroutineScope {
+                val hasMicrophone = ContextCompat.checkSelfPermission(
+                    appContext,
+                    Manifest.permission.RECORD_AUDIO,
+                ) == PackageManager.PERMISSION_GRANTED
+                // "Answer only my voice": decided while the prompt is spoken (the on-device support check takes a moment).
+                val capture = async {
+                    if (hasMicrophone) SpokenApprovalReplies.capture(appContext, TAG) else ApprovalVoicePolicy.Capture.RECOGNIZER
+                }
+                LocalAgentPrefs.setLastApprovalVoicePrompt(appContext, prompt)
+                // Preserve the last received answer while speaking a clarification.
+                // The service clears it once when a *new* pending action begins.
+                onStatus("Speaking voice confirmation")
+                speakAndAwait(prompt)
+                onStatus("Listening for confirmation")
 
-            val speechAvailable = ContextCompat.checkSelfPermission(
-                appContext,
-                Manifest.permission.RECORD_AUDIO,
-            ) == PackageManager.PERMISSION_GRANTED && SpeechRecognizer.isRecognitionAvailable(appContext)
+                val wearerChecked = capture.await() == ApprovalVoicePolicy.Capture.WEARER_CHECKED
+                val speechAvailable = hasMicrophone && (wearerChecked || SpeechRecognizer.isRecognitionAvailable(appContext))
 
-            val reply = if (!speechAvailable) {
-                withTimeoutOrNull(timeoutMs) { externalReplies.receive() }
-            } else {
-                coroutineScope {
-                    val speech = async { recognizeOnce(timeoutMs) }
+                val reply = if (!speechAvailable) {
+                    withTimeoutOrNull(timeoutMs) { externalReplies.receive() }
+                } else {
+                    val speech = async {
+                        // The wearer's reply only: another voice hears the not-your-voice cue and the approval keeps waiting.
+                        if (wearerChecked) SpokenApprovalReplies.listen(appContext, timeoutMs, TAG) { speakAndAwait(it) }
+                        else recognizeOnce(timeoutMs)
+                    }
                     val first = select<String?> {
                         externalReplies.onReceive { it }
                         speech.onAwait { it }
@@ -80,12 +95,12 @@ class LocalAgentApprovalVoiceSession(
                     if (!speech.isCompleted) speech.cancel()
                     if (first != null) first else withTimeoutOrNull(timeoutMs) { externalReplies.receive() }
                 }
-            }
 
-            reply?.trim()?.takeIf { it.isNotBlank() }?.also {
-                LocalAgentPrefs.setLastApprovalVoiceReply(appContext, it)
+                reply?.trim()?.takeIf { it.isNotBlank() }?.also {
+                    LocalAgentPrefs.setLastApprovalVoiceReply(appContext, it)
+                }
+                reply
             }
-            reply
         } finally {
             AiQuestionForegroundService.stop(appContext)
         }

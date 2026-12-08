@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Spoken replies to SMART plugin voice commands (PluginVoiceCommands). -->
+<resources>
+    <string name="plugin_voice_name_walk">Auxílio para Caminhada</string>
+    <string name="plugin_voice_name_captions">Legendas</string>
+    <string name="plugin_voice_name_translate">Tradutor</string>
+    <string name="plugin_voice_name_notes">Notas de reunião</string>
+    <string name="plugin_voice_name_errand">Lembre-me</string>
+    <string name="plugin_voice_started">%1$s: ligado.</string>
+    <string name="plugin_voice_stopped">%1$s: desligado.</string>
+    <string name="plugin_voice_already_on">%1$s já está ligado.</string>
+    <string name="plugin_voice_turn_on_first">Primeiro ative %1$s em Plugins.</string>
+    <string name="plugin_voice_unsupported">%1$s não funciona com estes óculos.</string>
+    <string name="plugin_voice_needs_mic">Abra o CyanBridge e permita o microfone para %1$s.</string>
+    <string name="plugin_voice_finish_setup">Abra %1$s no CyanBridge uma vez para terminar a configuração.</string>
+    <string name="plugin_voice_failed">Desculpe, %1$s não iniciou.</string>
+    <string name="plugin_voice_no_task">Não entendi a tarefa. Diga de novo, por favor.</string>
+    <string name="plugin_voice_notes_summary">Fazendo as notas da reunião.</string>
+    <string name="plugin_voice_task_added">Adicionado à sua lista: %1$s.</string>
+    <string name="plugin_voice_reminder_set">Lembrete criado: %1$s.</string>
+    <string name="plugin_remind_me_name">Lembre-me</string>
+    <string name="plugin_remind_me_description">Alarmes, timers, lembretes e tarefas pelas perguntas aos óculos. Alarmes e timers vão para o app Relógio; não precisa do Tasker.</string>
+    <string name="plugin_remind_me_help">Numa pergunta aos óculos, diga uma tarefa, “me lembre às 18h de…”, “me acorde às 7” ou “timer de 10 minutos”. Alarmes e timers vão para o app Relógio; lembretes são falados nos óculos ou vão para a sua agenda.</string>
+    <string name="plugin_remind_me_list_title">Sua lista</string>
+    <string name="plugin_remind_me_list_empty">Nada ainda. Pergunte aos óculos: “me lembre de comprar leite.”</string>
+    <string name="plugin_remind_me_list_reminder">%1$s · %2$s</string>
+    <string name="plugin_remind_me_delete">Apagar</string>
+    <string name="plugin_remind_me_channel_description">Lembretes pedidos numa pergunta aos óculos</string>
+    <string name="plugin_remind_me_spoken_reminder">Lembrete: %1$s.</string>
+    <string name="plugin_keep_running_label">Continuar até eu parar</string>
+    <string name="plugin_keep_running_on_hint">Ligado: funciona até você parar (Parar na notificação, ou diga “parar”).</string>
+    <string name="plugin_keep_running_off_hint">Desligado: para sozinho depois de %1$d minutos.</string>
+    <string name="plugin_session_stops_at">Para às %1$s</string>
+    <string name="plugin_session_until_stopped">Funciona até você parar</string>
+    <string name="plugin_session_auto_stopped">%1$s parou depois de %2$d minutos.</string>
+    <string name="plugin_voice_alarm_set">Alarme definido para %1$s.</string>
+    <string name="plugin_voice_alarm_tap">Toque na notificação do celular para definir o alarme das %1$s.</string>
+    <string name="plugin_voice_timer_set">Timer de %1$d minutos iniciado.</string>
+    <string name="plugin_voice_timer_tap">Toque na notificação do celular para iniciar o timer de %1$d minutos.</string>
+    <string name="plugin_voice_reminder_calendar">Adicionado à sua agenda: %1$s, %2$s.</string>
+    <string name="plugin_voice_reminder_at">Lembrete criado: %1$s, %2$s.</string>
+    <string name="plugin_remind_me_tap_alarm">Toque para definir o alarme das %1$s</string>
+    <string name="plugin_remind_me_tap_timer">Toque para iniciar o timer</string>
+    <string name="plugin_remind_me_save_to">Salvar lembretes com hora em</string>
+    <string name="plugin_remind_me_target_app">CyanBridge (falado nos óculos)</string>
+    <string name="plugin_remind_me_target_calendar">Minha agenda</string>
+    <string name="plugin_remind_me_no_calendar">Nenhuma agenda onde dá para adicionar eventos foi encontrada.</string>
+    <string name="plugin_remind_me_exact_label">Tocar lembretes na hora exata</string>
+    <string name="plugin_remind_me_exact_off">O Android pode atrasá-los alguns minutos. Toque para permitir “Alarmes e lembretes”.</string>
+    <string name="plugin_remind_me_exact_on">Permitido: os lembretes tocam na hora.</string>
+    <string name="plugin_paused_for_question">Pausado durante uma pergunta aos óculos</string>
+</resources>

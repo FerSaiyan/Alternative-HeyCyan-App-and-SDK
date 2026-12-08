@@ -61,6 +61,7 @@ class HeyCyanOfflineAuthCoordinator(
         )
         val result = machine.unlock()
         HeyCyanGateState.recordRun(machine.lastCapabilityByte, machine.deviceAuthOk, machine.bindOk, result)
+        machine.lastLayoutId?.let(HeyCyanGateState::recordLayout)
         Log.i(TAG, "offline unlock result=$result (server=${serverDeviceAuth != null}) steps=${machine.steps}")
         return result
     }

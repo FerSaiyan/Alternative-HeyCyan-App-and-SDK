@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Weak-phone setup screen (owner-approved text 2026-12-08; localmodels/readiness/WeakPhoneNotice) and its
+         Settings > Local models line; the spoken line when a weak phone's free cloud questions run out. -->
+    <string name="weak_phone_title">Этот телефон медленный для ИИ на устройстве</string>
+    <string name="weak_phone_body">В вашем телефоне %1$s ГБ памяти и устаревший процессор. Здесь ИИ на телефоне отвечает на вопрос примерно за %2$d с, а когда нужно фото — примерно за %3$d с. Вместо этого можно пользоваться нашим облачным ИИ: %4$d бесплатных вопросов в день и Gemini Live. Если вы предпочитаете держать всё на телефоне, можно по-прежнему пользоваться ИИ на телефоне. Для быстрого и приватного ИИ на телефоне подержанный Galaxy S24 или S24 Ultra отвечает примерно за 2 секунды, а с фото — за 4 секунды.</string>
+    <string name="weak_phone_use_cloud">Бесплатные вопросы в облаке</string>
+    <string name="weak_phone_use_local">Всё равно использовать ИИ на телефоне</string>
+    <string name="weak_phone_settings_times">Здесь ИИ на телефоне отвечает на вопрос примерно за %1$d с, а когда нужно фото — примерно за %2$d с.</string>
+    <string name="weak_phone_settings_cloud_desc">%1$d бесплатных вопросов в день и Gemini Live. Когда они закончатся, ответит ИИ на телефоне.</string>
+    <string name="weak_phone_notification_text">Нажмите, чтобы выбрать, как CyanBridge отвечает на вопросы с очков.</string>
+    <string name="relay_free_cloud_limit_local">Вы использовали %1$d бесплатных облачных ответов на сегодня. Спросите ещё раз, и ответит ИИ на телефоне.</string>
+</resources>

@@ -10,6 +10,10 @@ data class EngineLoadConfig(
     /** null uses the runtime/model default; true/false explicitly controls MTP/speculative decode. */
     val speculativeDecoding: Boolean? = null,
     val projectorPath: String? = null,
+    /** False: LiteRT-LM writes no weight caches (too little free storage for them, see ModelLoadStorage). */
+    val weightCache: Boolean = true,
+    /** False: no Adreno GPU weight cache even with GpuWeightCache on (too little free storage for its ~750 MB). */
+    val gpuWeightCache: Boolean = true,
 )
 
 data class EngineLoadResult(
@@ -46,7 +50,23 @@ data class GenerationConfig(
      * photo in the user turn, telling the model it already sees what the user looks at. Null for other requests.
      */
     val photoNote: String? = null,
+    /**
+     * The glasses questions' system turn (spoken decision): only these requests may use and rebuild the prepared
+     * system turn (GPU/NPU spare, CPU clone root) and its saved copy (PromptStateFiles). Set by AssistantProviderQueries
+     * for decision turns and by primeSystemTurn; other callers (chat, plugins, background jobs) get a fresh
+     * conversation and leave the prepared one alone.
+     */
+    val cacheSystemTurn: Boolean = false,
+    /**
+     * Earlier turns of a text chat (LiteRT-LM): placed in a new conversation before [prompt], under [systemInstruction],
+     * so the model's own chat template renders them (no hand-rendered template in the prompt). Ignored when a session
+     * is continued (the conversation already holds them).
+     */
+    val history: List<ChatTurn> = emptyList(),
 )
+
+/** One earlier turn of a chat: the user's or the model's text. */
+data class ChatTurn(val fromUser: Boolean, val text: String)
 
 /**
  * One turn of a multi-turn conversation kept open in the engine, so earlier turns (audio, photos) stay in

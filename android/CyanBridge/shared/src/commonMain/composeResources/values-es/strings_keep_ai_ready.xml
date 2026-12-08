@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_keep_ai_ready">Mantener la IA lista con las gafas conectadas</string>
+    <string name="settings_keep_ai_ready_desc">Mantiene cargado el modelo local mientras las gafas están conectadas, con una notificación, para que las respuestas empiecen antes. Usa más memoria.</string>
+</resources>

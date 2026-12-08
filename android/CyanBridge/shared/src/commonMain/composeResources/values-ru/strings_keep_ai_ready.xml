@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_keep_ai_ready">Держать ИИ наготове, пока очки подключены</string>
+    <string name="settings_keep_ai_ready_desc">Модель остаётся загруженной, пока очки подключены (с уведомлением), чтобы ответы начинались быстрее. Использует больше памяти.</string>
+</resources>

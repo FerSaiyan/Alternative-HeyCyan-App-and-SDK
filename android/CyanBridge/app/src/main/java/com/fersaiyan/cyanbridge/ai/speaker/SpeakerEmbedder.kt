@@ -67,10 +67,8 @@ internal class NpuSpeakerEmbedder(
     artifact: com.fersaiyan.cyanbridge.localmodels.engine.NpuArtifacts.Artifact,
     modelFile: File,
 ) : SpeakerEmbedder {
-    // Cached for the app's lifetime (VoiceProfile) and run once per question: no held high-performance NPU vote.
-    private val runner = com.fersaiyan.cyanbridge.localmodels.engine.NpuFloatRunner.open(
-        context, artifact, modelFile.absolutePath, highPerformance = false,
-    )
+    // The app-wide NPU vote (NpuVotePolicy): a per-model vote only counts when the model opens first in the process.
+    private val runner = com.fersaiyan.cyanbridge.localmodels.engine.NpuFloatRunner.open(context, artifact, modelFile.absolutePath)
 
     override fun embed(window: FloatArray): FloatArray {
         require(window.size == spec.windowSamples) { "Window has ${window.size} samples, expected ${spec.windowSamples}" }

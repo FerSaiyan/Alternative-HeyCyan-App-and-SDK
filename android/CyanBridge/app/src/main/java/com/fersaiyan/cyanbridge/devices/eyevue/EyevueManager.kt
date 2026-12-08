@@ -11,6 +11,10 @@ import androidx.core.content.ContextCompat
 import com.fersaiyan.cyanbridge.glasses.GlassesPhotoCapture
 import com.fersaiyan.cyanbridge.glasses.NativeGlassesPhotoCapture
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
+import com.fersaiyan.cyanbridge.shared.devices.GlassesIdentity
+import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueDeviceInfo
+import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueCameraResultLatch
+import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueCameraUpdateProtocol
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueFrame
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueProtocol
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.RcspOtaSender
@@ -41,6 +45,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
@@ -57,6 +62,8 @@ data class EyevueState(
     val wifiSsid: String? = null,
     val customer: String? = null,
     val project: String? = null,
+    /** The last device-info reply (Bluetooth and camera-chip firmware versions); null until read. */
+    val deviceInfo: EyevueDeviceInfo? = null,
     val isVideoRecording: Boolean = false,
     val isAudioRecording: Boolean = false,
     val aiWakeWordEnabled: Boolean? = null,
@@ -125,6 +132,9 @@ class EyevueManager private constructor(context: Context) {
     private val _state = MutableStateFlow(EyevueState())
     private val _wakeWordEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
+    /** The AI photo for a wake handled without the main screen (GlassesButtonQuestions.onWake). */
+    private val backgroundQuestionPhoto by lazy { com.fersaiyan.cyanbridge.ai.questions.EyevueQuestionPhoto({ this }) }
+
     /** The glasses the app wants connected; null when idle or after the user pressed Disconnect. */
     private data class LinkTarget(val address: String, val name: String?)
 
@@ -163,6 +173,12 @@ class EyevueManager private constructor(context: Context) {
     val wakeWordEvents: SharedFlow<Unit> = _wakeWordEvents.asSharedFlow()
     private val rcspMutex = Mutex()
 
+    /** The camera-update result notification, counted only once the image upload started. */
+    private val cameraUpdateResult = EyevueCameraResultLatch()
+
+    /** The camera firmware version from the last device-info reply that carried one. */
+    private val cameraFirmwareVersion = MutableStateFlow<String?>(null)
+
     /** Orders the glasses-mic start (0x57) and stop (0x56) writes. */
     private val micMutex = Mutex()
 
@@ -188,6 +204,7 @@ class EyevueManager private constructor(context: Context) {
         }
         client.photoListener = { image -> photoCapture.onPhoto(image) }
         client.photoFailureListener = { message -> photoCapture.onFailure(message) }
+        com.fersaiyan.cyanbridge.glasses.GlassesLinkState.follow(com.fersaiyan.cyanbridge.glasses.GlassesLinkState.Source.EYEVUE, client.state.map { it == EyevueGattState.CONNECTED })
         scope.launch {
             client.state.collect { gattState ->
                 if (gattState == EyevueGattState.DISCONNECTED || gattState == EyevueGattState.WAITING) {
@@ -595,6 +612,30 @@ class EyevueManager private constructor(context: Context) {
         }
     }
 
+    /** Asks for the device info (Bluetooth and camera-chip firmware versions); null when the glasses do not answer. */
+    suspend fun awaitDeviceInfo(timeoutMs: Long = 6_000L): EyevueDeviceInfo? = coroutineScope {
+        _state.update { it.copy(deviceInfo = null) }
+        val info = async(start = CoroutineStart.UNDISPATCHED) { state.filter { it.deviceInfo != null }.first().deviceInfo }
+        try {
+            if (!sendNow(EyevueProtocol.buildGetDeviceInfoPacket(), "get device info")) return@coroutineScope null
+            withTimeoutOrNull(timeoutMs) { info.await() }
+        } finally {
+            if (info.isActive) info.cancel()
+        }
+    }
+
+    /**
+     * What the glasses reported about their model: the update code (project + customer) and the camera
+     * chip's firmware version. Fields the glasses have not reported yet are null.
+     */
+    fun identity(): GlassesIdentity {
+        val current = _state.value
+        return GlassesIdentity(
+            deviceModelCode = GlassesIdentity.eyevueModelCode(current.project, current.customer),
+            cameraVersion = GlassesIdentity.version(current.deviceInfo?.cameraVersion),
+        )
+    }
+
     suspend fun startLiveAndAwaitSsid(ap: Boolean, timeoutMs: Long = 15_000L): String? = coroutineScope {
         _state.value = _state.value.copy(wifiSsid = null)
         val ssid = async(start = CoroutineStart.UNDISPATCHED) {
@@ -750,6 +791,56 @@ class EyevueManager private constructor(context: Context) {
         }
     }
 
+    // ── Camera chip firmware update (vendor GATT link + the camera chip's Wi-Fi) ──
+
+    /**
+     * Starts the camera chip's update mode (Wi-Fi Direct) and waits for the Wi-Fi name the glasses report.
+     * Null when they do not answer in [timeoutMs].
+     */
+    suspend fun enterCameraUpdateAndAwaitSsid(timeoutMs: Long): String? = coroutineScope {
+        cameraUpdateResult.disarm()
+        _state.update { it.copy(wifiSsid = null) }
+        val ssid = async(start = CoroutineStart.UNDISPATCHED) {
+            state.filter { !it.wifiSsid.isNullOrBlank() }.first().wifiSsid
+        }
+        try {
+            if (!sendNow(EyevueCameraUpdateProtocol.buildEnterCameraUpdatePacket(), "start the camera update")) {
+                throw IOException("Could not send the camera update command to the glasses")
+            }
+            withTimeoutOrNull(timeoutMs) { ssid.await() }
+        } finally {
+            if (ssid.isActive) ssid.cancel()
+        }
+    }
+
+    /** Reads the camera chip's firmware version from the device info; null when the glasses report none. */
+    suspend fun awaitCameraFirmwareVersion(timeoutMs: Long = 5_000L): String? = coroutineScope {
+        cameraFirmwareVersion.value = null
+        val version = async(start = CoroutineStart.UNDISPATCHED) { cameraFirmwareVersion.filter { it != null }.first() }
+        try {
+            if (!sendNow(EyevueProtocol.buildGetDeviceInfoPacket(), "get device info")) return@coroutineScope null
+            withTimeoutOrNull(timeoutMs) { version.await() }
+        } finally {
+            if (version.isActive) version.cancel()
+        }
+    }
+
+    /** Forgets earlier camera-update notifications; call right before the image upload starts. */
+    fun armCameraUpdateResult() = cameraUpdateResult.arm()
+
+    /** Waits for the glasses' camera-update result (true = written) since [armCameraUpdateResult]; null on timeout. */
+    suspend fun awaitCameraUpdateResult(timeoutMs: Long): Boolean? = cameraUpdateResult.await(timeoutMs)
+
+    /** Stores the camera firmware version on the glasses after an update, as the vendor app does. */
+    suspend fun sendCameraVersion(version: String): Boolean {
+        val packet = EyevueCameraUpdateProtocol.buildCameraVersionPacket(version) ?: return false
+        return sendNow(packet, "store the camera firmware version")
+    }
+
+    /** Ends the camera chip's Wi-Fi mode after a failed or cancelled camera update. */
+    suspend fun endCameraUpdateMode(): Boolean =
+        sendNow(EyevueCameraUpdateProtocol.buildEndWifiModePacket(), "end the camera update mode")
+
     private suspend fun reconnectForUpdate(address: String): Boolean {
         repeat(RCSP_RECONNECT_ATTEMPTS) {
             delay(RCSP_RECONNECT_DELAY_MS)
@@ -871,6 +962,9 @@ class EyevueManager private constructor(context: Context) {
                 lastError = null,
             )
         }
+        EyevueProtocol.parseDeviceInfo(frame)?.let { info ->
+            _state.update { it.copy(deviceInfo = info) }
+        }
         EyevueProtocol.parseVoiceAssistantStatus(frame)?.let { status ->
             _state.value = _state.value.copy(
                 aiWakeWordEnabled = status.aiWakeWordEnabled,
@@ -887,10 +981,17 @@ class EyevueManager private constructor(context: Context) {
             }
         }
 
+        EyevueCameraUpdateProtocol.parseCameraFirmwareVersion(frame)?.let { cameraFirmwareVersion.value = it }
+        if (cameraUpdateResult.onFrame(frame)) Log.i(TAG, "Eyevue camera update notification: ${frame.payload.firstOrNull()}")
+
         when (frame.commandId) {
             EyevueProtocol.CMD_RECEIVE_VOICE_DATA_START -> if (client.voiceListener == null) {
                 Log.i(TAG, "Eyevue AI wake word started a voice stream")
                 _wakeWordEvents.tryEmit(Unit)
+                // Without the main screen (its collector is gone): the background question path; no-op otherwise.
+                com.fersaiyan.cyanbridge.ai.questions.GlassesButtonQuestions.onWake(appContext, DeviceClass.EYEVUE, "eyevue") {
+                    backgroundQuestionPhoto
+                }
             }
 
             EyevueProtocol.CMD_GET_MEDIA_COUNT,

@@ -6,6 +6,10 @@ package com.fersaiyan.cyanbridge.shared.assistant
  * so the app can act as soon as the tag is written:
  *
  *   [answer] <answer>   [camera]   [search] <query>   [phone] <task>   [live]   [ignore]
+ *
+ * and, only while the plugin is on in Plugins (the app's PluginVoiceRoutes), a native plugin's tag:
+ *
+ *   [walk] start|stop   [captions] start|stop   [translate] start|stop   [notes] start|stop|summary   [remind] <task>
  */
 enum class SpokenRoute(val tag: String, val hasPayload: Boolean) {
     ANSWER("answer", true),
@@ -14,10 +18,52 @@ enum class SpokenRoute(val tag: String, val hasPayload: Boolean) {
     PHONE("phone", true),
     LIVE("live", false),
     IGNORE("ignore", false),
+    WALK("walk", true),
+    CAPTIONS("captions", true),
+    TRANSLATE("translate", true),
+    NOTES("notes", true),
+    REMIND("remind", true),
     ;
 
+    /** A native plugin's route ([PluginCommand]): offered only while that plugin is on. */
+    val isPlugin: Boolean get() = this in PLUGIN_ROUTES
+
     companion object {
+        val PLUGIN_ROUTES: Set<SpokenRoute> by lazy { setOf(WALK, CAPTIONS, TRANSLATE, NOTES, REMIND) }
+
         fun fromTag(tag: String): SpokenRoute? = entries.firstOrNull { it.tag == tag.trim().lowercase() }
+    }
+}
+
+/** What a plugin route's payload asks for: [task] is the to-do of an `[remind]` reply. */
+sealed interface PluginCommand {
+    data object Start : PluginCommand
+    data object Stop : PluginCommand
+    data object Summary : PluginCommand
+    data class Task(val task: String) : PluginCommand
+
+    companion object {
+        // The model is asked for English words, but sometimes writes them in the spoken language.
+        private val STOP = Regex(
+            """\b(stop|off|end|finish|pause|parar|pare|desligar|desliga|detener|deten|apagar|beenden|stopp|aus|arr[eê]te|fermer|ferma|spegni|basta)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+        private val BARE_START_STOP = Regex("""^\s*(start|stop)\s*\.?\s*$""", RegexOption.IGNORE_CASE)
+        private val SUMMARY = Regex("""\b(summar\w*|resum\w*|zusammenfass\w*|riassun\w*|r[ée]sum\w*)""", RegexOption.IGNORE_CASE)
+
+        /**
+         * The command of a plugin [route]'s [payload]; null for a route that is not a plugin's, or an `[remind]` with
+         * no task. A start/stop payload that names neither starts (the tag alone asked for the plugin).
+         */
+        fun of(route: SpokenRoute, payload: String): PluginCommand? = when {
+            !route.isPlugin -> null
+            // A bare "start" / "stop" is no task (Remind Me has nothing to start).
+            route == SpokenRoute.REMIND && BARE_START_STOP.matches(payload) -> null
+            route == SpokenRoute.REMIND -> payload.trim().trimEnd('.').takeIf { it.isNotBlank() }?.let(::Task)
+            route == SpokenRoute.NOTES && SUMMARY.containsMatchIn(payload) -> Summary
+            STOP.containsMatchIn(payload) -> Stop
+            else -> Start
+        }
     }
 }
 
@@ -31,11 +77,13 @@ object SpokenDecisionParser {
     private val LEADING_TAG = Regex("""^\s*\[\s*([A-Za-z]+)\s*]""")
     // The model sometimes appends a second tag after its answer ("[answer] … [camera]").
     private val GEMINI_LIVE = Regex("""\bgemini\s*live\b|\blive\s*mode\b""", RegexOption.IGNORE_CASE)
-    private val ANY_TAG = Regex("""\s*\[\s*(?:answer|camera|search|phone|live|ignore)\s*]\s*""", RegexOption.IGNORE_CASE)
+    private val TAG_ALTERNATION = SpokenRoute.entries.joinToString("|") { it.tag }
+    private val ANY_TAG = Regex("""\s*\[\s*(?:$TAG_ALTERNATION)\s*]\s*""", RegexOption.IGNORE_CASE)
     // A second tag that lost its "[" at the start of a line (Device Run / AVD, 2026-11-23: "[camera]\nanswer] The socks
     // …", "[search] …\nanswer> The capital …").
-    private val BARE_TAG = Regex("""(?m)^[ \t]*(?:answer|camera|search|phone|live|ignore)[ \t]*[\]>:][ \t]*""", RegexOption.IGNORE_CASE)
-    private val TAG_WORDS = listOf("answer", "camera", "search", "phone", "live", "ignore")
+    private val BARE_TAG = Regex("""(?m)^[ \t]*(?:$TAG_ALTERNATION)[ \t]*[\]>:][ \t]*""", RegexOption.IGNORE_CASE)
+    private val TAG_WORDS = SpokenRoute.entries.map { it.tag }
+    private val LONGEST_TAG = TAG_WORDS.maxOf { it.length }
     // A reply that is nothing but a request for Live, without the brackets (GGUF Gemma 4 E2B on the AVD, 2026-12-04:
     // "live"). Only the whole reply counts, so an answer that merely mentions "live" stays an answer.
     private val BARE_LIVE_REPLY = Regex("""^[\s\[(<"'*]*(?:start\s+)?(?:gemini\s+)?live(?:\s+mode)?[\s\]).>!"'*]*$""", RegexOption.IGNORE_CASE)
@@ -87,7 +135,8 @@ object SpokenDecisionParser {
         val payload = when (route) {
             SpokenRoute.ANSWER -> clean(rest)
             // One line, up to any tag the model starts next ("[search] holidays in Brazil [answer] The next …").
-            SpokenRoute.SEARCH, SpokenRoute.PHONE -> rest.trimStart().lineSequence().firstOrNull().orEmpty()
+            SpokenRoute.SEARCH, SpokenRoute.PHONE, SpokenRoute.WALK, SpokenRoute.CAPTIONS, SpokenRoute.TRANSLATE,
+            SpokenRoute.NOTES, SpokenRoute.REMIND -> rest.trimStart().lineSequence().firstOrNull().orEmpty()
                 .let { line -> ANY_TAG.find(line)?.let { line.substring(0, it.range.first) } ?: line }
                 .let(::clean)
                 .let { line -> if (route == SpokenRoute.SEARCH) searchQuery(line) else gluedSentenceCut(line) }
@@ -149,8 +198,8 @@ object SpokenDecisionParser {
         ANY_TAG.replace(BARE_TAG.replace(text, ""), " ").replace(Regex("[ \\t]{2,}"), " ")
 
     /** A tag that may still be streaming in at the end of the text ("[", "[cam"). */
-    private val PARTIAL_TAG = Regex("""\[\s*[A-Za-z]{0,8}$""")
-    private val PARTIAL_BARE_TAG = Regex("""(^|\n)[ \t]*([A-Za-z]{1,6})[ \t]*$""")
+    private val PARTIAL_TAG = Regex("""\[\s*[A-Za-z]{0,$LONGEST_TAG}$""")
+    private val PARTIAL_BARE_TAG = Regex("""(^|\n)[ \t]*([A-Za-z]{1,$LONGEST_TAG})[ \t]*$""")
 
     /**
      * The speakable answer of a reply that is still streaming: the text after its leading tag, without stray tags.

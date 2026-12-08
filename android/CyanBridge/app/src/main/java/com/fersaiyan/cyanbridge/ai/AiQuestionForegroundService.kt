@@ -17,6 +17,8 @@ import androidx.core.content.ContextCompat
 import com.fersaiyan.cyanbridge.MainActivity
 import com.fersaiyan.cyanbridge.R
 import com.fersaiyan.cyanbridge.agent.LocalAgentPrefs
+import com.fersaiyan.cyanbridge.glasses.GlassesConnectionService
+import com.fersaiyan.cyanbridge.glasses.SharedForegroundNotification
 import com.fersaiyan.cyanbridge.localmodels.provider.LocalModelPreloadPolicy
 import com.fersaiyan.cyanbridge.localmodels.provider.LocalModelsProvider
 import com.fersaiyan.cyanbridge.localmodels.remote.RemoteOpenAiPrefs
@@ -111,6 +113,7 @@ class AiQuestionForegroundService : Service() {
         idleStopJob?.cancel()
         modelPreloadJob?.cancel()
         if (wakeLock.isHeld) wakeLock.release()
+        leaveSharedNotification()
         super.onDestroy()
     }
 
@@ -128,6 +131,7 @@ class AiQuestionForegroundService : Service() {
                 providerType = providerType,
                 remoteOpenAiActive = remoteActive,
                 hasSelectedModel = hasSelectedModel,
+                loadDeferred = com.fersaiyan.cyanbridge.ai.router.FreeCloudRoute.loadDeferred(this),
             )
         ) {
             return
@@ -169,7 +173,10 @@ class AiQuestionForegroundService : Service() {
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .build()
-        fun start(types: Int) = runCatching { ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, types) }
+        // During a glasses session the question updates the glasses notification instead of adding its own.
+        val notificationId = SharedForegroundNotification.idFor(SHARED_NAME, NOTIFICATION_ID)
+        fun start(types: Int) = runCatching { ServiceCompat.startForeground(this, notificationId, notification, types) }
+            .onSuccess { SharedForegroundNotification.onForeground(SHARED_NAME, notificationId) }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             if (start(0).onFailure { Log.e(TAG, "Unable to start AI question foreground service", it) }.isSuccess) foreground = true
             publish(if (foreground) MicrophoneAccess.GRANTED else MicrophoneAccess.REFUSED)
@@ -202,13 +209,24 @@ class AiQuestionForegroundService : Service() {
         modelPreloadJob?.cancel()
         if (wakeLock.isHeld) wakeLock.release()
         stopForeground(STOP_FOREGROUND_REMOVE)
+        leaveSharedNotification()
         stopSelf()
+    }
+
+    /** The glasses service, when it still runs, shows its own text again in the notification this question used. */
+    private fun leaveSharedNotification() {
+        foreground = false
+        if (SHARED_NAME !in SharedForegroundNotification.holders()) return
+        if (GlassesConnectionService.SERVICE in SharedForegroundNotification.onStopped(SHARED_NAME)) {
+            GlassesConnectionService.refreshNotification(this)
+        }
     }
 
     companion object {
         private const val TAG = "AiQuestionForeground"
         private const val CHANNEL_ID = "ai_question_work"
         private const val NOTIFICATION_ID = 7043
+        private const val SHARED_NAME = "question"
         private const val MAX_WORK_DURATION_MS = 2L * 60L * 1000L
         private const val ACTION_START = "com.fersaiyan.cyanbridge.action.AI_QUESTION_START"
         private const val ACTION_STOP = "com.fersaiyan.cyanbridge.action.AI_QUESTION_STOP"

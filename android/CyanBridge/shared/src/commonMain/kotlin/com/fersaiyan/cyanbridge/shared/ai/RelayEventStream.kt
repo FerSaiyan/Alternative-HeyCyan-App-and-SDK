@@ -104,6 +104,16 @@ class RelayEventStream(private val onDelta: ((String) -> Unit)? = null) {
             return RelayTicket(value, expiresAtMs)
         }
 
+        /**
+         * The free cloud follow-up token a reply to a free answer carries (`free_cloud_followup`,
+         * `free_cloud_followup_expires_at_ms`; [FreeCloudFollowup]). Null when missing or invalid.
+         */
+        fun freeCloudFollowup(reply: JsonObject): RelayTicket? {
+            val value = reply.optStringOrNull("free_cloud_followup")?.trim()?.takeIf { it.isNotEmpty() && it != "null" } ?: return null
+            val expiresAtMs = reply.optLong("free_cloud_followup_expires_at_ms", 0L).takeIf { it > 0L } ?: return null
+            return RelayTicket(value, expiresAtMs)
+        }
+
         /** A reply that is an event stream: by its Content-Type, or (buffered transports) by its first line. */
         fun isEventStream(response: HttpResponse): Boolean {
             val type = response.headers.entries.firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }

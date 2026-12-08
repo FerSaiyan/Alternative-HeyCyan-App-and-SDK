@@ -1,0 +1,5 @@
+Public test audio for testVoiceProfileEnrollAndCheck (no personal recordings).
+LibriSpeech test-clean, CC BY 4.0 (Panayotov et al., 2015; openslr.org/12), via Hugging Face
+openslr/librispeech_asr @ 71cacbfb. Speaker A = 2961 (A_enroll1-3 enrollment, A_q1-3 questions, A_short 0.45 s,
+A_noisy = A with 3-talker LibriSpeech babble), speaker B = 4507 (B_q1, B_q2). 16 kHz mono PCM16 crops, the same clips
+as the 2026-11-19 Android emulator evidence (voice-filter-evidence-20261119/calibration).

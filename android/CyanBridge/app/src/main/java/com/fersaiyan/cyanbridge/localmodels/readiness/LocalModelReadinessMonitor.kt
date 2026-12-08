@@ -6,7 +6,17 @@ import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogRepository
 import com.fersaiyan.cyanbridge.localmodels.device.DeviceCapabilityService
 import com.fersaiyan.cyanbridge.localmodels.device.DeviceSnapshot
 import com.fersaiyan.cyanbridge.localmodels.download.ModelDownloadForegroundService
+import com.fersaiyan.cyanbridge.BuildConfig
+import com.fersaiyan.cyanbridge.localmodels.device.ModelLoadStorage
+import com.fersaiyan.cyanbridge.localmodels.engine.GpuWeightCache
+import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtCacheFiles
+import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtNpuSupport
+import com.fersaiyan.cyanbridge.localmodels.engine.LocalVision
 import com.fersaiyan.cyanbridge.localmodels.remote.RemoteOpenAiPrefs
+import com.fersaiyan.cyanbridge.localmodels.session.LocalChatSessionManager
+import com.fersaiyan.cyanbridge.localmodels.settings.LocalComputeBackend
+import com.fersaiyan.cyanbridge.localmodels.settings.LocalMtpSettingsRepository
+import com.fersaiyan.cyanbridge.shared.prefs.AssistantPrefs.QuestionRouting
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalModelRuntime
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalModelSettingsRepository
 import com.fersaiyan.cyanbridge.localmodels.storage.InstalledLocalModel
@@ -76,11 +86,96 @@ object LocalModelReadinessMonitor {
             resumeInterruptedDownload(context)
             return
         }
-        if (!needsPreparation(context, selected)) return
-        val prepared = preparedVersion(context, selected.id)
-        if (prepared == appVersionCode(context)) return
-        Log.i(TAG, "Preparing ${selected.id} (last prepared on version $prepared)")
-        ModelDownloadForegroundService.startPreparation(context, selected.id)
+        prepareInBackgroundIfNeeded(context, selected, "app opened")
+    }
+
+    /**
+     * What a load of [model] would use now (LocalChatSessionManager.effectiveSettings, the MTP mode, the GPU MTP and
+     * Adreno weight-cache settings, hybrid vision, the runtime build): the caches the preparation wrote are the ones
+     * questions read only while this is unchanged.
+     */
+    fun fingerprint(context: Context, model: InstalledLocalModel): PreparationFingerprint {
+        val settings = LocalChatSessionManager.effectiveSettings(context, model, LocalModelSettingsRepository.getForModel(context, model.id))
+        val backend = if (LiteRtNpuSupport.compiledFor(model.absolutePath) != null) LocalComputeBackend.NPU_EXPERIMENTAL else settings.computeBackend
+        return PreparationFingerprint(
+            appVersion = appVersionCode(context),
+            runtime = BuildConfig.LITERT_LM_VERSION + if (BuildConfig.LITERT_LM_LOCAL_AAR) "+patched" else "",
+            backend = backend.name,
+            mtp = LocalMtpSettingsRepository.getMode(context, model.id).name + if (backend == LocalComputeBackend.GPU) "/gpu_auto=${QuestionRouting.gpuMtp[context]}" else "",
+            adrenoWeightCache = backend == LocalComputeBackend.GPU && GpuWeightCache.adrenoCacheOn(context),
+            hybridVision = backend == LocalComputeBackend.CPU && LocalVision.hybridEnabled(context),
+        )
+    }
+
+    /** The model's caches (non-empty files) are in the cache directory, the GPU weight cache too when its load writes one. */
+    fun cachesPresent(context: Context, model: InstalledLocalModel, fingerprint: PreparationFingerprint): Boolean {
+        val names = LiteRtCacheFiles.dir(context).listFiles().orEmpty().filter { it.isFile && it.length() > 0 }.map { it.name }
+        val gpuWeights = fingerprint.backend == LocalComputeBackend.GPU.name && GpuWeightCache.writesWeightCache(context)
+        return ModelLoadStorage.cachePresent(names, java.io.File(model.absolutePath).name, gpuWeights)
+    }
+
+    /**
+     * The preparation finished ([ok]) or failed with [fingerprint]; skipped/deferred ones record nothing. Only the
+     * preparation step records it (PreparationPlan): a load by anything else skips the speed probe.
+     */
+    fun recordPreparation(context: Context, model: InstalledLocalModel, fingerprint: PreparationFingerprint, ok: Boolean) {
+        LocalModelRegistry.preparedFingerprint[model.id][context] = (if (ok) "" else PreparationFingerprint.FAILED_PREFIX) + fingerprint.encode()
+    }
+
+    /** One background preparation per fingerprint and process (a failing one is not retried in a loop). */
+    private val attempted = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    /** A preparation is requested or running: model residency does not warm meanwhile (PreparationPlan). */
+    val activity = PreparationActivity { android.os.SystemClock.elapsedRealtime() }
+
+    /**
+     * Starts the preparation in the background when [model]'s caches are missing or were written with other inputs
+     * (app update, runtime, backend, MTP or Adreno weight-cache setting, a cleared cache directory, a deferred or
+     * skipped preparation, a model first loaded by something else). Questions do not wait for it. Not while another
+     * model is loaded or a download runs; with [model] itself loaded it runs its remaining steps (the speed probe
+     * among them) on it (PreparationPlan.Start.ON_LOADED_MODEL).
+     */
+    fun prepareInBackgroundIfNeeded(context: Context, model: InstalledLocalModel, why: String): Boolean {
+        if (!needsPreparation(context, model)) return false
+        val serviceIdle = ModelDownloadForegroundService.state.value.phase == ModelDownloadForegroundService.Companion.Phase.IDLE
+        if (!serviceIdle) return false
+        val loadedPath = LocalChatSessionManager.loadedModelPathNow()
+        if (PreparationPlan.start(loadedPath, model.absolutePath) == PreparationPlan.Start.DEFER) return false
+        // Free cloud chosen (weak-phone screen or Settings): no background load until today's free questions are used up
+        // (FreeCloudLoadDeferral); it runs at a later app open or model unload once they are.
+        val loadDeferred = com.fersaiyan.cyanbridge.ai.router.FreeCloudRoute.loadDeferred(context)
+        val current = fingerprint(context, model)
+        val stored = LocalModelRegistry.preparedFingerprint[model.id][context]
+        val key = model.id + "|" + current.encode()
+        val starts = PreparationPlan.startsInBackground(
+            serviceIdle = serviceIdle,
+            loadDeferred = loadDeferred,
+            loadedModelPath = loadedPath,
+            modelPath = model.absolutePath,
+            stored = stored,
+            current = current,
+            cachesPresent = cachesPresent(context, model, current),
+            alreadyAttempted = key in attempted,
+        )
+        if (!starts || !attempted.add(key)) return false
+        Log.i(TAG, "Preparing ${model.id} in the background ($why): stored=$stored current=${current.encode()} loaded=${loadedPath != null}")
+        activity.requested()
+        try {
+            ModelDownloadForegroundService.startPreparation(context, model.id)
+        } catch (err: Throwable) {
+            activity.declined()
+            throw err
+        }
+        return true
+    }
+
+    /** After a model was unloaded (the other model that deferred a preparation, a backend switch): only while visible. */
+    fun onModelUnloaded(context: Context) {
+        if (!com.fersaiyan.cyanbridge.localmodels.residency.ModelResidency.appVisible) return
+        val selected = LocalModelStorageRepository.resolveSelectedModel(context) ?: return
+        if (RemoteOpenAiPrefs.isActive(context)) return
+        runCatching { prepareInBackgroundIfNeeded(context, selected, "model unloaded") }
+            .onFailure { Log.w(TAG, "Deferred preparation check failed", it) }
     }
 
     private fun resumeInterruptedDownload(context: Context) {
@@ -124,8 +219,8 @@ object LocalModelReadinessMonitor {
      */
     internal fun canRunAnyCatalogModel(snapshot: DeviceSnapshot): Boolean {
         if (snapshot.supportedAbis.none { it == "arm64-v8a" || it == "x86_64" }) return false
-        if (snapshot.totalRamBytes <= 0L) return true
-        val ramGb = DeviceCapabilityService.totalRamGb(snapshot.totalRamBytes)
+        if (snapshot.totalRamBytes <= 0L && snapshot.advertisedRamBytes <= 0L) return true
+        val ramGb = snapshot.ramTierGb
         return LocalModelCatalogRepository.availableModels.any { entry ->
             entry.enabled && !entry.comingSoon && !entry.sourceUrl.isNullOrBlank() && ramGb >= entry.minRamGb
         }

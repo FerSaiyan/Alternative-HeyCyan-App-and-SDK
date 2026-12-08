@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dashboard_controls_guide">这个按键有什么用？</string>
+    <string name="settings_glasses_controls">眼镜操作</string>
+    <string name="settings_glasses_controls_description">眼镜上每个按键和触控手势的功能。</string>
+</resources>

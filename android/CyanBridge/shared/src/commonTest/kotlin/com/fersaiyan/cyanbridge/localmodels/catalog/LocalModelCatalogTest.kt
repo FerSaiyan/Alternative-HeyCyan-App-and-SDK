@@ -60,13 +60,14 @@ class LocalModelCatalogTest {
 
     @Test
     fun ramFloorsAndStarterRecommendationsMatchSupportedDevices() {
-        assertEquals(6.0, LocalModelCatalogRepository.findById("gemma4-e2b-it-litert")?.minRamGb)
+        assertEquals(4.0, LocalModelCatalogRepository.findById("gemma4-e2b-it-litert")?.minRamGb)
         assertEquals(8.0, LocalModelCatalogRepository.findById("gemma4-e4b-it-litert")?.minRamGb)
         assertEquals(4.0, LocalModelCatalogRepository.findById("qwen3.5-0.8b-q4")?.minRamGb)
 
         assertEquals("gemma4-e2b-it-litert", LocalModelCatalogRepository.recommendedStarterForRam(8.0)?.id)
         assertEquals("gemma4-e2b-it-litert", LocalModelCatalogRepository.recommendedStarterForRam(6.0)?.id)
-        assertEquals("qwen3.5-0.8b-q4", LocalModelCatalogRepository.recommendedStarterForRam(4.0)?.id)
+        // 4 GB phones: Gemma 4 E2B on the CPU, the only starter that understands audio (owner, 2026-12-07).
+        assertEquals("gemma4-e2b-it-litert", LocalModelCatalogRepository.recommendedStarterForRam(4.0)?.id)
         assertNull(LocalModelCatalogRepository.recommendedStarterForRam(3.0))
     }
 
@@ -79,13 +80,13 @@ class LocalModelCatalogTest {
                 val ids = LocalModelCatalogRepository.availableModels.map { it.id }
                 assertTrue("qwen3.5-0.8b-q4" in ids, "GGUF listed on $old")
                 assertTrue("qwen3.5-0.8b-litert" !in ids && "qwen3.5-2b-litert" !in ids, "LiteRT Qwen hidden on $old")
-                assertEquals("qwen3.5-0.8b-q4", LocalModelCatalogRepository.recommendedStarterForRam(4.0)?.id)
+                assertEquals("gemma4-e2b-it-litert", LocalModelCatalogRepository.recommendedStarterForRam(4.0)?.id)
             }
             LocalModelCatalogRepository.liteRtLmVersion = "0.20.0"
             val ids = LocalModelCatalogRepository.availableModels.map { it.id }
             assertTrue("qwen3.5-0.8b-litert" in ids && "qwen3.5-2b-litert" in ids)
             assertTrue("qwen3.5-0.8b-q4" !in ids, "the GGUF is replaced")
-            assertEquals("qwen3.5-0.8b-litert", LocalModelCatalogRepository.recommendedStarterForRam(4.0)?.id)
+            assertEquals("gemma4-e2b-it-litert", LocalModelCatalogRepository.recommendedStarterForRam(4.0)?.id)
             // Installed GGUFs still resolve.
             assertEquals("qwen3.5-0.8b-q4", LocalModelCatalogRepository.findById("qwen3.5-0.8b-q4")?.id)
             val qwen = LocalModelCatalogRepository.findById("qwen3.5-0.8b-litert")!!

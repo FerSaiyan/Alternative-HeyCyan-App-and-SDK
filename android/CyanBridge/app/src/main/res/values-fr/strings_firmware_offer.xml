@@ -12,4 +12,9 @@
     <string name="fw_offer_failed_title">Mise à jour inachevée</string>
     <string name="fw_offer_failed_body">La mise à jour ne s\'est pas terminée. Gardez les lunettes chargées et près de votre téléphone, puis reconnectez-les pour réessayer.</string>
     <string name="fw_offer_ok">OK</string>
+    <string name="fw_offer_sent_title">Mise à jour envoyée</string>
+    <string name="fw_offer_sent_body">Vos lunettes ont reçu la mise à jour et redémarrent. CyanBridge confirmera la nouvelle version à leur reconnexion.</string>
+    <string name="fw_offer_battery_title">Chargez d\'abord vos lunettes</string>
+    <string name="fw_offer_battery_body">Vos lunettes sont à %1$d %%. La mise à jour demande au moins %2$d %%. CyanBridge la proposera de nouveau quand la batterie sera prête.</string>
+    <string name="fw_offer_battery_unknown_body">CyanBridge n\'a pas pu lire la batterie de vos lunettes. La mise à jour demande au moins %1$d %%. CyanBridge la proposera de nouveau quand la batterie sera prête.</string>
 </resources>

@@ -392,6 +392,30 @@ The NPU stack moves in lockstep; the lines below cannot be mixed:
   (SM8750, Device Run, 2026-11-22, `NpuSkelDownloadTest`):** V79 skel 13.6 MB downloaded in 8.9 s, status flipped to
   available, WeSpeaker `_Qualcomm_SM8750` loaded in 201 ms and ran on the DSP through the symlinked skel.
 
+### Hexagon clock vote: one per process, first model wins (2026-12-07)
+
+The Qualcomm dispatch library is initialized once per process, by the first NPU model opened there (app LiteRT
+CompiledModel or LiteRT-LM alike), and keeps that model's options for the life of the process: later models' options
+are ignored, and closing every model (and its Environment) does not reset them. LiteRT-LM hard-codes BURST with QNN
+logging off; app models used to pass HIGH_PERFORMANCE (Parakeet, Walking Aid) or nothing (WeSpeaker), with QNN Info
+logging, which logs every graph execution. So the clocks depended on which model happened to open first; at a
+question the speaker check (default vote) and the Gemma preload race.
+
+Since then every app NPU model passes `NpuVotePolicy.APP` = BURST with logging off (`LiteRtNpuModelFactory`), so the
+order no longer matters. `NpuVoteOrderTest` (androidTestLitertNpu) times the models per open order. Device Run, p50:
+
+| Galaxy S24 Ultra (SM8650) | WeSpeaker 2 s | Parakeet enc. 5 s | Gemma 4 E2B NPU decode / first token |
+|---|---|---|---|
+| WeSpeaker (no options) first, then Parakeet (HP), then Gemma | 9.8 ms | 165 ms | 113 ms per token / 400 ms |
+| Parakeet (HP) first | 2.3 ms | 44 ms | - |
+| Gemma first (BURST, logging off) | 1.4 ms | 38 ms | 28-29 ms / 100-122 ms |
+| **App vote BURST + logging off, WeSpeaker first** | **1.3 ms** | **37 ms** | **29.7 ms / 100-120 ms** |
+| (same, QNN Warn logging / Info logging) | 1.3 / 1.9 ms | 36 / 37 ms | 31.8 / 33-36 ms |
+
+Galaxy S22 (SM8450): WeSpeaker c1conv 10.3 ms with the default vote first, 3.6 ms after a HIGH_PERFORMANCE first open,
+3.4 ms with the app vote. The power cost of holding BURST for the process lifetime is not measured; it was already the
+case whenever Gemma NPU loaded first.
+
 ### Previous stack: LiteRT 2.3.0 + QAIRT 2.50.0.260828
 
 | What | Runtime in the app | Artifact |

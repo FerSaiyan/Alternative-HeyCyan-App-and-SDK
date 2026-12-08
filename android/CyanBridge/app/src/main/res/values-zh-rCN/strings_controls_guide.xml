@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="controls_guide_locale">zh-CN</string>
+    <string name="controls_guide_title">眼镜操作</string>
+    <string name="controls_guide_offer_title">了解眼镜的操作方式</string>
+    <string name="controls_guide_offer_body">快速了解日常操作：拍照、AI、音量和音乐。</string>
+    <string name="controls_guide_offer_start">查看</string>
+    <string name="controls_guide_not_now">以后再说</string>
+    <string name="controls_guide_back">返回</string>
+    <string name="controls_guide_none">连接眼镜后即可查看各个按键的功能。</string>
+    <string name="controls_guide_unknown">暂时没有这款眼镜的指南。以下基本操作适用于大多数眼镜。</string>
+    <string name="controls_guide_read_all">全部朗读</string>
+    <string name="controls_guide_read_aloud">朗读</string>
+    <string name="controls_guide_stop_reading">停止朗读</string>
+    <string name="controls_guide_may_differ">此指南可能与你的眼镜略有不同。请逐一试试各项操作。</string>
+    <string name="controls_guide_loading">正在加载指南…</string>
+    <string name="controls_guide_tour_title">日常操作</string>
+    <string name="controls_guide_tour_step">第 %1$d 项，共 %2$d 项</string>
+    <string name="controls_guide_previous">上一项</string>
+    <string name="controls_guide_next">下一项</string>
+    <string name="controls_guide_see_all">查看全部操作</string>
+</resources>

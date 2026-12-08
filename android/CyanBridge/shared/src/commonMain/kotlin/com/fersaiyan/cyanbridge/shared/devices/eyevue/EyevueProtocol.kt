@@ -9,6 +9,13 @@ data class EyevueBattery(val percent: Int, val isCharging: Boolean)
 
 data class EyevueCustomer(val project: String, val customer: String)
 
+/**
+ * The device-info reply ([EyevueProtocol.CMD_GET_DEVICE_INFO]): the Bluetooth firmware version, the
+ * Wi-Fi/camera chip's firmware version as the glasses relay it (null while they report none), and the
+ * device version number.
+ */
+data class EyevueDeviceInfo(val bluetoothVersion: String, val cameraVersion: String?, val deviceVersion: Int)
+
 data class EyevueVoiceAssistantStatus(
     val localOfflineSpeechEnabled: Boolean,
     val aiWakeWordEnabled: Boolean,
@@ -251,6 +258,19 @@ object EyevueProtocol {
         fun readPart(offset: Int): String =
             frame.payload.copyOfRange(offset, offset + 4).filter { it.toInt() != 0 }.toByteArray().decodeToString()
         return EyevueCustomer(project = readPart(0), customer = readPart(4))
+    }
+
+    /**
+     * The device-info reply: 7 bytes, `[bt major, minor, patch, camera major, minor, patch, device version]`.
+     * An all-zero version means the glasses did not report it.
+     */
+    fun parseDeviceInfo(frame: EyevueFrame): EyevueDeviceInfo? {
+        if (frame.commandId != CMD_GET_DEVICE_INFO || frame.payload.size < 7) return null
+        val b = frame.payload.map { it.toInt() and 0xFF }
+        fun version(offset: Int): String? =
+            if (b[offset] == 0 && b[offset + 1] == 0 && b[offset + 2] == 0) null else "${b[offset]}.${b[offset + 1]}.${b[offset + 2]}"
+        val bluetooth = version(0) ?: return null
+        return EyevueDeviceInfo(bluetoothVersion = bluetooth, cameraVersion = version(3), deviceVersion = b[6])
     }
 
     fun parseVoiceAssistantStatus(frame: EyevueFrame): EyevueVoiceAssistantStatus? {

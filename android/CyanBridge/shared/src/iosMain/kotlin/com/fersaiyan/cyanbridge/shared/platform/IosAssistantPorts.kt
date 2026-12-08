@@ -7,6 +7,7 @@ import com.fersaiyan.cyanbridge.shared.assistant.AssistantBrain
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantGlassesHooks
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantSpeechStream
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantVoice
+import com.fersaiyan.cyanbridge.shared.assistant.HeardQuestion
 import com.fersaiyan.cyanbridge.shared.assistant.VisionReplyPolicy
 import com.fersaiyan.cyanbridge.shared.ble.VendorAiSpeakMode
 import com.fersaiyan.cyanbridge.shared.ble.VendorGlassesBridge
@@ -18,6 +19,10 @@ import com.fersaiyan.cyanbridge.shared.ui.sharedDefaultImageQuestion
 /** Speech recognition and synthesis for the glasses assistant on iOS. */
 internal object IosAssistantVoice : AssistantVoice {
     override suspend fun listen(initialTimeoutMs: Long): String? = IosVoiceQuestion.ask(initialTimeoutMs)
+
+    /** With "Answer only my voice": another voice is not transcribed by a server or answered. */
+    override suspend fun listenChecked(initialTimeoutMs: Long, flow: String): HeardQuestion =
+        IosVoiceQuestion.askChecked(initialTimeoutMs, flow)
 
     override fun stopSpeaking() = IosChatPlatform.stopSpeaking()
 

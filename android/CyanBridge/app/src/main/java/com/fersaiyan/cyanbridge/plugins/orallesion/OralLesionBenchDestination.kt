@@ -163,6 +163,8 @@ internal class AndroidOralLesionPlatform(context: Context) : OralLesionPlatform 
 
     init {
         current = this
+        // Owner decision 2026-12-07: the bench's own Gemma has the memory to itself while the bench is open.
+        com.fersaiyan.cyanbridge.localmodels.session.ExclusiveModelHold.acquire(HOLD_NAME)
     }
 
     override val glassesPhotoUnavailableReason: String?
@@ -288,10 +290,13 @@ internal class AndroidOralLesionPlatform(context: Context) : OralLesionPlatform 
         runBlocking(Dispatchers.IO) { runCatching { engine.close() } }
         scope.cancel()
         if (current === this) current = null
+        // The bench's engine is closed: residency may warm the regular model again.
+        com.fersaiyan.cyanbridge.localmodels.session.ExclusiveModelHold.release(HOLD_NAME)
     }
 
     companion object {
         private const val TAG = "OralLesionBench"
+        private const val HOLD_NAME = "the oral-lesion bench"
         private const val LANGUAGE = "pt-BR"
         /** HeyCyan AI-photo quality 0..5: the largest picture. */
         private const val GLASSES_PHOTO_QUALITY = 5

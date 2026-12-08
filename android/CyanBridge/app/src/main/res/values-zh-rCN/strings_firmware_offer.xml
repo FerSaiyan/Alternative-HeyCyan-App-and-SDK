@@ -12,4 +12,9 @@
     <string name="fw_offer_failed_title">更新未完成</string>
     <string name="fw_offer_failed_body">更新没有完成。请让眼镜保持充电并放在手机附近，然后重新连接再试一次。</string>
     <string name="fw_offer_ok">确定</string>
+    <string name="fw_offer_sent_title">更新已发送</string>
+    <string name="fw_offer_sent_body">眼镜已收到更新，正在重新启动。重新连接后，CyanBridge 会确认新版本。</string>
+    <string name="fw_offer_battery_title">请先给眼镜充电</string>
+    <string name="fw_offer_battery_body">眼镜电量为 %1$d%%。更新需要至少 %2$d%% 的电量。电量足够后，CyanBridge 会再次提示更新。</string>
+    <string name="fw_offer_battery_unknown_body">CyanBridge 无法读取眼镜电量。更新需要至少 %1$d%% 的电量。电量足够后，CyanBridge 会再次提示更新。</string>
 </resources>

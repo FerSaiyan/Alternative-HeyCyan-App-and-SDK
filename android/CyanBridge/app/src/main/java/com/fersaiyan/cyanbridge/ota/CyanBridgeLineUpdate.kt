@@ -10,7 +10,10 @@ import com.fersaiyan.cyanbridge.analytics.AnalyticsClient
 import com.fersaiyan.cyanbridge.glasses.GlassesDeviceInfoReader
 import com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateTrigger
 import com.fersaiyan.cyanbridge.glasses.offlineauth.OfflineUnlockResult
+import com.fersaiyan.cyanbridge.shared.devices.firmware.FirmwareBatteryRule
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FirmwareCensus
+import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents
+import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
 import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
 import com.fersaiyan.cyanbridge.shared.prefs.get
 import com.fersaiyan.cyanbridge.shared.prefs.set
@@ -38,6 +41,20 @@ internal class CyanBridgeLineUpdate(
     @Volatile
     private var offerHandle: ExpressiveDialogs.Handle? = null
 
+    @Volatile
+    private var resultHandle: ExpressiveDialogs.Handle? = null
+
+    /** This connection's offer is still being decided (device info, server check, waiting for a quiet moment). */
+    @Volatile
+    private var deciding = false
+
+    /**
+     * True while the update offer may still appear, is on screen, or its result popup is: other
+     * connect-time popups (the controls walkthrough) wait for it.
+     */
+    fun isOfferActive(): Boolean =
+        deciding || offerHandle?.isOpen == true || resultHandle?.isOpen == true
+
     fun onAuthorizationSettled(result: OfflineUnlockResult) {
         // Census: if a just-updated unit is coming back, record whether it re-authorized on the new
         // build. Runs on every connect, regardless of whether an offer is allowed this time.
@@ -47,11 +64,23 @@ internal class CyanBridgeLineUpdate(
             return
         }
         val token = once.claim() ?: return
-        activity.lifecycleScope.launch { offer(token) }
+        launchOffer(token)
+    }
+
+    private fun launchOffer(token: Long) {
+        deciding = true
+        activity.lifecycleScope.launch {
+            try {
+                offer(token)
+            } finally {
+                deciding = false
+            }
+        }
     }
 
     fun onDisconnected() {
         once.reset()
+        deciding = false
         activity.runOnUiThread {
             offerHandle?.dismiss()
             offerHandle = null
@@ -78,7 +107,10 @@ internal class CyanBridgeLineUpdate(
         val lookup = withContext(Dispatchers.IO) { client.check(installed) }
         if (lookup !is CyanBridgeLineLookup.Available) return
         val target = lookup.offer.targetFirmwareVersion
+        // FirmwareBatteryRule: the offer only appears once the glasses could take the update (at least 50%).
+        if (!awaitUpdateBattery(token, target)) return
         if (!awaitQuietMoment(token, inForeground = true)) return
+        DiagnosticEvents.info(DiagnosticSubsystem.BLE, "firmware offer shown", mapOf("base" to installed.firmwareVersion, "target" to target))
 
         offerHandle = ExpressiveDialogs.alert(
             activity = activity,
@@ -86,6 +118,7 @@ internal class CyanBridgeLineUpdate(
             message = activity.getString(R.string.fw_offer_body),
             confirm = ExpressiveDialogs.Action(activity.getString(R.string.fw_offer_update)) {
                 offerHandle = null
+                DiagnosticEvents.info(DiagnosticSubsystem.BLE, "firmware offer accepted", mapOf("target" to target))
                 startUpdate(token, mac, installed, target)
             },
             dismiss = ExpressiveDialogs.Action(activity.getString(R.string.fw_offer_not_now)) {
@@ -111,7 +144,68 @@ internal class CyanBridgeLineUpdate(
         return false
     }
 
+    /**
+     * Waits, while this connection lasts, until the glasses battery allows an update, asking again every
+     * [BATTERY_RECHECK_MS]. While it waits the offer is not "deciding",
+     * so other connect-time popups are not held back.
+     */
+    private suspend fun awaitUpdateBattery(token: Long, target: String): Boolean {
+        var waiting = false
+        while (once.isCurrent(token) && isConnected()) {
+            val reading = HeyCyanFirmwareBattery.read()
+            if (reading?.allowsUpdate == true) {
+                deciding = true
+                return true
+            }
+            if (!waiting) {
+                waiting = true
+                deciding = false
+                DiagnosticEvents.info(
+                    DiagnosticSubsystem.BLE,
+                    "firmware offer waits for battery",
+                    mapOf("battery" to (reading?.percent?.toString() ?: "unknown"), "charging" to reading?.charging.toString(), "target" to target),
+                )
+            }
+            delay(BATTERY_RECHECK_MS)
+        }
+        return false
+    }
+
+    /** Asked at the tap too: the level may have dropped since the offer appeared. Offers again once it is enough. */
     private fun startUpdate(token: Long, mac: String, installed: BleFirmwareIdentity, target: String) {
+        activity.lifecycleScope.launch {
+            val reading = HeyCyanFirmwareBattery.read()
+            if (reading?.allowsUpdate != true) {
+                DiagnosticEvents.info(
+                    DiagnosticSubsystem.BLE,
+                    "firmware update refused: battery",
+                    mapOf("battery" to (reading?.percent?.toString() ?: "unknown"), "charging" to reading?.charging.toString()),
+                )
+                showBatteryDialog(reading?.percent)
+                if (once.isCurrent(token)) launchOffer(token)
+                return@launch
+            }
+            startUpdateNow(token, mac, installed, target)
+        }
+    }
+
+    private fun showBatteryDialog(percent: Int?) {
+        val message = if (percent != null) {
+            activity.getString(R.string.fw_offer_battery_body, percent, FirmwareBatteryRule.MIN_PERCENT)
+        } else {
+            activity.getString(R.string.fw_offer_battery_unknown_body, FirmwareBatteryRule.MIN_PERCENT)
+        }
+        activity.runOnUiThread {
+            resultHandle = ExpressiveDialogs.alert(
+                activity = activity,
+                title = activity.getString(R.string.fw_offer_battery_title),
+                message = message,
+                confirm = ExpressiveDialogs.Action(activity.getString(R.string.fw_offer_ok)),
+            )
+        }
+    }
+
+    private fun startUpdateNow(token: Long, mac: String, installed: BleFirmwareIdentity, target: String) {
         val started = once.isCurrent(token) && isConnected() && coordinator.startBluetoothOnlyUpdate(
             downloadingLabel = activity.getString(R.string.fw_offer_downloading),
             download = {
@@ -119,7 +213,7 @@ internal class CyanBridgeLineUpdate(
                 if (!currentMac().equals(mac, ignoreCase = true)) null
                 else client.download(installed, File(activity.filesDir, "ota/cyanbridge-line"))
             },
-            onFinished = { state -> showResult(state, mac, installed.firmwareVersion, target) },
+            onFinished = { state, stage -> showResult(state, stage, mac, installed.firmwareVersion, target) },
         )
         Toast.makeText(
             activity,
@@ -128,37 +222,59 @@ internal class CyanBridgeLineUpdate(
         ).show()
     }
 
-    private fun showResult(state: OtaState, mac: String, base: String, target: String) {
-        // Census (opt-out respected inside AnalyticsClient): did the Bluetooth-only update finish?
-        when (state) {
-            OtaState.COMPLETE -> {
-                AnalyticsClient.recordFirmwareAttempt(
-                    activity, base = base, target = target,
-                    phase = FirmwareCensus.PHASE_UPDATE, outcome = FirmwareCensus.OUTCOME_SUCCESS,
-                )
-                // Remember to check, on the next connect, whether it re-authorizes on the new build.
-                AppPrefs.DeviceProfile.firmwareUpdateAwaitingReconnect[activity] =
-                    FirmwareCensus.encodeAwaiting(
-                        FirmwareCensus.AwaitingReconnect(mac, base, target, System.currentTimeMillis()),
-                    )
-            }
-            OtaState.FAILED -> AnalyticsClient.recordFirmwareAttempt(
-                activity, base = base, target = target,
-                phase = FirmwareCensus.PHASE_UPDATE, outcome = FirmwareCensus.OUTCOME_FAILURE,
-            )
-            else -> Unit // cancelled by the user
+    private fun showResult(state: OtaState, stage: OtaFailureStage?, mac: String, base: String, target: String) {
+        if (state == OtaState.FAILED && stage == OtaFailureStage.BATTERY) {
+            // Refused before anything was sent (the level dropped after the tap): not an update attempt for the census.
+            showBatteryDialog(com.fersaiyan.cyanbridge.shared.glasses.GlassesConditionState.snapshot().batteryPercent)
+            return
         }
-        val (title, message) = when (state) {
-            OtaState.COMPLETE -> R.string.fw_offer_done_title to R.string.fw_offer_done_body
-            OtaState.FAILED -> R.string.fw_offer_failed_title to R.string.fw_offer_failed_body
+        // The transfer finished but the glasses were not back in time: the image is most likely installed (field
+        // case 2026-12-06). Not a failure; the next connect reads the version and tells the user.
+        val unconfirmed = state == OtaState.FAILED && stage == OtaFailureStage.CONFIRM
+        val outcome = when {
+            state == OtaState.COMPLETE -> FirmwareCensus.OUTCOME_SUCCESS
+            unconfirmed -> FirmwareCensus.OUTCOME_UNCONFIRMED
+            state == OtaState.FAILED -> when (stage) {
+                OtaFailureStage.DOWNLOAD -> FirmwareCensus.OUTCOME_FAILURE_DOWNLOAD
+                OtaFailureStage.TRANSFER -> FirmwareCensus.OUTCOME_FAILURE_TRANSFER
+                else -> FirmwareCensus.OUTCOME_FAILURE
+            }
+            else -> null // cancelled by the user
+        }
+        DiagnosticEvents.info(
+            DiagnosticSubsystem.BLE,
+            "firmware update result",
+            mapOf("state" to state.name, "stage" to (stage?.name ?: ""), "outcome" to (outcome ?: "cancelled"), "target" to target),
+        )
+        // Census (opt-out respected inside AnalyticsClient): did the Bluetooth-only update finish, or where did it stop?
+        outcome?.let {
+            AnalyticsClient.recordFirmwareAttempt(activity, base = base, target = target, phase = FirmwareCensus.PHASE_UPDATE, outcome = it)
+        }
+        if (state == OtaState.COMPLETE || unconfirmed) {
+            // Remember to check, on the next connect, whether it came back (and re-authorized) on the new build.
+            AppPrefs.DeviceProfile.firmwareUpdateAwaitingReconnect[activity] =
+                FirmwareCensus.encodeAwaiting(
+                    FirmwareCensus.AwaitingReconnect(mac, base, target, System.currentTimeMillis(), unconfirmed = unconfirmed),
+                )
+        }
+        val (title, message) = when {
+            state == OtaState.COMPLETE -> R.string.fw_offer_done_title to R.string.fw_offer_done_body
+            unconfirmed -> R.string.fw_offer_sent_title to R.string.fw_offer_sent_body
+            state == OtaState.FAILED -> R.string.fw_offer_failed_title to R.string.fw_offer_failed_body
             else -> return // cancelled by the user
         }
-        ExpressiveDialogs.alert(
-            activity = activity,
-            title = activity.getString(title),
-            message = activity.getString(message),
-            confirm = ExpressiveDialogs.Action(activity.getString(R.string.fw_offer_ok)),
-        )
+        showResultDialog(title, message)
+    }
+
+    private fun showResultDialog(title: Int, message: Int) {
+        activity.runOnUiThread {
+            resultHandle = ExpressiveDialogs.alert(
+                activity = activity,
+                title = activity.getString(title),
+                message = activity.getString(message),
+                confirm = ExpressiveDialogs.Action(activity.getString(R.string.fw_offer_ok)),
+            )
+        }
     }
 
     /**
@@ -188,7 +304,18 @@ internal class CyanBridgeLineUpdate(
             activity, base = record.base, target = record.target,
             phase = FirmwareCensus.PHASE_RECONNECT, outcome = outcome,
         )
+        val installed = installedNow.equals(record.target, ignoreCase = true)
+        DiagnosticEvents.info(
+            DiagnosticSubsystem.BLE,
+            "firmware update reconnect",
+            mapOf("outcome" to outcome, "installed_target" to installed.toString(), "was_unconfirmed" to record.unconfirmed.toString()),
+        )
         clearAwaitingReconnect()
+        // The user was told "update sent": now say how it ended (only when the version could be read).
+        if (record.unconfirmed && installedNow.isNotEmpty()) {
+            if (installed) showResultDialog(R.string.fw_offer_done_title, R.string.fw_offer_done_body)
+            else showResultDialog(R.string.fw_offer_failed_title, R.string.fw_offer_failed_body)
+        }
     }
 
     private fun clearAwaitingReconnect() {
@@ -204,6 +331,7 @@ internal class CyanBridgeLineUpdate(
     private companion object {
         const val TAG = "CyanBridgeLine"
         const val QUIET_POLL_MS = 2_000L
+        const val BATTERY_RECHECK_MS = 120_000L
         const val INFO_RETRY_MS = 3_000L
     }
 }

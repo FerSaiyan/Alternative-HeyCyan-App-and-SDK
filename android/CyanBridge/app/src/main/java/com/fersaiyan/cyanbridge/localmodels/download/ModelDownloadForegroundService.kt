@@ -18,6 +18,7 @@ import com.fersaiyan.cyanbridge.localmodels.engine.NpuCatalogVariants
 import com.fersaiyan.cyanbridge.localmodels.engine.NpuRuntimePrefetch
 import com.fersaiyan.cyanbridge.localmodels.engine.QnnSkels
 import com.fersaiyan.cyanbridge.localmodels.readiness.LocalModelReadinessMonitor
+import com.fersaiyan.cyanbridge.localmodels.readiness.PreparationPlan
 import com.fersaiyan.cyanbridge.localmodels.session.LocalChatSessionManager
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalModelSettingsRepository
 import com.fersaiyan.cyanbridge.localmodels.storage.InstalledLocalModel
@@ -40,6 +41,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
+import java.io.File
+import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtCacheFiles
 
 class ModelDownloadForegroundService : Service() {
 
@@ -345,11 +348,16 @@ class ModelDownloadForegroundService : Service() {
             )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start foreground service for preparation", e)
-            if (!busy) stopSelf()
+            if (!busy) {
+                LocalModelReadinessMonitor.activity.declined()
+                stopSelf()
+            }
             return
         }
         if (busy || model == null) {
             Log.i(TAG, "Not preparing $modelId (busy=$busy installed=${model != null})")
+            // A download or preparation that is running keeps residency waiting by itself (it calls prepareForThisPhone).
+            LocalModelReadinessMonitor.activity.declined()
             if (!busy) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -407,25 +415,60 @@ class ModelDownloadForegroundService : Service() {
      * Loads the downloaded LiteRT model once with the settings chat will use, then unloads it. The first load of a
      * model compiles its GPU kernels (and converts the GPU/CPU weight layout) into the engine cache directory, which
      * otherwise happens the first time the user asks something; NPU models get their GPU vision encoder prepared and
-     * the NPU load checked. Skipped when another model is loaded, so two models never sit in memory together.
+     * the NPU load checked. Deferred when another model is loaded, so two models never sit in memory together. When
+     * this model is loaded already (a residency warm or a question got there first), the steps after the load (audio
+     * warm-up, primed system turn, speed probe) run on it and it stays loaded (PreparationPlan). The model is also
+     * left loaded when model residency would keep it (glasses connected or the app in front); residency then primes it.
      *
      * Every outcome records the `prepared_<model id>` marker ([LocalModelReadinessMonitor.markPrepared]): questions
      * wait only during a model's first preparation, never for a skipped or failed one (it loads on first use).
      * Returns true when the model was prepared.
      */
     private suspend fun prepareForThisPhone(model: InstalledLocalModel): Boolean {
+        // Model residency waits while this runs (ResidencyInputs.preparing), so it does not load the model first.
+        LocalModelReadinessMonitor.activity.started()
+        var kept = false
+        try {
+            return prepareStarted(model) { kept = it }
+        } finally {
+            LocalModelReadinessMonitor.activity.finished()
+            // Left loaded for residency: it primes the system turn if the preparation did not (GPU/NPU spare, no
+            // patched CPU restore) and starts its idle and memory checks.
+            if (kept) com.fersaiyan.cyanbridge.localmodels.residency.ModelResidency.post(
+                com.fersaiyan.cyanbridge.localmodels.residency.ResidencyEvent.PreparationFinished,
+            )
+        }
+    }
+
+    private suspend fun prepareStarted(model: InstalledLocalModel, onKept: (Boolean) -> Unit): Boolean {
         if (!LocalModelReadinessMonitor.needsPreparation(this, model)) {
             LocalModelReadinessMonitor.markPrepared(this, model.id)
             return false
         }
+        // Waits for a load that is running (a residency warm that started first): then this model is loaded and the
+        // preparation goes on with it instead of deferring (bug A, moto g05 2026-12-08: the warm's load had recorded
+        // the fingerprint and the speed probe never ran).
         val loaded = runCatching { LocalChatSessionManager.snapshot() }.getOrNull()
-        if (loaded?.loadedModelPath != null) {
-            Log.i(TAG, "Skipping preparation of ${model.displayName}: ${loaded.loadedModelPath} is loaded")
+        val start = PreparationPlan.start(loaded?.loadedModelPath, model.absolutePath)
+        if (start == PreparationPlan.Start.DEFER) {
+            // Deferred, not skipped: no fingerprint is recorded, so it runs in the background once that model is
+            // unloaded or at the next app open (LocalModelReadinessMonitor.prepareInBackgroundIfNeeded). Questions
+            // don't wait for it.
+            Log.i(TAG, "Deferring preparation of ${model.displayName}: ${loaded?.loadedModelPath} is loaded")
             LocalModelReadinessMonitor.markPrepared(this, model.id)
             return false
         }
-        val settings = LocalModelSettingsRepository.getForModel(this, model.id)
-        val catalogEntry = LocalModelCatalogRepository.findById(model.catalogId)
+        if (start == PreparationPlan.Start.ON_LOADED_MODEL) {
+            Log.i(TAG, "Preparing ${model.displayName} on the loaded model (loaded before the preparation)")
+        }
+        // Caches of models that are no longer installed (an old download, a replaced version) and an Adreno weight
+        // cache this setup no longer uses: deleted before the new ones are written, so they don't pile up.
+        runCatching { LiteRtCacheFiles.removeObsolete(this, LocalModelStorageRepository.listInstalled(this).map { File(it.absolutePath).name }) }
+        val fingerprint = LocalModelReadinessMonitor.fingerprint(this, model)
+        var outcome: Boolean? = null
+        // The same inputs as a question's load (LocalModelsProvider.prepareSelectedModel), so the caches written here
+        // are the ones questions read (PreparationFingerprint).
+        val (catalogEntry, settings) = LocalChatSessionManager.loadInputs(this, model)
         val text = "Optimizing ${model.displayName} for this phone..."
         _state.update { it.copy(phase = Phase.PREPARING, modelId = model.id, percent = null, statusMessage = text) }
         runCatching {
@@ -438,26 +481,59 @@ class ModelDownloadForegroundService : Service() {
             val details = LocalChatSessionManager.ensureModelLoaded(this, model, catalogEntry, settings)
             // The audio path's one-time start-up (~3 s on the first spoken question otherwise).
             LocalChatSessionManager.warmUpAudio()
+            // CPU + patched runtime: prime the spoken system turn once so its state is saved to disk
+            // (PromptStateFiles); later loads restore it instead of prefilling.
+            if (details.activeBackend == com.fersaiyan.cyanbridge.localmodels.settings.LocalComputeBackend.CPU &&
+                com.fersaiyan.cyanbridge.localmodels.engine.PromptStateFiles.enabled(backendIsCpu = true)
+            ) {
+                com.fersaiyan.cyanbridge.ai.questions.GlassesQuestions.get(applicationContext).primeSpokenSystemTurnNow()
+            }
+            // Speed check (readiness/PhoneSpeed): a few seconds of bounded timings on the loaded model, stored with this
+            // fingerprint; never during a question. A failure only leaves the phone unclassified.
+            runCatching { com.fersaiyan.cyanbridge.localmodels.readiness.PhoneSpeed.probeAndStore(this, model, fingerprint.encode()) }
+                .onFailure { if (it is CancellationException) throw it else Log.w(TAG, "Speed probe failed: ${it.message}") }
+                .getOrNull()
+                // Too slow for this model: the weak-phone screen (free cloud questions or the on-phone AI anyway).
+                ?.let {
+                    com.fersaiyan.cyanbridge.localmodels.readiness.WeakPhoneNotice.afterSpeedProbe(this, model.id) {
+                        runCatching { com.fersaiyan.cyanbridge.ai.questions.GlassesQuestions.get(applicationContext).host?.activity }.getOrNull()
+                    }
+                }
             Log.i(
                 TAG,
                 "Prepared ${model.displayName} on ${details.activeBackend} in ${System.currentTimeMillis() - started} ms" +
                     (details.fallbackReason?.let { " (fallback: $it)" } ?: ""),
             )
+            outcome = true
             true
         } catch (err: CancellationException) {
-            Log.i(TAG, "Preparation of ${model.displayName} skipped by the user")
+            // Skip: deferred to the next app open (no fingerprint recorded).
+            Log.i(TAG, "Preparation of ${model.displayName} skipped by the user; it runs again in the background later")
             false
         } catch (err: Throwable) {
             Log.w(TAG, "Preparing ${model.displayName} failed; it will load on first use", err)
+            outcome = false
             false
         } finally {
-            // Free the memory unless someone else asked for a model meanwhile; the compiled cache stays on disk.
+            outcome?.let { LocalModelReadinessMonitor.recordPreparation(this, model, fingerprint, ok = it) }
+            // Free the memory unless someone else asked for a model meanwhile, the model was loaded before the
+            // preparation, or model residency keeps it; the compiled cache stays on disk.
             withContext(NonCancellable) {
                 val snapshot = runCatching { LocalChatSessionManager.snapshot() }.getOrNull()
                 val onlyOurs = LocalChatSessionManager.loadRequestCount() == requestsBefore + 1
-                if (onlyOurs && snapshot?.loadedModelPath == model.absolutePath && snapshot.activeRequestId == null) {
-                    runCatching { LocalChatSessionManager.unload() }
-                }
+                val residencyKeeps = runCatching {
+                    com.fersaiyan.cyanbridge.localmodels.residency.ModelResidency.keepsPreparedModel(applicationContext)
+                }.getOrDefault(false)
+                val unload = PreparationPlan.unloadAfter(
+                    start = start,
+                    onlyOurs = onlyOurs,
+                    loadedModelPath = snapshot?.loadedModelPath,
+                    modelPath = model.absolutePath,
+                    requestRunning = snapshot?.activeRequestId != null,
+                    residencyKeeps = residencyKeeps,
+                )
+                if (unload) runCatching { LocalChatSessionManager.unload() }
+                onKept(!unload && snapshot?.loadedModelPath == model.absolutePath)
             }
             LocalModelReadinessMonitor.markPrepared(this, model.id)
             _state.update {

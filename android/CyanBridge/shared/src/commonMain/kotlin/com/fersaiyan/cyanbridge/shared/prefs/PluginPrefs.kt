@@ -13,6 +13,8 @@ object PluginPrefs {
         val glassesTabShortcutPlugin = optionalString("glasses_tab_shortcut_plugin")
         /** `*` is the native plugin id. */
         val nativePluginEnabled = booleanFamily("native_plugin_enabled_*", false)
+        /** `*` is the native plugin id: true keeps a running plugin on until the user stops it (no auto-stop). */
+        val keepRunning = booleanFamily("keep_running_*", false)
         /** Experimental Mentra miniapp hosting on the Plugins page (off until the user turns it on). */
         val mentraMiniappsEnabled = boolean("mentra_miniapps_enabled", false)
     }
@@ -83,6 +85,9 @@ object PluginPrefs {
         val cloudModelId = string("cloud_model_id", DEFAULT_PLUGIN_CLOUD_MODEL)
         val maxHistory = int("max_history", 200).clamped(50, 1000)
         val customPrompt = string("custom_prompt", "").prompt(1_000)
+        /** Remind Me: where timed reminders go, "app" (its own list and alarm) or "calendar" ([calendarId]). */
+        val reminderTarget = string("reminder_target", "app")
+        val calendarId = optionalLong("calendar_id")
     }
 
     object HandsFreeTranslator : PrefsFile("hands_free_translator_prefs") {
@@ -96,6 +101,8 @@ object PluginPrefs {
         val maxHistory = int("max_history", 100).clamped(50, 500)
         val cloudModelId = string("cloud_model_id", DEFAULT_PLUGIN_CLOUD_MODEL)
         val customPrompt = string("custom_prompt", "").prompt(1_000)
+        /** Two-way conversation: the wearer's phrases are translated for the other person on the phone speaker. */
+        val twoWay = boolean("two_way", false)
     }
 
     object LiveCaptionRelay : PrefsFile("live_caption_relay_prefs") {

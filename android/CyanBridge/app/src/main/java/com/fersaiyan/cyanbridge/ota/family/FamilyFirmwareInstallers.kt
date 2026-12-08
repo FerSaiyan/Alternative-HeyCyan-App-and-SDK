@@ -71,6 +71,7 @@ internal class EyevueFirmwareInstaller(private val manager: () -> EyevueManager)
             modelCode(state.project, state.customer),
             eyevue.rcspInfo?.version?.let(AndroidCustomizationPlatform::shortVersion),
             state.batteryPercent,
+            eyevue.identity(),
         )
     }
 
@@ -83,10 +84,11 @@ internal class EyevueFirmwareInstaller(private val manager: () -> EyevueManager)
         val info = eyevue.readRcspTargetInfo() ?: return null
         val version = info.version?.let(AndroidCustomizationPlatform::shortVersion)
         if (eyevue.state.value.project.isNullOrBlank()) runCatching { eyevue.awaitProject(timeoutMs = 8_000L) }
+        if (eyevue.state.value.deviceInfo == null) runCatching { eyevue.awaitDeviceInfo(timeoutMs = 5_000L) }
         val state = eyevue.state.value
         val model = modelCode(state.project, state.customer)
         val battery = runCatching { eyevue.awaitBatteryPercent(timeoutMs = 5_000L) }.getOrNull() ?: eyevue.state.value.batteryPercent
-        return FamilyGlassesFirmware(family, model, version, battery)
+        return FamilyGlassesFirmware(family, model, version, battery, eyevue.identity())
     }
 
     override suspend fun install(
@@ -139,7 +141,7 @@ internal class TuneBudsFirmwareInstaller(private val manager: () -> TuneBudsMana
     override fun knownBatteryPercent(): Int? = manager().state.value.batteryPercent
 
     override fun knownGlasses(): FamilyGlassesFirmware = manager().state.value.let { state ->
-        FamilyGlassesFirmware(family, state.model, state.firmwareVersion, state.batteryPercent)
+        FamilyGlassesFirmware(family, state.model, state.firmwareVersion, state.batteryPercent, manager().identity())
     }
 
     override suspend fun readGlasses(): FamilyGlassesFirmware? {
@@ -147,7 +149,7 @@ internal class TuneBudsFirmwareInstaller(private val manager: () -> TuneBudsMana
         if (!tuneBuds.isConnected()) return null
         val state = tuneBuds.refreshVersions()
         val battery = runCatching { tuneBuds.refreshBattery() }.getOrNull()
-        return FamilyGlassesFirmware(family, state.model, state.firmwareVersion, battery ?: state.batteryPercent)
+        return FamilyGlassesFirmware(family, state.model, state.firmwareVersion, battery ?: state.batteryPercent, tuneBuds.identity())
     }
 
     override suspend fun install(

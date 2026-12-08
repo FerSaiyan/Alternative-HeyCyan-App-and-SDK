@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.util.Log
 import com.fersaiyan.cyanbridge.agent.ProSubscriptionAiPrefs
+import com.fersaiyan.cyanbridge.ai.speaker.LiveSpeakerGate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,6 +39,8 @@ class GeminiLiveClient(
      * harness): capture opens the audio session but no AudioRecord, also before setupComplete.
      */
     private val externalPcmInput: Boolean = false,
+    /** "Answer only my voice": gates the microphone while it is on ([LiveSpeakerGate]). */
+    speakerFilter: GeminiLiveSpeakerFilter? = null,
 ) {
     /** This client's window rotations so far, for diagnostics and the Live latency HIL test. */
     data class WindowDiagnostics(
@@ -68,6 +71,14 @@ class GeminiLiveClient(
 
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val speakerFilter: GeminiLiveSpeakerFilter = speakerFilter ?: VoiceProfileLiveSpeakerFilter(appContext)
+
+    /**
+     * The hold-then-burst speaker gate of this session, set once the filter is known to be on (null: every packet
+     * goes straight on). Read and used under [pcmLock].
+     */
+    @Volatile private var speakerGate: LiveSpeakerGate? = null
+    private var speakerTimeoutJob: Job? = null
     private val http: OkHttpClient = GeminiLiveHttp.client(appContext)
     private val session = GeminiLiveSessionState()
     private val audio = GeminiLiveAudioIo(
@@ -164,6 +175,7 @@ class GeminiLiveClient(
         session.resetForStart()
         clearDelayedAudio()
         speechDetector.reset()
+        enableSpeakerGateIfFiltered()
         // Store for setup to match token's bidiGenerateContentSetup
         session.language = language.ifBlank { "en" }
         session.imagePrompt = imagePrompt
@@ -221,6 +233,9 @@ class GeminiLiveClient(
         socket?.close(1000, "user_stopped")
         socket = null
         stopCapture()
+        synchronized(pcmLock) { speakerGate = null }
+        speakerTimeoutJob?.cancel()
+        speakerTimeoutJob = null
         audio.stopPlayback()
         audio.endSession()
         session.sessionResumptionHandle = null
@@ -1163,6 +1178,8 @@ class GeminiLiveClient(
         session.speechActive.set(false)
         audio.stopPhoneInput()
 
+        // An utterance still held for the speaker check goes out (fails open) before the stream pauses.
+        synchronized(pcmLock) { speakerGate?.let { applyGateOutputLocked(it, it.flush()) } }
         flushDelayedAudio()
 
         // With automatic VAD enabled, Gemini asks clients to explicitly flush cached audio when
@@ -1222,12 +1239,79 @@ class GeminiLiveClient(
         if (raw.isEmpty()) return
         val bytes = amplified(raw)
         synchronized(pcmLock) {
-            if (!session.setupComplete.get()) {
-                if (captureBeforeSetup && session.active.get()) preSetupAudio.add(bytes)
-                return
+            val gate = speakerGate
+            if (gate == null) deliverPcmLocked(bytes)
+            else applyGateOutputLocked(gate, gate.offer(bytes, gateClockMs()))
+        }
+    }
+
+    /** One packet into the stream: kept until setupComplete, else sent. Holds [pcmLock]. */
+    private fun deliverPcmLocked(bytes: ByteArray) {
+        if (!session.setupComplete.get()) {
+            if (captureBeforeSetup && session.active.get()) preSetupAudio.add(bytes)
+            return
+        }
+        drainPreSetupAudio()
+        forwardPcm(bytes)
+    }
+
+    /**
+     * Turns on the speaker gate for this session when "Answer only my voice" is on, and loads the speaker model
+     * meanwhile. Until the filter has been read (a few ms, off the main thread) packets pass ungated.
+     */
+    private fun enableSpeakerGateIfFiltered() {
+        synchronized(pcmLock) { speakerGate = null }
+        scope.launch {
+            val active = runCatching { speakerFilter.active() }.getOrDefault(false)
+            if (!active || !session.active.get()) return@launch
+            synchronized(pcmLock) { if (speakerGate == null) speakerGate = LiveSpeakerGate() }
+            Log.i(TAG, "SPEAKER_GATE flow=live enabled=true")
+            speakerFilter.prewarm()
+        }
+    }
+
+    /** Monotonic milliseconds for the gate's check timeout. */
+    private fun gateClockMs(): Long = System.nanoTime() / 1_000_000
+
+    /** Sends what the gate released, logs its decision and starts a requested check. Holds [pcmLock]. */
+    private fun applyGateOutputLocked(gate: LiveSpeakerGate, out: LiveSpeakerGate.Output) {
+        out.send.forEach(::deliverPcmLocked)
+        out.event?.let { event ->
+            speakerTimeoutJob?.cancel()
+            speakerTimeoutJob = null
+            Log.i(
+                TAG,
+                "SPEAKER_GATE flow=live decision=${event.decision.name.lowercase()} holdMs=${event.holdMs} " +
+                    "burstBytes=${event.burstBytes} checkMs=${event.checkMs}",
+            )
+        }
+        out.check?.let { request -> startSpeakerCheck(gate, request) }
+    }
+
+    /**
+     * Runs one speaker check off the audio thread. A timer fails it open after the gate's timeout even when the
+     * check is stuck (for example behind another check on the speaker model), so no utterance is held longer.
+     */
+    private fun startSpeakerCheck(gate: LiveSpeakerGate, request: LiveSpeakerGate.CheckRequest) {
+        scope.launch(Dispatchers.Default) {
+            val answer = try {
+                speakerFilter.check(request.pcm)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w(TAG, "SPEAKER_GATE flow=live check failed: ${error.javaClass.simpleName}")
+                true
             }
-            drainPreSetupAudio()
-            forwardPcm(bytes)
+            synchronized(pcmLock) {
+                if (speakerGate === gate) applyGateOutputLocked(gate, gate.onCheckResult(request.id, answer, gateClockMs()))
+            }
+        }
+        speakerTimeoutJob?.cancel()
+        speakerTimeoutJob = scope.launch {
+            delay(LiveSpeakerGate.Config().checkTimeoutMs)
+            synchronized(pcmLock) {
+                if (speakerGate === gate) applyGateOutputLocked(gate, gate.poll(gateClockMs()))
+            }
         }
     }
 

@@ -38,6 +38,10 @@ internal class LiveVoiceTipController(
     /** The glasses screen became visible. */
     fun maybeShow() {
         if (visible || modelOffer != null) return
+        // A free cloud offer that could only be a notification (FreeCloudOffer) comes first.
+        if ((context as? android.app.Activity)?.let { com.fersaiyan.cyanbridge.ai.router.FreeCloudOffer.showPending(it) } == true) return
+        // So does a weak-phone screen that waited for the app (localmodels/readiness/WeakPhoneNotice).
+        if ((context as? android.app.Activity)?.let { com.fersaiyan.cyanbridge.localmodels.readiness.WeakPhoneNotice.showPending(it) } == true) return
         val store = AppPrefs.Main.store(context)
         val mode = assistantMode()
         val batteryGuidePending = BatteryOptimizationGuideDestination.isPending(context)

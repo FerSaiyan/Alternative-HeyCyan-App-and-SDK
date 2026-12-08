@@ -13,4 +13,9 @@
     <string name="fw_offer_failed_title">Update not finished</string>
     <string name="fw_offer_failed_body">The update did not finish. Keep the glasses charged and near your phone, then reconnect them to try again.</string>
     <string name="fw_offer_ok">OK</string>
+    <string name="fw_offer_sent_title">Update sent</string>
+    <string name="fw_offer_sent_body">Your glasses received the update and are restarting. CyanBridge confirms the new version when they reconnect.</string>
+    <string name="fw_offer_battery_title">Charge your glasses first</string>
+    <string name="fw_offer_battery_body">Your glasses are at %1$d%%. The update needs at least %2$d%%. CyanBridge offers it again once the battery is ready.</string>
+    <string name="fw_offer_battery_unknown_body">CyanBridge could not read your glasses battery. The update needs at least %1$d%%. CyanBridge offers it again once the battery is ready.</string>
 </resources>

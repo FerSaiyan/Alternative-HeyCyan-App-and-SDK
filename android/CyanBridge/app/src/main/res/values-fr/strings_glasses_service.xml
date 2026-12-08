@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- GlassesConnectionService (connectedDevice foreground service while glasses are connected) -->
+    <string name="glasses_service_channel">Lunettes connectées</string>
+    <string name="glasses_service_title">Lunettes connectées</string>
+    <string name="glasses_service_text">L’IA reste prête pour vos questions</string>
+</resources>

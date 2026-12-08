@@ -4,6 +4,9 @@
     <string name="family_ota_description_eyevue">Updates the glasses' Bluetooth firmware over Bluetooth (JieLi update service). The camera (Wi-Fi) firmware is not changed.</string>
     <string name="family_ota_description_tunebuds">Updates the glasses' Bluetooth firmware over Bluetooth (AB Mate update). The camera (Wi-Fi) firmware is not changed.</string>
     <string name="family_ota_installed">Model %1$s · firmware %2$s</string>
+    <string name="family_ota_model_code">Model code %1$s</string>
+    <string name="family_ota_camera">Camera firmware %1$s</string>
+    <string name="family_ota_camera_chip">Camera chip %1$s · firmware %2$s</string>
     <string name="family_ota_unknown">unknown</string>
     <string name="family_ota_warning">Keep the glasses switched on, out of the case and next to the phone until the update finishes. Do not turn them off or close CyanBridge. The battery must be at least %1$s.</string>
     <string name="family_ota_check">Check for updates</string>

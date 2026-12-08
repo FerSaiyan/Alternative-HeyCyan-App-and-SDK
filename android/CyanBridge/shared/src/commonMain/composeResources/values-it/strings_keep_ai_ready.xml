@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_keep_ai_ready">Tieni l’IA pronta con gli occhiali connessi</string>
+    <string name="settings_keep_ai_ready_desc">Mantiene caricato il modello locale mentre gli occhiali sono connessi, con una notifica, così le risposte partono prima. Usa più memoria.</string>
+</resources>

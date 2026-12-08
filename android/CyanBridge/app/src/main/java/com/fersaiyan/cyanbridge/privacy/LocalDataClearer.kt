@@ -18,6 +18,7 @@ import java.io.File
  * - in-memory ChatStore (Chapter 1 stub)
  * - meeting audio files under externalFilesDir/recordings
  * - relevant SharedPreferences (privacy + capture state)
+ * - the local models' LiteRT caches (they are rebuilt on the next load)
  */
 object LocalDataClearer {
     private const val TAG = "LocalDataClearer"
@@ -64,6 +65,10 @@ object LocalDataClearer {
             val memoryRoot = File(appCtx.filesDir, "local_agent_memory")
             if (memoryRoot.exists()) memoryRoot.deleteRecursively()
         }.onFailure { errors.add("delete_memory_files_failed: ${it.message}") }
+
+        // The local models' LiteRT caches (no_backup/litertlm_cache): regenerated on the next load.
+        runCatching { com.fersaiyan.cyanbridge.localmodels.engine.LiteRtCacheFiles.deleteAll(appCtx) }
+            .onFailure { errors.add("delete_model_caches_failed: ${it.message}") }
 
         runCatching { com.fersaiyan.cyanbridge.ai.speaker.VoiceProfile.delete(appCtx) }
             .onFailure { errors.add("delete_voice_profile_failed: ${it.message}") }
