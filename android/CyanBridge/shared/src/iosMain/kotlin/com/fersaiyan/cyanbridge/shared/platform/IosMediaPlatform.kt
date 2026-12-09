@@ -1,5 +1,8 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import platform.UIKit.UIPasteboard
+import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
+import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogAction
 import kotlinx.cinterop.useContents
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -122,16 +125,24 @@ object IosMediaPlatform {
         }
     }
 
-    /** The app's Material 3 confirmation dialog ([IosDialogs]); true when [confirmTitle] is chosen. */
+    /** The app's Material 3 confirmation dialog ([AppDialogs]); true when [confirmTitle] is chosen. */
     suspend fun confirm(title: String, message: String, confirmTitle: String, cancelTitle: String): Boolean =
-        IosDialogs.confirm(title = title, message = message, confirmTitle = confirmTitle, cancelTitle = cancelTitle)
+        AppDialogs.confirm(title = title, message = message, confirmLabel = confirmTitle, cancelLabel = cancelTitle)
 
     /** Main-thread scope for dialogs that first load their button titles in the app language. */
     private val alertScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /** Shows a message with a button that copies [copyValue] (for example a hotspot password). */
     fun showCopyAlert(title: String, message: String, copyTitle: String, copyValue: String) {
-        alertScope.launch { IosDialogs.copyMessage(title, message, copyTitle, copyValue) }
+        alertScope.launch {
+            val ok = getString(Res.string.i18n_ios_media_ok)
+            AppDialogs.alert(
+                title = title,
+                message = message,
+                confirm = AppDialogAction(copyTitle) { UIPasteboard.generalPasteboard.string = copyValue },
+                dismiss = AppDialogAction(ok),
+            )
+        }
     }
 
     /** "WIDTHxHEIGHT" of an encoded image, for logs. */

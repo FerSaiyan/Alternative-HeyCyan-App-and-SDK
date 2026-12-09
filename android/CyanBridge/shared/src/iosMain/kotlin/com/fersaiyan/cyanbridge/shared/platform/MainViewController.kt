@@ -36,6 +36,7 @@ import com.fersaiyan.cyanbridge.shared.ui.localmodels.LocalModelsConfigureScreen
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingScreen
 import com.fersaiyan.cyanbridge.shared.ui.theme.CyanBridgeMaterialTheme
 import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogHost
+import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
 import com.fersaiyan.cyanbridge.shared.voiceprofile.IosVoiceEnrollment
 import com.fersaiyan.cyanbridge.shared.voiceprofile.IosVoiceEnrollmentScreen
 import kotlinx.coroutines.delay
@@ -164,7 +165,6 @@ private fun IosCyanBridgeApp(
             Box(modifier = Modifier.fillMaxSize()) {
                 IosOnboardingFlow(onboarding, controller, onPurposeAnswered = { appearanceSettings = appearanceStore.load() })
                 DeviceBindOverlay(controller)
-                IosDialogs.Host()
                 AppDialogHost()
             }
             return@CyanBridgeMaterialTheme
@@ -229,7 +229,7 @@ private fun IosCyanBridgeApp(
             }
             // Android 2.6.0: "no local model downloaded" (download / Gemini Live / later), else the Live voice tip, once.
             IosLiveVoiceTip.Dialog(
-                otherDialogShown = IosLocalModels.isOpen || IosGlassesGuide.isOpen || IosDialogs.isShowing ||
+                otherDialogShown = IosLocalModels.isOpen || IosGlassesGuide.isOpen || AppDialogs.isShowing ||
                     onboarding.screen is OnboardingScreen.VisionOffer,
                 startGeminiLive = { controller.startGeminiLive() },
             )
@@ -237,7 +237,7 @@ private fun IosCyanBridgeApp(
             // and at the daily limit).
             IosFreeCloudOffer.Dialog(
                 otherDialogShown = IosLocalModels.isOpen || IosFreeCloudOffer.subscriptionOpen || IosLiveVoiceTip.isShowing ||
-                    IosGlassesGuide.isOpen || IosDialogs.isShowing || onboarding.screen is OnboardingScreen.VisionOffer,
+                    IosGlassesGuide.isOpen || AppDialogs.isShowing || onboarding.screen is OnboardingScreen.VisionOffer,
             )
             // The offer's trial choice: Settings ▸ Subscription over the app (Android opens the Pro screen).
             if (IosFreeCloudOffer.subscriptionOpen) {
@@ -259,8 +259,6 @@ private fun IosCyanBridgeApp(
             if (onboarding.screen is OnboardingScreen.VisionOffer) {
                 IosOnboardingFlow(onboarding, controller, onPurposeAnswered = { appearanceSettings = appearanceStore.load() })
             }
-            // Every app popup as a Material 3 Expressive dialog (IosDialogs), over all of the above.
-            IosDialogs.Host()
             // Material 3 dialogs and notices asked for by Settings, Chats and the platform code (Android:
             // ExpressiveDialogs and Toasts), over everything else.
             AppDialogHost()

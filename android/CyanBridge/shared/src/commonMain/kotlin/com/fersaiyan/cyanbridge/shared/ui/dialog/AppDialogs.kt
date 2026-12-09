@@ -197,6 +197,36 @@ object AppDialogs {
         }
 
     /**
+     * Three ways out (Android: the main action, a neutral "Keep …" and Cancel): 0 for [confirmLabel], 1 for
+     * [neutralLabel], null for [cancelLabel] or a dismissal.
+     */
+    suspend fun choose3(title: String, message: String?, confirmLabel: String, neutralLabel: String, cancelLabel: String): Int? =
+        suspendCancellableCoroutine { continuation ->
+            var answered = false
+            fun answer(value: Int?) {
+                if (answered) return
+                answered = true
+                if (continuation.isActive) continuation.resume(value)
+            }
+            // The buttons answer before they close: closing alone (outside tap, back) means Cancel.
+            val close = show(onDismiss = { answer(null) }) { close ->
+                fun action(label: String, value: Int?) = AppDialogAction(label, dismissOnClick = false) {
+                    answer(value)
+                    close()
+                }
+                AppAlert(
+                    title = title,
+                    message = message,
+                    confirm = action(confirmLabel, 0),
+                    neutral = action(neutralLabel, 1),
+                    dismiss = action(cancelLabel, null),
+                    close = close,
+                )
+            }
+            continuation.invokeOnCancellation { close() }
+        }
+
+    /**
      * Radio choice; tapping an entry chooses it and closes the dialog (Android ExpressiveDialogs.singleChoice
      * without a confirm button). Null when dismissed.
      */

@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
 import com.fersaiyan.cyanbridge.shared.ble.advertisedServiceUuids
 import com.fersaiyan.cyanbridge.shared.ble.manufacturerData
 import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
@@ -777,12 +778,12 @@ internal class IosAppController {
             DeviceClass.MEIZU_MYVU -> getString(Res.string.i18n_pairing_myvu_hint)
             else -> null
         }
-        val choice = IosDialogs.choose3(
+        val choice = AppDialogs.choose3(
             title = getString(Res.string.i18n_pairing_looks_like_title, chosen.displayName()),
             message = getString(Res.string.i18n_pairing_looks_like_message, name, suggestedName) + (hint?.let { " $it" } ?: ""),
-            confirmTitle = getString(Res.string.i18n_pairing_connect_as, suggestedName),
-            neutralTitle = getString(Res.string.i18n_pairing_keep, chosen.displayName()),
-            cancelTitle = getString(Res.string.action_cancel),
+            confirmLabel = getString(Res.string.i18n_pairing_connect_as, suggestedName),
+            neutralLabel = getString(Res.string.i18n_pairing_keep, chosen.displayName()),
+            cancelLabel = getString(Res.string.action_cancel),
         )
         when (choice) {
             0 -> {
@@ -828,12 +829,12 @@ internal class IosAppController {
                 val detected = decision.family
                 val familyName = if (decision.aqc) "AQC" else detected.displayName()
                 val firmware = detection?.firmware?.let { " " + getString(Res.string.i18n_pairing_firmware, it) }.orEmpty()
-                val choice = IosDialogs.choose3(
+                val choice = AppDialogs.choose3(
                     title = getString(Res.string.i18n_pairing_protocol_title, familyName),
                     message = getString(Res.string.i18n_pairing_protocol_message, chosen.displayName(), familyName, firmware),
-                    confirmTitle = getString(Res.string.i18n_pairing_connect_as, familyName),
-                    neutralTitle = getString(Res.string.i18n_pairing_keep, chosen.displayName()),
-                    cancelTitle = getString(Res.string.action_cancel),
+                    confirmLabel = getString(Res.string.i18n_pairing_connect_as, familyName),
+                    neutralLabel = getString(Res.string.i18n_pairing_keep, chosen.displayName()),
+                    cancelLabel = getString(Res.string.action_cancel),
                 )
                 when (choice) {
                     0 -> reconnectAs(connection.copy(deviceClass = detected, aqcMode = decision.aqc))
@@ -842,11 +843,11 @@ internal class IosAppController {
                 }
             }
             PairingAction.ASK_UNKNOWN -> if (chosen != DeviceClass.META_RAYBAN) {
-                val keep = IosDialogs.confirm(
+                val keep = AppDialogs.confirm(
                     title = getString(Res.string.i18n_pairing_unknown_title),
                     message = getString(Res.string.i18n_pairing_unknown_message, chosen.displayName()),
-                    confirmTitle = getString(Res.string.i18n_pairing_connect_anyway),
-                    cancelTitle = getString(Res.string.action_cancel),
+                    confirmLabel = getString(Res.string.i18n_pairing_connect_anyway),
+                    cancelLabel = getString(Res.string.action_cancel),
                 )
                 if (!keep) bleManager.disconnect()
             }

@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
+import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogAction
 import com.fersaiyan.cyanbridge.shared.settings.LocalizedPromptDefaults
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -36,7 +38,6 @@ import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelTestRunner
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelTestTarget
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelTestViewModel
 import com.fersaiyan.cyanbridge.localmodels.benchmark.LocalModelBenchmarkProgress
-import com.fersaiyan.cyanbridge.shared.ui.components.ExpressiveAlertAction
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.cancel
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -1319,11 +1320,11 @@ object IosLocalModels {
             )
             val deleteTitle = getString(Res.string.i18n_ios_models_delete_model)
             val okTitle = getString(Res.string.i18n_ios_app_ok)
-            IosDialogs.alert(
+            AppDialogs.alert(
                 title = name,
                 message = message,
-                neutral = ExpressiveAlertAction(deleteTitle) { confirmDelete(name) },
-                dismiss = ExpressiveAlertAction(okTitle),
+                neutral = AppDialogAction(deleteTitle) { confirmDelete(name) },
+                dismiss = AppDialogAction(okTitle),
             )
         }
     }
@@ -1335,11 +1336,11 @@ object IosLocalModels {
             return
         }
         scope.launch {
-            val discard = IosDialogs.confirm(
+            val discard = AppDialogs.confirm(
                 title = getString(Res.string.i18n_localmodels_unsaved_title),
                 message = getString(Res.string.i18n_localmodels_unsaved_message),
-                confirmTitle = getString(Res.string.i18n_localmodels_discard),
-                cancelTitle = getString(Res.string.i18n_localmodels_keep_editing),
+                confirmLabel = getString(Res.string.i18n_localmodels_discard),
+                cancelLabel = getString(Res.string.i18n_localmodels_keep_editing),
             )
             if (discard) discardChangesAndClose()
         }

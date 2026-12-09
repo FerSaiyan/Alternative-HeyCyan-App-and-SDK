@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
@@ -26,11 +27,11 @@ internal object IosLowBatteryWarning {
             "low glasses battery before sync",
             mapOf("battery_pct" to condition.batteryPercent.toString(), "charging" to condition.charging.toString()),
         )
-        return IosDialogs.confirm(
+        return AppDialogs.confirm(
             title = getString(Res.string.i18n_glasses_low_battery_title),
             message = getString(Res.string.i18n_glasses_low_battery_message, level, GlassesWifiStartHint.WIFI_START_MIN_PERCENT),
-            confirmTitle = getString(Res.string.i18n_glasses_low_battery_sync_anyway),
-            cancelTitle = getString(Res.string.action_cancel),
+            confirmLabel = getString(Res.string.i18n_glasses_low_battery_sync_anyway),
+            cancelLabel = getString(Res.string.action_cancel),
         )
     }
 }

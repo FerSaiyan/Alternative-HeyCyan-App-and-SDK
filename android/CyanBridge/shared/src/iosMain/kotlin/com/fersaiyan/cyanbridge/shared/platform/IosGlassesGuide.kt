@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
+import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogAction
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,7 +26,6 @@ import com.fersaiyan.cyanbridge.shared.glasses.guide.WalkthroughSignals
 import com.fersaiyan.cyanbridge.shared.glasses.guide.parseGlassesControlsGuide
 import com.fersaiyan.cyanbridge.shared.json.parseJsonObject
 import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
-import com.fersaiyan.cyanbridge.shared.ui.components.ExpressiveAlertAction
 import com.fersaiyan.cyanbridge.shared.ui.glasses.GlassesGuideMedia
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.isOnboardingCompleted
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -101,7 +102,8 @@ internal object IosGlassesGuide {
     private val refreshLock = Mutex()
     private var generation = 0L
     private var connectionJob: Job? = null
-    private var offerHandle: IosDialogs.Handle? = null
+    /** Closes the walkthrough offer while it is shown. */
+    private var offerHandle: (() -> Unit)? = null
     private var speechJob: Job? = null
 
     private val repository by lazy { IosGlassesGuideRepository(PlatformFilePaths.dataDirectory() + "/" + IosGlassesGuideRepository.DIR) }
@@ -130,7 +132,7 @@ internal object IosGlassesGuide {
         // Closed by the disconnect, not by the person: the offer stays due for the next connection.
         val handle = offerHandle
         offerHandle = null
-        handle?.dismiss()
+        handle?.invoke()
     }
 
     /** The guide to show for [id]: refreshed while connected, else the cached one. */
@@ -172,7 +174,7 @@ internal object IosGlassesGuide {
                     onboardingOnScreen = false,
                     // iOS has no firmware update offer yet.
                     firmwareOfferActive = false,
-                    otherPopupShowing = IosDialogs.isShowing || otherPopupShowing(),
+                    otherPopupShowing = AppDialogs.isShowing || otherPopupShowing(),
                     appInForeground = !IosBackgroundExecution.isInBackground,
                     glassesBusy = glassesBusy(),
                 ),
@@ -195,13 +197,13 @@ internal object IosGlassesGuide {
         val start = getString(Res.string.controls_guide_offer_start)
         val notNow = getString(Res.string.controls_guide_not_now)
         // Answered either way (or dismissed), it is not offered again for these glasses.
-        var handle: IosDialogs.Handle? = null
-        handle = IosDialogs.alert(
+        var handle: (() -> Unit)? = null
+        handle = AppDialogs.alert(
             title = title,
             message = body,
-            confirm = ExpressiveAlertAction(start) { open(tour = true) },
-            dismiss = ExpressiveAlertAction(notNow),
-            onClosed = {
+            confirm = AppDialogAction(start) { open(tour = true) },
+            dismiss = AppDialogAction(notNow),
+            onDismiss = {
                 if (offerHandle === handle) {
                     offered.set(true)
                     offerHandle = null
