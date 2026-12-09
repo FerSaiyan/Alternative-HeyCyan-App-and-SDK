@@ -14,8 +14,9 @@ private val PANELS_WITHOUT_LINK = setOf(GlassesControlPanel.META_RAYBAN, Glasses
 /**
  * The shared family gating ([withFamilyGating]) with the iOS differences:
  * - glasses sections need a live link ([linked]), except the Meta, Meizu and MemoMind cards;
- * - capture settings, wake-word routing, volume, developer tools and firmware only show for
- *   HeyCyan: on iOS only its QCSDK path implements them;
+ * - capture settings, volume, developer tools and firmware only show for HeyCyan: on iOS only its QCSDK path
+ *   implements them; wake-word routing shows where Android shows it (HeyCyan and EyeVue, whose wake word the
+ *   iPhone answers too);
  * - the Local Agent never shows: it runs through Tasker, which iOS does not have;
  * - the device-info label is kept: iOS fills it for HeyCyan and the SDK glasses too;
  * - iOS has no Wi-Fi ADB debugging, no live preview and no SDK firmware update screen yet.
@@ -48,7 +49,7 @@ internal fun GlassesDashboardUiState.withIosFamilyGating(
         // The iOS host does not implement the Mentra display panel's actions (and has no notification listener).
         showMentraDisplayControls = false,
         showCaptureSettings = heyCyan && gated.showCaptureSettings,
-        showAiWakeWordRouting = heyCyan && gated.showAiWakeWordRouting,
+        showAiWakeWordRouting = sections && gated.showAiWakeWordRouting,
         showAdvancedLocalAgent = false,
         showAdvancedDeviceInfo = deviceInfo,
         showAdvancedDeviceVolume = volume,

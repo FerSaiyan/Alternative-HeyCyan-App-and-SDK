@@ -48,7 +48,16 @@ internal class IosSpokenPrompts(
     private val languageTag: () -> String,
     private val languageLabel: (String) -> String,
     private val currentContext: () -> String,
+    /** The native plugins whose voice tag is offered now and those running (Android PluginVoiceCommands). */
+    private val plugins: IosSpokenPlugins? = null,
 ) {
+    /** The routes without `[phone]` (iOS cannot control the phone), plus the offered plugins' tags. */
+    private fun decisionRoutes(): String =
+        com.fersaiyan.cyanbridge.shared.plugins.PluginVoiceRoutes.decisionRoutes(
+            SpokenDecisionInstructions.ROUTES_NO_PHONE,
+            plugins?.offered().orEmpty(),
+        )
+
     private fun build(routes: String?, extra: String?, clockInSystem: Boolean): String {
         val tag = languageTag()
         val label = languageLabel(tag)
@@ -68,17 +77,21 @@ internal class IosSpokenPrompts(
      * The Pro decision turn's `system_context`: the routes without `[phone]` (iOS cannot control the phone) and the
      * `[heard]` line, no clock, so the text stays stable; the time goes in `turn_note`.
      */
-    fun relayDecision(): String = build(SpokenDecisionInstructions.ROUTES_NO_PHONE, SpokenDecisionInstructions.HEARD_INSTRUCTION, clockInSystem = false)
+    fun relayDecision(): String = build(decisionRoutes(), SpokenDecisionInstructions.HEARD_INSTRUCTION, clockInSystem = false)
 
     /** A Pro answer turn (the recording again, with the photo or the web note): no routes, the clock at the end. */
     fun relayAnswer(extra: String?): String = build(null, extra, clockInSystem = true)
 
     /** The on-device decision system turn; the clock goes in the user turn (Android: timeInUserTurn). */
-    fun localDecision(): String = build(SpokenDecisionInstructions.ROUTES_NO_PHONE, null, clockInSystem = false)
+    fun localDecision(): String = build(decisionRoutes(), null, clockInSystem = false)
 
     fun localAnswer(extra: String?): String = build(null, extra, clockInSystem = false)
 
-    fun clock(): String = currentContext()
+    /** The clock line of the user turn, then "Running now: …" while an offered plugin runs (Android: timeInUserTurn). */
+    fun clock(): String = listOfNotNull(
+        currentContext(),
+        plugins?.let { com.fersaiyan.cyanbridge.shared.plugins.PluginVoiceRoutes.runningInstruction(it.running()) },
+    ).joinToString("\n")
 }
 
 /**
@@ -654,7 +667,14 @@ internal class IosSpokenActions(
     private val weather: (suspend (String) -> LocalAnswer?)? = null,
     /** Android 2.6.0 WebSearchAssist on this iPhone; null (or a null result): no web search here. */
     private val webSearch: (suspend (String) -> IosWebSearch.Result?)? = null,
+    /** The native plugins' voice tags (`[captions] start`, `[remind] …`); null: no plugins. */
+    private val plugins: IosSpokenPlugins? = null,
 ) : SpokenQuestionActions {
+    override suspend fun runPluginCommand(
+        route: com.fersaiyan.cyanbridge.shared.assistant.SpokenRoute,
+        command: com.fersaiyan.cyanbridge.shared.assistant.PluginCommand?,
+    ): String? = plugins?.run(route, command)
+
     override suspend fun takePhoto(): String? {
         val bytes = questionPhoto() ?: return null.also { PlatformLogger.w(TAG, "[camera]: no photo from the glasses") }
         turn.photo = bytes

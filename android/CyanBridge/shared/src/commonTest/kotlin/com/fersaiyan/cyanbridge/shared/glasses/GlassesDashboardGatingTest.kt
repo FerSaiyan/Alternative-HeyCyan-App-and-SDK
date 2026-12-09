@@ -148,7 +148,7 @@ class GlassesDashboardGatingTest {
                     state.showTuneBudsControls, state.showEyevueControls,
                 )
                 val expected = listOf(
-                    heyCyan, heyCyan, heyCyan,
+                    heyCyan, heyCyan, heyCyan || eyevue,
                     heyCyan || eyevue || Action.ADVANCED_CONTROLS in other, false,
                     heyCyan || eyevue || Action.ADVANCED_DEVICE_INFO in other,
                     heyCyan, heyCyan || Action.ADVANCED_IMAGE_QUALITY in other, heyCyan,

@@ -595,6 +595,9 @@ internal class IosSpokenQuestions(
      */
     var startLive: ((prompt: String, photo: LivePhoto?) -> Boolean)? = null
 
+    /** The native plugins' voice tags (Android PluginVoiceCommands); set by the app controller. */
+    var plugins: IosSpokenPlugins? = null
+
     private val conversation = IosRelayConversation { environment.deleteFile(it) }
     private var current: IosSpokenTurn? = null
 
@@ -708,7 +711,7 @@ internal class IosSpokenQuestions(
 
     internal fun buildFlow(turn: IosSpokenTurn, inputs: SpokenPathInputs): SpokenQuestionFlow {
         val texts = IosSpokenTexts(environment.languageTag())
-        val prompts = IosSpokenPrompts(environment::languageTag, environment::languageLabel, environment::currentContext)
+        val prompts = IosSpokenPrompts(environment::languageTag, environment::languageLabel, environment::currentContext, plugins)
         val speech = IosSpokenSpeech(environment.audioOut, texts, glassesHooks, turn)
         val brain = when (turn.path) {
             SpokenQuestionPath.AUDIO_PRO -> IosProSpokenBrain(
@@ -771,6 +774,7 @@ internal class IosSpokenQuestions(
             turn = turn,
             weather = localAnswers?.let { local -> { query -> weatherFor(local, query) } },
             webSearch = environment::webSearch,
+            plugins = plugins,
         )
         return SpokenQuestionFlow(
             generationScope = scope,
@@ -927,4 +931,17 @@ internal class IosSpokenQuestions(
     private companion object {
         const val SPEECH_TAIL_MS = 500L
     }
+}
+
+/** The native plugins as the spoken questions see them (Android PluginVoiceCommands.offered / running / run). */
+internal interface IosSpokenPlugins {
+    fun offered(): Set<com.fersaiyan.cyanbridge.shared.plugins.PluginVoiceRoute>
+
+    fun running(): Set<com.fersaiyan.cyanbridge.shared.plugins.PluginVoiceRoute>
+
+    /** Runs a plugin tag's command; the sentence to say, or null for a route that is not a plugin's. */
+    suspend fun run(
+        route: com.fersaiyan.cyanbridge.shared.assistant.SpokenRoute,
+        command: com.fersaiyan.cyanbridge.shared.assistant.PluginCommand?,
+    ): String?
 }

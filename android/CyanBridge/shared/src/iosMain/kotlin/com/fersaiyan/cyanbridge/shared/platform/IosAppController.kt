@@ -119,14 +119,42 @@ internal class IosAppController {
     private val imageAiService = IosRoutedImageAiService(RelayImageAiService(settings = IosRelaySettings))
     private val meetingRecorder = IosMeetingRecorder(voiceAiService, chatAiService, notesRepository)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val pluginsRuntime = IosPluginsRuntime(
+    private val pluginsRuntime: IosPluginsRuntime = IosPluginsRuntime(
         chatAiService = chatAiService,
         imageAiService = imageAiService,
-        notesRepository = notesRepository,
         relayBaseUrl = DEFAULT_RELAY_URL,
         onShortcutChanged = { shortcut -> updateState { it.copy(nativePluginShortcut = shortcut) } },
-        requestGlassesPhoto = { vendor?.awaitModeAccepted(VendorGlassesMode.AI_PHOTO) ?: false },
+        // Android GlassesAiPhotoCapture: the selected glasses' AI photo (HeyCyan, Meta, Mentra Live, …).
+        requestGlassesPhoto = { selectedDevice.takeIf { it.canTakeAiPhoto }?.requestAiPhoto() ?: false },
+        selectedClass = { selectedDeviceClass },
+        meetingRecorder = meetingRecorder,
+        questionBusy = { assistant.isBusy },
+        showOnGlasses = { title, text -> showCardOnGlasses(title, text) },
     )
+
+    /** The plugins' voice tags in both question paths (Android PluginVoiceCommands in the SMART decision). */
+    private val pluginVoice: PluginVoiceHooks = object : PluginVoiceHooks {
+        override fun offered(): Set<com.fersaiyan.cyanbridge.shared.plugins.PluginVoiceRoute> = pluginsRuntime.offeredRoutes()
+
+        override fun running(): Set<com.fersaiyan.cyanbridge.shared.plugins.PluginVoiceRoute> = pluginsRuntime.runningRoutes()
+
+        override fun transcriptNote(): String? =
+            com.fersaiyan.cyanbridge.shared.plugins.PluginVoiceRoutes.transcriptNote(offered(), running())
+
+        override suspend fun run(
+            route: com.fersaiyan.cyanbridge.shared.assistant.SpokenRoute,
+            command: com.fersaiyan.cyanbridge.shared.assistant.PluginCommand?,
+        ): String? = pluginsRuntime.runVoiceCommand(route, command)
+    }
+
+    /** Plugin cards on glasses with a display (Android GlassesBridge.showCard). */
+    private fun showCardOnGlasses(title: String, text: String) {
+        val display = selectedDevice.answerDisplay ?: return
+        scope.launch {
+            display.showCard(DisplayCommand.Card(title, text))
+                .onFailure { PlatformLogger.w(ASSISTANT_TAG, "Plugin card not shown on the glasses display: ${it.message}") }
+        }
+    }
 
     /** Scan and reconnect go through the app's pairing flow; [onDisconnect] drops the family's link. */
     private fun glassesConnection(onDisconnect: () -> Unit) = object : GlassesConnectionControl {
@@ -257,10 +285,12 @@ internal class IosAppController {
         setFollowUps = com.fersaiyan.cyanbridge.shared.assistant.SpokenFollowUps::setEnabled,
         // SMART photo questions (Android ImageQuestionFlow): the decision flow with the photo when a model hears audio.
         photoQuestions = spokenQuestions,
+        plugins = pluginVoice,
     )
 
     init {
         spokenQuestions.startLive = { prompt, photo -> startGeminiLive(openingPrompt = prompt.ifBlank { null }, photo = photo) }
+        spokenQuestions.plugins = pluginVoice
     }
 
     /** Gemini Live with the selected glasses' AI photo as its camera (HeyCyan: QCSDK AI-photo mode). */
@@ -997,3 +1027,6 @@ internal class IosAppController {
         IosModelResidency.onGlassesLink(device.isLinked, device.profile.deviceClass.name.lowercase())
     }
 }
+
+/** The plugins' voice tags for both question paths (spoken questions and the transcript path). */
+private interface PluginVoiceHooks : IosSpokenPlugins, com.fersaiyan.cyanbridge.shared.assistant.AssistantPlugins
