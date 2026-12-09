@@ -15,4 +15,18 @@ data class SpeechChunkingConfig(
     val firstChunkIdleFlushMs: Long = 250L,
     val normalChunkIdleFlushMs: Long = 800L,
     val maxPendingTtsChunks: Int = 2,
+    /** When the first chunk of an answer is spoken; later chunks always follow the sentence rules. */
+    val firstChunk: FirstChunkPolicy = FirstChunkPolicy.CLAUSE,
 )
+
+/** When an answer's first chunk is spoken. */
+enum class FirstChunkPolicy {
+    /** At the first sentence end, at a comma after a short clause, or after a short pause in tokens (default). */
+    CLAUSE,
+
+    /** Only at the end of the first sentence (or of the reply), however long the model takes to write it. */
+    WHOLE_SENTENCE,
+
+    /** As soon as a few whole words arrived ([SpeechChunkingConfig.firstChunkMinCodePoints]), cut at the last space. */
+    WORDS,
+}

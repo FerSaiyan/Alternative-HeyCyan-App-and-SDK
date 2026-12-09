@@ -167,7 +167,8 @@ class MultilingualSpeechChunker(
         // The first audible output optimizes for latency rather than perfect sentence prosody.
         // Once a useful short clause has arrived, a comma/colon/semicolon/dash is a safe place to
         // start speaking while the model continues generating the rest of the answer.
-        if (firstChunk) {
+        val wholeFirstSentence = firstChunk && config.firstChunk == FirstChunkPolicy.WHOLE_SENTENCE
+        if (firstChunk && config.firstChunk == FirstChunkPolicy.CLAUSE) {
             findLastSoftBoundary(text)?.let { boundary ->
                 val prefix = text.substring(0, boundary.endIndex)
                 if (codePointCount(prefix) >= minCodePoints) {
@@ -176,22 +177,39 @@ class MultilingualSpeechChunker(
                 }
             }
         }
+        // Words as they arrive: everything up to the last complete word, once a few words are there.
+        if (firstChunk && config.firstChunk == FirstChunkPolicy.WORDS) {
+            val end = lastWordEnd(text)
+            if (end > 0 && codePointCount(text.substring(0, end)) >= minCodePoints) {
+                flushAt(end)
+                return
+            }
+        }
 
         val preferredMax = if (firstChunk) {
             config.firstChunkPreferredMaxCodePoints
         } else {
             config.preferredChunkMaxCodePoints
         }
-        if (currentCodePoints >= preferredMax) {
+        if (currentCodePoints >= preferredMax && !wholeFirstSentence) {
             findLastSoftBoundary(text)?.let {
                 flushAt(it.endIndex)
                 return
             }
         }
 
-        if (forceFlush && currentCodePoints >= minCodePoints) {
+        // A pause in tokens does not cut the first sentence in WHOLE_SENTENCE; finish() still speaks it all.
+        if (forceFlush && currentCodePoints >= minCodePoints && !wholeFirstSentence) {
             flushRemaining()
         }
+    }
+
+    /** The end of the last complete word: the start of the whitespace after it, or 0 when there is none yet. */
+    private fun lastWordEnd(text: String): Int {
+        var index = text.length - 1
+        while (index > 0 && !text[index].isWhitespace()) index--
+        while (index > 0 && text[index - 1].isWhitespace()) index--
+        return if (index > 0 && text[index].isWhitespace()) index else 0
     }
 
     private enum class BoundaryDisposition { CONFIRMED, WAIT, INTERNAL }
