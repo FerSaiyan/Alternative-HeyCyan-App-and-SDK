@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.shared.plugins.SharedNativePlugins
 import com.fersaiyan.cyanbridge.shared.ui.ascii.RadarScene
 import com.fersaiyan.cyanbridge.shared.ui.ascii.GpuScene
 import com.fersaiyan.cyanbridge.shared.ui.ascii.FeaturesScene
@@ -230,6 +231,11 @@ private fun IosOnboardingStep(flow: OnboardingFlowViewModel, screen: OnboardingS
     } else {
         emptyList()
     }
+    // "Optional features": the plugins the Plugins tab shows on this iPhone (SharedNativePlugins), one per line.
+    // iOS has no AutoDiary, Auto Audio or Local Agent, which the shared step text names.
+    val pluginNames = SharedNativePlugins.shown(SharedPluginsHooks.platform?.availablePluginIds.orEmpty())
+        .map { id -> "• " + stringResource(SharedNativePlugins.name(id)) }
+        .joinToString("\n")
     val isLast = screen.index == screen.count - 1
 
     val texts = onboardingStepTexts(step)
@@ -237,7 +243,11 @@ private fun IosOnboardingStep(flow: OnboardingFlowViewModel, screen: OnboardingS
     val ram = onboardingRamTexts(ramGb)
     FeatureOnboardingScreen(
         title = texts.title,
-        description = texts.description,
+        description = if (step == OnboardingStep.OPTIONAL_FEATURES) {
+            stringResource(Res.string.i18n_onboarding_optional_features_desc, pluginNames)
+        } else {
+            texts.description
+        },
         details = texts.details,
         showGlassesConnectionPermission = false,
         glassesConnectionPermissionGranted = bluetooth == IosPermissionState.ALLOWED,

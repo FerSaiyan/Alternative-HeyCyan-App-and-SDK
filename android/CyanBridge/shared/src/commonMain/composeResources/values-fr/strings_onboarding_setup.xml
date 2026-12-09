@@ -22,7 +22,6 @@
     <string name="onboarding_bluetooth_skip_confirm">Continuer quand même</string>
     <string name="onboarding_bluetooth_skip_cancel">Retour</string>
     <string name="onboarding_find_glasses">Rechercher des lunettes disponibles</string>
-    <string name="onboarding_duration_note_short">Environ 1 minute · Vous gardez le contrôle</string>
     <string name="onboarding_voice_title">Posez vos questions à voix haute</string>
     <string name="onboarding_voice_desc">Posez vos questions à la voix via vos lunettes ou votre téléphone.</string>
     <string name="onboarding_voice_allowed">Le microphone et la reconnaissance vocale sont autorisés</string>

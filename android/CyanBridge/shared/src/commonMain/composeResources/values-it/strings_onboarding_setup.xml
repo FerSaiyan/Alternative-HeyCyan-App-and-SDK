@@ -22,7 +22,6 @@
     <string name="onboarding_bluetooth_skip_confirm">Continua comunque</string>
     <string name="onboarding_bluetooth_skip_cancel">Indietro</string>
     <string name="onboarding_find_glasses">Trova occhiali disponibili</string>
-    <string name="onboarding_duration_note_short">Circa 1 minuto · Hai sempre il controllo</string>
     <string name="onboarding_voice_title">Chiedi a voce</string>
     <string name="onboarding_voice_desc">Fai domande a voce tramite gli occhiali o il telefono.</string>
     <string name="onboarding_voice_allowed">Microfono e riconoscimento vocale consentiti</string>

@@ -60,6 +60,4 @@
     <string name="oral_export">Als ZIP exportieren</string>
     <string name="oral_edit">Bearbeiten</string>
     <string name="oral_delete">Löschen</string>
-    <string name="native_oral_lesion_title">Oral Lesion Bench (experimentell)</string>
-    <string name="native_oral_lesion_description">Forschungs-Benchmark für Mundschleimhaut-Modelle mit Foto und gesprochener Konsultation (pt-BR). Keine Diagnose.</string>
 </resources>

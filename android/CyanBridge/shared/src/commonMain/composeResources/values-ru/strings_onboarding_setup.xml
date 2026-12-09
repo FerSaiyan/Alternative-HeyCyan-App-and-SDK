@@ -22,7 +22,6 @@
     <string name="onboarding_bluetooth_skip_confirm">Всё равно продолжить</string>
     <string name="onboarding_bluetooth_skip_cancel">Назад</string>
     <string name="onboarding_find_glasses">Найти доступные очки</string>
-    <string name="onboarding_duration_note_short">Около 1 минуты · Вы сами всё контролируете</string>
     <string name="onboarding_voice_title">Спрашивайте голосом</string>
     <string name="onboarding_voice_desc">Задавайте вопросы голосом через очки или телефон.</string>
     <string name="onboarding_voice_allowed">Микрофон и распознавание речи разрешены</string>

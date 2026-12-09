@@ -60,6 +60,4 @@
     <string name="oral_export">Экспорт в zip</string>
     <string name="oral_edit">Изменить</string>
     <string name="oral_delete">Удалить</string>
-    <string name="native_oral_lesion_title">Oral Lesion Bench (экспериментально)</string>
-    <string name="native_oral_lesion_description">Исследовательский бенчмарк моделей поражений полости рта по фото и устной консультации (pt-BR). Не диагноз.</string>
 </resources>

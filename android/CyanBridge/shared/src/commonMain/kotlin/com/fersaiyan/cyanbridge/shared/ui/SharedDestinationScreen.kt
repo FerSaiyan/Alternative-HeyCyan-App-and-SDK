@@ -29,6 +29,7 @@ import com.fersaiyan.cyanbridge.shared.persistence.ChatMessageEntity
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.platform.NativePluginSettingsPlatform
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginSupport
+import com.fersaiyan.cyanbridge.shared.plugins.SharedNativePlugins
 import com.fersaiyan.cyanbridge.shared.plugins.settings.ErrandBrainSettingsViewModel
 import com.fersaiyan.cyanbridge.shared.plugins.settings.HandsFreeTranslatorSettingsViewModel
 import com.fersaiyan.cyanbridge.shared.plugins.settings.LiveCaptionRelaySettingsViewModel
@@ -326,14 +327,15 @@ private fun SharedPluginsDestination(onDestinationSelected: (AppDestination) -> 
         }
     }
 
-    // Android CommunityPluginsDestination's native cards, in its order, for the plugins this platform runs.
+    // Android CommunityPluginsDestination's native cards, in its order (SharedNativePlugins), for the plugins this
+    // platform runs.
     val selectedClass = pluginsPlatform?.selectedGlasses
     val hasCamera = NativePluginSupport.hasPluginCamera(selectedClass)
     val noCamera = stringResource(Res.string.plugin_card_walking_aid_no_camera, (selectedClass ?: DeviceClass.UNKNOWN).displayName())
-    val nativePlugins = listOf(
+    val cards = listOf(
         NativePluginCardData(
             id = NativePluginIds.WALKING_AID,
-            title = stringResource(Res.string.walking_aid_title),
+            title = stringResource(SharedNativePlugins.name(NativePluginIds.WALKING_AID)),
             description = if (hasCamera) stringResource(Res.string.plugin_card_walking_aid_description) else noCamera,
             badge = "Accessibility",
             enabled = hasCamera && NativePluginIds.WALKING_AID in enabledIds,
@@ -342,7 +344,7 @@ private fun SharedPluginsDestination(onDestinationSelected: (AppDestination) -> 
         ),
         NativePluginCardData(
             id = NativePluginIds.MEETING_SPARK_NOTES,
-            title = stringResource(Res.string.compose_plugin_name_meeting_spark_notes),
+            title = stringResource(SharedNativePlugins.name(NativePluginIds.MEETING_SPARK_NOTES)),
             description = stringResource(Res.string.plugin_card_meeting_description),
             badge = "Productivity",
             enabled = NativePluginIds.MEETING_SPARK_NOTES in enabledIds,
@@ -350,7 +352,7 @@ private fun SharedPluginsDestination(onDestinationSelected: (AppDestination) -> 
         ),
         NativePluginCardData(
             id = NativePluginIds.LIVE_CAPTION_RELAY,
-            title = stringResource(Res.string.compose_plugin_name_live_caption_relay),
+            title = stringResource(SharedNativePlugins.name(NativePluginIds.LIVE_CAPTION_RELAY)),
             description = stringResource(Res.string.plugin_card_captions_description),
             badge = "Accessibility",
             enabled = NativePluginIds.LIVE_CAPTION_RELAY in enabledIds,
@@ -358,7 +360,7 @@ private fun SharedPluginsDestination(onDestinationSelected: (AppDestination) -> 
         ),
         NativePluginCardData(
             id = NativePluginIds.HANDS_FREE_TRANSLATOR,
-            title = stringResource(Res.string.compose_plugin_name_handsfree_translator),
+            title = stringResource(SharedNativePlugins.name(NativePluginIds.HANDS_FREE_TRANSLATOR)),
             description = stringResource(Res.string.plugin_card_translator_description),
             badge = "Language",
             enabled = NativePluginIds.HANDS_FREE_TRANSLATOR in enabledIds,
@@ -366,13 +368,14 @@ private fun SharedPluginsDestination(onDestinationSelected: (AppDestination) -> 
         ),
         NativePluginCardData(
             id = NativePluginIds.ERRAND_BRAIN,
-            title = stringResource(Res.string.plugin_remind_me_name),
+            title = stringResource(SharedNativePlugins.name(NativePluginIds.ERRAND_BRAIN)),
             description = stringResource(Res.string.plugin_ios_remind_me_description),
             badge = "Planner",
             enabled = NativePluginIds.ERRAND_BRAIN in enabledIds,
             hasSettings = settings != null,
         ),
-    ).filter { it.id in available }
+    ).associateBy { it.id }
+    val nativePlugins = SharedNativePlugins.shown(available).mapNotNull(cards::get)
 
     CommunityPluginsScreen(
         plugins = communityPlugins,

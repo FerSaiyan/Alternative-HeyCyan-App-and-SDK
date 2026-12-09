@@ -22,7 +22,6 @@
     <string name="onboarding_bluetooth_skip_confirm">Trotzdem fortfahren</string>
     <string name="onboarding_bluetooth_skip_cancel">Zurück</string>
     <string name="onboarding_find_glasses">Verfügbare Brillen suchen</string>
-    <string name="onboarding_duration_note_short">Aproximadamente 1 minuto · Tú tienes el control</string>
     <string name="onboarding_voice_title">Pregunta en voz alta</string>
     <string name="onboarding_voice_desc">Haz preguntas por voz a través de tus gafas o de tu teléfono.</string>
     <string name="onboarding_voice_allowed">El micrófono y el reconocimiento de voz están permitidos</string>

@@ -60,6 +60,4 @@
     <string name="oral_export">Exportar zip</string>
     <string name="oral_edit">Editar</string>
     <string name="oral_delete">Eliminar</string>
-    <string name="native_oral_lesion_title">Oral Lesion Bench (experimental)</string>
-    <string name="native_oral_lesion_description">Banco de pruebas de modelos de lesiones orales con foto y consulta hablada (pt-BR). No es un diagnóstico.</string>
 </resources>
