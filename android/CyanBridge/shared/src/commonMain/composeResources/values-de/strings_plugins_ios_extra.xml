@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS plugin texts that Android words differently (no Clock app, no per-family wording). -->
+<resources>
+    <string name="plugin_card_walking_aid_description">Szenenbeschreibung und Hinderniswarnungen in Echtzeit für die Navigation ohne Sehvermögen. Nimmt in regelmäßigen Abständen Bilder mit der Brille auf und beschreibt die Umgebung.</string>
+    <string name="plugin_card_walking_aid_no_camera">Nicht verfügbar für %1$s: Diese Brille hat keine Kamera, die die Gehhilfe nutzen kann.</string>
+    <string name="plugin_card_meeting_description">Macht aus Live-Sprachaufnahmen und Chats kurze Besprechungszusammenfassungen mit Aufgaben.</string>
+    <string name="plugin_card_captions_description">Untertitelt gesprochene Sprache live über das Mikrofon Ihres Telefons oder Ihrer Bluetooth-Brille, auf Wunsch mit Übersetzung.</string>
+    <string name="plugin_card_translator_description">Übersetzt gesprochene Sprache fortlaufend über das Mikrofon Ihres Telefons oder Ihrer Bluetooth-Brille, solange es eingeschaltet ist.</string>
+    <string name="plugin_ios_remind_me_description">Wecker, Timer, Erinnerungen und Aufgaben aus Ihren Fragen an die Brille. Wenn sie fällig sind, werden sie auf der Brille gesprochen.</string>
+    <string name="plugin_ios_remind_me_help">Sagen Sie in einer Frage an die Brille eine Aufgabe, „erinnere mich um 18 Uhr an …“, „weck mich um 7“ oder „starte einen 10-Minuten-Timer“. Wenn etwas fällig ist, wird es auf der Brille gesprochen; ist CyanBridge geschlossen, erhalten Sie eine Mitteilung, und es wird gesprochen, sobald Sie die App öffnen.</string>
+</resources>

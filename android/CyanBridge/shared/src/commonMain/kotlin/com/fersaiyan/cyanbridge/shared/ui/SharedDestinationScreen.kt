@@ -26,6 +26,21 @@ import com.fersaiyan.cyanbridge.shared.navigation.closeSubscription
 import com.fersaiyan.cyanbridge.shared.navigation.openSubscription
 import com.fersaiyan.cyanbridge.shared.persistence.ChatEntity
 import com.fersaiyan.cyanbridge.shared.persistence.ChatMessageEntity
+import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
+import com.fersaiyan.cyanbridge.shared.platform.NativePluginSettingsPlatform
+import com.fersaiyan.cyanbridge.shared.plugins.NativePluginSupport
+import com.fersaiyan.cyanbridge.shared.plugins.settings.ErrandBrainSettingsViewModel
+import com.fersaiyan.cyanbridge.shared.plugins.settings.HandsFreeTranslatorSettingsViewModel
+import com.fersaiyan.cyanbridge.shared.plugins.settings.LiveCaptionRelaySettingsViewModel
+import com.fersaiyan.cyanbridge.shared.plugins.settings.MeetingSparkNotesSettingsViewModel
+import com.fersaiyan.cyanbridge.shared.plugins.walkingaid.WalkingAidSettingsViewModel
+import com.fersaiyan.cyanbridge.shared.prefs.PluginPrefs
+import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.HandsFreeTranslatorSettingsScreen
+import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.LiveCaptionRelaySettingsScreen
+import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.MeetingSparkNotesSettingsScreen
+import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.PluginVoicesUi
+import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.RemindMeSettingsScreen
+import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.WalkingAidSettingsScreen
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginCardData
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
 import com.fersaiyan.cyanbridge.shared.plugins.PluginTimeWindow
@@ -259,7 +274,7 @@ private fun SharedPluginsDestination(onDestinationSelected: (AppDestination) -> 
     var isRefreshing by remember { mutableStateOf(false) }
     var selectedWindow by remember { mutableStateOf(PluginTimeWindow.ALL_TIME) }
     var publishState by remember { mutableStateOf<PublishPluginUiState?>(null) }
-    val iosBadge = stringResource(Res.string.native_ios_badge)
+    var settingsPluginId by remember { mutableStateOf<String?>(null) }
 
     fun refresh() {
         val hooks = pluginsPlatform ?: return
@@ -282,70 +297,68 @@ private fun SharedPluginsDestination(onDestinationSelected: (AppDestination) -> 
         return
     }
 
-    fun runnable(id: String, title: String, description: String) = NativePluginCardData(
-        id = id,
-        title = title,
-        description = description,
-        badge = iosBadge,
-        enabled = id in enabledIds,
-        hasSettings = false,
-        isAvailable = id in available,
-    )
+    val settings = pluginsPlatform?.nativePluginSettings
+    settingsPluginId?.let { id ->
+        if (settings != null) {
+            SystemBackHandler { settingsPluginId = null }
+            NativePluginSettingsDestination(
+                id,
+                settings,
+                onBack = { settingsPluginId = null },
+                // Settings has the voice profile (enrollment) section.
+                onSetUpVoiceProfile = { onDestinationSelected(AppDestination.SETTINGS) },
+            )
+            return
+        }
+    }
 
+    // Android CommunityPluginsDestination's native cards, in its order, for the plugins this platform runs.
+    val selectedClass = pluginsPlatform?.selectedGlasses
+    val hasCamera = NativePluginSupport.hasPluginCamera(selectedClass)
+    val noCamera = stringResource(Res.string.plugin_card_walking_aid_no_camera, (selectedClass ?: DeviceClass.UNKNOWN).displayName())
     val nativePlugins = listOf(
-        runnable(
-            NativePluginIds.LIVE_CAPTION_RELAY,
-            stringResource(Res.string.native_live_caption_relay_title),
-            stringResource(Res.string.native_live_caption_relay_description),
-        ),
-        runnable(
-            NativePluginIds.HANDS_FREE_TRANSLATOR,
-            stringResource(Res.string.native_hands_free_translator_title),
-            stringResource(Res.string.native_hands_free_translator_description),
-        ),
-        runnable(
-            NativePluginIds.MEETING_SPARK_NOTES,
-            stringResource(Res.string.native_meeting_spark_notes_title),
-            stringResource(Res.string.native_meeting_spark_notes_description),
-        ),
-        runnable(
-            NativePluginIds.ERRAND_BRAIN,
-            stringResource(Res.string.native_errand_brain_title),
-            stringResource(Res.string.native_errand_brain_description),
-        ),
-        runnable(
-            NativePluginIds.WALKING_AID,
-            stringResource(Res.string.native_walking_aid_title),
-            stringResource(Res.string.native_walking_aid_description),
+        NativePluginCardData(
+            id = NativePluginIds.WALKING_AID,
+            title = stringResource(Res.string.walking_aid_title),
+            description = if (hasCamera) stringResource(Res.string.plugin_card_walking_aid_description) else noCamera,
+            badge = "Accessibility",
+            enabled = hasCamera && NativePluginIds.WALKING_AID in enabledIds,
+            hasSettings = settings != null,
+            isAvailable = hasCamera,
         ),
         NativePluginCardData(
-            id = NativePluginIds.LOCAL_AGENT,
-            title = stringResource(Res.string.native_local_agent_title),
-            description = stringResource(Res.string.native_local_agent_description),
-            badge = stringResource(Res.string.native_android_only),
-            enabled = false,
-            hasSettings = false,
-            isAvailable = false,
+            id = NativePluginIds.MEETING_SPARK_NOTES,
+            title = stringResource(Res.string.compose_plugin_name_meeting_spark_notes),
+            description = stringResource(Res.string.plugin_card_meeting_description),
+            badge = "Productivity",
+            enabled = NativePluginIds.MEETING_SPARK_NOTES in enabledIds,
+            hasSettings = settings != null,
         ),
         NativePluginCardData(
-            id = NativePluginIds.AUTO_DIARY,
-            title = stringResource(Res.string.native_auto_diary_title),
-            description = stringResource(Res.string.native_auto_diary_description),
-            badge = stringResource(Res.string.native_android_only),
-            enabled = false,
-            hasSettings = false,
-            isAvailable = false,
+            id = NativePluginIds.LIVE_CAPTION_RELAY,
+            title = stringResource(Res.string.compose_plugin_name_live_caption_relay),
+            description = stringResource(Res.string.plugin_card_captions_description),
+            badge = "Accessibility",
+            enabled = NativePluginIds.LIVE_CAPTION_RELAY in enabledIds,
+            hasSettings = settings != null,
         ),
         NativePluginCardData(
-            id = NativePluginIds.ORAL_LESION_BENCH,
-            title = stringResource(Res.string.native_oral_lesion_title),
-            description = stringResource(Res.string.native_oral_lesion_description),
-            badge = stringResource(Res.string.native_android_only),
-            enabled = false,
-            hasSettings = false,
-            isAvailable = false,
+            id = NativePluginIds.HANDS_FREE_TRANSLATOR,
+            title = stringResource(Res.string.compose_plugin_name_handsfree_translator),
+            description = stringResource(Res.string.plugin_card_translator_description),
+            badge = "Language",
+            enabled = NativePluginIds.HANDS_FREE_TRANSLATOR in enabledIds,
+            hasSettings = settings != null,
         ),
-    )
+        NativePluginCardData(
+            id = NativePluginIds.ERRAND_BRAIN,
+            title = stringResource(Res.string.plugin_remind_me_name),
+            description = stringResource(Res.string.plugin_ios_remind_me_description),
+            badge = "Planner",
+            enabled = NativePluginIds.ERRAND_BRAIN in enabledIds,
+            hasSettings = settings != null,
+        ),
+    ).filter { it.id in available }
 
     CommunityPluginsScreen(
         plugins = communityPlugins,
@@ -359,9 +372,78 @@ private fun SharedPluginsDestination(onDestinationSelected: (AppDestination) -> 
         onPublishPlugin = { publishState = PublishPluginUiState() },
         onDestinationSelected = onDestinationSelected,
         nativePlugins = nativePlugins,
+        onOpenNativePluginSettings = { id -> settingsPluginId = id },
         onToggleNativePlugin = { id, enabled -> pluginsPlatform?.setPluginEnabled(id, enabled) },
         showNavigationBar = false,
     )
+}
+
+/** One native plugin's settings screen (Android: its settings destination), drawn from commonMain. */
+@Composable
+private fun NativePluginSettingsDestination(
+    pluginId: String,
+    platform: NativePluginSettingsPlatform,
+    onBack: () -> Unit,
+    onSetUpVoiceProfile: () -> Unit,
+) {
+    val catalog = remember { PluginPrefs.Community.store() }
+    when (pluginId) {
+        NativePluginIds.LIVE_CAPTION_RELAY -> {
+            val viewModel = remember { LiveCaptionRelaySettingsViewModel(PluginPrefs.LiveCaptionRelay.store(), catalog, platform) }
+            var voices by remember { mutableStateOf<PluginVoicesUi?>(null) }
+            LaunchedEffect(viewModel.state.sourceLanguage) { voices = platform.voices(pluginId) }
+            LiveCaptionRelaySettingsScreen(
+                viewModel = viewModel,
+                onBack = onBack,
+                onKeepRunningChange = { platform.setKeepRunning(pluginId, it) },
+                onShortcutChanged = platform::shortcutChanged,
+                voices = voices,
+                onSetUpVoiceProfile = onSetUpVoiceProfile,
+            )
+        }
+        NativePluginIds.HANDS_FREE_TRANSLATOR -> {
+            val viewModel = remember { HandsFreeTranslatorSettingsViewModel(PluginPrefs.HandsFreeTranslator.store(), catalog, platform) }
+            var voices by remember { mutableStateOf<PluginVoicesUi?>(null) }
+            val state = viewModel.state
+            LaunchedEffect(state.sourceLanguage, state.targetLanguage, state.autoDetect) { voices = platform.voices(pluginId) }
+            HandsFreeTranslatorSettingsScreen(
+                viewModel = viewModel,
+                onBack = onBack,
+                onKeepRunningChange = { platform.setKeepRunning(pluginId, it) },
+                onShortcutChanged = platform::shortcutChanged,
+                voices = voices,
+                onSetUpVoiceProfile = onSetUpVoiceProfile,
+            )
+        }
+        NativePluginIds.MEETING_SPARK_NOTES -> {
+            val viewModel = remember {
+                MeetingSparkNotesSettingsViewModel(
+                    PluginPrefs.MeetingSparkNotes.store(),
+                    catalog,
+                    platform,
+                    summarizeCurrentMeeting = platform::summarizeLatestMeeting,
+                    transcriberLabel = platform::meetingTranscriberLabel,
+                )
+            }
+            MeetingSparkNotesSettingsScreen(viewModel, onBack, onShortcutChanged = platform::shortcutChanged)
+        }
+        NativePluginIds.ERRAND_BRAIN -> {
+            val viewModel = remember { ErrandBrainSettingsViewModel(PluginPrefs.ErrandBrain.store(), catalog, platform) }
+            RemindMeSettingsScreen(viewModel, platform.remindMe, platform::formatTime, onBack)
+        }
+        NativePluginIds.WALKING_AID -> {
+            val viewModel = remember { WalkingAidSettingsViewModel(PluginPrefs.WalkingAid.store(), catalog, platform.walkingAidSettings()) }
+            WalkingAidSettingsScreen(
+                vm = viewModel,
+                onBack = onBack,
+                onStart = platform::startWalkingAid,
+                onStop = platform::stopWalkingAid,
+                onKeepRunningChange = { platform.setKeepRunning(pluginId, it) },
+                onShortcutChanged = platform::shortcutChanged,
+            )
+        }
+        else -> onBack()
+    }
 }
 
 @Composable

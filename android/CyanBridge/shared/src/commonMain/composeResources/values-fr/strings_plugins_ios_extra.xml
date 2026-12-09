@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS plugin texts that Android words differently (no Clock app, no per-family wording). -->
+<resources>
+    <string name="plugin_card_walking_aid_description">Description de la scène et alertes d\'obstacles en temps réel pour vous déplacer sans voir. Prend des images avec les lunettes à intervalles réguliers et décrit l\'environnement.</string>
+    <string name="plugin_card_walking_aid_no_camera">Indisponible pour %1$s : ces lunettes n\'ont pas de caméra utilisable par l\'Aide à la Marche.</string>
+    <string name="plugin_card_meeting_description">Transforme la capture vocale en direct et les discussions en résumés de réunion concis avec les actions à mener.</string>
+    <string name="plugin_card_captions_description">Sous-titre la parole en direct depuis le micro de votre téléphone ou de vos lunettes Bluetooth, avec traduction en option.</string>
+    <string name="plugin_card_translator_description">Traduit la parole en continu depuis le micro de votre téléphone ou de vos lunettes Bluetooth tant qu\'il est activé.</string>
+    <string name="plugin_ios_remind_me_description">Alarmes, minuteurs, rappels et tâches à partir de vos questions aux lunettes. Le moment venu, ils sont annoncés sur vos lunettes.</string>
+    <string name="plugin_ios_remind_me_help">Dans une question aux lunettes, dites une tâche, « rappelle-moi à 18 h de… », « réveille-moi à 7 h » ou « lance un minuteur de 10 minutes ». Le moment venu, c\'est annoncé sur les lunettes ; si CyanBridge est fermée, vous recevez une notification et c\'est annoncé quand vous ouvrez l\'app.</string>
+</resources>

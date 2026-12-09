@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS plugin texts that Android words differently (no Clock app, no per-family wording). -->
+<resources>
+    <string name="plugin_card_walking_aid_description">Real-time scene description and obstacle warnings for blind navigation. Captures images from glasses at regular intervals and describes the environment.</string>
+    <string name="plugin_card_walking_aid_no_camera">Unavailable for %1$s: these glasses have no camera Walking Aid can use.</string>
+    <string name="plugin_card_meeting_description">Turns live voice capture and chats into concise meeting summaries with action items.</string>
+    <string name="plugin_card_captions_description">Captions live speech from your phone or Bluetooth glasses mic, with optional translation.</string>
+    <string name="plugin_card_translator_description">Continuously translates live speech from your phone or Bluetooth glasses mic while enabled.</string>
+    <string name="plugin_ios_remind_me_description">Alarms, timers, reminders and to-dos from your glasses questions. They are spoken on your glasses when they are due.</string>
+    <string name="plugin_ios_remind_me_help">In a glasses question, say a to-do, “remind me at 6 pm to…”, “wake me up at 7” or “start a 10-minute timer”. When one is due, it is spoken on the glasses; when CyanBridge is closed, you get a notification and it is spoken when you open the app.</string>
+</resources>

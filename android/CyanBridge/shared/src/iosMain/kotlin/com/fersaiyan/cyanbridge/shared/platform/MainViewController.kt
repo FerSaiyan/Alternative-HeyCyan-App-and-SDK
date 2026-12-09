@@ -181,7 +181,7 @@ private fun IosCyanBridgeApp(
                 useSharedDestinations = true,
                 // Settings ▸ Subscription: Pro account sign-in, status and models (IosProSubscription.kt).
                 proSubscriptionContent = { onBack -> IosProSubscriptionDestination(onBack, onStartGeminiLive = { controller.startGeminiLive() }) },
-                hiddenDestinations = setOf(AppDestination.PLUGINS),
+                // The Plugins tab with the native plugins iOS runs (Android parity); Tasker-based ones are left out.
                 // Accessible mode's "Repeat answer": through the glasses when connected, else the phone speaker.
                 onSpeakText = controller::speakAloud,
                 // "Hey Cyan, modo live" from a button; the Live card over every screen has Stop.
