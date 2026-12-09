@@ -680,12 +680,7 @@
     <string name="i18n_ios_live_audio_session_failed">La session audio n'a pas pu démarrer : %1$s (app %2$s)</string>
     <string name="i18n_ios_live_audio_stopped_starting">L'audio de Live a été arrêté pendant le démarrage</string>
     <string name="i18n_ios_live_audio_services_reset">iOS a réinitialisé ses services audio ; relancez Live</string>
-    <string name="i18n_onboarding_optional_features_title">Fonctions facultatives, votre choix</string>
     <string name="i18n_onboarding_optional_features_desc">Ces plugins sont facultatifs. Activez-les dans Plugins quand vous le souhaitez :\n%1$s</string>
-    <string name="i18n_onboarding_optional_features_details">Commencez par connecter vos lunettes, puis explorez les plugins quand vous le souhaitez. Chaque plugin explique sa fonction et ne demande que les autorisations nécessaires à son activation. Vous pouvez revoir ou désactiver les fonctions à tout moment.</string>
-    <string name="i18n_ios_model_notification_title">Téléchargement du modèle</string>
-    <string name="i18n_ios_model_notification_ready">%1$s est prêt</string>
-    <string name="i18n_ios_model_notification_failed">Échec du téléchargement : %1$s</string>
     <string name="i18n_glasses_low_battery_title">Batterie des lunettes faible</string>
     <string name="i18n_glasses_low_battery_message">La batterie des lunettes est à %1$d %. En dessous d’environ %2$d %, elles ne peuvent pas activer le Wi-Fi pour la synchronisation sauf en charge. Mettez-les en charge, puis synchronisez.</string>
     <string name="i18n_glasses_low_battery_sync_anyway">Synchroniser quand même</string>

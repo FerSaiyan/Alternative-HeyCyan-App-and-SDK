@@ -680,12 +680,7 @@
     <string name="i18n_ios_live_audio_session_failed">오디오 세션을 시작할 수 없어요: %1$s(앱 %2$s)</string>
     <string name="i18n_ios_live_audio_stopped_starting">Live 오디오가 시작 중에 중지되었어요</string>
     <string name="i18n_ios_live_audio_services_reset">iOS가 오디오 서비스를 재설정했어요. Live를 다시 시작하세요</string>
-    <string name="i18n_onboarding_optional_features_title">선택 기능, 원하는 대로 선택</string>
     <string name="i18n_onboarding_optional_features_desc">이 플러그인들은 선택 사항입니다. 필요할 때 플러그인에서 켜세요:\n%1$s</string>
-    <string name="i18n_onboarding_optional_features_details">먼저 안경을 연결한 다음 준비되면 플러그인을 살펴보세요. 각 플러그인은 기능을 설명하고 활성화할 때 필요한 권한만 요청합니다. 언제든지 기능을 검토하거나 끌 수 있습니다.</string>
-    <string name="i18n_ios_model_notification_title">모델 다운로드</string>
-    <string name="i18n_ios_model_notification_ready">%1$s 준비 완료</string>
-    <string name="i18n_ios_model_notification_failed">다운로드 실패: %1$s</string>
     <string name="i18n_glasses_low_battery_title">안경 배터리 부족</string>
     <string name="i18n_glasses_low_battery_message">안경 배터리가 %1$d %입니다. 약 %2$d % 미만에서는 충전 중이 아니면 동기화용 Wi-Fi를 켤 수 없습니다. 충전기에 올린 뒤 동기화하세요.</string>
     <string name="i18n_glasses_low_battery_sync_anyway">그래도 동기화</string>

@@ -680,12 +680,7 @@
     <string name="i18n_ios_live_audio_session_failed">Não foi possível iniciar a sessão de áudio: %1$s (app %2$s)</string>
     <string name="i18n_ios_live_audio_stopped_starting">O áudio do Live foi interrompido durante o início</string>
     <string name="i18n_ios_live_audio_services_reset">O iOS reiniciou os serviços de áudio; inicie o Live de novo</string>
-    <string name="i18n_onboarding_optional_features_title">Recursos opcionais, você escolhe</string>
     <string name="i18n_onboarding_optional_features_desc">Estes plugins são opcionais. Ative-os em Plugins quando quiser:\n%1$s</string>
-    <string name="i18n_onboarding_optional_features_details">Comece conectando os óculos e explore Plugins quando quiser. Cada plugin explica o que faz e solicita apenas as permissões necessárias ao ser ativado. Você pode revisar ou desativar os recursos a qualquer momento.</string>
-    <string name="i18n_ios_model_notification_title">Download do modelo</string>
-    <string name="i18n_ios_model_notification_ready">%1$s está pronto</string>
-    <string name="i18n_ios_model_notification_failed">Falha no download: %1$s</string>
     <string name="i18n_glasses_low_battery_title">Bateria dos óculos fraca</string>
     <string name="i18n_glasses_low_battery_message">A bateria dos óculos está em %1$d %. Abaixo de cerca de %2$d % eles não conseguem ligar o Wi-Fi para sincronizar, a menos que estejam carregando. Coloque-os no carregador e depois sincronize.</string>
     <string name="i18n_glasses_low_battery_sync_anyway">Sincronizar mesmo assim</string>
