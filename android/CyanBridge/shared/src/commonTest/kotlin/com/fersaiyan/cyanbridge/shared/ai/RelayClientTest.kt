@@ -326,4 +326,21 @@ class RelayClientTest {
         assertEquals(expected, deltas.toString())
         assertEquals(expected, reply)
     }
+
+    @Test
+    fun servedModelSummaryShowsModelFallbackAndUsageButNoTextOrTokens() {
+        val done = com.fersaiyan.cyanbridge.shared.json.parseJsonObject(
+            """{"reply":"Uma resposta longa","usage":{"prompt_tokens":812,"completion_tokens":40},""" +
+                """"fallback":true,"model":"google/gemini-flash-latest","next_ticket":"secret-ticket",""" +
+                """"next_ticket_expires_at_ms":123,"free_cloud_followup":"secret-followup","live_token":"t"}""",
+        )
+        val summary = RelayClient.servedModelSummary(done)
+        assertEquals(
+            "model=google/gemini-flash-latest usage.prompt_tokens=812 usage.completion_tokens=40 fallback=true",
+            summary,
+        )
+        assertEquals("(no model fields)", RelayClient.servedModelSummary(
+            com.fersaiyan.cyanbridge.shared.json.parseJsonObject("""{"reply":"Oi"}"""),
+        ))
+    }
 }
