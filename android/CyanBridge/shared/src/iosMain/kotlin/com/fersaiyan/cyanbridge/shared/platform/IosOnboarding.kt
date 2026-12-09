@@ -58,14 +58,14 @@ private const val GITHUB_REPOSITORY_URL = "https://github.com/FerSaiyan/Alternat
 internal enum class IosPermissionState { NOT_ASKED, ALLOWED, DENIED }
 
 /**
- * iOS setup: no Plugins tab or Tasker; microphone and speech recognition are asked in one step, then the voice
- * profile is recorded. The model step needs the on-device runtimes the Swift host registers, the voice profile its
- * LiteRT bridge (the speaker model).
+ * iOS setup, as Android's: the "Optional features" step points to the Plugins tab; microphone and speech recognition
+ * are asked in one step, then the voice profile is recorded. The model step needs the on-device runtimes the Swift
+ * host registers, the voice profile its LiteRT bridge (the speaker model).
  */
 internal fun iosOnboardingFeatures() = OnboardingFeatures(
     localModels = LocalModelRegistry.bridge != null,
     voicePermissions = true,
-    pluginsTab = false,
+    pluginsTab = true,
     voiceEnrollment = IosVoiceProfile.available,
 )
 
@@ -151,8 +151,8 @@ internal fun IosOnboardingFlow(
             selectedLanguageId = IosAppLanguage.selectedId,
             languageSelectionComplete = true,
             onLanguageSelected = { option -> IosAppLanguage.select(option.id) },
+            // Android's "About 2 minutes" (the default note).
             onStartSetup = flow::startSetup,
-            durationNote = stringResource(Res.string.onboarding_duration_note_short),
         )
         is OnboardingScreen.Step -> if (screen.step == OnboardingStep.VOICE_ENROLLMENT) {
             IosVoiceEnrollmentScreen(
@@ -281,8 +281,17 @@ private fun IosOnboardingStep(flow: OnboardingFlowViewModel, screen: OnboardingS
         onNext = {
             // Same as Android: the chosen starter downloads while setup continues. The assistant
             // mode is left unset, which is the custom AI provider (local model or Pro relay).
-            if (isModelStep) flow.modelToDownload?.let(IosLocalModels::downloadStarter)
-            flow.next(bluetoothAllowed = bluetooth == IosPermissionState.ALLOWED)
+            val model = if (isModelStep) flow.modelToDownload else null
+            if (model != null) {
+                // Android requestDownloadNotificationsThen: notifications are asked where the download starts, so
+                // setup can say when the model is ready; setup goes on whatever the answer.
+                IosModelDownloadNotifications.requestThen {
+                    IosLocalModels.downloadStarter(model)
+                    flow.next(bluetoothAllowed = bluetooth == IosPermissionState.ALLOWED)
+                }
+            } else {
+                flow.next(bluetoothAllowed = bluetooth == IosPermissionState.ALLOWED)
+            }
         },
     )
 }

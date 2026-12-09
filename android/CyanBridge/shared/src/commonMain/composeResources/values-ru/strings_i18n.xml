@@ -721,4 +721,27 @@
     <string name="i18n_ios_live_audio_session_failed">Не удалось запустить аудиосеанс: %1$s (приложение %2$s)</string>
     <string name="i18n_ios_live_audio_stopped_starting">Звук Live был остановлен во время запуска</string>
     <string name="i18n_ios_live_audio_services_reset">iOS перезапустила аудиосервисы; запустите Live снова</string>
+    <string name="i18n_onboarding_optional_features_title">Дополнительные функции — выбор за вами</string>
+    <string name="i18n_onboarding_optional_features_desc">AutoDiary, Auto Audio, Local Agent и функции Pro являются необязательными и настраиваются в разделе «Плагины».</string>
+    <string name="i18n_onboarding_optional_features_details">Сначала подключите очки, а затем изучите плагины, когда будете готовы. Каждый плагин объясняет назначение и запрашивает только необходимые разрешения при включении. Функции можно просматривать и отключать в любое время.</string>
+    <string name="i18n_ios_model_notification_title">Загрузка модели</string>
+    <string name="i18n_ios_model_notification_ready">%1$s готова</string>
+    <string name="i18n_ios_model_notification_failed">Ошибка загрузки: %1$s</string>
+    <string name="i18n_glasses_low_battery_title">Низкий заряд очков</string>
+    <string name="i18n_glasses_low_battery_message">Заряд очков: %1$d %. Ниже примерно %2$d % они не могут включить Wi-Fi для синхронизации, если не заряжаются. Поставьте их на зарядку, затем синхронизируйте.</string>
+    <string name="i18n_glasses_low_battery_sync_anyway">Всё равно синхронизировать</string>
+    <string name="i18n_pairing_these_glasses">Эти очки</string>
+    <string name="i18n_pairing_looks_like_title">Эти очки не похожи на %1$s</string>
+    <string name="i18n_pairing_looks_like_message">«%1$s» похожи на очки %2$s.</string>
+    <string name="i18n_pairing_meta_hint">Очки Meta Ray-Ban подключаются через приложение Meta AI и называются «Ray-Ban Meta…» или «Oakley Meta…».</string>
+    <string name="i18n_pairing_myvu_hint">Очки MYVU называются «MYVU…» или «Star Air…».</string>
+    <string name="i18n_pairing_connect_as">Подключить как %1$s</string>
+    <string name="i18n_pairing_keep">Оставить %1$s</string>
+    <string name="i18n_pairing_protocol_title">Эти очки используют протокол %1$s</string>
+    <string name="i18n_pairing_protocol_message">Вы выбрали %1$s, но Bluetooth-сервисы очков принадлежат %2$s%3$s, поэтому команды %1$s до них не дойдут.</string>
+    <string name="i18n_pairing_firmware">(прошивка %1$s)</string>
+    <string name="i18n_pairing_unknown_title">CyanBridge не распознаёт эти очки</string>
+    <string name="i18n_pairing_unknown_message">Их Bluetooth-сервисы не совпадают ни с одними очками, которые поддерживает CyanBridge (HeyCyan, AQC, EyeVue, TuneBuds, MoYoung, MYVU, MemoMind), поэтому команды %1$s, скорее всего, будут проигнорированы, а синхронизация не начнётся.</string>
+    <string name="i18n_pairing_connect_anyway">Всё равно подключить</string>
+    <string name="i18n_pairing_aqc_switched">Очки AQC (%1$s): режим AQC включён, синхронизация через их точку доступа.</string>
 </resources>

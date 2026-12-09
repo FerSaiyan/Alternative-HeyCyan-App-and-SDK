@@ -3,4 +3,22 @@
     <string name="dashboard_controls_guide">Was macht diese Taste?</string>
     <string name="settings_glasses_controls">Brillensteuerung</string>
     <string name="settings_glasses_controls_description">Was jede Taste und jede Touch-Geste an deiner Brille macht.</string>
+    <string name="controls_guide_title">Brillensteuerung</string>
+    <string name="controls_guide_offer_title">Lernen Sie die Steuerung Ihrer Brille kennen</string>
+    <string name="controls_guide_offer_body">Eine kurze Tour durch die Bedienung für jeden Tag: Foto, KI, Lautstärke und Musik.</string>
+    <string name="controls_guide_offer_start">Zeigen</string>
+    <string name="controls_guide_not_now">Nicht jetzt</string>
+    <string name="controls_guide_back">Zurück</string>
+    <string name="controls_guide_none">Verbinden Sie Ihre Brille, um zu sehen, was ihre Tasten tun.</string>
+    <string name="controls_guide_unknown">Für diese Brille gibt es noch keine Anleitung. Diese Grundlagen funktionieren bei den meisten Brillen.</string>
+    <string name="controls_guide_read_all">Alles vorlesen</string>
+    <string name="controls_guide_read_aloud">Vorlesen</string>
+    <string name="controls_guide_stop_reading">Vorlesen beenden</string>
+    <string name="controls_guide_may_differ">Diese Anleitung kann bei Ihrer Brille leicht abweichen. Probieren Sie jede Bedienung aus.</string>
+    <string name="controls_guide_loading">Anleitung wird geladen…</string>
+    <string name="controls_guide_tour_title">Bedienung für jeden Tag</string>
+    <string name="controls_guide_tour_step">%1$d von %2$d</string>
+    <string name="controls_guide_previous">Zurück</string>
+    <string name="controls_guide_next">Weiter</string>
+    <string name="controls_guide_see_all">Alle Bedienelemente</string>
 </resources>

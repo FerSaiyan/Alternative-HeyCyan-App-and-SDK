@@ -41,8 +41,8 @@ internal object IosLiveVoiceTip {
         if (visible || modelOffer != null) return
         val store = AppPrefs.Main.store()
         if (!isOnboardingCompleted(store, AppPrefs.IosOnboarding.store())) return
-        val mode = GlassesAssistantMode.entries.firstOrNull { it.name == AgentPrefs.LocalAgent.glassesAssistantMode.get() }
-            ?: GlassesAssistantMode.CUSTOM_AI_PROVIDER
+        // iOS has no phone-assistant hand-off (it needs Tasker): questions always use the custom AI provider.
+        val mode = GlassesAssistantMode.CUSTOM_AI_PROVIDER
         val provider = AgentProviderAvailability.effective(
             AgentProviderType.entries.firstOrNull { it.name == AppPrefs.SharedSettings.providerType.get() } ?: AgentProviderType.LOCAL_AGENT,
         )

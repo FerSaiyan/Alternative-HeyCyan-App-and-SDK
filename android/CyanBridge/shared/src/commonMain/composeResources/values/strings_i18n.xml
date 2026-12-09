@@ -721,4 +721,27 @@
     <string name="i18n_ios_live_audio_session_failed">The audio session could not start: %1$s (app %2$s)</string>
     <string name="i18n_ios_live_audio_stopped_starting">Live audio was stopped while starting</string>
     <string name="i18n_ios_live_audio_services_reset">iOS reset its audio services; start Live again</string>
+    <string name="i18n_onboarding_optional_features_title">Optional Features, Your Choice</string>
+    <string name="i18n_onboarding_optional_features_desc">AutoDiary, Auto Audio, Local Agent, and Pro features are optional and configured from Plugins.</string>
+    <string name="i18n_onboarding_optional_features_details">Start with glasses connection, then explore Plugins whenever you are ready. Each plugin explains what it does and requests only the permissions it needs when you enable it. You can review or turn off features at any time.</string>
+    <string name="i18n_ios_model_notification_title">Model Download</string>
+    <string name="i18n_ios_model_notification_ready">%1$s is ready</string>
+    <string name="i18n_ios_model_notification_failed">Download failed: %1$s</string>
+    <string name="i18n_glasses_low_battery_title">Glasses battery low</string>
+    <string name="i18n_glasses_low_battery_message">The glasses' battery is at %1$d %. Below about %2$d % they cannot start Wi-Fi for syncing unless they are charging. Put them on the charger, then sync.</string>
+    <string name="i18n_glasses_low_battery_sync_anyway">Sync anyway</string>
+    <string name="i18n_pairing_these_glasses">These glasses</string>
+    <string name="i18n_pairing_looks_like_title">These glasses don't look like %1$s</string>
+    <string name="i18n_pairing_looks_like_message">“%1$s” looks like %2$s glasses.</string>
+    <string name="i18n_pairing_meta_hint">Meta Ray-Ban glasses connect through the Meta AI app and are named “Ray-Ban Meta…” or “Oakley Meta…”.</string>
+    <string name="i18n_pairing_myvu_hint">MYVU glasses are named “MYVU…” or “Star Air…”.</string>
+    <string name="i18n_pairing_connect_as">Connect as %1$s</string>
+    <string name="i18n_pairing_keep">Keep %1$s</string>
+    <string name="i18n_pairing_protocol_title">These glasses use the %1$s protocol</string>
+    <string name="i18n_pairing_protocol_message">You chose %1$s, but the glasses' Bluetooth services are %2$s's%3$s, so %1$s commands would not reach them.</string>
+    <string name="i18n_pairing_firmware">(firmware %1$s)</string>
+    <string name="i18n_pairing_unknown_title">CyanBridge does not recognise these glasses</string>
+    <string name="i18n_pairing_unknown_message">Their Bluetooth services match none of the glasses CyanBridge supports (HeyCyan, AQC, EyeVue, TuneBuds, MoYoung, MYVU, MemoMind), so %1$s commands will most likely be ignored and media sync will not start.</string>
+    <string name="i18n_pairing_connect_anyway">Connect anyway</string>
+    <string name="i18n_pairing_aqc_switched">AQC glasses (%1$s): AQC mode on, media sync over their hotspot.</string>
 </resources>

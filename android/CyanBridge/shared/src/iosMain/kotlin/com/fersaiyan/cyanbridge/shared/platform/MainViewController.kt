@@ -30,6 +30,8 @@ import com.fersaiyan.cyanbridge.shared.ui.DeviceBindScreen
 import com.fersaiyan.cyanbridge.shared.ui.LocalPlatformBackHandler
 import com.fersaiyan.cyanbridge.shared.ui.PlatformBackHandler
 import com.fersaiyan.cyanbridge.shared.ui.SystemBackHandler
+import com.fersaiyan.cyanbridge.shared.ui.glasses.GlassesControlsGuideScreen
+import com.fersaiyan.cyanbridge.shared.ui.localmodels.LocalModelTestScreen
 import com.fersaiyan.cyanbridge.shared.ui.localmodels.LocalModelsConfigureScreen
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingScreen
 import com.fersaiyan.cyanbridge.shared.ui.theme.CyanBridgeMaterialTheme
@@ -161,6 +163,7 @@ private fun IosCyanBridgeApp(
             Box(modifier = Modifier.fillMaxSize()) {
                 IosOnboardingFlow(onboarding, controller, onPurposeAnswered = { appearanceSettings = appearanceStore.load() })
                 DeviceBindOverlay(controller)
+                IosDialogs.Host()
             }
             return@CyanBridgeMaterialTheme
         }
@@ -199,16 +202,40 @@ private fun IosCyanBridgeApp(
                     onCatalogSearchQueryChange = IosLocalModels::onCatalogSearchQueryChange,
                 )
             }
+            // "Test model now" (Android LocalModelTestDestination): the shared performance test over the screen.
+            IosLocalModels.modelTest?.let { test ->
+                SystemBackHandler { IosLocalModels.closeModelTest() }
+                val testState by test.state.collectAsState()
+                LocalModelTestScreen(state = testState, onBack = IosLocalModels::closeModelTest)
+            }
+            // Settings ▸ Glasses controls, "What does this button do?" and the walkthrough (Android GLASSES_CONTROLS).
+            if (IosGlassesGuide.isOpen) {
+                SystemBackHandler { IosGlassesGuide.close() }
+                GlassesControlsGuideScreen(
+                    media = IosGlassesGuide.media,
+                    loading = IosGlassesGuide.loading,
+                    inTour = IosGlassesGuide.inTour,
+                    tourIndex = IosGlassesGuide.tourIndex,
+                    speakingId = IosGlassesGuide.speakingId,
+                    onTourIndex = IosGlassesGuide::showTourStep,
+                    onRead = IosGlassesGuide::toggleSpeech,
+                    onSeeAll = IosGlassesGuide::seeAll,
+                    onBack = IosGlassesGuide::close,
+                    systemReducedMotion = IosGlassesGuide.systemReducedMotion,
+                    loop = { video, still, play, modifier -> IosGuideLoop(video, still, play, modifier) },
+                )
+            }
             // Android 2.6.0: "no local model downloaded" (download / Gemini Live / later), else the Live voice tip, once.
             IosLiveVoiceTip.Dialog(
-                otherDialogShown = IosLocalModels.isOpen || onboarding.screen is OnboardingScreen.VisionOffer,
+                otherDialogShown = IosLocalModels.isOpen || IosGlassesGuide.isOpen || IosDialogs.isShowing ||
+                    onboarding.screen is OnboardingScreen.VisionOffer,
                 startGeminiLive = { controller.startGeminiLive() },
             )
             // Android 2.6.1 FreeCloudOffer: download a model or start the trial (with the day's first free cloud question
             // and at the daily limit).
             IosFreeCloudOffer.Dialog(
                 otherDialogShown = IosLocalModels.isOpen || IosFreeCloudOffer.subscriptionOpen || IosLiveVoiceTip.isShowing ||
-                    onboarding.screen is OnboardingScreen.VisionOffer,
+                    IosGlassesGuide.isOpen || IosDialogs.isShowing || onboarding.screen is OnboardingScreen.VisionOffer,
             )
             // The offer's trial choice: Settings ▸ Subscription over the app (Android opens the Pro screen).
             if (IosFreeCloudOffer.subscriptionOpen) {
@@ -230,6 +257,8 @@ private fun IosCyanBridgeApp(
             if (onboarding.screen is OnboardingScreen.VisionOffer) {
                 IosOnboardingFlow(onboarding, controller, onPurposeAnswered = { appearanceSettings = appearanceStore.load() })
             }
+            // Every app popup as a Material 3 Expressive dialog (IosDialogs), over all of the above.
+            IosDialogs.Host()
         }
     }
     }

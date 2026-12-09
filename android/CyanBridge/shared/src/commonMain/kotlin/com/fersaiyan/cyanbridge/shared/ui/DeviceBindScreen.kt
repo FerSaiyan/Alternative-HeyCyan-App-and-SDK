@@ -274,7 +274,10 @@ fun DeviceBindScreen(
                                 ?: stringResource(Res.string.device_bind_unnamed_device),
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        (pairingChoices + DeviceBindViewModel.detectedOnlyChoicesFor(device)).forEach { type ->
+                        // Hosts without Meta support (onPairMetaGlasses null, e.g. the iOS build) offer no Meta chip.
+                        (pairingChoices + DeviceBindViewModel.detectedOnlyChoicesFor(device))
+                            .filter { it != DeviceClass.META_RAYBAN || onPairMetaGlasses != null }
+                            .forEach { type ->
                             FilterChip(
                                 selected = selectedClass == type,
                                 onClick = { onSelectedClassChange(type) },

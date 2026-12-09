@@ -721,4 +721,27 @@
     <string name="i18n_ios_live_audio_session_failed">无法启动音频会话：%1$s（应用 %2$s）</string>
     <string name="i18n_ios_live_audio_stopped_starting">Live 音频在启动时被停止</string>
     <string name="i18n_ios_live_audio_services_reset">iOS 已重置其音频服务；请重新启动 Live</string>
+    <string name="i18n_onboarding_optional_features_title">可选功能，由您选择</string>
+    <string name="i18n_onboarding_optional_features_desc">AutoDiary、Auto Audio、Local Agent 和 Pro 功能都是可选的，可在插件中配置。</string>
+    <string name="i18n_onboarding_optional_features_details">先连接眼镜，然后在准备好时探索插件。每个插件都会说明功能，并在启用时只请求所需权限。您可以随时查看或关闭功能。</string>
+    <string name="i18n_ios_model_notification_title">模型下载</string>
+    <string name="i18n_ios_model_notification_ready">%1$s 已就绪</string>
+    <string name="i18n_ios_model_notification_failed">下载失败：%1$s</string>
+    <string name="i18n_glasses_low_battery_title">眼镜电量低</string>
+    <string name="i18n_glasses_low_battery_message">眼镜电量为 %1$d %。低于约 %2$d % 时，除非正在充电，否则无法开启 Wi-Fi 进行同步。请先充电，再同步。</string>
+    <string name="i18n_glasses_low_battery_sync_anyway">仍然同步</string>
+    <string name="i18n_pairing_these_glasses">这副眼镜</string>
+    <string name="i18n_pairing_looks_like_title">这副眼镜看起来不像 %1$s</string>
+    <string name="i18n_pairing_looks_like_message">“%1$s” 看起来是 %2$s 眼镜。</string>
+    <string name="i18n_pairing_meta_hint">Meta Ray-Ban 眼镜通过 Meta AI 应用连接，名称为“Ray-Ban Meta…”或“Oakley Meta…”。</string>
+    <string name="i18n_pairing_myvu_hint">MYVU 眼镜的名称为“MYVU…”或“Star Air…”。</string>
+    <string name="i18n_pairing_connect_as">作为 %1$s 连接</string>
+    <string name="i18n_pairing_keep">保留 %1$s</string>
+    <string name="i18n_pairing_protocol_title">这副眼镜使用 %1$s 协议</string>
+    <string name="i18n_pairing_protocol_message">你选择了 %1$s，但眼镜的蓝牙服务属于 %2$s%3$s，因此 %1$s 的命令无法送达。</string>
+    <string name="i18n_pairing_firmware">（固件 %1$s）</string>
+    <string name="i18n_pairing_unknown_title">CyanBridge 无法识别这副眼镜</string>
+    <string name="i18n_pairing_unknown_message">它们的蓝牙服务与 CyanBridge 支持的任何眼镜（HeyCyan、AQC、EyeVue、TuneBuds、MoYoung、MYVU、MemoMind）都不匹配，因此 %1$s 的命令很可能会被忽略，媒体同步也不会开始。</string>
+    <string name="i18n_pairing_connect_anyway">仍然连接</string>
+    <string name="i18n_pairing_aqc_switched">AQC 眼镜（%1$s）：已开启 AQC 模式，通过眼镜热点同步媒体。</string>
 </resources>

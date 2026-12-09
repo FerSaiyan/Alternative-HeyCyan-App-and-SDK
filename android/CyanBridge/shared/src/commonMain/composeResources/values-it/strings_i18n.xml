@@ -721,4 +721,27 @@
     <string name="i18n_ios_live_audio_session_failed">Impossibile avviare la sessione audio: %1$s (app %2$s)</string>
     <string name="i18n_ios_live_audio_stopped_starting">L'audio di Live è stato interrotto durante l'avvio</string>
     <string name="i18n_ios_live_audio_services_reset">iOS ha reimpostato i servizi audio; avvia di nuovo Live</string>
+    <string name="i18n_onboarding_optional_features_title">Funzioni opzionali, scegli tu</string>
+    <string name="i18n_onboarding_optional_features_desc">AutoDiary, Auto Audio, Local Agent e le funzioni Pro sono opzionali e si configurano da Plugin.</string>
+    <string name="i18n_onboarding_optional_features_details">Inizia collegando gli occhiali, poi esplora i plugin quando vuoi. Ogni plugin spiega cosa fa e richiede solo i permessi necessari quando lo attivi. Puoi rivedere o disattivare le funzioni in qualsiasi momento.</string>
+    <string name="i18n_ios_model_notification_title">Download del modello</string>
+    <string name="i18n_ios_model_notification_ready">%1$s è pronto</string>
+    <string name="i18n_ios_model_notification_failed">Download non riuscito: %1$s</string>
+    <string name="i18n_glasses_low_battery_title">Batteria degli occhiali scarica</string>
+    <string name="i18n_glasses_low_battery_message">La batteria degli occhiali è al %1$d %. Sotto il %2$d % circa non possono avviare il Wi-Fi per la sincronizzazione se non sono in carica. Mettili in carica, poi sincronizza.</string>
+    <string name="i18n_glasses_low_battery_sync_anyway">Sincronizza comunque</string>
+    <string name="i18n_pairing_these_glasses">Questi occhiali</string>
+    <string name="i18n_pairing_looks_like_title">Questi occhiali non sembrano %1$s</string>
+    <string name="i18n_pairing_looks_like_message">“%1$s” sembrano occhiali %2$s.</string>
+    <string name="i18n_pairing_meta_hint">Gli occhiali Meta Ray-Ban si collegano tramite l’app Meta AI e si chiamano “Ray-Ban Meta…” o “Oakley Meta…”.</string>
+    <string name="i18n_pairing_myvu_hint">Gli occhiali MYVU si chiamano “MYVU…” o “Star Air…”.</string>
+    <string name="i18n_pairing_connect_as">Collega come %1$s</string>
+    <string name="i18n_pairing_keep">Mantieni %1$s</string>
+    <string name="i18n_pairing_protocol_title">Questi occhiali usano il protocollo %1$s</string>
+    <string name="i18n_pairing_protocol_message">Hai scelto %1$s, ma i servizi Bluetooth degli occhiali sono di %2$s%3$s, quindi i comandi %1$s non li raggiungerebbero.</string>
+    <string name="i18n_pairing_firmware">(firmware %1$s)</string>
+    <string name="i18n_pairing_unknown_title">CyanBridge non riconosce questi occhiali</string>
+    <string name="i18n_pairing_unknown_message">I loro servizi Bluetooth non corrispondono a nessun occhiale supportato da CyanBridge (HeyCyan, AQC, EyeVue, TuneBuds, MoYoung, MYVU, MemoMind), quindi i comandi %1$s verranno quasi certamente ignorati e la sincronizzazione non partirà.</string>
+    <string name="i18n_pairing_connect_anyway">Collega comunque</string>
+    <string name="i18n_pairing_aqc_switched">Occhiali AQC (%1$s): modalità AQC attiva, sincronizzazione tramite il loro hotspot.</string>
 </resources>

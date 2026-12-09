@@ -275,6 +275,10 @@ internal class IosHeyCyanGlasses(
 
     /** Bluetooth and Wi-Fi firmware versions QCSDK reported, for the AQC and 5 GHz (C11M10A) checks. */
     private var firmwareVersion: String? = null
+
+    /** Bluetooth hardware and firmware versions of the connected glasses (the controls guide request), or null. */
+    var bleVersions: Pair<String, String>? = null
+        private set
     private var wifiFirmwareVersion: String? = null
 
     init {
@@ -295,6 +299,8 @@ internal class IosHeyCyanGlasses(
             override fun onBatteryChanged(level: Int, charging: Boolean) {
                 if (level != batteryPercent) PlatformLogger.i(TAG, "Glasses battery: $level%" + if (charging) " (charging)" else "")
                 batteryPercent = level
+                batteryCharging = charging
+                batteryReadAtMs = platformCurrentTimeMillis()
                 scope.launch { host.updateDashboard { it.copy(batteryPercent = level) } }
             }
 
@@ -408,7 +414,10 @@ internal class IosHeyCyanGlasses(
         }
 
         override fun startSync() {
-            if (vendor != null) startVendorSync() else startHotspotSync()
+            scope.launch {
+                if (!IosLowBatteryWarning.confirmOrCancel(batteryPercent, batteryCharging, batteryReadAtMs)) return@launch
+                if (vendor != null) startVendorSync() else startHotspotSync()
+            }
         }
 
         override fun stopSync() = stopMediaSync()
@@ -488,6 +497,12 @@ internal class IosHeyCyanGlasses(
     /** The last reported battery level (onBatteryChanged), for the photo checks. */
     private var batteryPercent: Int? = null
 
+    /** Whether the glasses said they were charging with that level; null when the reading did not say. */
+    private var batteryCharging: Boolean? = null
+
+    /** When [batteryPercent] was read (wall clock), for the low-battery check before a sync. */
+    private var batteryReadAtMs = 0L
+
     /** The last question photo was refused by the glasses (not just late). */
     private var lastPhotoRefused = false
 
@@ -503,6 +518,7 @@ internal class IosHeyCyanGlasses(
                 ?: runCatching { bleManager.requestBatteryLevel() }.getOrNull()
             if (battery != batteryPercent) PlatformLogger.i(TAG, "Glasses battery: $battery%")
             batteryPercent = battery
+            if (battery != null) batteryReadAtMs = platformCurrentTimeMillis()
             host.updateDashboard { it.copy(batteryPercent = battery) }
         }
     }
@@ -533,6 +549,7 @@ internal class IosHeyCyanGlasses(
     private fun rememberFirmware(info: VendorVersionInfo) {
         firmwareVersion = info.firmware
         wifiFirmwareVersion = info.wifiFirmware
+        bleVersions = info.hardware to info.firmware
         IosAqcMode.onFirmwareVersion(bleManager.connectedDeviceMac.value, info.firmware, info.wifiFirmware)
     }
 
@@ -543,9 +560,11 @@ internal class IosHeyCyanGlasses(
         host.updateDashboard { it.copy(agentLastError = "") }
         vendor?.awaitSyncTime()
         val bridge = vendor ?: return
-        bridge.awaitBattery()?.let { (level, _) ->
+        bridge.awaitBattery()?.let { (level, charging) ->
             if (level != batteryPercent) PlatformLogger.i(TAG, "Glasses battery: $level%")
             batteryPercent = level
+            batteryCharging = charging
+            batteryReadAtMs = platformCurrentTimeMillis()
             host.updateDashboard { it.copy(batteryPercent = level) }
         }
         bridge.awaitVersion()?.let { info ->
@@ -557,6 +576,8 @@ internal class IosHeyCyanGlasses(
         refreshRecordingSettings(showErrors = false)
         // Android (configureHeyCyanWakeWordIfNeeded) enables the onboard wake word on every connection.
         PlatformLogger.i(TAG, "Hey Cyan wake word enabled=${bridge.awaitVoiceWakeup(true)}")
+        // Android GlassesControlsGuideService.onHeyCyanConnected: refresh the controls guide, offer the walkthrough once.
+        IosGlassesGuide.onHeyCyanConnected()
     }
 
     private fun requestVolume() {
@@ -1420,6 +1441,8 @@ internal class IosHeyCyanGlasses(
         cameraButtonJob?.cancel()
         firmwareVersion = null
         wifiFirmwareVersion = null
+        bleVersions = null
+        IosGlassesGuide.onHeyCyanDisconnected()
         host.updateDashboard {
             it.copy(
                 isVideoRecording = false,

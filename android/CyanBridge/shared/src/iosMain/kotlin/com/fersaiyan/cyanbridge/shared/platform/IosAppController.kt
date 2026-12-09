@@ -23,6 +23,15 @@ import com.fersaiyan.cyanbridge.shared.ble.IosTuneBudsSession
 import com.fersaiyan.cyanbridge.shared.ble.VendorGlassesMode
 import com.fersaiyan.cyanbridge.shared.ble.awaitModeAccepted
 import com.fersaiyan.cyanbridge.shared.devices.BleDeviceClassifier
+import com.fersaiyan.cyanbridge.shared.devices.GlassesProtocolDetector
+import com.fersaiyan.cyanbridge.shared.devices.PairingAction
+import com.fersaiyan.cyanbridge.shared.devices.PairingScanCheck
+import com.fersaiyan.cyanbridge.shared.devices.ProtocolEvidence
+import com.fersaiyan.cyanbridge.shared.devices.ScanCheckAction
+import com.fersaiyan.cyanbridge.shared.devices.ScanEvidence
+import com.fersaiyan.cyanbridge.shared.devices.ScanEvidenceStrength
+import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents
+import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
 import com.fersaiyan.cyanbridge.shared.devices.ScannedDevice
@@ -77,6 +86,12 @@ import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import org.jetbrains.compose.resources.getString
 
 private const val IOS_BLE_CONNECT_TIMEOUT_MS = 20_000L
+
+/** How long the pairing check waits for the new link's GATT services. */
+private const val PROTOCOL_CHECK_TIMEOUT_MS = 8_000L
+
+/** Pairings whose protocol is checked on the BLE link itself (MoYoung connects through its SDK). */
+private val BLE_CHECKED_CLASSES = setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.TUNEBUDS)
 private const val GLASSES_CHAT_ID = "glasses-assistant"
 /** Classes the app does not reconnect at launch (audio-only devices; Meizu's relay is RFCOMM-only). */
 private val NO_LINK_CLASSES = setOf(DeviceClass.GENERIC_AUDIO, DeviceClass.MEIZU_MYVU)
@@ -472,6 +487,14 @@ internal class IosAppController {
                 )
             }
         }
+        // The controls guide of the HeyCyan glasses (Settings ▸ Glasses controls, "What does this button do?").
+        IosGlassesGuide.currentIdentifier = { bleManager.connectedDeviceMac.value ?: lastDiscoveredIdentifier }
+        IosGlassesGuide.isConnected = { isBleConnected && selectedDeviceClass == DeviceClass.HEY_CYAN }
+        IosGlassesGuide.bleVersions = { heyCyan.bleVersions }
+        IosGlassesGuide.glassesBusy = { _dashboardState.value.transfer.isVisible }
+        IosGlassesGuide.otherPopupShowing = {
+            IosLocalModels.isOpen || com.fersaiyan.cyanbridge.shared.voiceprofile.IosVoiceEnrollment.isOpen || _deviceBindState.value != null
+        }
         // Settings ▸ Voice profile, when the host registered the LiteRT bridge that runs the speaker model.
         SharedSettingsHooks.voiceProfile = IosVoiceProfileSettings.takeIf { IosVoiceProfile.available }
         SharedSettingsHooks.platform = IosSettingsPlatform(
@@ -503,9 +526,8 @@ internal class IosAppController {
         updateState {
             it.copy(
                 aiWakeWordRoute = AssistantPrefs.WakeWord.route.get(),
-                assistantMode = GlassesAssistantMode.entries.firstOrNull {
-                    it.name == AgentPrefs.LocalAgent.glassesAssistantMode.get()
-                } ?: GlassesAssistantMode.CUSTOM_AI_PROVIDER,
+                // No phone-assistant hand-off on iOS (it needs Tasker): questions always use the custom AI provider.
+                assistantMode = GlassesAssistantMode.CUSTOM_AI_PROVIDER,
                 imageThumbnailQualitySdkValue = thumbnailQuality,
                 imageThumbnailQualityLabel = THUMBNAIL_QUALITY_LABELS[thumbnailQuality] ?: "Clearer",
             )
@@ -532,6 +554,14 @@ internal class IosAppController {
             bleManager.connectionState.collect { connectionState ->
                 val wasBleConnected = isBleConnected
                 isBleConnected = connectionState == BleConnectionState.CONNECTED
+                // A new pairing's protocol check, once its link is up.
+                val pendingCheck = pendingProtocolCheck
+                if (!wasBleConnected && isBleConnected && pendingCheck != null) {
+                    pendingProtocolCheck = null
+                    if (bleManager.connectedDeviceMac.value == pendingCheck.device.macAddress) {
+                        scope.launch { checkProtocolAfterConnect(pendingCheck) }
+                    }
+                }
                 if (!wasBleConnected && isBleConnected && selectedDeviceClass == DeviceClass.EYEVUE) {
                     scope.launch { eyevue.onConnected() }
                 }
@@ -627,6 +657,13 @@ internal class IosAppController {
                             manufacturerData = manufacturerData,
                         )
                     }
+                    // What the advert says about the family, for the pairing check (Android PairingScanCheck).
+                    scanEvidence[found.identifier] = PairingScanCheck.evidence(
+                        name = found.name,
+                        serviceUuids = found.advertisedServiceUuids,
+                        manufacturerCompanyIds = found.manufacturerData.keys,
+                        manufacturerData = found.manufacturerData,
+                    )
                     _deviceBindState.value?.let { bind ->
                         bind.onDevicesChanged(bind.devices.upsert(found.identifier, found.name, found.rssi, detected))
                     }
@@ -667,7 +704,7 @@ internal class IosAppController {
     }
 
     fun confirmConnection() {
-        _deviceBindState.value?.confirmConnection(canConnect = { true })?.let(::connect)
+        _deviceBindState.value?.confirmConnection(canConnect = { true })?.let(::checkThenConnect)
     }
 
     fun confirmManualProtocol(deviceClass: DeviceClass) {
@@ -682,6 +719,138 @@ internal class IosAppController {
 
     /** A protocol the user picked by hand also sets the device's AQC mode, as Android's DeviceProfileStore.setAqcMode. */
     private fun connectChosenProtocol(connection: DeviceBindConnection) {
+        if (connection.deviceClass == DeviceClass.HEY_CYAN) IosAqcMode.setEnabled(connection.device.macAddress, connection.aqcMode)
+        checkThenConnect(connection)
+    }
+
+    // ── Pairing check (Android DeviceBindDestination.connect / checkProtocolThenConnect) ──
+
+    /** Scan-row evidence by identifier, from the current scan. */
+    private val scanEvidence = mutableMapOf<String, ScanEvidence>()
+
+    /** A pairing whose GATT services are checked once connected (Android checks them with a short connection first). */
+    private var pendingProtocolCheck: DeviceBindConnection? = null
+
+    /**
+     * The instant scan-row check: glasses that look like another family warn first; families with a protocol check get
+     * it once connected. Meta, MYVU and MemoMind only get the scan-row warning, as on Android.
+     */
+    private fun checkThenConnect(connection: DeviceBindConnection) {
+        val evidence = scanEvidence[connection.device.macAddress] ?: ScanEvidence(null, ScanEvidenceStrength.NONE)
+        val check = PairingScanCheck.decide(connection.deviceClass, evidence)
+        DiagnosticEvents.info(
+            DiagnosticSubsystem.BLE,
+            "pairing scan check",
+            mapOf(
+                "chosen" to connection.deviceClass.name + if (connection.aqcMode) "+AQC" else "",
+                "evidence" to "${evidence.family?.name ?: "none"}/${evidence.strength.name}",
+                "action" to check.action.name,
+            ),
+        )
+        when (check.action) {
+            ScanCheckAction.CONNECT -> connect(connection)
+            ScanCheckAction.WARN -> {
+                val suggested = check.suggested ?: return connect(connection)
+                scope.launch { warnLooksLikeOtherGlasses(connection, suggested) }
+            }
+            ScanCheckAction.PROBE -> {
+                // iOS checks the services of the real connection (no separate probe link); SDK glasses report none here.
+                if (connection.deviceClass in BLE_CHECKED_CLASSES) pendingProtocolCheck = connection
+                connect(connection)
+            }
+        }
+    }
+
+    /** The scan row looks like other glasses than the ones chosen (Android warnLooksLikeOtherGlasses). */
+    private suspend fun warnLooksLikeOtherGlasses(connection: DeviceBindConnection, suggested: DeviceClass) {
+        val chosen = connection.deviceClass
+        val name = connection.device.advertisedName?.takeIf { it.isNotBlank() } ?: getString(Res.string.i18n_pairing_these_glasses)
+        val suggestedName = if (suggested == DeviceClass.HEY_CYAN) "HeyCyan / AQC" else suggested.displayName()
+        val hint = when (chosen) {
+            DeviceClass.META_RAYBAN -> getString(Res.string.i18n_pairing_meta_hint)
+            DeviceClass.MEIZU_MYVU -> getString(Res.string.i18n_pairing_myvu_hint)
+            else -> null
+        }
+        val choice = IosDialogs.choose3(
+            title = getString(Res.string.i18n_pairing_looks_like_title, chosen.displayName()),
+            message = getString(Res.string.i18n_pairing_looks_like_message, name, suggestedName) + (hint?.let { " $it" } ?: ""),
+            confirmTitle = getString(Res.string.i18n_pairing_connect_as, suggestedName),
+            neutralTitle = getString(Res.string.i18n_pairing_keep, chosen.displayName()),
+            cancelTitle = getString(Res.string.action_cancel),
+        )
+        when (choice) {
+            0 -> {
+                val switched = connection.copy(deviceClass = suggested, aqcMode = false)
+                if (suggested == DeviceClass.HEY_CYAN) IosAqcMode.setEnabled(switched.device.macAddress, false)
+                if (suggested in DeviceBindViewModel.CONSUMER_PROTOCOLS) checkThenConnect(switched) else connect(switched)
+            }
+            1 -> connect(connection)
+            else -> Unit
+        }
+    }
+
+    /**
+     * After a pairing connected: the glasses' GATT services must be the chosen family's ([GlassesProtocolDetector]).
+     * Another family's: switch (default) or keep; none we know: keep or disconnect. AQC firmware is recognised by the
+     * connection's own firmware read ([IosAqcMode.onFirmwareVersion]).
+     */
+    private suspend fun checkProtocolAfterConnect(connection: DeviceBindConnection) {
+        val services = withTimeoutOrNull(PROTOCOL_CHECK_TIMEOUT_MS) {
+            var found = bleManager.discoveredServiceUuids()?.takeIf { it.isNotEmpty() }
+            while (found == null) {
+                delay(250L)
+                found = bleManager.discoveredServiceUuids()?.takeIf { it.isNotEmpty() }
+            }
+            found
+        }
+        val chosen = connection.deviceClass
+        val detection = services?.let { GlassesProtocolDetector.detect(ProtocolEvidence(gattServices = it)) }
+        val decision = GlassesProtocolDetector.decide(chosen, connection.aqcMode, detection)
+        DiagnosticEvents.info(
+            DiagnosticSubsystem.BLE,
+            "pairing protocol check",
+            mapOf(
+                "chosen" to chosen.name + if (connection.aqcMode) "+AQC" else "",
+                "detected" to (detection?.family?.name ?: if (services == null) "check failed" else "none"),
+                "action" to decision.action.name,
+                "services" to services.orEmpty().joinToString(","),
+            ),
+        )
+        when (decision.action) {
+            PairingAction.CONNECT, PairingAction.CONNECT_UNVERIFIED, PairingAction.CONNECT_WITH_AQC_SWITCHED -> Unit
+            PairingAction.ASK_SWITCH_FAMILY -> {
+                val detected = decision.family
+                val familyName = if (decision.aqc) "AQC" else detected.displayName()
+                val firmware = detection?.firmware?.let { " " + getString(Res.string.i18n_pairing_firmware, it) }.orEmpty()
+                val choice = IosDialogs.choose3(
+                    title = getString(Res.string.i18n_pairing_protocol_title, familyName),
+                    message = getString(Res.string.i18n_pairing_protocol_message, chosen.displayName(), familyName, firmware),
+                    confirmTitle = getString(Res.string.i18n_pairing_connect_as, familyName),
+                    neutralTitle = getString(Res.string.i18n_pairing_keep, chosen.displayName()),
+                    cancelTitle = getString(Res.string.action_cancel),
+                )
+                when (choice) {
+                    0 -> reconnectAs(connection.copy(deviceClass = detected, aqcMode = decision.aqc))
+                    1 -> Unit
+                    else -> bleManager.disconnect()
+                }
+            }
+            PairingAction.ASK_UNKNOWN -> if (chosen != DeviceClass.META_RAYBAN) {
+                val keep = IosDialogs.confirm(
+                    title = getString(Res.string.i18n_pairing_unknown_title),
+                    message = getString(Res.string.i18n_pairing_unknown_message, chosen.displayName()),
+                    confirmTitle = getString(Res.string.i18n_pairing_connect_anyway),
+                    cancelTitle = getString(Res.string.action_cancel),
+                )
+                if (!keep) bleManager.disconnect()
+            }
+        }
+    }
+
+    /** "Connect as …" after the check: drops this link, then pairs as the detected family. */
+    private suspend fun reconnectAs(connection: DeviceBindConnection) {
+        bleManager.disconnect()
+        withTimeoutOrNull(5_000L) { bleManager.connectionState.first { it == BleConnectionState.DISCONNECTED } }
         if (connection.deviceClass == DeviceClass.HEY_CYAN) IosAqcMode.setEnabled(connection.device.macAddress, connection.aqcMode)
         connect(connection)
     }
@@ -1024,7 +1193,7 @@ internal class IosAppController {
     /** The shared family gating of the selected glasses, with the iOS differences. */
     private fun updateConnectionCapabilities() {
         val device = selectedDevice
-        updateState { it.withIosFamilyGating(device.profile, linked = device.isLinked) }
+        updateState { it.withIosFamilyGating(device.profile) }
         // Android GlassesLinkState -> ModelResidency: "Keep AI ready while glasses are connected".
         IosModelResidency.onGlassesLink(device.isLinked, device.profile.deviceClass.name.lowercase())
     }

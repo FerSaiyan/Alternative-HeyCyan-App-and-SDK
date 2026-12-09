@@ -119,51 +119,43 @@ class GlassesDashboardGatingTest {
     }
 
     /**
-     * The iOS host showed HeyCyan sections only while linked, the other families' sections while
-     * linked (Meta and Meizu cards always), and the Eyevue panel alone. The shared gating keeps
-     * that; Eyevue now also shows Android's device-info section.
+     * The iOS sections match Android's: shown while the glasses are disconnected too (their actions report that the
+     * glasses are not connected), HeyCyan-only settings stay HeyCyan-only, and "What does this button do?" is offered.
      */
     @Test
-    fun iosGatingKeepsTheSectionsOfTheFormerIosHost() {
+    fun iosGatingShowsTheSectionsWhileDisconnectedAsOnAndroid() {
         val otherGlasses = setOf(
             DeviceClass.TUNEBUDS, DeviceClass.MOYOUNG_W620, DeviceClass.META_RAYBAN,
             DeviceClass.MENTRA_LIVE, DeviceClass.MEIZU_MYVU,
         )
         DeviceClass.entries.forEach { deviceClass ->
-            listOf(true, false).forEach { linked ->
-                val heyCyan = linked && deviceClass == DeviceClass.HEY_CYAN
-                val eyevue = linked && deviceClass == DeviceClass.EYEVUE
-                val shown = linked || deviceClass == DeviceClass.META_RAYBAN || deviceClass == DeviceClass.MEIZU_MYVU
-                val other = if (deviceClass in otherGlasses && shown) {
-                    GlassesManagerGating.visibleActions(deviceClass)
-                } else {
-                    emptySet()
-                }
-                val state = sample.withIosFamilyGating(GlassesFamilyProfiles.forClass(deviceClass), linked)
-                val flags = listOf(
-                    state.showHeyCyanControls, state.showCaptureSettings, state.showAiWakeWordRouting,
-                    state.showAdvancedControls, state.showAdvancedLocalAgent, state.showAdvancedDeviceInfo,
-                    state.showAdvancedDeviceVolume, state.showAdvancedImageQuality, state.showAdvancedDeveloperTools,
-                    state.showAdvancedOta, state.showMetaRaybanControls, state.showMeizuMyvuControls,
-                    state.showTuneBudsControls, state.showEyevueControls,
-                )
-                val expected = listOf(
-                    heyCyan, heyCyan, heyCyan || eyevue,
-                    heyCyan || eyevue || Action.ADVANCED_CONTROLS in other, false,
-                    heyCyan || eyevue || Action.ADVANCED_DEVICE_INFO in other,
-                    heyCyan, heyCyan || Action.ADVANCED_IMAGE_QUALITY in other, heyCyan,
-                    heyCyan, Action.META_RAYBAN_CONTROLS in other, Action.MEIZU_MYVU_CONTROLS in other,
-                    Action.TUNEBUDS_CONTROLS in other, eyevue,
-                )
-                assertEquals(expected, flags, "iOS sections for $deviceClass, linked=$linked")
-                assertEquals(false, state.showSdkFirmwareUpdate, "iOS has no SDK firmware update screen")
-                // MemoMind's panel holds its Connect button, so it shows without a link.
-                assertEquals(deviceClass == DeviceClass.MEMOMIND, state.showMemoMindControls, "MemoMind panel for $deviceClass")
-                assertEquals(false, state.showMentraDisplayControls, "iOS host has no Mentra display panel")
-                assertEquals(sample.deviceInfoLabel, state.deviceInfoLabel)
-                assertEquals(false, state.wifiAdbDebug.isAvailable)
-                assertEquals(LivePreviewUiState(), state.livePreview)
-            }
+            val heyCyan = deviceClass == DeviceClass.HEY_CYAN
+            val eyevue = deviceClass == DeviceClass.EYEVUE
+            val other = if (deviceClass in otherGlasses) GlassesManagerGating.visibleActions(deviceClass) else emptySet()
+            val state = sample.withIosFamilyGating(GlassesFamilyProfiles.forClass(deviceClass))
+            val flags = listOf(
+                state.showHeyCyanControls, state.showCaptureSettings, state.showAiWakeWordRouting,
+                state.showAdvancedControls, state.showAdvancedLocalAgent, state.showAdvancedDeviceInfo,
+                state.showAdvancedDeviceVolume, state.showAdvancedImageQuality, state.showAdvancedDeveloperTools,
+                state.showAdvancedOta, state.showMetaRaybanControls, state.showMeizuMyvuControls,
+                state.showTuneBudsControls, state.showEyevueControls,
+            )
+            val expected = listOf(
+                heyCyan, heyCyan, heyCyan || eyevue,
+                heyCyan || eyevue || Action.ADVANCED_CONTROLS in other, false,
+                heyCyan || eyevue || Action.ADVANCED_DEVICE_INFO in other,
+                heyCyan, heyCyan || Action.ADVANCED_IMAGE_QUALITY in other, heyCyan,
+                heyCyan, Action.META_RAYBAN_CONTROLS in other, Action.MEIZU_MYVU_CONTROLS in other,
+                Action.TUNEBUDS_CONTROLS in other, eyevue,
+            )
+            assertEquals(expected, flags, "iOS sections for $deviceClass")
+            assertEquals(false, state.showSdkFirmwareUpdate, "iOS has no SDK firmware update screen")
+            assertEquals(deviceClass == DeviceClass.MEMOMIND, state.showMemoMindControls, "MemoMind panel for $deviceClass")
+            assertEquals(false, state.showMentraDisplayControls, "iOS host has no Mentra display panel")
+            assertEquals(true, state.controlsGuideAvailable, "controls guide for $deviceClass")
+            assertEquals(sample.deviceInfoLabel, state.deviceInfoLabel)
+            assertEquals(false, state.wifiAdbDebug.isAvailable)
+            assertEquals(LivePreviewUiState(), state.livePreview)
         }
     }
 
@@ -180,6 +172,6 @@ class GlassesDashboardGatingTest {
         assertEquals(AgentProviderType.TASKER, AgentProviderAvailability.effective(AgentProviderType.TASKER, AgentProviderType.entries))
 
         val heyCyan = GlassesFamilyProfiles.forClass(DeviceClass.HEY_CYAN)
-        assertEquals(false, sample.withIosFamilyGating(heyCyan, linked = true).showAdvancedLocalAgent)
+        assertEquals(false, sample.withIosFamilyGating(heyCyan).showAdvancedLocalAgent)
     }
 }

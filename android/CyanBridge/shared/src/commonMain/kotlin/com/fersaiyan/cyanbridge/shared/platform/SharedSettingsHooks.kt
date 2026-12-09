@@ -46,6 +46,10 @@ interface SharedSettingsPlatform {
     fun keepAiReady(): Boolean = true
 
     fun setKeepAiReady(enabled: Boolean) = Unit
+    /** Settings ▸ Glasses controls (the controls guide); hosts without it leave this false. */
+    val glassesControlsAvailable: Boolean get() = false
+
+    fun openGlassesControls() = Unit
 }
 
 /** The voice model behind "Answer only my voice", as Settings shows it. */

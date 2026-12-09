@@ -26,15 +26,9 @@ import platform.Foundation.NSData
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
 import platform.Foundation.dataWithContentsOfURL
-import platform.UIKit.UIAlertAction
-import platform.UIKit.UIAlertActionStyleCancel
-import platform.UIKit.UIAlertActionStyleDefault
-import platform.UIKit.UIAlertController
-import platform.UIKit.UIAlertControllerStyleAlert
 import platform.UIKit.UIDevice
 import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
-import platform.UIKit.UITextField
 import platform.UniformTypeIdentifiers.UTTypeJSON
 import platform.darwin.NSObject
 import kotlin.coroutines.resume
@@ -95,24 +89,25 @@ class IosSettingsPlatform(
     override fun openAppLanguageSettings() {
         // The texts come from the app's Compose resources, so the picker is in the app language.
         scope.launch {
-            val presenter = IosMediaPlatform.topViewController() ?: return@launch
             val systemDefault = getString(Res.string.language_system_default)
-            val alert = UIAlertController.alertControllerWithTitle(getString(Res.string.settings_language), null, UIAlertControllerStyleAlert)
-            IosAppLanguage.options.forEach { option ->
+            val labels = IosAppLanguage.options.map { option ->
                 val label = if (option.label == SYSTEM_DEFAULT_LANGUAGE_LABEL) systemDefault else option.label
-                val title = if (option.id == IosAppLanguage.selectedId) "✓ $label" else label
-                alert.addAction(
-                    UIAlertAction.actionWithTitle(title, UIAlertActionStyleDefault) { _ -> IosAppLanguage.select(option.id) },
-                )
+                if (option.id == IosAppLanguage.selectedId) "✓ $label" else label
             }
-            alert.addAction(UIAlertAction.actionWithTitle(getString(Res.string.action_cancel), UIAlertActionStyleCancel, handler = null))
-            presenter.presentViewController(alert, animated = true, completion = null)
+            val chosen = IosDialogs.list(getString(Res.string.settings_language), labels, getString(Res.string.action_cancel))
+                ?: return@launch
+            IosAppLanguage.options.getOrNull(chosen)?.let { IosAppLanguage.select(it.id) }
         }
     }
 
     override fun appLanguageLabel(): String = IosAppLanguage.selectedLabel
 
     override fun openLocalModels() = IosLocalModels.open()
+
+    /** Android SettingsDestination offers Settings ▸ Glasses controls on every build. */
+    override val glassesControlsAvailable: Boolean get() = true
+
+    override fun openGlassesControls() = IosGlassesGuide.open(tour = false)
 
     override fun exportLocalData() {
         scope.launch {
@@ -331,42 +326,17 @@ class IosSettingsPlatform(
         presenter.presentViewController(picker, animated = true, completion = null)
     }
 
-    private suspend fun promptText(title: String, message: String?, placeholder: String, secure: Boolean): String? {
-        val cancelTitle = getString(Res.string.action_cancel)
-        val okTitle = getString(Res.string.i18n_ios_app_ok)
-        return suspendCancellableCoroutine { continuation ->
-            val presenter = IosMediaPlatform.topViewController()
-            if (presenter == null) {
-                continuation.resume(null)
-                return@suspendCancellableCoroutine
-            }
-            val alert = UIAlertController.alertControllerWithTitle(title, message, UIAlertControllerStyleAlert)
-            alert.addTextFieldWithConfigurationHandler { field ->
-                field?.placeholder = placeholder
-                field?.secureTextEntry = secure
-            }
-            alert.addAction(
-                UIAlertAction.actionWithTitle(cancelTitle, UIAlertActionStyleCancel) { _ ->
-                    if (continuation.isActive) continuation.resume(null)
-                },
-            )
-            alert.addAction(
-                UIAlertAction.actionWithTitle(okTitle, UIAlertActionStyleDefault) { _ ->
-                    val text = (alert.textFields?.firstOrNull() as? UITextField)?.text?.trim()
-                    if (continuation.isActive) continuation.resume(text?.takeIf { it.isNotEmpty() })
-                },
-            )
-            presenter.presentViewController(alert, animated = true, completion = null)
-        }
-    }
+    private suspend fun promptText(title: String, message: String?, placeholder: String, secure: Boolean): String? =
+        IosDialogs.textInput(
+            title = title,
+            message = message,
+            label = placeholder,
+            secure = secure,
+            confirmTitle = getString(Res.string.i18n_ios_app_ok),
+            cancelTitle = getString(Res.string.action_cancel),
+        )
 
-    private suspend fun showMessage(title: String, message: String) {
-        val okTitle = getString(Res.string.i18n_ios_app_ok)
-        val presenter = IosMediaPlatform.topViewController() ?: return
-        val alert = UIAlertController.alertControllerWithTitle(title, message, UIAlertControllerStyleAlert)
-        alert.addAction(UIAlertAction.actionWithTitle(okTitle, UIAlertActionStyleDefault, handler = null))
-        presenter.presentViewController(alert, animated = true, completion = null)
-    }
+    private suspend fun showMessage(title: String, message: String) = IosDialogs.message(title, message)
 
     private fun appVersion(): String =
         platform.Foundation.NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String

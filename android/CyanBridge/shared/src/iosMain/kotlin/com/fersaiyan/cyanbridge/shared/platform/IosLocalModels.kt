@@ -31,6 +31,14 @@ import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelsConfigureUiState
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelsSection
 import com.fersaiyan.cyanbridge.shared.localmodels.RemoteInferenceUiState
 import com.fersaiyan.cyanbridge.shared.localmodels.withDraftEdit
+import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelBaseline
+import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelTestRunner
+import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelTestTarget
+import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelTestViewModel
+import com.fersaiyan.cyanbridge.localmodels.benchmark.LocalModelBenchmarkProgress
+import com.fersaiyan.cyanbridge.shared.ui.components.ExpressiveAlertAction
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.cancel
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -58,6 +66,7 @@ import platform.Foundation.NSNumber
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
+import platform.Foundation.NSURLErrorCancelled
 import platform.Foundation.NSURLIsExcludedFromBackupKey
 import platform.Foundation.NSURLSession
 import platform.Foundation.NSURLSessionDownloadTask
@@ -67,11 +76,6 @@ import platform.Foundation.NSOperationQueue
 import platform.Foundation.setValue
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.downloadTaskWithRequest
-import platform.UIKit.UIAlertAction
-import platform.UIKit.UIAlertActionStyleCancel
-import platform.UIKit.UIAlertActionStyleDestructive
-import platform.UIKit.UIAlertController
-import platform.UIKit.UIAlertControllerStyleAlert
 import platform.UIKit.UIApplicationDidEnterBackgroundNotification
 import platform.UIKit.UIDevice
 import platform.UIKit.UIDocumentPickerDelegateProtocol
@@ -951,7 +955,8 @@ object IosLocalModels {
 
     fun handle(action: LocalModelsAction) {
         when (action) {
-            LocalModelsAction.Back, LocalModelsAction.DiscardChangesAndBack -> isOpen = false
+            LocalModelsAction.Back -> requestClose()
+            LocalModelsAction.DiscardChangesAndBack -> discardChangesAndClose()
             LocalModelsAction.Refresh -> refreshUi()
             LocalModelsAction.ImportModel -> importModel()
             is LocalModelsAction.SelectInstalledModel -> {
@@ -964,7 +969,7 @@ object IosLocalModels {
             is LocalModelsAction.DownloadCatalogModel -> download(action.id)
             is LocalModelsAction.ShowCatalogModelInfo -> findEntry(action.id)?.let(::showCatalogInfo)
             LocalModelsAction.CancelDownload -> cancelDownload()
-            LocalModelsAction.RunWarmup -> runWarmup()
+            LocalModelsAction.RunWarmup -> openModelTest()
             LocalModelsAction.SaveGenerationSettings -> saveGenerationSettings()
             is LocalModelsAction.ToggleSection -> uiState = when (action.section) {
                 LocalModelsSection.CATALOG -> uiState.copy(catalogExpanded = !uiState.catalogExpanded)
@@ -1045,7 +1050,8 @@ object IosLocalModels {
     }
 
     private fun backendOptions(): List<String> =
-        if (bridge?.gpuAvailable() == true) listOf("GPU (Metal)", "CPU") else listOf("CPU")
+        // Android's processor labels (LocalComputeBackend); the NPU does not exist on iPhones.
+        if (bridge?.gpuAvailable() == true) listOf("GPU", "CPU") else listOf("CPU")
 
     private suspend fun backendNote(): String = getString(
         if (bridge?.gpuAvailable() == true) Res.string.i18n_ios_models_backend_gpu_note else Res.string.i18n_ios_models_backend_cpu_note,
@@ -1098,7 +1104,7 @@ object IosLocalModels {
     }
 
     /** Validates the Assistant behavior + Advanced options drafts like Android's saveGenerationSettings. */
-    private fun saveGenerationSettings() {
+    private fun saveGenerationSettings(announce: Boolean = true) {
         val draft = uiState.generation
         val defaults = LocalGenerationSettings()
         val parsed = LocalGenerationSettings(
@@ -1117,12 +1123,90 @@ object IosLocalModels {
             hasUnsavedChanges = false,
             generation = draft.withSettings(parsed),
         )
-        scope.launch {
-            val saved = getString(Res.string.i18n_ios_models_settings_saved)
-            uiState = uiState.copy(warmupResult = saved)
+        if (announce) {
+            scope.launch {
+                val saved = getString(Res.string.i18n_ios_models_settings_saved)
+                uiState = uiState.copy(warmupResult = saved)
+            }
         }
         PlatformLogger.i(TAG, "Generation settings saved: $parsed")
     }
+
+    // ── Model performance test (Android LocalModelTestDestination) ──
+
+    /** The performance test over the local models screen while it runs; null when closed. */
+    var modelTest by mutableStateOf<LocalModelTestViewModel?>(null)
+        private set
+
+    /** "Test model now": saves the settings (as Android does) and opens the shared performance test. */
+    private fun openModelTest() {
+        if (selectedName == null) {
+            refreshUi { getString(Res.string.i18n_localmodels_select_first) }
+            return
+        }
+        saveGenerationSettings(announce = false)
+        modelTest = LocalModelTestViewModel(IosLocalModelTestRunner).also { it.start() }
+    }
+
+    fun closeModelTest() {
+        val test = modelTest ?: return
+        modelTest = null
+        test.viewModelScope.cancel()
+        refreshUi()
+    }
+
+    /** The test target: the selected file on its runtime and backend. iPhones have no MTP, so it is a baseline run. */
+    internal fun testTarget(): LocalModelTestTarget? {
+        val name = selectedName ?: return null
+        return LocalModelTestTarget(
+            modelName = name,
+            runtime = if (name.endsWith(".gguf", ignoreCase = true)) "llama.cpp" else "LiteRT",
+            backend = if (useGpu) "GPU" else "CPU",
+            liteRt = false,
+        )
+    }
+
+    /** Android LocalChatSessionManager.runWarmupProbe: loads the model, then times one short generation. */
+    internal suspend fun runBaselineProbe(): LocalModelBaseline = runMutex.withLock {
+        check(!backgroundGpuBlocked("performance test")) { "The on-device GPU model cannot run while CyanBridge is in the background" }
+        val runtime = ensureLoaded()
+        val messagesJson = buildJsonArray {
+            addJsonObject {
+                put("role", "user")
+                put("content", BENCHMARK_PROMPT)
+            }
+        }.toString()
+        val settings = generationSettings.copy(maxTokens = BENCHMARK_MAX_TOKENS)
+        val started = TimeSource.Monotonic.markNow()
+        var firstTokenMs: Long? = null
+        var pieces = 0
+        val result = try {
+            runtime.awaitGenerate(messagesJson, systemPrompt, settings) { piece ->
+                if (piece.isNotEmpty()) {
+                    if (firstTokenMs == null) firstTokenMs = started.elapsedNow().inWholeMilliseconds
+                    pieces++
+                }
+            }
+        } finally {
+            // Keep AI ready: an uncached request (a GPU model's primed spare is gone after it).
+            afterRequest(PromptCachePlan.FRESH)
+        }
+        val elapsed = started.elapsedNow().inWholeMilliseconds
+        result.getOrThrow()
+        PlatformLogger.i(TAG, "Performance test: $pieces pieces in $elapsed ms (first after ${firstTokenMs ?: -1} ms)")
+        LocalModelBaseline(
+            generatedTokens = pieces,
+            elapsedMs = elapsed,
+            fallbackReason = null,
+            // The iOS runtimes do not report the prompt's token count: prompt speed is left unmeasured.
+            promptTokens = 0,
+            firstTokenMs = firstTokenMs,
+        )
+    }
+
+    /** Android LocalChatSessionManager's probe prompt for the CPU and GPU. */
+    private const val BENCHMARK_PROMPT = "Count numbers from 1 to 20 separated by spaces on one line."
+    private const val BENCHMARK_MAX_TOKENS = 128
 
     private fun LocalModelGenerationUiState.withSettings(settings: LocalGenerationSettings) = copy(
         temperature = settings.temperature.toString(),
@@ -1215,34 +1299,6 @@ object IosLocalModels {
         refreshUi(message)
     }
 
-    private fun runWarmup() {
-        if (selectedName == null) return
-        scope.launch {
-            val running = getString(Res.string.i18n_ios_models_running_test)
-            uiState = uiState.copy(warmupResult = running)
-            val started = TimeSource.Monotonic.markNow()
-            var pieces = 0
-            val result = runCatching {
-                chat(listOf(ChatMessage("user", "Say hello and tell me what you are in one short sentence."))) { pieces++ }
-            }
-            val seconds = started.elapsedNow().inWholeMilliseconds / 1000.0
-            val message = result.fold(
-                onSuccess = {
-                    getString(
-                        Res.string.i18n_ios_models_test_reply,
-                        (seconds * 10).toInt() / 10.0,
-                        if (seconds > 0) (pieces / seconds).toInt() else 0,
-                        it,
-                    )
-                },
-                onFailure = { getString(Res.string.i18n_ios_models_test_failed, it.message.toString()) },
-            )
-            PlatformLogger.i(TAG, message.lineSequence().first())
-            uiState = uiState.copy(warmupResult = message)
-            refreshUi()
-        }
-    }
-
     private fun showSelectedModelInfo() {
         val name = selectedName ?: return
         scope.launch {
@@ -1255,12 +1311,36 @@ object IosLocalModels {
             )
             val deleteTitle = getString(Res.string.i18n_ios_models_delete_model)
             val okTitle = getString(Res.string.i18n_ios_app_ok)
-            val presenter = IosMediaPlatform.topViewController() ?: return@launch
-            val alert = UIAlertController.alertControllerWithTitle(name, message, UIAlertControllerStyleAlert)
-            alert.addAction(UIAlertAction.actionWithTitle(deleteTitle, UIAlertActionStyleDestructive) { _ -> confirmDelete(name) })
-            alert.addAction(UIAlertAction.actionWithTitle(okTitle, UIAlertActionStyleCancel, handler = null))
-            presenter.presentViewController(alert, animated = true, completion = null)
+            IosDialogs.alert(
+                title = name,
+                message = message,
+                neutral = ExpressiveAlertAction(deleteTitle) { confirmDelete(name) },
+                dismiss = ExpressiveAlertAction(okTitle),
+            )
         }
+    }
+
+    /** Back: with unsaved edits, the same prompt as the screen's back arrow (Android LocalModelsConfigureViewModel). */
+    private fun requestClose() {
+        if (!uiState.hasUnsavedChanges) {
+            isOpen = false
+            return
+        }
+        scope.launch {
+            val discard = IosDialogs.confirm(
+                title = getString(Res.string.i18n_localmodels_unsaved_title),
+                message = getString(Res.string.i18n_localmodels_unsaved_message),
+                confirmTitle = getString(Res.string.i18n_localmodels_discard),
+                cancelTitle = getString(Res.string.i18n_localmodels_keep_editing),
+            )
+            if (discard) discardChangesAndClose()
+        }
+    }
+
+    /** Leaves without saving: the next opening shows the saved settings again. */
+    private fun discardChangesAndClose() {
+        uiState = uiState.copy(hasUnsavedChanges = false)
+        isOpen = false
     }
 
     private fun confirmDelete(name: String) {
@@ -1550,4 +1630,19 @@ private data class StoredGenerationSettings(
             s.maxTokens, s.contextSize, s.temperature, s.topK, s.topP, s.repetitionPenalty, s.seed,
         )
     }
+}
+
+/** The shared performance test on the iOS runtimes (Android AndroidLocalModelTestRunner). */
+private object IosLocalModelTestRunner : LocalModelTestRunner {
+    override fun target(): LocalModelTestTarget? = IosLocalModels.testTarget()
+
+    override suspend fun releaseActiveModel() = Unit
+
+    /** Never called: iPhone targets are baseline runs (no MTP packages on iOS). */
+    override suspend fun runComparison(onProgress: (LocalModelBenchmarkProgress) -> Unit) =
+        error("The MTP comparison needs Android's LiteRT-LM runtime")
+
+    override suspend fun runBaseline(): LocalModelBaseline = IosLocalModels.runBaselineProbe()
+
+    override fun saveSummary(summary: String) = Unit
 }

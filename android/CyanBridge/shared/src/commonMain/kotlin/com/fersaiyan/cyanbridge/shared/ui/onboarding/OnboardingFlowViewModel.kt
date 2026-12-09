@@ -28,8 +28,8 @@ enum class OnboardingStep {
 
 /**
  * What a platform's setup can include. Android's OnboardingFeatureDestination shows
- * GLASSES_CONNECTION, LOCAL_MODEL, OPTIONAL_FEATURES, VOICE_ENROLLMENT and FINISH; iOS has no
- * Plugins tab or Tasker, and asks for its voice permissions in one step before VOICE_ENROLLMENT.
+ * GLASSES_CONNECTION, LOCAL_MODEL, OPTIONAL_FEATURES, VOICE_ENROLLMENT and FINISH; iOS shows the same steps and
+ * asks for its voice permissions in one more step before OPTIONAL_FEATURES.
  */
 data class OnboardingFeatures(
     val localModels: Boolean,
