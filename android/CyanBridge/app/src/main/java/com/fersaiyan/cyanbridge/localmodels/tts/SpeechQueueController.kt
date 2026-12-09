@@ -8,6 +8,8 @@ import com.fersaiyan.cyanbridge.audio.AudioSessionHandle
 import com.fersaiyan.cyanbridge.audio.TtsSpeaker
 import com.fersaiyan.cyanbridge.shared.audio.AudioFocusMode
 import com.fersaiyan.cyanbridge.shared.audio.AudioSessionRequest
+import com.fersaiyan.cyanbridge.shared.speech.SpeechChunkingConfig
+import com.fersaiyan.cyanbridge.shared.speech.StreamingTextNormalizer
 import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger

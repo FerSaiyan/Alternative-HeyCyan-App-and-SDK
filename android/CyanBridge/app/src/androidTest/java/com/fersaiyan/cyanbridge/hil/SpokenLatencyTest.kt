@@ -19,7 +19,7 @@ import com.fersaiyan.cyanbridge.localmodels.settings.LocalModelSettingsRepositor
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalMtpMode
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalMtpSettingsRepository
 import com.fersaiyan.cyanbridge.localmodels.storage.LocalModelStorageRepository
-import com.fersaiyan.cyanbridge.localmodels.tts.MultilingualSpeechChunker
+import com.fersaiyan.cyanbridge.shared.speech.MultilingualSpeechChunker
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenDecisionParser
 import com.fersaiyan.cyanbridge.shared.settings.AgentProviderType
 import com.google.ai.edge.litertlm.ExperimentalApi

@@ -30,7 +30,7 @@ import com.fersaiyan.cyanbridge.localmodels.provider.LocalModelsProvider
 import com.fersaiyan.cyanbridge.localmodels.session.LocalChatSessionManager
 import com.fersaiyan.cyanbridge.localmodels.storage.InstalledLocalModel
 import com.fersaiyan.cyanbridge.localmodels.storage.LocalModelStorageRepository
-import com.fersaiyan.cyanbridge.localmodels.tts.MultilingualSpeechChunker
+import com.fersaiyan.cyanbridge.shared.speech.MultilingualSpeechChunker
 import com.fersaiyan.cyanbridge.shared.assistant.LivePhoto
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenAnswerStream
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenConversation
