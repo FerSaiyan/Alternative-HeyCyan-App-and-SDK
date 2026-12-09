@@ -50,7 +50,6 @@ import platform.CoreAudioTypes.kAudioFormatMPEG4AAC
 import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSData
 import platform.Foundation.NSError
-import platform.Foundation.NSLocale
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSNumber
 import platform.Foundation.NSOperationQueue
@@ -58,7 +57,6 @@ import platform.Foundation.NSRange
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
 import platform.Foundation.dataWithContentsOfURL
-import platform.Foundation.preferredLanguages
 import platform.PhotosUI.PHPickerConfiguration
 import platform.PhotosUI.PHPickerFilter
 import platform.PhotosUI.PHPickerResult
@@ -343,8 +341,9 @@ object IosChatPlatform {
         speak(openAppHint())
     }
 
+    /** The app language's code ("pt"), as Android's cues use ImageQuestionPreferences.appLanguageTag. */
     private fun preferredLanguageCode(): String =
-        ((NSLocale.preferredLanguages.firstOrNull() as? String) ?: "en").substringBefore('-').lowercase()
+        com.fersaiyan.cyanbridge.shared.speech.speechLanguage(platformLanguageTag()).ifEmpty { "en" }
 
     /** HFP takes a moment to switch the route after setPreferredInput. */
     /** HFP takes a moment to switch the route after setPreferredInput: waits for the chosen input (any HFP input when none was chosen). */
@@ -405,7 +404,9 @@ object IosChatPlatform {
             useSpeechPlaybackRoute()
         }
         val utterance = AVSpeechUtterance.speechUtteranceWithString(text)
-        (NSLocale.preferredLanguages.firstOrNull() as? String)?.let { language ->
+        // Android AssistantSpeaker speaks in the app language (ImageQuestionPreferences.appLanguageTag), not the
+        // phone's: the in-app choice, else the iPhone's preferred language (platformLanguageTag).
+        platformLanguageTag().let { language ->
             utterance.voice = AVSpeechSynthesisVoice.voiceWithLanguage(language)
                 ?: AVSpeechSynthesisVoice.voiceWithLanguage(language.substringBefore('-'))
         }

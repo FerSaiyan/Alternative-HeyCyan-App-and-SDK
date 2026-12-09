@@ -35,6 +35,8 @@ import com.fersaiyan.cyanbridge.shared.recordings.SyncedMediaItem
 import com.fersaiyan.cyanbridge.shared.accessibility.AccessibleMode
 import com.fersaiyan.cyanbridge.shared.accessibility.VisionAssistancePreferences
 import com.fersaiyan.cyanbridge.shared.settings.AgentProviderType
+import com.fersaiyan.cyanbridge.shared.settings.QuestionRoutingMode
+import com.fersaiyan.cyanbridge.shared.assistant.QuestionRoutingSetting
 import com.fersaiyan.cyanbridge.shared.settings.SettingsSection
 import com.fersaiyan.cyanbridge.shared.settings.MemoryPrivacyMode
 import com.fersaiyan.cyanbridge.shared.settings.MemorySourceType
@@ -571,6 +573,12 @@ private class SharedSettingsScreenActions(
         update { it.copy(visionAssistanceEnabled = enabled) }
     }
 
+    // Settings ▸ Question routing (Android SettingsDestination.setQuestionRoutingMode): the key both apps read.
+    override fun setQuestionRoutingMode(mode: QuestionRoutingMode) {
+        QuestionRoutingSetting.setMode(mode)
+        update { it.copy(questionRoutingMode = mode) }
+    }
+
     // Settings ▸ Voice profile: the platform keeps the profile; the screen reloads on its revision.
     override fun openVoiceEnrollment() { SharedSettingsHooks.voiceProfile?.openEnrollment() }
     override fun setAnswerOnlyMyVoice(enabled: Boolean) {
@@ -652,6 +660,9 @@ private fun loadSharedSettings(preferences: PlatformPreferences): SettingsUiStat
     keepAiReadyAvailable = SharedSettingsHooks.platform?.keepAiReadyAvailable ?: false,
     keepAiReady = SharedSettingsHooks.platform?.keepAiReady() ?: true,
     keepAiReadyNotification = false,
+    // SMART / Classic, as on Android (shadow mode stays a debug-only Android choice).
+    questionRoutingAvailable = true,
+    questionRoutingMode = QuestionRoutingSetting.mode(),
 )
 
 /** The image-question prompt from Settings, shared by chat attachments and glasses image questions. */

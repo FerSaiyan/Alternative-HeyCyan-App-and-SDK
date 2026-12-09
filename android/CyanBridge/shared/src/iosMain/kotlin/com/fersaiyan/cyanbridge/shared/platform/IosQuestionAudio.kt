@@ -1,7 +1,9 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.shared.assistant.SpokenQuestionTexts
 import com.fersaiyan.cyanbridge.shared.audio.PcmEnergy
 import com.fersaiyan.cyanbridge.shared.audio.QuestionEndpoint
+import com.fersaiyan.cyanbridge.shared.audio.TentativeEndpoint
 import com.fersaiyan.cyanbridge.shared.customization.WakeSampleAudio
 import kotlin.math.floor
 import kotlin.math.max
@@ -47,19 +49,6 @@ internal object QuestionAudio {
     fun closingTone(leadMs: Int = 150): ShortArray =
         ShortArray(SAMPLE_RATE * leadMs / 1000) + tone(CLOSING_NOTE_MS, hz = 1_320.0) +
             ShortArray(SAMPLE_RATE * CLOSING_GAP_MS / 1000) + tone(CLOSING_NOTE_MS, hz = 880.0)
-
-    /** The "not heard" tone's two notes and the gap between them. */
-    const val NOT_HEARD_NOTE_MS = 140
-    const val NOT_HEARD_GAP_MS = 40
-
-    /**
-     * The tone when no question was heard, instead of a spoken "try again": the opposite of the listening tone,
-     * two low descending notes (660 Hz, then 440 Hz), longer and lower than the closing tone's high pair, so the
-     * three cues are told apart by ear. [leadMs] of silence first, as for the closing tone (A2DP start-up).
-     */
-    fun notHeardTone(leadMs: Int = 150): ShortArray =
-        ShortArray(SAMPLE_RATE * leadMs / 1000) + tone(NOT_HEARD_NOTE_MS, hz = 660.0) +
-            ShortArray(SAMPLE_RATE * NOT_HEARD_GAP_MS / 1000) + tone(NOT_HEARD_NOTE_MS, hz = 440.0)
 
     /** A canonical 44-byte-header WAV of [pcm]. */
     fun wav(pcm: ShortArray): ByteArray {
@@ -126,6 +115,24 @@ internal class PcmResampler(private val inputRate: Int, private val outputRate: 
     }
 }
 
+/** What a question recording reports while it runs (Android: AudioQuestionRecorder.RecordingObserver). */
+internal interface QuestionPcmObserver {
+    /** Silence after speech that makes a tentative end (early start), or null for none. */
+    val tentativeSilenceMs: Long? get() = null
+
+    /** A capture attempt starts over (the microphone is opened again): what an earlier attempt reported is void. */
+    fun onCaptureStarted() {}
+
+    /** The question's 16 kHz samples as they are kept, in order (the voice check while speaking). */
+    fun onPcm(samples: ShortArray) {}
+
+    /** [tentativeSilenceMs] of silence followed speech: [pcm] is the recording so far (16 kHz). */
+    fun onTentativeEnd(pcm: ShortArray) {}
+
+    /** Speech came back after a tentative end: the question goes on. */
+    fun onSpeechResumed() {}
+}
+
 /**
  * The endpointing of a spoken question over tap buffers (Android: AudioQuestionRecorder with [QuestionEndpoint]):
  * resampled to 16 kHz, 20 ms frames voiced at [voicedRms], [headSkipMs] dropped at the start, the samples kept up to
@@ -136,9 +143,12 @@ internal class QuestionPcmRecorder(
     onsetTimeoutMs: Long,
     private val voicedRms: Double = QuestionEndpoint.VOICED_RMS_THRESHOLD,
     headSkipMs: Long = 0L,
+    /** Sees the question while it is recorded (early start, the voice check while speaking). */
+    private val observer: QuestionPcmObserver? = null,
 ) {
     private val resampler = PcmResampler(inputRate)
     private val endpoint = QuestionEndpoint(onsetTimeoutMs = onsetTimeoutMs)
+    private val tentative = observer?.tentativeSilenceMs?.let { TentativeEndpoint(tentativeSilenceMs = it) }
     private var skip = (headSkipMs * QuestionAudio.SAMPLE_RATE / 1000).toInt()
     private var samples = ShortArray(QuestionAudio.SAMPLE_RATE * 4)
     private var size = 0
@@ -162,6 +172,7 @@ internal class QuestionPcmRecorder(
             start = min(skip, resampled.size)
             skip -= start
         }
+        val keptFrom = size
         for (i in start until resampled.size) {
             if (decision != QuestionEndpoint.Decision.CONTINUE) break
             val sample = resampled[i]
@@ -172,6 +183,7 @@ internal class QuestionPcmRecorder(
                 advance()
             }
         }
+        if (observer != null && size > keptFrom) observer.onPcm(samples.copyOfRange(keptFrom, size))
     }
 
     /** The input stopped delivering: speech so far is the question, otherwise nobody spoke. */
@@ -199,6 +211,12 @@ internal class QuestionPcmRecorder(
         frames++
         if (voiced) voicedFrames++
         maxRms = max(maxRms, rms)
+        // Android AudioQuestionRecorder: the tentative end is checked before the endpoint, on the same frames.
+        when (tentative?.advance(voiced, FRAME_MS)) {
+            TentativeEndpoint.Event.TENTATIVE_END -> observer?.onTentativeEnd(pcm())
+            TentativeEndpoint.Event.RESUMED -> observer?.onSpeechResumed()
+            else -> Unit
+        }
         decision = endpoint.advance(voiced = voiced, frameMs = FRAME_MS, elapsedMs = frames * FRAME_MS)
     }
 
@@ -209,7 +227,7 @@ internal class QuestionPcmRecorder(
 }
 
 /** Fixed sentences of the iOS spoken flow, in the app language (Android's cues where it has them). */
-internal class IosSpokenTexts(languageTag: String) {
+internal class IosSpokenTexts(private val languageTag: String) {
     private val language = languageTag.substringBefore('-').substringBefore('_').lowercase()
 
     private fun pick(
@@ -242,19 +260,11 @@ internal class IosSpokenTexts(languageTag: String) {
             ru = "Не удалось обработать вопрос. Попробуйте ещё раз.",
         )
 
-    /** The flow's SpokenQuestionFlow.NOT_HEARD in the app language. */
-    val notHeard: String
-        get() = pick(
-            en = "I couldn't hear a voice question. Please try again.",
-            pt = "Não ouvi nenhuma pergunta. Tente de novo.",
-            es = "No escuché ninguna pregunta. Inténtalo de nuevo.",
-            de = "Ich habe keine Frage gehört. Bitte versuch es noch einmal.",
-            fr = "Je n'ai pas entendu de question. Veuillez réessayer.",
-            it = "Non ho sentito nessuna domanda. Riprova.",
-            zh = "我没有听到问题，请再试一次。",
-            ko = "질문을 듣지 못했어요. 다시 시도해 주세요.",
-            ru = "Я не услышал вопроса. Попробуйте ещё раз.",
-        )
+    /** "I couldn't hear a voice question", shared with Android ([SpokenQuestionTexts.notHeard]). */
+    val notHeard: String get() = SpokenQuestionTexts.notHeard(languageTag)
+
+    /** "Anything else?" after the follow-up beep, shared with Android ([SpokenQuestionTexts.followUpCue]). */
+    val followUpCue: String get() = SpokenQuestionTexts.followUpCue(languageTag)
 
     /** Queued before a `[camera]` photo (Android: "Okay. I'll check what you see."). */
     val looking: String

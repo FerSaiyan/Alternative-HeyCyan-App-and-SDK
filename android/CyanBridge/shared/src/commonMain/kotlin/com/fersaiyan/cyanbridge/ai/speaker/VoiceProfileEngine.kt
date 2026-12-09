@@ -91,17 +91,40 @@ class VoiceProfileEngine(
 
     /**
      * Scores [pcm] against the enrolled template, or returns null when there is nothing to score.
-     * At most [SpeakerGatePolicy.MAX_WINDOWS] windows are embedded.
+     * At most [SpeakerGatePolicy.MAX_WINDOWS] windows are embedded. [cached]: window scores made while the question was
+     * recorded ([StreamingSpeakerScorer]), by first sample in [pcm]; those windows are not embedded again (Android
+     * VoiceProfile.score with its cache).
      */
-    suspend fun score(pcm: ShortArray, spec: SpeakerModelSpec = activeSpec()): SpeakerScore? {
+    suspend fun score(
+        pcm: ShortArray,
+        spec: SpeakerModelSpec = activeSpec(),
+        cached: Map<Int, Float> = emptyMap(),
+    ): SpeakerScore? {
         val template = (ensureTemplate(spec) as? TemplateResult.Ready)?.template ?: return null
-        val speech = SpeakerMath.trimToSpeech(pcm)
-        val windows = SpeakerGatePolicy.spread(
-            SpeakerMath.windows(speech, spec.windowSamples, minSamples = SpeakerGatePolicy.MIN_SCORED_SAMPLES),
-        )
-        if (windows.isEmpty()) return null
+        val bounds = SpeakerMath.speechBounds(pcm) ?: return null
+        val speech = pcm.copyOfRange(bounds.first, bounds.last + 1)
+        // The same windows as SpeakerGatePolicy.scoringWindows, by start offset so scores made while recording count;
+        // null is the single tiled window of speech shorter than one window.
+        val starts = SpeakerMath.windowStarts(speech.size, spec.windowSamples, minSamples = SpeakerGatePolicy.MIN_SCORED_SAMPLES)
+        val picked: List<Int?> = if (starts == null) listOf(null) else SpeakerGatePolicy.spread(starts)
+        if (picked.isEmpty()) return null
         val started = TimeSource.Monotonic.markNow()
-        val scores = withModel(spec) { m -> windows.map { SpeakerMath.cosine(m.embed(it), template.vector) } } ?: return null
+        var reused = 0
+        val scores = withModel(spec) { m ->
+            picked.map { start ->
+                start?.let { cached[bounds.first + it] }?.also { reused++ } ?: SpeakerMath.cosine(
+                    m.embed(
+                        if (start == null) {
+                            SpeakerMath.windows(speech, spec.windowSamples, minSamples = SpeakerGatePolicy.MIN_SCORED_SAMPLES).single()
+                        } else {
+                            SpeakerMath.window(speech, start, spec.windowSamples)
+                        },
+                    ),
+                    template.vector,
+                )
+            }
+        } ?: return null
+        if (cached.isNotEmpty()) log("SPEAKER_GATE_STREAM windows=${scores.size} reused=$reused")
         return SpeakerScore(
             modelId = spec.id,
             score = scores.average().toFloat(),
@@ -116,8 +139,14 @@ class VoiceProfileEngine(
      * "Answer only my voice" for one recorded question (16 kHz PCM16). Call only while the filter is active (enrolled
      * and switched on). Logs numbers only and appends them to the private calibration log.
      */
-    suspend fun check(pcm: ShortArray, flow: String, spec: SpeakerModelSpec = activeSpec()): SpeakerCheck {
-        val first = checkWith(pcm, flow, spec)
+    suspend fun check(
+        pcm: ShortArray,
+        flow: String,
+        spec: SpeakerModelSpec = activeSpec(),
+        /** Window scores made while recording with [spec] ([StreamingSpeakerScorer]); the verdict rules are the same. */
+        cached: Map<Int, Float> = emptyMap(),
+    ): SpeakerCheck {
+        val first = checkWith(pcm, flow, spec, cached)
         if (first.reason != "model_missing") return first
         // The preferred model could not run here (a GPU build that fails to load is marked broken while this check
         // runs): check with the model that replaces it now instead of letting the question through unchecked.
@@ -125,14 +154,19 @@ class VoiceProfileEngine(
         return if (fallback.id != spec.id || fallback.fileName != spec.fileName) checkWith(pcm, flow, fallback) else first
     }
 
-    private suspend fun checkWith(pcm: ShortArray, flow: String, spec: SpeakerModelSpec): SpeakerCheck {
+    private suspend fun checkWith(
+        pcm: ShortArray,
+        flow: String,
+        spec: SpeakerModelSpec,
+        cached: Map<Int, Float> = emptyMap(),
+    ): SpeakerCheck {
         val result = try {
             when {
                 !host.isInstalled(spec) -> SpeakerCheck(true, "model_missing")
                 SpeakerMath.voicedMs(pcm) < SpeakerGatePolicy.MIN_SPEECH_MS -> SpeakerCheck(true, "too_short")
                 else -> when (val template = ensureTemplate(spec)) {
                     is TemplateResult.Ready -> {
-                        val score = score(pcm, spec)
+                        val score = score(pcm, spec, cached)
                         if (score == null) {
                             SpeakerCheck(true, "too_short")
                         } else {
@@ -173,6 +207,12 @@ class VoiceProfileEngine(
             )
         }
         return result
+    }
+
+    /** Cosine of one window against [spec]'s template, or null without a template or model (scoring while recording). */
+    suspend fun windowScore(spec: SpeakerModelSpec, window: FloatArray): Float? {
+        val template = (ensureTemplate(spec) as? TemplateResult.Ready)?.template ?: return null
+        return withModel(spec) { model -> SpeakerMath.cosine(model.embed(window), template.vector) }
     }
 
     /** Loads the model and template ahead of a question, so the check after it only embeds. */

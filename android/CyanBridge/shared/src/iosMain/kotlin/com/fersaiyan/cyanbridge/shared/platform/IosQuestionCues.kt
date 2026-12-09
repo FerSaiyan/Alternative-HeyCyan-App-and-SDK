@@ -1,6 +1,5 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
-import kotlinx.coroutines.launch
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.AVFAudio.AVAudioPlayer
 
@@ -37,26 +36,6 @@ internal object IosQuestionCues {
             playClosingTone("transcript")
         } else {
             IosChatPlatform.enqueueSpeech(text)
-        }
-    }
-
-    private val notHeardWav: ByteArray by lazy { QuestionAudio.wav(QuestionAudio.notHeardTone(LEAD_MS)) }
-
-    /**
-     * No question was heard: the low descending tone on the playback route (the glasses' A2DP), then the session is
-     * released again so the glasses leave the media route.
-     */
-    fun notHeard() {
-        IosChatPlatform.useSpeechPlaybackRoute()
-        val tone = AVAudioPlayer(data = notHeardWav.toNSData(), error = null)
-        tone.volume = TONE_VOLUME
-        val playing = tone.prepareToPlay() && tone.play()
-        player = tone.takeIf { playing }
-        PlatformLogger.i(ASSISTANT_TAG, if (playing) "Not-heard tone played" else "Not-heard tone did not play")
-        IosQuestionLatency.step("not-heard tone")
-        kotlinx.coroutines.MainScope().launch {
-            kotlinx.coroutines.delay(LEAD_MS + 2L * QuestionAudio.NOT_HEARD_NOTE_MS + QuestionAudio.NOT_HEARD_GAP_MS + 300L)
-            IosChatPlatform.releaseAudioSession()
         }
     }
 

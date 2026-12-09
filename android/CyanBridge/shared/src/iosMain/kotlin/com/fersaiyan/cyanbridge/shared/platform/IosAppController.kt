@@ -181,8 +181,8 @@ internal class IosAppController {
             // Accessible mode says why a question got no answer: otherwise a blind user only hears silence.
             val notice = com.fersaiyan.cyanbridge.shared.ui.accessible.assistantNotice(text)
             when {
-                // Nothing heard: a tone (the listening tone's opposite), in every mode, instead of words.
-                notice == com.fersaiyan.cyanbridge.shared.ui.accessible.AssistantNotice.NO_QUESTION -> IosQuestionCues.notHeard()
+                // Nothing heard: the assistant already said "I couldn't hear a voice question" (Android parity).
+                notice == com.fersaiyan.cyanbridge.shared.ui.accessible.AssistantNotice.NO_QUESTION -> Unit
                 // A missing photo is already said by the assistant (photo failed / battery low).
                 notice == com.fersaiyan.cyanbridge.shared.ui.accessible.AssistantNotice.NO_PHOTO -> Unit
                 notice != null && com.fersaiyan.cyanbridge.shared.accessibility.AccessibleMode.isOn -> speakNotice(notice)
@@ -218,7 +218,7 @@ internal class IosAppController {
         brain = assistantBrain,
         output = assistantOutput,
         glassesHooks = { selectedDevice.assistantHooks.afterWakeRelease() },
-        // "Hey Cyan, …" in one breath: the transcript path waits as long as the audio path (8 s, Android 6 s).
+        // Speech must start within Android's 5 s after the cue, on the transcript path as on the audio path.
         settings = GlassesAssistantSettings(voiceQuestionListeningMs = IOS_QUESTION_ONSET_MS),
         spokenQuestions = spokenQuestions::flowForTurn,
         runSpokenQuestion = spokenQuestions::runTurn,
@@ -245,6 +245,8 @@ internal class IosAppController {
         // The follow-up window: the shared setting (Settings, or "ligar/desligar continuação").
         followUps = com.fersaiyan.cyanbridge.shared.assistant.SpokenFollowUps::enabled,
         setFollowUps = com.fersaiyan.cyanbridge.shared.assistant.SpokenFollowUps::setEnabled,
+        // SMART photo questions (Android ImageQuestionFlow): the decision flow with the photo when a model hears audio.
+        photoQuestions = spokenQuestions,
     )
 
     init {

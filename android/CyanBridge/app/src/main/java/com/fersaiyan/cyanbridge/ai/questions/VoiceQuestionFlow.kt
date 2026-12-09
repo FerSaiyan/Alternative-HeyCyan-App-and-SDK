@@ -291,7 +291,10 @@ internal class VoiceQuestionFlow(
                 val transcript = captured.text
                 when {
                     error != null -> { finishVoiceQueryWork(); speaker.speak(error) }
-                    !captured.heardSpeech -> { finishVoiceQueryWork(); speaker.speak(SpokenQuestionFlow.NOT_HEARD) }
+                    !captured.heardSpeech -> {
+                        finishVoiceQueryWork()
+                        speaker.speak(com.fersaiyan.cyanbridge.shared.assistant.SpokenQuestionTexts.notHeard(languageTag()))
+                    }
                     transcript != null -> processVoicePrompt(transcript)
                     captured.audioPath != null -> {
                         // Transcription failure keeps the original question; raw audio is never

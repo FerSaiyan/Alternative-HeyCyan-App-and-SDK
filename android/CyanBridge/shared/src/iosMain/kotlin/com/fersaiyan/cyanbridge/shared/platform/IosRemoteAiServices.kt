@@ -18,7 +18,6 @@ import platform.Foundation.NSFileManager
 import platform.Foundation.NSLocale
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
-import platform.Foundation.preferredLanguages
 import platform.Speech.SFSpeechRecognizer
 import platform.Speech.SFSpeechRecognizerAuthorizationStatus
 import platform.Speech.SFSpeechURLRecognitionRequest
@@ -147,18 +146,27 @@ internal object IosRemoteOpenAiClient {
 /** Speech-to-text on the iPhone for recorded audio files (no relay account needed). */
 @OptIn(ExperimentalForeignApi::class)
 internal object IosOnDeviceTranscriber {
-    suspend fun transcribe(audio: ByteArray, mimeType: String): String {
+    /** Each request gets its own file: a question's words may be recognized while another recording is. */
+    private var requests = 0
+
+    /**
+     * [onDeviceOnly]: never the server recognizer (a language without an on-device model gives ""), for words that are
+     * only context (the on-device model's conversation).
+     */
+    suspend fun transcribe(audio: ByteArray, mimeType: String, onDeviceOnly: Boolean = false): String {
         if (audio.isEmpty() || !requestAuthorization()) return ""
         val extension = when {
             mimeType.contains("wav", ignoreCase = true) -> "wav"
             mimeType.contains("aac", ignoreCase = true) -> "aac"
             else -> "m4a"
         }
-        val path = "${NSTemporaryDirectory()}cyanbridge-transcribe.$extension"
-        if (!IosMediaPlatform.writeFile(path, audio)) return ""
-        val language = (NSLocale.preferredLanguages.firstOrNull() as? String) ?: "en-US"
+        // The app language, as the question recognizer (IosVoiceQuestion) and Android's on-device transcriber.
+        val language = platformLanguageTag()
         val recognizer = SFSpeechRecognizer(locale = NSLocale(localeIdentifier = language))
         if (!recognizer.isAvailable()) return ""
+        if (onDeviceOnly && !recognizer.supportsOnDeviceRecognition) return ""
+        val path = "${NSTemporaryDirectory()}cyanbridge-transcribe-${++requests}.$extension"
+        if (!IosMediaPlatform.writeFile(path, audio)) return ""
         val request = SFSpeechURLRecognitionRequest(uRL = NSURL.fileURLWithPath(path))
         if (recognizer.supportsOnDeviceRecognition) request.requiresOnDeviceRecognition = true
         val text = withTimeoutOrNull(120_000L) {

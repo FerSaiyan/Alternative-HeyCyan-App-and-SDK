@@ -10,6 +10,8 @@ import com.fersaiyan.cyanbridge.shared.assistant.LocalIntent
 import com.fersaiyan.cyanbridge.shared.assistant.VoiceShortcutBook
 import com.fersaiyan.cyanbridge.shared.assistant.VoiceShortcutDialogueVoice
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantOutput
+import com.fersaiyan.cyanbridge.shared.assistant.CapturedQuestion
+import com.fersaiyan.cyanbridge.shared.assistant.EarlyStartListener
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantSpeechStream
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenConversation
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenDecisionInstructions
@@ -65,10 +67,13 @@ class IosSpokenQuestionsTest {
 
         override fun inputs() = inputs
         override fun refreshProModelsIfStale(scope: CoroutineScope) {}
-        override suspend fun record(onsetTimeoutMs: Long, followUp: Boolean): QuestionRecording {
-            log += "record $onsetTimeoutMs"
+        override suspend fun record(onsetTimeoutMs: Long, followUp: Boolean, earlyStart: EarlyStartListener?, flow: String): QuestionRecording {
+            log += if (followUp) "record follow-up $onsetTimeoutMs" else if (flow != "voice") "record $flow $onsetTimeoutMs" else "record $onsetTimeoutMs"
             return recordings.removeFirst().also { recording -> recording.path?.let { files[it] = WAV } }
         }
+        /** The on-device words of each recording, for the on-device model's conversation. */
+        val heardOnDevice = mutableMapOf<String, String>()
+        override suspend fun transcribeOnDevice(audioPath: String) = heardOnDevice[audioPath]
         override suspend fun afterRecording(recording: QuestionRecording) {
             log += "after recording ${recording.path}"
         }
@@ -452,6 +457,104 @@ class IosSpokenQuestionsTest {
         assertEquals(LocalIntent.Weather(com.fersaiyan.cyanbridge.shared.assistant.WeatherDay.TOMORROW, com.fersaiyan.cyanbridge.shared.assistant.WeatherFocus.RAIN, "en"), local.asked.single())
         assertTrue("speak: Sim, há previsão de chuva amanhã." in env.log, env.log.toString())
         assertEquals("Sim, há previsão de chuva amanhã.\n\nWeather data: MET Norway (CC BY 4.0)", saved.single().second)
+    }
+
+    // ── Android 2.6.1 parity ──
+
+    @Test
+    fun theOnDeviceModelsFollowUpHearsTheBeepAndCueAndKeepsTheConversation() = runTest {
+        env.inputs = env.inputs.copy(proRouting = false, localModelActive = true, localModelName = env.local.name, localModelLoaded = true, localModelHearsAudio = true)
+        env.local.outputs += "[answer] Pedro Álvares Cabral."
+        env.local.outputs += "[answer] Em 1500."
+        env.recordings += QuestionRecording("q1.wav", heardSpeech = true)
+        env.recordings += QuestionRecording("q2.wav", heardSpeech = true)
+        env.recordings += QuestionRecording(null, heardSpeech = false)
+        env.heardOnDevice["q1.wav"] = "Quem descobriu o Brasil?"
+        val questions = IosSpokenQuestions(
+            CoroutineScope(coroutineContext + SupervisorJob()), { hooks }, output, env,
+            followUps = { true },
+            latencyFeatures = { false },
+        )
+        questions.ask()
+
+        // The follow-up window: Android's 4 s, the follow-up cue (beep + "Mais alguma coisa?") in the recorder.
+        assertEquals(listOf("record $IOS_QUESTION_ONSET_MS", "record follow-up 4000", "record follow-up 4000"), env.log.filter { it.startsWith("record") })
+        assertEquals(2, env.local.calls.size)
+        val followUp = env.local.calls[1]
+        assertTrue("audio=q2.wav" in followUp, followUp)
+        assertTrue("They asked: Quem descobriu o Brasil?" in followUp, followUp)
+        assertTrue("You answered: [answer] Pedro Álvares Cabral." in followUp, followUp)
+        assertTrue("speak: Em 1500." in env.log, env.log.toString())
+        // Silence after the window ends the conversation quietly (no "not heard" sentence).
+        assertFalse(env.log.any { it.startsWith("say:") }, env.log.toString())
+    }
+
+    @Test
+    fun earlyStartIsOnlyOfferedToTheOnDeviceModel() {
+        val prompts = IosSpokenPrompts({ "pt-BR" }, { "Portuguese" }, { CLOCK })
+        val local = IosLocalSpokenBrain(env.local, prompts, transcribe = { null })
+        assertTrue(local.prefillBeforeVerdict)
+        assertTrue(local.keepsConversation)
+        val pro = IosProSpokenBrain(
+            env.relay, MODEL, prompts, IosRelayConversation {}, IosSpokenTexts("pt-BR"), IosSpokenTurn(SpokenQuestionPath.AUDIO_PRO),
+            env::readFile, env::fileExists,
+        )
+        assertFalse(pro.prefillBeforeVerdict)
+    }
+
+    @Test
+    fun classicRoutingKeepsSpokenAndPhotoQuestionsOnTheTranscriptPath() = runTest {
+        env.inputs = env.inputs.copy(classicRouting = true)
+        val questions = questions()
+        assertNull(questions.flowForTurn())
+        assertNull(questions.flowForPhotoQuestion())
+    }
+
+    @Test
+    fun aSmartPhotoQuestionSendsThePhotoAndTheRecordingInOneProRequest() = runTest {
+        val questions = questions()
+        env.recordings += QuestionRecording("q1.wav", heardSpeech = true)
+        env.reply("[answer] Uma caneca azul.\n[heard] O que é isso?")
+        val flow = assertNotNull(questions.flowForPhotoQuestion())
+        val captured = questions.recordPhotoQuestion(3_300L)
+        assertEquals(CapturedQuestion(null, heardSpeech = true, audioPath = "q1.wav"), captured)
+        assertTrue(questions.runPhotoQuestion(flow, captured, kotlinx.coroutines.CompletableDeferred(byteArrayOf(9, 9))))
+
+        assertEquals("record image 3300", env.log.first { it.startsWith("record") })
+        assertEquals(1, env.requests.size)
+        assertTrue(env.requests[0].url.endsWith("/image-query"))
+        val body = env.body(0)
+        assertTrue(body["imageBase64"]!!.jsonPrimitive.content.isNotEmpty())
+        assertTrue(body["audioBase64"]!!.jsonPrimitive.content.isNotEmpty())
+        assertTrue(SpokenDecisionInstructions.PHOTO_QUESTION_NOTE in body["turn_note"]!!.jsonPrimitive.content)
+        assertTrue("speak: Uma caneca azul." in env.log, env.log.toString())
+        assertEquals(listOf(Triple("📷 O que é isso?", "Uma caneca azul.", true)), saved)
+        // The photo stays with the conversation for a follow-up or a new question soon after.
+        assertTrue("photo-1.jpg" in env.files)
+        assertTrue("glasses AI mode released" in env.log && "release audio" in env.log)
+    }
+
+    @Test
+    fun aPhotoQuestionWithNothingHeardLeavesTheDescriptionToTheAssistant() = runTest {
+        val questions = questions()
+        env.recordings += QuestionRecording(null, heardSpeech = false)
+        val flow = assertNotNull(questions.flowForPhotoQuestion())
+        val captured = questions.recordPhotoQuestion(3_300L)
+        assertFalse(questions.runPhotoQuestion(flow, captured, kotlinx.coroutines.CompletableDeferred(byteArrayOf(1))))
+        assertTrue(env.requests.isEmpty())
+        assertFalse(env.log.any { it.startsWith("say:") })
+    }
+
+    @Test
+    fun anotherVoiceOnAPhotoQuestionIsSpokenAndNothingIsSent() = runTest {
+        val questions = questions()
+        env.recordings += QuestionRecording(null, heardSpeech = true, error = "Não é a sua voz.")
+        val flow = assertNotNull(questions.flowForPhotoQuestion())
+        val captured = questions.recordPhotoQuestion(3_300L)
+        assertTrue(questions.runPhotoQuestion(flow, captured, kotlinx.coroutines.CompletableDeferred(byteArrayOf(1))))
+        assertTrue(env.requests.isEmpty())
+        assertTrue("say: Não é a sua voz." in env.log, env.log.toString())
+        assertTrue("glasses AI mode released" in env.log)
     }
 
     private companion object {

@@ -8,6 +8,7 @@ import com.fersaiyan.cyanbridge.shared.assistant.AssistantGlassesHooks
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantSpeechStream
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantVoice
 import com.fersaiyan.cyanbridge.shared.assistant.HeardQuestion
+import com.fersaiyan.cyanbridge.shared.assistant.QuestionRoutingSetting
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenDecisionParser
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenRoute
 import com.fersaiyan.cyanbridge.shared.assistant.TranscriptVisionIntent
@@ -167,9 +168,14 @@ internal class IosAssistantBrain(
         return reply.also { IosQuestionLatency.mark(QuestionLatencyStage.FIRST_TOKEN) }
     }
 
-    /** The model decides `[camera]` / `[live]` with the answer when the relay or Pro answers (not on-device, not a custom server). */
+    /**
+     * The model decides `[camera]` / `[live]` with the answer when the relay or Pro answers (not on-device, not a custom
+     * server), with Settings ▸ Question routing on SMART; Classic keeps the keyword classifier (Android's transcript
+     * router) as the only camera check.
+     */
     override fun routesTextQuestions(): Boolean =
-        SMART_MODEL_ROUTING && !useLocalModel && (IosFreeCloud.relayAnswers || !IosRemoteModelSettings.isActive)
+        SMART_MODEL_ROUTING && !QuestionRoutingSetting.isClassic() && !useLocalModel &&
+            (IosFreeCloud.relayAnswers || !IosRemoteModelSettings.isActive)
 
     /**
      * Pro: the Questions model answers every glasses question, also a transcribed one (Android
