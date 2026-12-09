@@ -66,7 +66,7 @@ import com.fersaiyan.cyanbridge.ui.appearance.rememberAppearanceSettings
 import com.fersaiyan.cyanbridge.ui.theme.CyanBridgeTheme
 
 object AcquisitionReasonDialog {
-    fun show(activity: Activity) {
+    fun show(activity: Activity, onClosed: () -> Unit = {}) {
         if (activity.isFinishing || activity.isDestroyed || AnalyticsPreferences.isAcquisitionComplete(activity)) return
 
         val dialog = ComponentDialog(activity)
@@ -96,6 +96,7 @@ object AcquisitionReasonDialog {
             },
         )
         dialog.setCanceledOnTouchOutside(false)
+        dialog.setOnDismissListener { onClosed() }
         dialog.show()
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)

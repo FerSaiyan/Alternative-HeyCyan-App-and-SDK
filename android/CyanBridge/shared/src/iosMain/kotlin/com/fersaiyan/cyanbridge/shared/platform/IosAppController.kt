@@ -63,7 +63,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -497,6 +499,15 @@ internal class IosAppController {
                 }
                 updateConnectionCapabilities()
             }
+        }
+        // iOS counterpart of Android's ongoing glasses notification: the Live Activity, and a notification when the
+        // glasses connect or disconnect while the app is in the background (IosStatusPresence). The dashboard label
+        // covers every family (BLE, SDK-driven, MemoMind).
+        scope.launch {
+            _dashboardState
+                .map { (it.connectionLabel == "Connected") to it.deviceClassLabel }
+                .distinctUntilChanged()
+                .collect { (connected, label) -> IosStatusPresence.glassesChanged(connected, label) }
         }
     }
 

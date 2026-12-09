@@ -347,8 +347,9 @@
     <string name="dashboard_custom_provider">Local / Pro / Tasker</string>
     <string name="dashboard_test_voice">음성 테스트</string>
     <string name="dashboard_start_gemini_live">지금 Gemini Live 시작</string>
-    <string name="live_tip_title">원할 때 Gemini Live</string>
-    <string name="live_tip_body">안경 질문에는 이 휴대폰의 AI 모델이 답해요. Gemini Live와 대화하려면 안경에 &quot;라이브 시작&quot; 또는 &quot;라이브 모드 시작해&quot;라고 말하면 어시스턴트가 시작해 줘요. 안경 화면에서 '지금 Gemini Live 시작'을 눌러도 돼요.</string>
+    <string name="live_tip_title">Gemini Live와 대화하기</string>
+    <string name="live_tip_body">안경에 &quot;라이브 시작&quot;이라고 말하세요. Gemini Live는 하루 25분 무료예요.</string>
+    <string name="live_tip_downloading">휴대폰 AI의 답변은 무료이고 무제한이에요. 다운로드가 끝날 때까지는 클라우드에서 답변하며, 하루 10회 무료예요.</string>
     <string name="live_tip_ok">확인</string>
     <string name="no_local_model_title">다운로드된 로컬 모델 없음</string>
     <string name="no_local_model_body">로컬 모델이 선택되어 있지만 아직 다운로드된 모델이 없어요. 휴대폰에서 질문에 답하려면 모델(약 %1$sGB)을 다운로드하세요. 그동안에는 하루에 무료 클라우드 답변 10회를 쓸 수 있어요.</string>

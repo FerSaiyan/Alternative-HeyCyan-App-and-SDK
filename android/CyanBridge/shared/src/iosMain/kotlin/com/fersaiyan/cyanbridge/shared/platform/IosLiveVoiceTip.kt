@@ -93,6 +93,7 @@ internal object IosLiveVoiceTip {
                 visible = false
                 LiveVoiceTip.markShown(AppPrefs.Main.store())
             },
+            downloadNote = LiveVoiceTip.showsDownloadNote(IosLocalModelReadiness.current(), freeCloudActive = IosFreeCloud.isActive),
         )
     }
 }

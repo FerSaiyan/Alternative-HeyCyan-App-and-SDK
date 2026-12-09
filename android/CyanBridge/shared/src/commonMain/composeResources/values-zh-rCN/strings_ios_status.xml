@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: lock-screen status (Live Activity) and notifications for the glasses and model downloads. -->
+    <string name="ios_status_glasses_connected">眼镜已连接</string>
+    <string name="ios_status_glasses_disconnected">眼镜已断开</string>
+    <string name="ios_status_glasses_not_connected">眼镜未连接</string>
+    <string name="ios_status_downloading">正在下载 %1$s</string>
+    <string name="ios_status_checking">正在检查 %1$s</string>
+    <string name="ios_status_model_ready_title">模型已就绪</string>
+    <string name="ios_status_model_ready_text">%1$s 已下载，可以使用了。</string>
+    <string name="ios_status_model_failed_title">模型下载失败</string>
+    <string name="ios_status_model_failed_text">%1$s 未下载完成。打开 CyanBridge 重试。</string>
+</resources>

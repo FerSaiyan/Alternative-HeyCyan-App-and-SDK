@@ -14,7 +14,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.fersaiyan.cyanbridge.MainActivity
-import com.fersaiyan.cyanbridge.R
+import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingStep
+import com.fersaiyan.cyanbridge.shared.ui.onboarding.onboardingLabels
+import com.fersaiyan.cyanbridge.shared.ui.onboarding.onboardingRamTexts
+import com.fersaiyan.cyanbridge.shared.ui.onboarding.onboardingStepTexts
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogRepository
 import com.fersaiyan.cyanbridge.localmodels.device.DeviceCapabilityService
 import com.fersaiyan.cyanbridge.localmodels.download.StarterModelDownload
@@ -33,12 +36,7 @@ class OnboardingFeatureDestination : NavScreen() {
     private var deviceRamGb = 0.0
     private var showBluetoothSkipWarning by mutableStateOf(false)
 
-    data class OnboardingFeature(
-        val iconRes: Int,
-        val titleRes: Int,
-        val descriptionRes: Int,
-        val detailsRes: Int,
-    )
+
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,17 +64,22 @@ class OnboardingFeatureDestination : NavScreen() {
             goToFeature(featureIndex)
             return
         }
-        val feature = featureForStep(featureIndex) ?: run {
+        val step = featureForStep(featureIndex) ?: run {
             finishOnboarding()
             return
         }
 
         glassesConnectionPermissionGranted = hasBluetooth(this)
         setContent {
+            // The shared texts: the iOS setup shows the same ones.
+            val texts = onboardingStepTexts(step)
+            val labels = onboardingLabels()
+            val ram = onboardingRamTexts(deviceRamGb)
+            val isModelStep = featureIndex == LOCAL_MODEL_FEATURE_INDEX
             FeatureOnboardingScreen(
-                title = getString(feature.titleRes),
-                description = getString(feature.descriptionRes),
-                details = getString(feature.detailsRes),
+                title = texts.title,
+                description = texts.description,
+                details = texts.details,
                 showGlassesConnectionPermission = featureIndex == GLASSES_CONNECTION_FEATURE_INDEX,
                 glassesConnectionPermissionGranted = glassesConnectionPermissionGranted,
                 // CyanBridge uses app-private storage, MediaStore and SAF; All Files Access is not requested.
@@ -93,31 +96,19 @@ class OnboardingFeatureDestination : NavScreen() {
                     OPEN_SOURCE_FEATURE_INDEX -> DoneScene
                     else -> FeaturesScene
                 },
-                deviceCapabilitySummary = if (featureIndex == LOCAL_MODEL_FEATURE_INDEX) {
-                    getString(R.string.onboarding_device_ram, deviceRamGb)
-                } else null,
-                lowMemoryWarningTitle = if (featureIndex == LOCAL_MODEL_FEATURE_INDEX && deviceRamGb < 6.0) {
-                    getString(R.string.onboarding_ram_warning_title)
-                } else null,
-                lowMemoryWarning = if (featureIndex == LOCAL_MODEL_FEATURE_INDEX && deviceRamGb < 6.0) {
-                    getString(
-                        if (deviceRamGb < 4.0) R.string.onboarding_ram_too_low
-                        else R.string.onboarding_ram_limited,
-                        deviceRamGb,
-                    )
-                } else null,
+                deviceCapabilitySummary = if (isModelStep) ram.summary else null,
+                // Gemma 4 E2B runs from 4 GB: only phones below that get a warning (slow phones get the weak-phone
+                // screen after the speed probe instead).
+                lowMemoryWarningTitle = if (isModelStep) ram.warningTitle else null,
+                lowMemoryWarning = if (isModelStep) ram.warning else null,
                 showBluetoothSkipWarning = showBluetoothSkipWarning,
-                bluetoothSkipWarningTitle = getString(R.string.onboarding_bluetooth_skip_title),
-                bluetoothSkipWarningBody = getString(R.string.onboarding_bluetooth_skip_body),
-                bluetoothSkipConfirmLabel = getString(R.string.onboarding_bluetooth_skip_confirm),
-                bluetoothSkipCancelLabel = getString(R.string.onboarding_bluetooth_skip_cancel),
-                findGlassesLabel = getString(R.string.onboarding_find_glasses),
-                backLabel = getString(
-                    if (featureIndex == 0) R.string.onboarding_skip_all else R.string.onboarding_back,
-                ),
-                nextLabel = getString(
-                    if (featureIndex == LAST_STEP_INDEX) R.string.onboarding_get_started else R.string.onboarding_next,
-                ),
+                bluetoothSkipWarningTitle = labels.bluetoothSkipTitle,
+                bluetoothSkipWarningBody = labels.bluetoothSkipBody,
+                bluetoothSkipConfirmLabel = labels.bluetoothSkipConfirm,
+                bluetoothSkipCancelLabel = labels.bluetoothSkipCancel,
+                findGlassesLabel = labels.findGlasses,
+                backLabel = if (featureIndex == 0) labels.skipAll else labels.back,
+                nextLabel = if (featureIndex == LAST_STEP_INDEX) labels.getStarted else labels.next,
                 onRequestGlassesConnectionPermission = {
                     requestBluetoothPermission(activity, OnPermissionCallback { _, allGranted ->
                         glassesConnectionPermissionGranted = allGranted && hasBluetooth(this)
@@ -248,37 +239,18 @@ class OnboardingFeatureDestination : NavScreen() {
         private const val OPEN_SOURCE_FEATURE_INDEX = 4
         private const val GITHUB_REPOSITORY_URL = "https://github.com/FerSaiyan/Alternative-HeyCyan-App-and-SDK"
 
+        /** The steps before and after voice enrollment (hosted by VoiceEnrollmentDestination), in order. */
         private val FEATURES = listOf(
-            OnboardingFeature(
-                iconRes = R.drawable.ic_device_heycyan,
-                titleRes = R.string.onboarding_glasses_connection_title,
-                descriptionRes = R.string.onboarding_glasses_connection_desc,
-                detailsRes = R.string.onboarding_glasses_connection_details,
-            ),
-            OnboardingFeature(
-                iconRes = R.drawable.ic_device_heycyan,
-                titleRes = R.string.onboarding_local_model_title,
-                descriptionRes = R.string.onboarding_local_model_desc,
-                detailsRes = R.string.onboarding_local_model_details,
-            ),
-            OnboardingFeature(
-                iconRes = R.drawable.ic_device_heycyan,
-                titleRes = R.string.onboarding_optional_features_title,
-                descriptionRes = R.string.onboarding_optional_features_desc,
-                detailsRes = R.string.onboarding_optional_features_details,
-            ),
-            OnboardingFeature(
-                iconRes = R.drawable.ic_device_heycyan,
-                titleRes = R.string.onboarding_open_source_title,
-                descriptionRes = R.string.onboarding_open_source_desc,
-                detailsRes = R.string.onboarding_open_source_details,
-            ),
+            OnboardingStep.GLASSES_CONNECTION,
+            OnboardingStep.LOCAL_MODEL,
+            OnboardingStep.OPTIONAL_FEATURES,
+            OnboardingStep.FINISH,
         )
 
         private val STEP_COUNT get() = FEATURES.size + 1
         private val LAST_STEP_INDEX get() = STEP_COUNT - 1
 
-        private fun featureForStep(step: Int): OnboardingFeature? = when {
+        private fun featureForStep(step: Int): OnboardingStep? = when {
             step < VOICE_ENROLLMENT_STEP_INDEX -> FEATURES.getOrNull(step)
             step == VOICE_ENROLLMENT_STEP_INDEX -> null
             else -> FEATURES.getOrNull(step - 1)

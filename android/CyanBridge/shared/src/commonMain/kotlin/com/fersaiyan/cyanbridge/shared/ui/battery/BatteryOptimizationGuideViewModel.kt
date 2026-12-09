@@ -27,8 +27,16 @@ class BatteryOptimizationGuideViewModel(
         optimizationIgnored = isOptimizationIgnored()
     }
 
+    /**
+     * Continue without the exemption counts as "Not now" (asked again in 7 days): before, the guide came straight back
+     * after setup on the glasses screen (AVD onboarding review 2026-12-08).
+     */
     fun onContinue(): Boolean {
-        if (isOptimizationIgnored()) store[Main.batteryGuideCompleted] = true
+        if (isOptimizationIgnored()) {
+            store[Main.batteryGuideCompleted] = true
+        } else {
+            store[Main.batteryGuideRemindAfter] = platformCurrentTimeMillis() + REMINDER_DELAY_MS
+        }
         return store[Main.onboardingCompleted]
     }
 

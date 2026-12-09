@@ -2,10 +2,8 @@
 <!-- Modo acessível. Textos curtos: o leitor de tela lê cada palavra; as explicações ficam só na Ajuda (a11y_help_*). -->
 <resources>
     <string name="a11y_purpose_title">Como você vai usar o CyanBridge?</string>
-    <string name="a11y_purpose_blind">Sou deficiente visual</string>
-    <string name="a11y_purpose_low_vision">Tenho baixa visão</string>
+    <string name="a11y_purpose_vision">Sou cego ou tenho baixa visão</string>
     <string name="a11y_purpose_standard">Enxergo bem</string>
-    <string name="a11y_purpose_not_said">Prefiro não dizer</string>
     <string name="a11y_home_title">CyanBridge</string>
     <string name="a11y_status_connected">Óculos %1$s conectados.</string>
     <string name="a11y_status_battery">Bateria %1$d por cento.</string>

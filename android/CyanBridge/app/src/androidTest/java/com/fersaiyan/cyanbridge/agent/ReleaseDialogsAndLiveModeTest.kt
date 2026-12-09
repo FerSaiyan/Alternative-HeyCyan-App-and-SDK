@@ -150,7 +150,7 @@ class ReleaseDialogsAndLiveModeTest {
             composeRule.setContent {
                 CyanBridgeTheme { LiveVoiceTipDialog(onDismiss = { LiveVoiceTip.markShown(store) }) }
             }
-            composeRule.onNodeWithText("Gemini Live when you want it").assertExists()
+            composeRule.onNodeWithText("Talk with Gemini Live").assertExists()
             composeRule.onNodeWithTag("live_voice_tip_ok").performClick()
             composeRule.runOnIdle { assertFalse(LiveVoiceTip.shouldShow(store, mode, batteryGuidePending = false)) }
         } finally {

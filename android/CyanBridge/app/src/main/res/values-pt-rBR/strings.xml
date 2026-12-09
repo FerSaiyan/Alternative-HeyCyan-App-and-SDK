@@ -19,24 +19,6 @@
     <string name="walking_aid_source_cloud">Nuvem (Pro)</string>
     <string name="walking_aid_not_connected">Walking Aid: Óculos não conectados. Conecte seus óculos primeiro.</string>
     <string name="walking_aid_meeting_active">Walking Aid: Gravação de reunião ativa. Pare a reunião antes de ativar o Walking Aid.</string>
-    <string name="onboarding_glasses_connection_title">Conecte seus óculos</string>
-    <string name="onboarding_glasses_connection_desc">Permita que o CyanBridge encontre e conecte seus óculos próximos.</string>
-    <string name="onboarding_glasses_connection_details">A permissão Bluetooth é usada somente para encontrar, emparelhar e se comunicar com seus óculos. Você pode continuar sem permiti-la agora e concedê-la depois ao conectar um dispositivo.</string>
-    <string name="onboarding_optional_features_title">Recursos opcionais, você escolhe</string>
-    <string name="onboarding_optional_features_desc">AutoDiary, Auto Audio, Local Agent e os recursos Pro são opcionais e configurados em Plugins.</string>
-    <string name="onboarding_optional_features_details">Comece conectando os óculos e explore Plugins quando quiser. Cada plugin explica o que faz e solicita apenas as permissões necessárias ao ser ativado. Você pode revisar ou desativar os recursos a qualquer momento.</string>
-    <string name="onboarding_open_source_title">Boas-vindas ao CyanBridge</string>
-    <string name="onboarding_open_source_desc">Tudo pronto. Conecte seus óculos, explore os recursos e deixe o CyanBridge do seu jeito.</string>
-    <string name="onboarding_open_source_details">O CyanBridge é um projeto open source feito pela comunidade e para a comunidade. Você pode consultar o código, relatar problemas, sugerir ideias ou contribuir diretamente pelo nosso repositório no GitHub.</string>
-    <string name="onboarding_bluetooth_skip_title">Continuar sem Bluetooth?</string>
-    <string name="onboarding_bluetooth_skip_body">Você poderá conceder essa permissão posteriormente. Até lá, o CyanBridge não conseguirá encontrar, emparelhar nem conectar seus óculos.</string>
-    <string name="onboarding_bluetooth_skip_confirm">Continuar mesmo assim</string>
-    <string name="onboarding_bluetooth_skip_cancel">Voltar</string>
-    <string name="onboarding_find_glasses">Procurar óculos disponíveis</string>
-    <string name="onboarding_skip_all">Pular tudo</string>
-    <string name="onboarding_back">Voltar</string>
-    <string name="onboarding_next">Avançar</string>
-    <string name="onboarding_get_started">Começar</string>
     <string name="meta_diagnostics_title">Diagnóstico do Meta Ray-Ban</string>
     <string name="meta_diagnostics_description">O CyanBridge coletará o estado recente do Meta DAT, erros, detalhes do dispositivo e entradas filtradas do logcat para investigar o problema.</string>
     <string name="nav_transcriptions_recordings">Mídias</string>
@@ -51,13 +33,6 @@
 
 
 
-    <string name="onboarding_local_model_title">Escolha sua IA no dispositivo</string>
-    <string name="onboarding_local_model_desc">Escolha um modelo inicial. O CyanBridge fará o download em segundo plano enquanto você termina a configuração.</string>
-    <string name="onboarding_local_model_details">As configurações de geração são selecionadas automaticamente para o modelo, com preferência pela aceleração da GPU. Você poderá alterar ou importar modelos mais tarde em Modelos locais.</string>
-    <string name="onboarding_device_ram">Este aparelho: %.1f GB de RAM</string>
-    <string name="onboarding_ram_warning_title">Memória limitada</string>
-    <string name="onboarding_ram_limited">Este aparelho tem %.1f GB de RAM. Recomendamos apenas IAs locais compactas; modelos maiores podem ficar lentos ou fechar inesperadamente.</string>
-    <string name="onboarding_ram_too_low">Este aparelho tem apenas %.1f GB de RAM. A IA local exige pelo menos 4 GB, portanto nenhum modelo local é compatível no momento. Você pode continuar e configurar uma IA na nuvem ou remota depois.</string>
     <string name="onboarding_accessibility_disclosure_title">Informações sobre o acesso à Acessibilidade</string>
     <string name="onboarding_accessibility_disclosure_body">O CyanBridge não tem um serviço de Acessibilidade próprio. A Memória da tela e o agente local funcionam pelo Tasker e pelo AutoInput: o serviço de Acessibilidade do AutoInput lê o texto e a estrutura da interface do aplicativo na sua tela e permite que o agente local toque, digite, role e navegue em seu nome. Você mesmo ativa a Acessibilidade do AutoInput; o CyanBridge nunca a ativa. O conteúdo da tela é armazenado localmente para a Memória da tela. Quando você pede algo ao agente local, o conteúdo atual da tela pode ser processado pelo provedor de IA escolhido, incluindo um provedor na nuvem se você tiver escolhido um. As capturas de tela são opcionais e ficam desativadas por padrão. Você as ativa no perfil do Tasker CyanBridge Local Agent; a partir daí, cada captura de planejamento é enviada ao planejador escolhido, incluindo um planejador na nuvem ou Pro. Aplicativos que você bloquear no Tasker são ignorados. Você pode desativar a Acessibilidade do AutoInput, a Memória da tela ou o agente local a qualquer momento.</string>
     <string name="meta_pairing_title">Emparelhar óculos Meta</string>

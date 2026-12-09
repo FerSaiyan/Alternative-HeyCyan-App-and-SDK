@@ -1,14 +1,18 @@
 <resources>
     <string name="onboarding_glasses_connection_title">Collega i tuoi occhiali</string>
     <string name="onboarding_glasses_connection_desc">Consenti a CyanBridge di trovare e collegare gli occhiali vicini.</string>
-    <string name="onboarding_glasses_connection_details">Il permesso Bluetooth viene usato solo per trovare, associare e comunicare con gli occhiali. Puoi continuare senza concederlo ora e farlo in seguito quando colleghi un dispositivo.</string>
+    <string name="onboarding_glasses_connection_details">Il Bluetooth serve solo a trovare i tuoi occhiali e a comunicare con loro. Puoi consentirlo anche più tardi.</string>
     <string name="onboarding_local_model_title">Scegli la tua IA sul dispositivo</string>
-    <string name="onboarding_local_model_desc">Scegli un modello iniziale. CyanBridge lo scaricherà in background mentre completi la configurazione.</string>
-    <string name="onboarding_local_model_details">Le impostazioni di generazione vengono selezionate automaticamente per il modello e viene privilegiata l'accelerazione GPU. Potrai modificare o importare modelli in seguito in Modelli locali.</string>
+    <string name="onboarding_local_model_desc">Scegli un modello. Si scarica in background mentre completi la configurazione. Le sue risposte sono gratis e illimitate; finché non è pronto, hai 10 risposte gratis dal cloud al giorno.</string>
     <string name="onboarding_open_source_title">Sviluppato apertamente</string>
-    <string name="onboarding_open_source_desc">Esamina il codice, segnala i problemi e aiuta a migliorare CyanBridge per tutti.</string>
-    <string name="onboarding_open_source_details">CyanBridge è open source. Esamina il codice per capire il comportamento, segnala bug o problemi di sicurezza, suggerisci miglioramenti o contribuisci tramite GitHub.</string>
+    <string name="onboarding_open_source_desc">Tutto pronto. Collega i tuoi occhiali ed esplora.</string>
+    <string name="onboarding_open_source_details">CyanBridge è open source. Puoi leggere il codice, segnalare problemi o contribuire su GitHub.</string>
     <string name="onboarding_skip_all">Salta tutto</string>
     <string name="onboarding_next">Avanti</string>
     <string name="onboarding_get_started">Inizia</string>
+    <string name="onboarding_ram_too_low">Questo telefono ha %1$s GB di memoria. L'IA sul telefono richiede almeno 4 GB, quindi alle domande degli occhiali risponde il cloud, con 10 risposte gratis al giorno.</string>
+    <string name="onboarding_optional_features_title">Funzioni opzionali</string>
+    <string name="onboarding_optional_features_desc">AutoDiary, Auto Audio, Local Agent e Pro sono opzionali. Attivali da Plugin quando vuoi.</string>
+    <string name="onboarding_optional_features_details">Ogni plugin chiede solo i permessi necessari, quando lo attivi.</string>
+    <string name="onboarding_voice_details">Il microfono si usa quando fai una domanda, dici la parola di attivazione o registri una riunione. Il riconoscimento vocale di Apple trasforma le tue parole in testo. Puoi consentirlo anche più tardi.</string>
 </resources>

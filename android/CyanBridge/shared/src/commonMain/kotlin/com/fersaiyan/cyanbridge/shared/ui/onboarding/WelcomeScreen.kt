@@ -35,9 +35,14 @@ fun WelcomeScreen(
     var languageMenuOpen by remember { mutableStateOf(false) }
     val selectedLanguage = languageOptions.firstOrNull { it.id == selectedLanguageId }
     Scaffold(contentWindowInsets = WindowInsets.safeDrawing) { innerPadding ->
+        // Fits without scrolling on phones like the iPhone 15 (owner 2026-12-08): the parrot takes what the rest
+        // leaves, the benefits drop their second line on short screens, and the parrot goes away on very short ones.
+        BoxWithConstraints(Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)) {
+        val compact = maxHeight < COMPACT_HEIGHT
+        val parrotWidth = (maxHeight - if (compact) RESERVED_COMPACT else RESERVED_FULL).coerceIn(0.dp, 260.dp)
+        val gap = if (compact) 14.dp else 24.dp
         Column(
-            Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)
-                .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 18.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -84,27 +89,29 @@ fun WelcomeScreen(
                 }
                 }
             }
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(gap))
             // The CyanBridge parrot in halftone dots: decodes in, blinks, puts its shades on (decorative).
-            AsciiAnimation(ParrotWelcomeScene, Modifier.widthIn(max = 260.dp).fillMaxWidth(0.78f))
-            Spacer(Modifier.height(24.dp))
+            if (parrotWidth >= 110.dp) {
+                AsciiAnimation(ParrotWelcomeScene, Modifier.width(parrotWidth))
+                Spacer(Modifier.height(gap))
+            }
             Text(stringResource(Res.string.onboarding_welcome_title), style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             Spacer(Modifier.height(10.dp))
             Text(stringResource(Res.string.onboarding_welcome_body), style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(gap))
             Card(
                 Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = MaterialTheme.shapes.extraLarge,
             ) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    WelcomeBenefit(AppIcon.Sync, stringResource(Res.string.onboarding_benefit_bridge_title), stringResource(Res.string.onboarding_benefit_bridge_body))
-                    WelcomeBenefit(AppIcon.Model, stringResource(Res.string.onboarding_benefit_ai_title), stringResource(Res.string.onboarding_benefit_ai_body))
-                    WelcomeBenefit(AppIcon.Camera, stringResource(Res.string.onboarding_benefit_capture_title), stringResource(Res.string.onboarding_benefit_capture_body))
+                Column(Modifier.padding(if (compact) 14.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 18.dp)) {
+                    WelcomeBenefit(AppIcon.Sync, stringResource(Res.string.onboarding_benefit_bridge_title), stringResource(Res.string.onboarding_benefit_bridge_body).takeUnless { compact })
+                    WelcomeBenefit(AppIcon.Model, stringResource(Res.string.onboarding_benefit_ai_title), stringResource(Res.string.onboarding_benefit_ai_body).takeUnless { compact })
+                    WelcomeBenefit(AppIcon.Camera, stringResource(Res.string.onboarding_benefit_capture_title), stringResource(Res.string.onboarding_benefit_capture_body).takeUnless { compact })
                 }
             }
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(gap))
             Button(onStartSetup, Modifier.fillMaxWidth().height(56.dp), enabled = languageSelectionComplete,
                 shape = MaterialTheme.shapes.medium) {
                 Text(stringResource(Res.string.onboarding_start_setup), fontWeight = FontWeight.Bold)
@@ -113,19 +120,25 @@ fun WelcomeScreen(
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center)
         }
+        }
     }
 }
 
+/** Below this height the welcome card is compact; the reserved heights are what the rest of the card needs. */
+private val COMPACT_HEIGHT = 800.dp
+private val RESERVED_FULL = 640.dp
+private val RESERVED_COMPACT = 540.dp
+
 @Composable
-private fun WelcomeBenefit(icon: AppIcon, title: String, body: String) {
+private fun WelcomeBenefit(icon: AppIcon, title: String, body: String?) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.size(46.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+        Box(Modifier.size(if (body == null) 36.dp else 46.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
             contentAlignment = Alignment.Center) {
             Icon(icon.imageVector(), null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
         }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (body != null) Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

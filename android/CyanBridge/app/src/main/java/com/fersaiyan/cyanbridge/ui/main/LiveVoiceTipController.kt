@@ -38,6 +38,8 @@ internal class LiveVoiceTipController(
     /** The glasses screen became visible. */
     fun maybeShow() {
         if (visible || modelOffer != null) return
+        // Never on top of the "What brought you to CyanBridge?" question; it calls back here when closed.
+        if ((context as? android.app.Activity)?.let { com.fersaiyan.cyanbridge.analytics.ProductAnalyticsLifecycle.acquisitionPromptShowing(it) } == true) return
         // A free cloud offer that could only be a notification (FreeCloudOffer) comes first.
         if ((context as? android.app.Activity)?.let { com.fersaiyan.cyanbridge.ai.router.FreeCloudOffer.showPending(it) } == true) return
         // So does a weak-phone screen that waited for the app (localmodels/readiness/WeakPhoneNotice).
@@ -91,6 +93,10 @@ internal class LiveVoiceTipController(
                 visible = false
                 LiveVoiceTip.markShown(AppPrefs.Main.store(context))
             },
+            downloadNote = LiveVoiceTip.showsDownloadNote(
+                LocalModelReadinessMonitor.current(context),
+                freeCloudActive = com.fersaiyan.cyanbridge.ai.router.FreeCloudRoute.active(context),
+            ),
         )
     }
 

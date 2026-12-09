@@ -347,8 +347,9 @@
     <string name="dashboard_custom_provider">Local / Pro / Tasker</string>
     <string name="dashboard_test_voice">Prova voce</string>
     <string name="dashboard_start_gemini_live">Avvia Gemini Live ora</string>
-    <string name="live_tip_title">Gemini Live quando vuoi</string>
-    <string name="live_tip_body">Il modello IA di questo telefono risponde alle domande dei tuoi occhiali. Per parlare con Gemini Live, di' semplicemente &quot;Avvia Live&quot; o &quot;Inizia la modalità Live&quot; ai tuoi occhiali e l'assistente lo avvierà. Puoi anche toccare Avvia Gemini Live ora nella schermata Occhiali.</string>
+    <string name="live_tip_title">Parla con Gemini Live</string>
+    <string name="live_tip_body">Di' &quot;Avvia Live&quot; ai tuoi occhiali. Gemini Live è gratis per 25 minuti al giorno.</string>
+    <string name="live_tip_downloading">Le risposte dell'IA del telefono sono gratis e illimitate. Finché non ha finito di scaricarsi, alle domande risponde il cloud, con 10 risposte gratis al giorno.</string>
     <string name="live_tip_ok">Ho capito</string>
     <string name="no_local_model_title">Nessun modello locale scaricato</string>
     <string name="no_local_model_body">Modelli locali è selezionato, ma non è ancora stato scaricato nessun modello. Scaricane uno (circa %1$s GB) per rispondere alle domande sul telefono. Nel frattempo hai 10 risposte gratuite nel cloud al giorno.</string>

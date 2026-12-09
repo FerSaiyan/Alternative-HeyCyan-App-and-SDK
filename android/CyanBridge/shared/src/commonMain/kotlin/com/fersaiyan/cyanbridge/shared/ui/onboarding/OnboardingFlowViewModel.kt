@@ -77,9 +77,9 @@ fun starterModelChoices(ramGb: Double): List<OnboardingChoice> {
         OnboardingChoice(
             id = id,
             title = if (id == recommendedId) "$title - Recommended" else title,
-            description = "$description\nRequirements: ${formatFixed(entry.minRamGb, 0)} GB RAM • " +
-                "${formatFixed(entry.minStorageGb, 1)} GB free • " +
-                "${formatFixed(entry.sizeBytes / 1_000_000_000.0, 1)} GB download",
+            // One short line (the step should fit without scrolling); free space is checked when the download starts.
+            description = "$description\n${formatFixed(entry.sizeBytes / 1_000_000_000.0, 1)} GB download • " +
+                "needs ${formatFixed(entry.minRamGb, 0)} GB RAM",
             enabled = ramGb >= entry.minRamGb,
         )
     }

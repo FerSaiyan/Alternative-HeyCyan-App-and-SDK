@@ -48,6 +48,13 @@ internal object IosLocalModelReadiness {
         phase = ModelServicePhase.Verifying(modelId)
     }
 
+    /** iOS stopped the download (app closed from the app switcher): no failure to show, it restarts when the app opens. */
+    fun downloadInterrupted(modelId: String) {
+        phase = ModelServicePhase.Idle
+        lastFailure = null
+        PlatformLogger.i(TAG, "Download of $modelId interrupted -> ${current()}")
+    }
+
     /** The download ended: installed when [failure] is null, else failed ([retryable] unless the server refused it). */
     fun downloadFinished(modelId: String, failure: String?, retryable: Boolean = true) {
         phase = ModelServicePhase.Idle

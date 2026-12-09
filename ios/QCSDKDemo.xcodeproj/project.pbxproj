@@ -42,6 +42,13 @@
 		CB4000162F00000100CB0001 /* MWDATCore in Frameworks */ = {isa = PBXBuildFile; productRef = CB4000122F00000100CB0001 /* MWDATCore */; };
 		CB4000172F00000100CB0001 /* MWDATCamera in Frameworks */ = {isa = PBXBuildFile; productRef = CB4000132F00000100CB0001 /* MWDATCamera */; };
 		CB4000192F00000100CB0001 /* MentraBluetoothSDK in Frameworks */ = {isa = PBXBuildFile; productRef = CB4000152F00000100CB0001 /* MentraBluetoothSDK */; };
+		CB7000022F00000100CB0001 /* ModelDownloadSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7000012F00000100CB0001 /* ModelDownloadSession.swift */; };
+		CB7000042F00000100CB0001 /* StatusActivityController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7000032F00000100CB0001 /* StatusActivityController.swift */; };
+		CB7000062F00000100CB0001 /* CyanStatusAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7000052F00000100CB0001 /* CyanStatusAttributes.swift */; };
+		CB7000072F00000100CB0001 /* CyanStatusAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7000052F00000100CB0001 /* CyanStatusAttributes.swift */; };
+		CB7000112F00000100CB0001 /* CyanStatusWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7000102F00000100CB0001 /* CyanStatusWidgetBundle.swift */; };
+		CB7000132F00000100CB0001 /* CyanStatusLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7000122F00000100CB0001 /* CyanStatusLiveActivity.swift */; };
+		CB7000172F00000100CB0001 /* CyanStatusWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = CB7000162F00000100CB0001 /* CyanStatusWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		CT3000012F00000100CT0001 /* CyanBridgeKMPHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CT3000022F00000100CT0001 /* CyanBridgeKMPHostTests.swift */; };
 		CT3000102F00000100CT0001 /* voice_clips in Resources */ = {isa = PBXBuildFile; fileRef = CT3000112F00000100CT0001 /* voice_clips */; };
 /* End PBXBuildFile section */
@@ -54,7 +61,28 @@
 			remoteGlobalIDString = CB2000092F00000100CB0001;
 			remoteInfo = CyanBridgeKMPHost;
 		};
+		CB7000212F00000100CB0001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA13134F2E2F903500B03938 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CB7000182F00000100CB0001;
+			remoteInfo = CyanStatusWidgetExtension;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		CB7000202F00000100CB0001 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				CB7000172F00000100CB0001 /* CyanStatusWidgetExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		CB5000012F00000100CB0001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -99,6 +127,13 @@
 		CB4000032F00000100CB0001 /* MetaGlassesBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetaGlassesBridge.swift; sourceTree = "<group>"; };
 		CB4000052F00000100CB0001 /* MentraGlassesBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MentraGlassesBridge.swift; sourceTree = "<group>"; };
 		CB4000072F00000100CB0001 /* SdkGlassesSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SdkGlassesSetup.swift; sourceTree = "<group>"; };
+		CB7000012F00000100CB0001 /* ModelDownloadSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelDownloadSession.swift; sourceTree = "<group>"; };
+		CB7000032F00000100CB0001 /* StatusActivityController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusActivityController.swift; sourceTree = "<group>"; };
+		CB7000052F00000100CB0001 /* CyanStatusAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CyanStatusAttributes.swift; sourceTree = "<group>"; };
+		CB7000102F00000100CB0001 /* CyanStatusWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CyanStatusWidgetBundle.swift; sourceTree = "<group>"; };
+		CB7000122F00000100CB0001 /* CyanStatusLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CyanStatusLiveActivity.swift; sourceTree = "<group>"; };
+		CB7000142F00000100CB0001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		CB7000162F00000100CB0001 /* CyanStatusWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CyanStatusWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		CT3000022F00000100CT0001 /* CyanBridgeKMPHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CyanBridgeKMPHostTests.swift; sourceTree = "<group>"; };
 		CT3000112F00000100CT0001 /* voice_clips */ = {isa = PBXFileReference; lastKnownFileType = folder; path = voice_clips; sourceTree = "<group>"; };
 		CT3000032F00000100CT0001 /* CyanBridgeKMPHostTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = file; path = CyanBridgeKMPHostTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -147,6 +182,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CB70001A2F00000100CB0001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CT3000062F00000100CT0001 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -170,6 +212,7 @@
 				AA1313842E2F904500B03938 /* QCSDKDemo */,
 				CB2000042F00000100CB0001 /* CyanBridgeKMPHost */,
 				CT3000042F00000100CT0001 /* CyanBridgeKMPHostTests */,
+				CB7000152F00000100CB0001 /* CyanStatusWidget */,
 				AA13138D2E2F915600B03938 /* Frameworks */,
 				AA1313582E2F903500B03938 /* Products */,
 			);
@@ -181,6 +224,7 @@
 				AA1313572E2F903500B03938 /* QCSDKDemo.app */,
 				CB2000032F00000100CB0001 /* CyanBridgeKMPHost.app */,
 				CT3000032F00000100CT0001 /* CyanBridgeKMPHostTests.xctest */,
+				CB7000162F00000100CB0001 /* CyanStatusWidgetExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -242,10 +286,23 @@
 				CB2000142F00000100CB0001 /* IosSecurityBridgeImpl.swift */,
 				CB2000162F00000100CB0001 /* LocalModelBridgeImpl.swift */,
 				CB6000022F00000100CB0001 /* LiteRtModelBridgeImpl.swift */,
+				CB7000012F00000100CB0001 /* ModelDownloadSession.swift */,
+				CB7000032F00000100CB0001 /* StatusActivityController.swift */,
+				CB7000052F00000100CB0001 /* CyanStatusAttributes.swift */,
 				CB20000D2F00000100CB0001 /* CyanBridgeKMPHost.entitlements */,
 				CB5000012F00000100CB0001 /* Assets.xcassets */,
 			);
 			path = CyanBridgeKMPHost;
+			sourceTree = "<group>";
+		};
+		CB7000152F00000100CB0001 /* CyanStatusWidget */ = {
+			isa = PBXGroup;
+			children = (
+				CB7000102F00000100CB0001 /* CyanStatusWidgetBundle.swift */,
+				CB7000122F00000100CB0001 /* CyanStatusLiveActivity.swift */,
+				CB7000142F00000100CB0001 /* Info.plist */,
+			);
+			path = CyanStatusWidget;
 			sourceTree = "<group>";
 		};
 		CT3000042F00000100CT0001 /* CyanBridgeKMPHostTests */ = {
@@ -304,12 +361,14 @@
 				CB2000052F00000100CB0001 /* Sources */,
 				CB2000062F00000100CB0001 /* Frameworks */,
 				CB2000072F00000100CB0001 /* Resources */,
+				CB7000202F00000100CB0001 /* Embed Foundation Extensions */,
 				CB4000202F00000100CB0001 /* Embed MoYoung frameworks */,
 				CB4000302F00000100CB0001 /* Embed Google LiteRT-LM */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				CB7000222F00000100CB0001 /* PBXTargetDependency */,
 			);
 			name = CyanBridgeKMPHost;
 			packageProductDependencies = (
@@ -322,6 +381,23 @@
 			productName = CyanBridgeKMPHost;
 			productReference = CB2000032F00000100CB0001 /* CyanBridgeKMPHost.app */;
 			productType = "com.apple.product-type.application";
+		};
+		CB7000182F00000100CB0001 /* CyanStatusWidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CB70001C2F00000100CB0001 /* Build configuration list for PBXNativeTarget "CyanStatusWidgetExtension" */;
+			buildPhases = (
+				CB7000192F00000100CB0001 /* Sources */,
+				CB70001A2F00000100CB0001 /* Frameworks */,
+				CB70001B2F00000100CB0001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CyanStatusWidgetExtension;
+			productName = CyanStatusWidgetExtension;
+			productReference = CB7000162F00000100CB0001 /* CyanStatusWidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 		CT3000092F00000100CT0001 /* CyanBridgeKMPHostTests */ = {
 			isa = PBXNativeTarget;
@@ -357,6 +433,9 @@
 					CB2000092F00000100CB0001 = {
 						CreatedOnToolsVersion = 16.2;
 					};
+					CB7000182F00000100CB0001 = {
+						CreatedOnToolsVersion = 16.2;
+					};
 					CT3000092F00000100CT0001 = {
 						CreatedOnToolsVersion = 16.2;
 						TestTargetID = CB2000092F00000100CB0001;
@@ -386,6 +465,7 @@
 				AA1313562E2F903500B03938 /* QCSDKDemo */,
 				CB2000092F00000100CB0001 /* CyanBridgeKMPHost */,
 				CT3000092F00000100CT0001 /* CyanBridgeKMPHostTests */,
+				CB7000182F00000100CB0001 /* CyanStatusWidgetExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -405,6 +485,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				CB5000022F00000100CB0001 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CB70001B2F00000100CB0001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -525,6 +612,19 @@
 				CB2000132F00000100CB0001 /* IosSecurityBridgeImpl.swift in Sources */,
 				CB2000152F00000100CB0001 /* LocalModelBridgeImpl.swift in Sources */,
 				CB6000012F00000100CB0001 /* LiteRtModelBridgeImpl.swift in Sources */,
+				CB7000022F00000100CB0001 /* ModelDownloadSession.swift in Sources */,
+				CB7000042F00000100CB0001 /* StatusActivityController.swift in Sources */,
+				CB7000062F00000100CB0001 /* CyanStatusAttributes.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CB7000192F00000100CB0001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CB7000112F00000100CB0001 /* CyanStatusWidgetBundle.swift in Sources */,
+				CB7000132F00000100CB0001 /* CyanStatusLiveActivity.swift in Sources */,
+				CB7000072F00000100CB0001 /* CyanStatusAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -543,6 +643,11 @@
 			isa = PBXTargetDependency;
 			target = CB2000092F00000100CB0001 /* CyanBridgeKMPHost */;
 			targetProxy = CT30000E2F00000100CT0001 /* PBXContainerItemProxy */;
+		};
+		CB7000222F00000100CB0001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CB7000182F00000100CB0001 /* CyanStatusWidgetExtension */;
+			targetProxy = CB7000212F00000100CB0001 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1166,6 +1271,84 @@
 			};
 			name = "Debug-Free";
 		};
+		CB70001D2F00000100CB0001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = MZ7DJZ88T2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = CyanStatusWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = CyanBridge;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.6.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.fersaiyan.cyanbridge.StatusWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		CB70001E2F00000100CB0001 /* Debug-Free */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = KLQJU6QJ96;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = CyanStatusWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = CyanBridge;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.6.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.murilosampaio.cyanbridge.kmp.free.StatusWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = "Debug-Free";
+		};
+		CB70001F2F00000100CB0001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = MZ7DJZ88T2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = CyanStatusWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = CyanBridge;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.6.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.fersaiyan.cyanbridge.StatusWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1195,6 +1378,16 @@
 				CB20000A2F00000100CB0001 /* Debug */,
 				FEBB0CCCF6F803D9CC8078E3 /* Debug-Free */,
 				CB20000B2F00000100CB0001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CB70001C2F00000100CB0001 /* Build configuration list for PBXNativeTarget "CyanStatusWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CB70001D2F00000100CB0001 /* Debug */,
+				CB70001E2F00000100CB0001 /* Debug-Free */,
+				CB70001F2F00000100CB0001 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -82,7 +82,11 @@ object WeakPhoneNotice {
         )
         if (!WeakPhone.shouldPrompt(verdict.speedClass.key, verdict.photoMs != null, choice(context))) return
         QuestionRouting.weakPhonePending[context] = modelId
-        val shown = activity()?.takeIf(::inFront)?.let { a -> a.runOnUiThread { showDialog(a, modelId) }; true } ?: false
+        val front = activity()?.takeIf(::inFront)
+        // Not on top of the "What brought you" question: it stays pending and shows when that closes (the glasses
+        // screen's onClosed runs LiveVoiceTipController.maybeShow, which shows pending screens first).
+        if (front != null && com.fersaiyan.cyanbridge.analytics.ProductAnalyticsLifecycle.acquisitionPromptShowing(front)) return
+        val shown = front?.let { a -> a.runOnUiThread { showDialog(a, modelId) }; true } ?: false
         if (!shown) notify(context.applicationContext)
     }
 

@@ -16,27 +16,11 @@
 
 
 
-    <string name="onboarding_glasses_connection_title">안경 연결</string>
-    <string name="onboarding_glasses_connection_desc">CyanBridge가 주변 안경을 찾고 연결하도록 허용합니다.</string>
-    <string name="onboarding_glasses_connection_details">Bluetooth 권한은 안경을 검색하고 페어링하며 통신하는 데만 사용됩니다. 지금 허용하지 않고 계속 진행한 후 기기 연결 시 나중에 허용할 수 있습니다.</string>
-    <string name="onboarding_optional_features_title">선택 기능, 원하는 대로 선택</string>
-    <string name="onboarding_optional_features_desc">AutoDiary, Auto Audio, Local Agent 및 Pro 기능은 선택 사항이며 플러그인에서 설정합니다.</string>
-    <string name="onboarding_optional_features_details">먼저 안경을 연결한 다음 준비되면 플러그인을 살펴보세요. 각 플러그인은 기능을 설명하고 활성화할 때 필요한 권한만 요청합니다. 언제든지 기능을 검토하거나 끌 수 있습니다.</string>
-    <string name="onboarding_local_model_title">온디바이스 AI 선택</string>
-    <string name="onboarding_local_model_desc">시작 모델을 선택하세요. 설정을 마치는 동안 CyanBridge가 백그라운드에서 다운로드합니다.</string>
-    <string name="onboarding_local_model_details">모델에 맞는 생성 설정이 자동으로 선택되며 GPU 가속이 우선됩니다. 나중에 로컬 모델에서 모델을 변경하거나 가져올 수 있습니다.</string>
 
-    <string name="onboarding_open_source_title">공개적으로 만들어 가는 앱</string>
-    <string name="onboarding_open_source_desc">코드를 검토하고 문제를 신고하며 모두를 위한 CyanBridge 개선에 참여하세요.</string>
-    <string name="onboarding_open_source_details">CyanBridge는 오픈 소스입니다. 동작을 이해하기 위해 코드를 확인하고 버그나 보안 문제를 신고하거나 개선 사항을 제안하거나 GitHub를 통해 기여할 수 있습니다.</string>
 
 
     <string name="onboarding_accessibility_disclosure_title">접근성 액세스 안내</string>
     <string name="onboarding_accessibility_disclosure_body">CyanBridge에는 자체 접근성 서비스가 없습니다. 화면 기억과 로컬 에이전트는 Tasker와 AutoInput을 통해 작동합니다. AutoInput의 접근성 서비스가 화면에 표시된 앱의 텍스트와 인터페이스 구조를 읽고, 로컬 에이전트가 사용자를 대신해 탭하고, 입력하고, 스크롤하고, 탐색하도록 합니다. AutoInput 접근성은 사용자가 직접 활성화하며 CyanBridge는 절대 자동으로 켜지 않습니다. 화면 콘텐츠는 화면 기억을 위해 로컬에 저장됩니다. 로컬 에이전트에 작업을 요청하면 현재 화면 콘텐츠가 선택한 AI 제공업체에서 처리될 수 있으며, 클라우드 제공업체를 선택한 경우 해당 업체가 포함될 수 있습니다. 스크린샷은 선택 사항이며 기본적으로 꺼져 있습니다. CyanBridge Local Agent Tasker 프로필에서 켤 수 있으며, 켠 뒤에는 각 계획 스크린샷이 선택한 플래너로 전송됩니다. 클라우드 또는 Pro 플래너도 포함됩니다. Tasker에서 차단한 앱은 건너뜁니다. 언제든지 AutoInput 접근성, 화면 기억 또는 로컬 에이전트를 끌 수 있습니다.</string>
-    <string name="onboarding_skip_all">모두 건너뛰기</string>
-    <string name="onboarding_back">뒤로</string>
-    <string name="onboarding_next">다음</string>
-    <string name="onboarding_get_started">시작하기</string>
     <string name="meta_diagnostics_title">Meta Ray-Ban 진단</string>
     <string name="meta_diagnostics_description">문제 조사를 위해 CyanBridge가 최근 Meta DAT 상태, 오류, 기기 세부 정보 및 필터링된 logcat 항목을 수집합니다.</string>
     <string name="meta_pairing_title">Meta 안경 페어링</string>

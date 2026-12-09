@@ -73,26 +73,26 @@ class AccessibleModeUiTest {
         }
         onNodeWithText("How will you use CyanBridge?").assert(isHeading())
         onNodeWithTag("usage_purpose_continue").performScrollTo().assertIsNotEnabled()
-        onNodeWithTag("usage_purpose_low_vision").performScrollTo().performClick().assertIsSelected()
+        onNodeWithTag("usage_purpose_vision").performScrollTo().performClick().assertIsSelected()
         onNodeWithTag("usage_purpose_continue").performScrollTo().assertIsEnabled().performClick()
         runOnIdle { assertEquals(UsagePurpose.LOW_VISION, confirmed) }
     }
 
     @Test
-    fun purposeScreenOffersEveryOptionAsRadioButtons() = runComposeUiTest {
+    fun purposeScreenOffersTwoAnswersAsRadioButtons() = runComposeUiTest {
         var confirmed: UsagePurpose? = null
         setContent {
             IosUiTestTheme { UsagePurposeScreen(initialSelection = UsagePurpose.BLIND, screenReaderDetected = true, onConfirm = { confirmed = it }) }
         }
-        listOf("blind", "low_vision", "standard", "not_said").forEach { option ->
+        listOf("vision", "standard").forEach { option ->
             onNodeWithTag("usage_purpose_$option")
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.RadioButton))
                 .assertHeightIsAtLeast(48.dp)
         }
-        onNodeWithTag("usage_purpose_blind").assertIsSelected()
-        onNodeWithText("Prefer not to say").performScrollTo().performClick()
+        onNodeWithTag("usage_purpose_vision").assertIsSelected()
+        onNodeWithText("I see well").performScrollTo().performClick()
         onNodeWithTag("usage_purpose_continue").performScrollTo().performClick()
-        runOnIdle { assertEquals(UsagePurpose.NOT_SAID, confirmed) }
+        runOnIdle { assertEquals(UsagePurpose.STANDARD, confirmed) }
     }
 
     // --- Home ---

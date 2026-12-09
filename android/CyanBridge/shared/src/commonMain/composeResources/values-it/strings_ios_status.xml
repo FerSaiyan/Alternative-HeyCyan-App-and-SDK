@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: lock-screen status (Live Activity) and notifications for the glasses and model downloads. -->
+    <string name="ios_status_glasses_connected">Occhiali connessi</string>
+    <string name="ios_status_glasses_disconnected">Occhiali disconnessi</string>
+    <string name="ios_status_glasses_not_connected">Occhiali non connessi</string>
+    <string name="ios_status_downloading">Download di %1$s</string>
+    <string name="ios_status_checking">Verifica di %1$s</string>
+    <string name="ios_status_model_ready_title">Modello pronto</string>
+    <string name="ios_status_model_ready_text">%1$s è stato scaricato ed è pronto all'uso.</string>
+    <string name="ios_status_model_failed_title">Download del modello non riuscito</string>
+    <string name="ios_status_model_failed_text">Il download di %1$s non è terminato. Apri CyanBridge per riprovare.</string>
+</resources>

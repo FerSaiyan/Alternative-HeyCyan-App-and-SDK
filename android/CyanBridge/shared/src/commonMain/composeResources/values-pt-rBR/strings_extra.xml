@@ -347,8 +347,9 @@
     <string name="dashboard_custom_provider">Local / Pro / Tasker</string>
     <string name="dashboard_test_voice">Testar voz</string>
     <string name="dashboard_start_gemini_live">Iniciar o Gemini Live agora</string>
-    <string name="live_tip_title">Gemini Live quando você quiser</string>
-    <string name="live_tip_body">O modelo de IA deste celular responde às perguntas dos seus óculos. Para conversar com o Gemini Live, é só dizer &quot;Iniciar Live&quot; ou &quot;Começar o modo Live&quot; aos seus óculos e o assistente inicia para você. Você também pode tocar em Iniciar o Gemini Live agora na tela Óculos.</string>
+    <string name="live_tip_title">Converse com o Gemini Live</string>
+    <string name="live_tip_body">Diga &quot;Iniciar Live&quot; aos seus óculos. O Gemini Live é grátis por 25 minutos por dia.</string>
+    <string name="live_tip_downloading">As respostas da IA do celular são grátis e ilimitadas. Até ela terminar de baixar, as perguntas são respondidas na nuvem, com 10 respostas grátis por dia.</string>
     <string name="live_tip_ok">Entendi</string>
     <string name="no_local_model_title">Nenhum modelo local baixado</string>
     <string name="no_local_model_body">Modelos locais está selecionado, mas nenhum modelo foi baixado ainda. Baixe um (cerca de %1$s GB) para responder às perguntas no seu celular. Enquanto isso, você tem 10 respostas grátis na nuvem por dia.</string>

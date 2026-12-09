@@ -931,7 +931,8 @@ class MainActivity : AppCompatActivity() {
 
     /** Was onStart: the glasses screen became visible (app in front, no screen over it). */
     private fun onGlassesStart() {
-        ProductAnalyticsLifecycle.onGlassesScreenStarted(this)
+        // The glasses screen's dialogs (Live tip, weak-phone and free cloud offers) wait for the "What brought you" question.
+        ProductAnalyticsLifecycle.onGlassesScreenStarted(this) { liveVoiceTip.maybeShow() }
         liveVoiceTip.maybeShow()
         if (!EventBus.getDefault().isRegistered(this)) {
             EventBus.getDefault().register(this)

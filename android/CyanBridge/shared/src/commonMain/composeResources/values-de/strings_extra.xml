@@ -368,8 +368,9 @@
     <string name="dashboard_custom_provider">Lokal / Pro / Tasker</string>
     <string name="dashboard_test_voice">Sprache testen</string>
     <string name="dashboard_start_gemini_live">Gemini Live jetzt starten</string>
-    <string name="live_tip_title">Gemini Live, wann du willst</string>
-    <string name="live_tip_body">Das KI-Modell auf diesem Telefon beantwortet deine Brillenfragen. Um mit Gemini Live zu sprechen, sag einfach &quot;Live starten&quot; oder &quot;Live-Modus beginnen&quot; zu deiner Brille, und der Assistent startet es für dich. Du kannst auch auf der Brillenseite auf Gemini Live jetzt starten tippen.</string>
+    <string name="live_tip_title">Mit Gemini Live sprechen</string>
+    <string name="live_tip_body">Sag &quot;Live starten&quot; zu deiner Brille. Gemini Live ist 25 Minuten am Tag kostenlos.</string>
+    <string name="live_tip_downloading">Antworten der KI auf deinem Telefon sind kostenlos und unbegrenzt. Bis sie fertig geladen ist, werden Fragen in der Cloud beantwortet, mit 10 kostenlosen Antworten pro Tag.</string>
     <string name="live_tip_ok">Verstanden</string>
     <string name="no_local_model_title">Kein lokales Modell heruntergeladen</string>
     <string name="no_local_model_body">Lokale Modelle ist ausgewählt, aber noch kein Modell ist heruntergeladen. Lade eins herunter (etwa %1$s GB), um Fragen auf deinem Telefon zu beantworten. Bis dahin hast du 10 kostenlose Cloud-Antworten pro Tag.</string>

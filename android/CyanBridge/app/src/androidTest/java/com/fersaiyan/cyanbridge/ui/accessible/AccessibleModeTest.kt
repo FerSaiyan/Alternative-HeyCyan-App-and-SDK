@@ -53,8 +53,8 @@ import com.fersaiyan.cyanbridge.shared.ui.settings.SettingsUiState
 import com.fersaiyan.cyanbridge.ui.theme.CyanBridgeTheme
 import org.junit.Rule
 import org.junit.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 
 /**
  * Accessible mode for blind and low-vision users: the setup question, the simple home, the glasses
@@ -84,26 +84,26 @@ class AccessibleModeTest {
         }
         onNodeWithText("How will you use CyanBridge?").assert(isHeading())
         onNodeWithTag("usage_purpose_continue").performScrollTo().assertIsNotEnabled()
-        onNodeWithTag("usage_purpose_low_vision").performScrollTo().performClick().assertIsSelected()
+        onNodeWithTag("usage_purpose_vision").performScrollTo().performClick().assertIsSelected()
         onNodeWithTag("usage_purpose_continue").performScrollTo().assertIsEnabled().performClick()
         runOnIdle { assertEquals(UsagePurpose.LOW_VISION, confirmed) }
     }
 
     @Test
-    fun purposeScreenOffersEveryOptionAsRadioButtons() = runUi {
+    fun purposeScreenOffersTwoAnswersAsRadioButtons() = runUi {
         var confirmed: UsagePurpose? = null
         setContent {
             CyanBridgeTheme { UsagePurposeScreen(initialSelection = UsagePurpose.BLIND, screenReaderDetected = true, onConfirm = { confirmed = it }) }
         }
-        listOf("blind", "low_vision", "standard", "not_said").forEach { option ->
+        listOf("vision", "standard").forEach { option ->
             onNodeWithTag("usage_purpose_$option")
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.RadioButton))
                 .assertHeightIsAtLeast(48.dp)
         }
-        onNodeWithTag("usage_purpose_blind").assertIsSelected()
-        onNodeWithText("Prefer not to say").performScrollTo().performClick()
+        onNodeWithTag("usage_purpose_vision").assertIsSelected()
+        onNodeWithText("I see well").performScrollTo().performClick()
         onNodeWithTag("usage_purpose_continue").performScrollTo().performClick()
-        runOnIdle { assertEquals(UsagePurpose.NOT_SAID, confirmed) }
+        runOnIdle { assertEquals(UsagePurpose.STANDARD, confirmed) }
     }
 
     // --- Home ---
@@ -207,7 +207,7 @@ class AccessibleModeTest {
             }
         }
         assertEveryClickableIsLabelledAndLarge()
-        assertTrue(onAllNodes(isHeading()).fetchSemanticsNodes().size >= 3, "title and section headings")
+        assertTrue("title and section headings", onAllNodes(isHeading()).fetchSemanticsNodes().size >= 3)
     }
 
     @Test
@@ -390,7 +390,7 @@ class AccessibleModeTest {
         // reader finds it at once.
         val card = onNodeWithTag("settings_enable_accessible_mode").fetchSemanticsNode().boundsInRoot.top
         val pro = onNodeWithTag("settings_subscription").fetchSemanticsNode().boundsInRoot.top
-        assertTrue(card < pro, "accessible mode card at $card, Pro card at $pro")
+        assertTrue("accessible mode card at $card, Pro card at $pro", card < pro)
         onNodeWithText("Turn on").performClick()
         runOnIdle { assertEquals(listOf("vision true"), actions.calls) }
     }
@@ -486,7 +486,7 @@ class AccessibleModeTest {
         )
         setContent { CyanBridgeTheme { LocalModelsConfigureScreen(state = state, onAction = { actions += it }, accessible = true) } }
         onNodeWithTag("a11y_models_remove").performScrollTo().performClick()
-        runOnIdle { assertEquals(emptyList(), actions) }
+        runOnIdle { assertEquals(emptyList<LocalModelsAction>(), actions) }
         onNodeWithTag("a11y_models_remove").assert(hasTextContaining("Tap again to delete")).performClick()
         onNodeWithTag("a11y_models_test").performScrollTo().performClick()
         runOnIdle { assertEquals(listOf(LocalModelsAction.RemoveSelectedModel, LocalModelsAction.RunWarmup), actions) }
@@ -561,9 +561,9 @@ class AccessibleModeTest {
         clickables.forEach { node ->
             val label = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString { it.text } +
                 node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString()
-            assertTrue(label.isNotBlank(), "clickable without a label: ${node.config}")
+            assertTrue("clickable without a label: ${node.config}", label.isNotBlank())
             val heightDp = node.size.height / density.density
-            assertTrue(heightDp >= 47.5f, "\"$label\" is only $heightDp dp tall")
+            assertTrue("\"$label\" is only $heightDp dp tall", heightDp >= 47.5f)
         }
     }
 }

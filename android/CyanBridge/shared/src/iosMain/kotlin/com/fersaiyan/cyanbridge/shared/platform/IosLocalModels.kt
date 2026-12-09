@@ -93,6 +93,13 @@ object IosLocalModels {
     private const val KEY_SELECTED = "selected_model"
     /** The catalog id of a download in flight; still set at launch means the app was killed during it. */
     private const val KEY_PENDING_DOWNLOAD = "pending_download_id"
+    /** What the file check needs about that download ([PendingDownload]): search results are not kept across launches. */
+    private const val KEY_PENDING_ENTRY = "pending_download_entry"
+    private const val USER_CANCELLED_MESSAGE = "Download cancelled."
+    /** NSURLErrorCancelled. */
+    private const val NSURL_ERROR_CANCELLED = -999L
+    /** The errorMessage ModelDownloadSession.swift sends for a download the user cancelled. */
+    private const val SWIFT_CANCELLED_MESSAGE = "cancelled"
     private const val KEY_USE_GPU = "use_gpu"
     private const val KEY_SYSTEM_PROMPT = "system_prompt"
     private const val KEYCHAIN_HF_TOKEN = "hugging_face_token"
@@ -111,8 +118,14 @@ object IosLocalModels {
     private var loadedPath: String? = null
     private var loadedOnGpu = false
     private var loadedContextSize = 0
+    /** The foreground download (only without the Swift background session, [ModelDownloadRegistry]). */
     private var downloadTask: NSURLSessionDownloadTask? = null
+    /** The model [downloadingId] names, for the file check and the status texts. */
+    private var downloadEntry: LocalModelCatalogEntry? = null
     private var downloadJob: Job? = null
+    private var downloadsAttached = false
+    /** An interrupted download restarts on its own once per launch, so a download iOS keeps cancelling cannot loop. */
+    private var autoRestarted = false
     private var pickerDelegate: ModelPickerDelegate? = null
 
     var isOpen by mutableStateOf(false)
@@ -190,9 +203,16 @@ object IosLocalModels {
     /** The catalog id of the download in flight, or null. */
     internal val downloadingModelId: String? get() = downloadingId
 
-    /** A download was in flight when the app was killed (iOS drops it with the process): nothing runs now. */
+    /**
+     * A download was in flight when the app was killed and nothing runs now. With the background session iOS usually
+     * keeps the download going (then [attachBackgroundDownloads] reports it as running); it drops it when the user
+     * closes the app from the app switcher, and the foreground fallback always drops it.
+     */
     internal val hasInterruptedDownload: Boolean
-        get() = downloadTask == null && preferences.getString(KEY_PENDING_DOWNLOAD, "").isNotBlank()
+        get() {
+            attachBackgroundDownloads()
+            return downloadingId == null && preferences.getString(KEY_PENDING_DOWNLOAD, "").isNotBlank()
+        }
 
     /**
      * The selected model answers photo questions. Android 2.6.0 (AssistantTestReadiness) wants a Gemma LiteRT model;
@@ -212,14 +232,124 @@ object IosLocalModels {
      * Android restarts the onboarding model's download. Nothing happens with a model selected or a download running.
      */
     fun resumeInterruptedDownload() {
-        if (!hasInterruptedDownload || IosRemoteModelSettings.isActive) return
+        if (!hasInterruptedDownload) return
         val id = preferences.getString(KEY_PENDING_DOWNLOAD, "")
+        // The whole file arrived but the app was closed during its check: check it now instead of downloading again.
+        val pending = findEntry(id) ?: storedPendingEntry(id)
+        if (pending != null && NSFileManager.defaultManager.fileExistsAtPath("${pathOf(pending.expectedFilename)}.part")) {
+            PlatformLogger.i(TAG, "Checking the finished download of ${pending.id} the app was closed during")
+            downloadingId = pending.id
+            downloadEntry = pending
+            finishDownload(pending, status = 200, transferFailure = null)
+            return
+        }
+        if (IosRemoteModelSettings.isActive) return
         preferences.putString(KEY_PENDING_DOWNLOAD, "")
+        preferences.putString(KEY_PENDING_ENTRY, "")
         if (selectedName != null) return
         val entry = findEntry(id) ?: return PlatformLogger.i(TAG, "Interrupted download of $id: not in the catalog any more")
         PlatformLogger.i(TAG, "Restarting the interrupted download of ${entry.id}")
         startDownload(entry, huggingFaceToken)
     }
+
+    // ── Background downloads (Swift ModelDownloadSession) ──
+
+    /**
+     * Listens to the background download session. Called by the Swift host at launch (also when iOS relaunches the
+     * app in the background because a download ended) and before the interrupted-download checks; runs once.
+     */
+    fun attachBackgroundDownloads() {
+        if (downloadsAttached) return
+        val bridge = ModelDownloadRegistry.bridge ?: return
+        downloadsAttached = true
+        bridge.attach(downloadListener)
+    }
+
+    private val downloadListener = object : ModelDownloadListener {
+        override fun onProgress(modelId: String, received: Long, expected: Long) {
+            if (downloadingId != modelId && !reattach(modelId)) return
+            val name = downloadEntry?.displayName ?: modelId
+            val percent = if (expected > 0) (received * 100 / expected).toInt().coerceIn(0, 100) else null
+            IosLocalModelReadiness.progress(modelId, percent)
+            IosStatusPresence.downloadProgress(name, percent)
+            uiState = uiState.copy(
+                download = LocalModelDownloadUiState(
+                    isInFlight = true,
+                    message = "Downloading $name: ${formatSize(received)}" + if (expected > 0) " of ${formatSize(expected)}" else "",
+                    progressPercent = percent,
+                ),
+            )
+        }
+
+        override fun onFinished(modelId: String, httpStatus: Int, errorMessage: String, saved: Boolean, interrupted: Boolean) {
+            val entry = downloadEntry?.takeIf { it.id == modelId } ?: findEntry(modelId) ?: storedPendingEntry(modelId)
+            if (entry == null) {
+                PlatformLogger.w(TAG, "Background download of $modelId ended (HTTP $httpStatus, saved=$saved) but the model is unknown")
+                if (downloadingId == modelId) {
+                    downloadingId = null
+                    downloadEntry = null
+                }
+                return
+            }
+            if (interrupted) {
+                onInterrupted(entry)
+                return
+            }
+            if (downloadingId == null) {
+                downloadingId = entry.id
+                downloadEntry = entry
+            }
+            val failure = when {
+                errorMessage == SWIFT_CANCELLED_MESSAGE -> USER_CANCELLED_MESSAGE
+                errorMessage.isNotEmpty() -> "Download stopped: $errorMessage"
+                httpStatus !in 200..299 ->
+                    if (httpStatus == 401 || httpStatus == 403) "Download refused (HTTP $httpStatus). Accept the license and check the token."
+                    else "Download failed (HTTP $httpStatus)."
+                !saved -> "Could not save the model file."
+                else -> null
+            }
+            finishDownload(entry, httpStatus, failure)
+        }
+    }
+
+    /** A download from an earlier launch is still running: show it again. */
+    private fun reattach(modelId: String): Boolean {
+        if (downloadingId != null) return false
+        val entry = findEntry(modelId) ?: storedPendingEntry(modelId)
+        downloadingId = modelId
+        downloadEntry = entry
+        preferences.putString(KEY_PENDING_DOWNLOAD, modelId)
+        IosLocalModelReadiness.downloadStarted(modelId)
+        IosStatusPresence.downloadStarted(entry?.displayName ?: modelId)
+        PlatformLogger.i(TAG, "Background download of $modelId is still running")
+        refreshUi()
+        return true
+    }
+
+    /** iOS stopped the download (the app was closed from the app switcher): it starts again when the app is open. */
+    private fun onInterrupted(entry: LocalModelCatalogEntry) {
+        PlatformLogger.i(TAG, "Background download of ${entry.id} was interrupted by iOS")
+        if (downloadingId == entry.id) {
+            downloadingId = null
+            downloadEntry = null
+        }
+        // KEY_PENDING_DOWNLOAD stays: hasInterruptedDownload is true, and resumeInterruptedDownload restarts it.
+        preferences.putString(KEY_PENDING_DOWNLOAD, entry.id)
+        IosLocalModelReadiness.downloadInterrupted(entry.id)
+        IosStatusPresence.downloadStopped()
+        uiState = uiState.copy(download = LocalModelDownloadUiState(message = "${entry.displayName}: the download stopped. Tap Download to continue."))
+        refreshUi()
+        if (!autoRestarted && !IosBackgroundExecution.isInBackground) {
+            autoRestarted = true
+            resumeInterruptedDownload()
+        }
+    }
+
+    private fun storedPendingEntry(id: String): LocalModelCatalogEntry? =
+        runCatching { Json.decodeFromString<PendingDownload>(preferences.getString(KEY_PENDING_ENTRY, "")) }
+            .getOrNull()
+            ?.takeIf { it.id == id }
+            ?.toEntry()
 
     // ── Inference ──
 
@@ -615,7 +745,7 @@ object IosLocalModels {
             LocalModelsAction.RemoveSelectedModel -> selectedName?.let(::confirmDelete)
             is LocalModelsAction.DownloadCatalogModel -> download(action.id)
             is LocalModelsAction.ShowCatalogModelInfo -> findEntry(action.id)?.let(::showCatalogInfo)
-            LocalModelsAction.CancelDownload -> downloadTask?.cancel()
+            LocalModelsAction.CancelDownload -> cancelDownload()
             LocalModelsAction.RunWarmup -> runWarmup()
             LocalModelsAction.SaveGenerationSettings -> saveGenerationSettings()
             is LocalModelsAction.ToggleSection -> uiState = when (action.section) {
@@ -777,7 +907,7 @@ object IosLocalModels {
                 !assessment.supported -> "Download anyway"
                 else -> "Download"
             },
-            canDownload = !installed && downloadTask == null && entry.sourceUrl != null,
+            canDownload = !installed && downloadingId == null && entry.sourceUrl != null,
         )
     }
 
@@ -878,7 +1008,7 @@ object IosLocalModels {
     /** Same gate as Android's requestDownload: blockers and warnings are shown before starting. */
     private fun download(id: String) {
         val entry = findEntry(id) ?: return
-        if (downloadTask != null) return
+        if (downloadingId != null) return
         val token = huggingFaceToken
         if (entry.gatedDownload && token.isBlank()) {
             refreshUi("${entry.displayName} is gated: accept its license on Hugging Face, then add your token in Curated models.")
@@ -903,19 +1033,42 @@ object IosLocalModels {
     }
 
     private fun startDownload(entry: LocalModelCatalogEntry, token: String) {
-        val url = entry.sourceUrl?.let { NSURL.URLWithString(it) } ?: return
-        val destination = pathOf(entry.expectedFilename)
-        val request = NSMutableURLRequest(uRL = url)
-        if (token.isNotBlank() && url.host?.endsWith("huggingface.co") == true) {
-            request.setValue("Bearer ${token.trim()}", forHTTPHeaderField = "Authorization")
-        }
+        val source = entry.sourceUrl ?: return
+        val url = NSURL.URLWithString(source) ?: return
+        val authorization = if (token.isNotBlank() && url.host?.endsWith("huggingface.co") == true) "Bearer ${token.trim()}" else ""
+        // Android 2.6.0 checks size, format and checksum before the model counts as installed: the download goes to a
+        // .part file first, and only a checked file gets the model's name.
+        val partial = "${pathOf(entry.expectedFilename)}.part"
+        NSFileManager.defaultManager.removeItemAtPath(partial, null)
         setDownload(LocalModelDownloadUiState(isInFlight = true, message = "Downloading ${entry.displayName}…", progressPercent = 0))
+        downloadingId = entry.id
+        downloadEntry = entry
+        preferences.putString(KEY_PENDING_DOWNLOAD, entry.id)
+        preferences.putString(KEY_PENDING_ENTRY, Json.encodeToString(PendingDownload.from(entry)))
+        IosLocalModelReadiness.downloadStarted(entry.id)
+        IosStatusPresence.downloadStarted(entry.displayName)
+        // The user just asked for a download that takes minutes: a good moment to ask about notifications.
+        IosStatusPresence.requestNotificationPermission()
+        attachBackgroundDownloads()
+        val background = ModelDownloadRegistry.bridge
+        if (background != null && background.start(entry.id, source, authorization, partial)) {
+            // iOS keeps it going while the app is suspended; progress and the result come through downloadListener.
+            PlatformLogger.i(TAG, "Downloading ${entry.id} in the background session")
+            refreshUi()
+            return
+        }
+        startForegroundDownload(entry, url, authorization, partial)
+    }
+
+    /** Without the Swift background session: a plain download that stops when iOS suspends the app. */
+    private fun startForegroundDownload(entry: LocalModelCatalogEntry, url: NSURL, authorization: String, partial: String) {
+        val request = NSMutableURLRequest(uRL = url)
+        if (authorization.isNotEmpty()) request.setValue(authorization, forHTTPHeaderField = "Authorization")
         val task = NSURLSession.sharedSession.downloadTaskWithRequest(request) { location, response, error ->
-            // The temporary file disappears when this handler returns, so move it here (to a .part file: Android 2.6.0
-            // checks size, format and checksum before the model counts as installed).
+            // The temporary file disappears when this handler returns, so move it here.
             val status = (response as? NSHTTPURLResponse)?.statusCode?.toInt() ?: 0
-            val partial = "$destination.part"
-            var failure: String? = when {
+            val failure: String? = when {
+                error?.code == NSURL_ERROR_CANCELLED -> USER_CANCELLED_MESSAGE
                 error != null -> "Download stopped: ${error.localizedDescription}"
                 location == null || status !in 200..299 ->
                     if (status == 401 || status == 403) "Download refused (HTTP $status). Accept the license and check the token."
@@ -926,39 +1079,9 @@ object IosLocalModels {
                     else "Could not save the model file."
                 }
             }
-            scope.launch {
-                downloadJob?.cancel()
-                if (failure == null) {
-                    uiState = uiState.copy(
-                        download = LocalModelDownloadUiState(isInFlight = true, message = "Verifying ${entry.displayName}…", progressPercent = 100),
-                    )
-                    IosLocalModelReadiness.verifying(entry.id)
-                    // Hashing a multi-GB file takes a while: off the main thread.
-                    failure = withContext(Dispatchers.Default) { IosModelFileCheck.problem(partial, entry) }
-                    if (failure == null) {
-                        NSFileManager.defaultManager.removeItemAtPath(destination, null)
-                        if (!NSFileManager.defaultManager.moveItemAtPath(partial, destination, null)) failure = "Could not save the model file."
-                    }
-                }
-                // A partial file is never kept (it cannot be resumed).
-                NSFileManager.defaultManager.removeItemAtPath(partial, null)
-                val installed = failure == null
-                val message = failure ?: "${entry.displayName} installed."
-                downloadTask = null
-                downloadingId = null
-                preferences.putString(KEY_PENDING_DOWNLOAD, "")
-                PlatformLogger.i(TAG, message)
-                if (installed && selectedName == null) preferences.putString(KEY_SELECTED, entry.expectedFilename)
-                if (installed) IosLocalModelReadiness.downloadFinished(entry.id, failure = null)
-                else IosLocalModelReadiness.downloadFinished(entry.id, failure = message, retryable = status != 401 && status != 403)
-                uiState = uiState.copy(download = LocalModelDownloadUiState(message = message))
-                refreshUi()
-            }
+            scope.launch { finishDownload(entry, status, failure) }
         }
         downloadTask = task
-        downloadingId = entry.id
-        preferences.putString(KEY_PENDING_DOWNLOAD, entry.id)
-        IosLocalModelReadiness.downloadStarted(entry.id)
         task.resume()
         refreshUi()
         downloadJob = scope.launch {
@@ -968,6 +1091,7 @@ object IosLocalModels {
                 val received = task.countOfBytesReceived
                 val percent = if (expected > 0) (received * 100 / expected).toInt() else null
                 IosLocalModelReadiness.progress(entry.id, percent)
+                IosStatusPresence.downloadProgress(entry.displayName, percent)
                 uiState = uiState.copy(
                     download = LocalModelDownloadUiState(
                         isInFlight = true,
@@ -976,6 +1100,66 @@ object IosLocalModels {
                         progressPercent = percent,
                     ),
                 )
+            }
+        }
+    }
+
+    private fun cancelDownload() {
+        val id = downloadingId ?: return
+        val task = downloadTask
+        if (task != null) task.cancel() else ModelDownloadRegistry.bridge?.cancel(id)
+    }
+
+    /**
+     * The transfer ended ([transferFailure] null: the whole file is at the .part path): checks the file, installs it,
+     * and tells the readiness monitor, the screen and the status (a notification when the app is not in front).
+     * Runs on the main thread. A background task keeps the check going for a while after the app leaves the front (or
+     * when iOS relaunched it in the background for this download); if iOS still suspends it, the check continues when
+     * the app runs again, and if the app is closed during it, [resumeInterruptedDownload] checks the file again.
+     */
+    private fun finishDownload(entry: LocalModelCatalogEntry, status: Int, transferFailure: String?) {
+        val destination = pathOf(entry.expectedFilename)
+        val partial = "$destination.part"
+        val hold = if (transferFailure == null) IosBackgroundExecution.begin("Model check ${entry.id}") else null
+        scope.launch {
+            var failure = transferFailure
+            try {
+                downloadJob?.cancel()
+                if (failure == null) {
+                    uiState = uiState.copy(
+                        download = LocalModelDownloadUiState(isInFlight = true, message = "Verifying ${entry.displayName}…", progressPercent = 100),
+                    )
+                    IosLocalModelReadiness.verifying(entry.id)
+                    IosStatusPresence.downloadVerifying(entry.displayName)
+                    // Hashing a multi-GB file takes a while: off the main thread.
+                    failure = withContext(Dispatchers.Default) { IosModelFileCheck.problem(partial, entry) }
+                    if (failure == null) {
+                        NSFileManager.defaultManager.removeItemAtPath(destination, null)
+                        if (!NSFileManager.defaultManager.moveItemAtPath(partial, destination, null)) failure = "Could not save the model file."
+                    }
+                }
+                // A partial file is never kept (a failed or damaged one starts over).
+                NSFileManager.defaultManager.removeItemAtPath(partial, null)
+                val installed = failure == null
+                val message = failure ?: "${entry.displayName} installed."
+                if (downloadingId == entry.id) {
+                    downloadTask = null
+                    downloadingId = null
+                    downloadEntry = null
+                    preferences.putString(KEY_PENDING_DOWNLOAD, "")
+                    preferences.putString(KEY_PENDING_ENTRY, "")
+                }
+                PlatformLogger.i(TAG, message)
+                if (installed && selectedName == null) preferences.putString(KEY_SELECTED, entry.expectedFilename)
+                if (installed) IosLocalModelReadiness.downloadFinished(entry.id, failure = null)
+                else IosLocalModelReadiness.downloadFinished(entry.id, failure = message, retryable = status != 401 && status != 403)
+                // A download the user cancelled is not news.
+                if (failure == USER_CANCELLED_MESSAGE) IosStatusPresence.downloadStopped()
+                else IosStatusPresence.downloadFinished(entry.displayName, installed)
+                uiState = uiState.copy(download = LocalModelDownloadUiState(message = message))
+                refreshUi()
+            } finally {
+                hold?.let { IosBackgroundExecution.end(it, if (failure == null) "model installed" else "model check ended") }
             }
         }
     }
@@ -1014,6 +1198,44 @@ private class ModelPickerDelegate(
     }
 
     override fun documentPickerWasCancelled(controller: UIDocumentPickerViewController) = onPicked(null)
+}
+
+/** The catalog fields the file check and the status texts need, kept while a download runs (see KEY_PENDING_ENTRY). */
+@Serializable
+private data class PendingDownload(
+    val id: String,
+    val displayName: String,
+    val expectedFilename: String,
+    val format: String,
+    val sha256: String? = null,
+    val sizeBytes: Long = 0L,
+) {
+    fun toEntry() = LocalModelCatalogEntry(
+        id = id,
+        displayName = displayName,
+        family = "",
+        format = format,
+        sourceUrl = null,
+        sourcePageUrl = null,
+        expectedFilename = expectedFilename,
+        sha256 = sha256,
+        sizeBytes = sizeBytes,
+        quantization = "",
+        contextSizeDefault = 0,
+        promptTemplateId = "",
+        minRamGb = 0.0,
+        minStorageGb = 0.0,
+        shortDescription = "",
+        tags = emptyList(),
+        gatedDownload = false,
+        licenseTermsNote = "",
+        enabled = true,
+    )
+
+    companion object {
+        fun from(entry: LocalModelCatalogEntry) =
+            PendingDownload(entry.id, entry.displayName, entry.expectedFilename, entry.format, entry.sha256, entry.sizeBytes)
+    }
 }
 
 @Serializable

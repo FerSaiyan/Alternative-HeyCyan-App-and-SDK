@@ -1,14 +1,18 @@
 <resources>
     <string name="onboarding_glasses_connection_title">Подключите очки</string>
     <string name="onboarding_glasses_connection_desc">Разрешите CyanBridge найти и подключить очки поблизости.</string>
-    <string name="onboarding_glasses_connection_details">Разрешение Bluetooth используется только для поиска, сопряжения и связи с очками. Можно продолжить без него и предоставить разрешение позже при подключении устройства.</string>
+    <string name="onboarding_glasses_connection_details">Bluetooth используется только для поиска очков и связи с ними. Разрешить можно и позже.</string>
     <string name="onboarding_local_model_title">Выберите локальный ИИ</string>
-    <string name="onboarding_local_model_desc">Выберите стартовую модель. CyanBridge загрузит её в фоновом режиме, пока вы завершаете настройку.</string>
-    <string name="onboarding_local_model_details">Настройки генерации автоматически подбираются для модели, при этом предпочтение отдаётся ускорению GPU. Позже вы сможете изменить или импортировать модели в разделе «Локальные модели».</string>
+    <string name="onboarding_local_model_desc">Выберите модель. Она скачивается в фоне, пока вы завершаете настройку. Её ответы бесплатны и без ограничений; пока она не готова, у вас 10 бесплатных ответов из облака в день.</string>
     <string name="onboarding_open_source_title">Открытая разработка</string>
-    <string name="onboarding_open_source_desc">Изучайте код, сообщайте о проблемах и помогайте улучшать CyanBridge.</string>
-    <string name="onboarding_open_source_details">CyanBridge — проект с открытым исходным кодом. Изучайте код, сообщайте об ошибках или проблемах безопасности, предлагайте улучшения или участвуйте через GitHub.</string>
+    <string name="onboarding_open_source_desc">Всё готово. Подключите очки и осваивайтесь.</string>
+    <string name="onboarding_open_source_details">CyanBridge — проект с открытым кодом. На GitHub можно читать код, сообщать о проблемах или помогать.</string>
     <string name="onboarding_skip_all">Пропустить всё</string>
     <string name="onboarding_next">Далее</string>
     <string name="onboarding_get_started">Начать</string>
+    <string name="onboarding_ram_too_low">У этого телефона %1$s ГБ памяти. Для ИИ на телефоне нужно не меньше 4 ГБ, поэтому на вопросы с очков отвечает облако: 10 бесплатных ответов в день.</string>
+    <string name="onboarding_optional_features_title">Дополнительные функции</string>
+    <string name="onboarding_optional_features_desc">AutoDiary, Auto Audio, Local Agent и Pro необязательны. Включите их в разделе «Плагины», когда захотите.</string>
+    <string name="onboarding_optional_features_details">Каждый плагин запрашивает только нужные разрешения и только при включении.</string>
+    <string name="onboarding_voice_details">Микрофон используется, когда вы задаёте вопрос, произносите слово активации или записываете встречу. Распознавание речи Apple превращает слова в текст. Разрешить можно и позже.</string>
 </resources>

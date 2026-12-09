@@ -19,19 +19,6 @@
     <string name="walking_aid_source_cloud">Cloud (Pro)</string>
     <string name="walking_aid_not_connected">Walking Aid: Brille nicht verbunden. Bitte verbinden Sie zuerst Ihre Brille.</string>
     <string name="walking_aid_meeting_active">Walking Aid: Meeting-Aufnahme ist aktiv. Stoppen Sie die Aufnahme, bevor Sie Walking Aid aktivieren.</string>
-    <string name="onboarding_glasses_connection_title">Brille verbinden</string>
-    <string name="onboarding_glasses_connection_desc">Erlauben Sie CyanBridge, Ihre Brille in der Nähe zu finden und zu verbinden.</string>
-    <string name="onboarding_glasses_connection_details">Die Bluetooth-Berechtigung wird nur zum Finden, Koppeln und Kommunizieren mit Ihrer Brille verwendet. Sie können jetzt ohne Erlaubnis fortfahren und sie später beim Verbinden eines Geräts erteilen.</string>
-    <string name="onboarding_optional_features_title">Optionale Funktionen, Ihre Wahl</string>
-    <string name="onboarding_optional_features_desc">AutoDiary, Auto Audio, Local Agent und Pro-Funktionen sind optional und werden unter Plugins eingerichtet.</string>
-    <string name="onboarding_optional_features_details">Verbinden Sie zuerst die Brille und entdecken Sie Plugins, wann Sie bereit sind. Jedes Plugin erklärt seine Funktion und fordert beim Aktivieren nur die benötigten Berechtigungen an. Sie können Funktionen jederzeit prüfen oder deaktivieren.</string>
-    <string name="onboarding_open_source_title">Offen entwickelt</string>
-    <string name="onboarding_open_source_desc">Prüfen Sie den Code, melden Sie Probleme und helfen Sie, CyanBridge für alle zu verbessern.</string>
-    <string name="onboarding_open_source_details">CyanBridge ist Open Source. Untersuchen Sie den Code, melden Sie Fehler oder Sicherheitsprobleme, schlagen Sie Verbesserungen vor oder tragen Sie über GitHub bei.</string>
-    <string name="onboarding_skip_all">Alle überspringen</string>
-    <string name="onboarding_back">Zurück</string>
-    <string name="onboarding_next">Weiter</string>
-    <string name="onboarding_get_started">Loslegen</string>
     <string name="meta_diagnostics_title">Meta-Ray-Ban-Diagnose</string>
     <string name="meta_diagnostics_description">CyanBridge sammelt den aktuellen Meta-DAT-Status, Fehler, Gerätedetails und gefilterte Logcat-Einträge, damit das Problem untersucht werden kann.</string>
     <string name="nav_transcriptions_recordings">Medien</string>
@@ -46,9 +33,6 @@
 
 
 
-    <string name="onboarding_local_model_title">Lokale KI auswählen</string>
-    <string name="onboarding_local_model_desc">Wählen Sie ein Startmodell. CyanBridge lädt es im Hintergrund herunter, während Sie die Einrichtung abschließen.</string>
-    <string name="onboarding_local_model_details">Die Generierungseinstellungen werden automatisch für das Modell ausgewählt und GPU-Beschleunigung wird bevorzugt. Später können Sie Modelle unter Lokale Modelle ändern oder importieren.</string>
     <string name="onboarding_accessibility_disclosure_title">Hinweis zum Zugriff auf Bedienungshilfen</string>
     <string name="onboarding_accessibility_disclosure_body">CyanBridge hat keinen eigenen Bedienungshilfen-Dienst. Bildschirmgedächtnis und der lokale Agent arbeiten über Tasker und AutoInput: Der Bedienungshilfen-Dienst von AutoInput liest Text und Struktur der Benutzeroberfläche der App auf Ihrem Bildschirm und lässt den lokalen Agenten in Ihrem Namen tippen, Text eingeben, scrollen und navigieren. Sie aktivieren die Bedienungshilfe von AutoInput selbst; CyanBridge schaltet sie nie ein. Bildschirminhalte für das Bildschirmgedächtnis werden lokal gespeichert. Wenn Sie den lokalen Agenten um etwas bitten, können aktuelle Bildschirminhalte vom ausgewählten KI-Anbieter verarbeitet werden, einschließlich eines Cloud-Anbieters, falls Sie einen solchen gewählt haben. Screenshots sind optional und standardmäßig aus. Sie schalten sie im Tasker-Profil „CyanBridge Local Agent“ ein; danach geht jeder Planungs-Screenshot an den ausgewählten Planer, auch an einen Cloud- oder Pro-Planer. Apps, die Sie in Tasker sperren, werden übersprungen. Sie können die Bedienungshilfe von AutoInput, das Bildschirmgedächtnis oder den lokalen Agenten jederzeit deaktivieren.</string>
     <string name="meta_pairing_title">Meta-Brille koppeln</string>

@@ -21,7 +21,7 @@ enum class UsagePurpose {
     /** The standard app. */
     STANDARD,
 
-    /** "Prefer not to say": the standard app, and nothing about the person is stored beyond that. */
+    /** "Prefer not to say" (asked before 2.6.1; still read): the standard app, nothing more stored about the person. */
     NOT_SAID;
 
     val needsVisionAssistance: Boolean get() = this == BLIND || this == LOW_VISION

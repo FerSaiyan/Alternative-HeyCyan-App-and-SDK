@@ -71,6 +71,8 @@
 	<string>CyanBridge lets you attach photos to chats.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>CyanBridge turns your spoken questions, and what the glasses microphone hears for captions and notes, into text.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

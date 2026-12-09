@@ -2,10 +2,8 @@
 <!-- Accessible mode (visually impaired and low-vision users). Short labels: TalkBack and VoiceOver read every word, so explanations live only in Help (a11y_help_*). -->
 <resources>
     <string name="a11y_purpose_title">How will you use CyanBridge?</string>
-    <string name="a11y_purpose_blind">I am visually impaired</string>
-    <string name="a11y_purpose_low_vision">I have low vision</string>
+    <string name="a11y_purpose_vision">I'm blind or have low vision</string>
     <string name="a11y_purpose_standard">I see well</string>
-    <string name="a11y_purpose_not_said">Prefer not to say</string>
     <string name="a11y_home_title">CyanBridge</string>
     <string name="a11y_status_connected">%1$s glasses connected.</string>
     <string name="a11y_status_battery">Battery %1$d percent.</string>

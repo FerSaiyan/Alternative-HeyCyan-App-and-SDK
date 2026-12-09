@@ -817,7 +817,7 @@ class Release261CheckTest {
                     click("Later")
                 }
                 texts.any { it == "What brought you to CyanBridge?" } -> { emit("overlay", "where" to where, "what" to "survey"); click("Skip") }
-                texts.any { it == "Gemini Live when you want it" } -> { emit("overlay", "where" to where, "what" to "live_tip"); click("Got it") }
+                texts.any { it == "Talk with Gemini Live" } -> { emit("overlay", "where" to where, "what" to "live_tip"); click("Got it") }
                 else -> return
             }
             SystemClock.sleep(800)

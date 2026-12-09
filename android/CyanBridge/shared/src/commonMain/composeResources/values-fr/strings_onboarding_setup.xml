@@ -1,14 +1,18 @@
 <resources>
     <string name="onboarding_glasses_connection_title">Connecter vos lunettes</string>
     <string name="onboarding_glasses_connection_desc">Autorisez CyanBridge à trouver et connecter vos lunettes à proximité.</string>
-    <string name="onboarding_glasses_connection_details">L'autorisation Bluetooth sert uniquement à détecter, associer et communiquer avec vos lunettes. Vous pouvez continuer sans l'autoriser maintenant et l'accorder plus tard lors de la connexion d'un appareil.</string>
+    <string name="onboarding_glasses_connection_details">Le Bluetooth sert uniquement à trouver vos lunettes et à communiquer avec elles. Vous pouvez aussi l'autoriser plus tard.</string>
     <string name="onboarding_local_model_title">Choisir votre IA sur l'appareil</string>
-    <string name="onboarding_local_model_desc">Choisissez un modèle de départ. CyanBridge le téléchargera en arrière-plan pendant que vous terminez la configuration.</string>
-    <string name="onboarding_local_model_details">Les paramètres de génération sont sélectionnés automatiquement pour le modèle et l'accélération GPU est privilégiée. Vous pourrez modifier ou importer des modèles plus tard dans Modèles locaux.</string>
+    <string name="onboarding_local_model_desc">Choisissez un modèle. Il se télécharge en arrière-plan pendant que vous terminez la configuration. Ses réponses sont gratuites et illimitées ; en attendant, vous avez 10 réponses gratuites dans le cloud par jour.</string>
     <string name="onboarding_open_source_title">Développé ouvertement</string>
-    <string name="onboarding_open_source_desc">Consultez le code, signalez les problèmes et aidez à améliorer CyanBridge pour tous.</string>
-    <string name="onboarding_open_source_details">CyanBridge est open source. Consultez le code pour comprendre son comportement, signalez les bugs ou problèmes de sécurité, proposez des améliorations ou contribuez via GitHub.</string>
+    <string name="onboarding_open_source_desc">Tout est prêt. Connectez vos lunettes et explorez.</string>
+    <string name="onboarding_open_source_details">CyanBridge est open source. Vous pouvez lire le code, signaler des problèmes ou contribuer sur GitHub.</string>
     <string name="onboarding_skip_all">Tout ignorer</string>
     <string name="onboarding_next">Suivant</string>
     <string name="onboarding_get_started">Commencer</string>
+    <string name="onboarding_ram_too_low">Ce téléphone a %1$s Go de mémoire. L'IA sur le téléphone demande au moins 4 Go : les questions des lunettes sont donc traitées dans le cloud, avec 10 réponses gratuites par jour.</string>
+    <string name="onboarding_optional_features_title">Fonctions facultatives</string>
+    <string name="onboarding_optional_features_desc">AutoDiary, Auto Audio, Local Agent et Pro sont facultatifs. Activez-les dans Plugins quand vous voulez.</string>
+    <string name="onboarding_optional_features_details">Chaque plugin ne demande que les autorisations nécessaires, au moment où vous l'activez.</string>
+    <string name="onboarding_voice_details">Le micro sert quand vous posez une question, dites le mot d'activation ou enregistrez une réunion. La reconnaissance vocale d'Apple transforme vos paroles en texte. Vous pouvez aussi l'autoriser plus tard.</string>
 </resources>

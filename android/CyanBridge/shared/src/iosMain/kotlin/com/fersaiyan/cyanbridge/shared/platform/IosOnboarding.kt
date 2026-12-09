@@ -14,7 +14,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import com.fersaiyan.cyanbridge.shared.format.formatFixed
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import com.fersaiyan.cyanbridge.shared.icons.AppIcon
 import com.fersaiyan.cyanbridge.shared.ui.SystemBackHandler
@@ -27,6 +26,9 @@ import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingScreen
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingStep
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.UsagePurposeScreen
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.WelcomeScreen
+import com.fersaiyan.cyanbridge.shared.ui.onboarding.onboardingLabels
+import com.fersaiyan.cyanbridge.shared.ui.onboarding.onboardingRamTexts
+import com.fersaiyan.cyanbridge.shared.ui.onboarding.onboardingStepTexts
 import com.fersaiyan.cyanbridge.shared.voiceprofile.IosVoiceEnrollmentScreen
 import com.fersaiyan.cyanbridge.shared.voiceprofile.IosVoiceProfile
 import kotlinx.coroutines.launch
@@ -182,7 +184,6 @@ private fun IosOnboardingStep(flow: OnboardingFlowViewModel, screen: OnboardingS
     val step = screen.step
     val isModelStep = step == OnboardingStep.LOCAL_MODEL
     val ramGb = IosDeviceCapability.ramGb
-    val ramLabel = formatFixed(ramGb, 1)
     val settingsLabel = stringResource(Res.string.onboarding_open_ios_settings)
     val permissionCards = when (step) {
         OnboardingStep.GLASSES_CONNECTION -> listOf(
@@ -229,34 +230,15 @@ private fun IosOnboardingStep(flow: OnboardingFlowViewModel, screen: OnboardingS
     } else {
         emptyList()
     }
-    val lowMemory = isModelStep && ramGb < 6.0
     val isLast = screen.index == screen.count - 1
 
+    val texts = onboardingStepTexts(step)
+    val labels = onboardingLabels()
+    val ram = onboardingRamTexts(ramGb)
     FeatureOnboardingScreen(
-        title = stringResource(
-            when (step) {
-                OnboardingStep.GLASSES_CONNECTION -> Res.string.onboarding_glasses_connection_title
-                OnboardingStep.LOCAL_MODEL -> Res.string.onboarding_local_model_title
-                OnboardingStep.VOICE_QUESTIONS -> Res.string.onboarding_voice_title
-                else -> Res.string.onboarding_open_source_title
-            },
-        ),
-        description = stringResource(
-            when (step) {
-                OnboardingStep.GLASSES_CONNECTION -> Res.string.onboarding_glasses_connection_desc
-                OnboardingStep.LOCAL_MODEL -> Res.string.onboarding_local_model_desc
-                OnboardingStep.VOICE_QUESTIONS -> Res.string.onboarding_voice_desc
-                else -> Res.string.onboarding_open_source_desc
-            },
-        ),
-        details = stringResource(
-            when (step) {
-                OnboardingStep.GLASSES_CONNECTION -> Res.string.onboarding_glasses_connection_details
-                OnboardingStep.LOCAL_MODEL -> Res.string.onboarding_local_model_details
-                OnboardingStep.VOICE_QUESTIONS -> Res.string.onboarding_voice_details
-                else -> Res.string.onboarding_open_source_details
-            },
-        ),
+        title = texts.title,
+        description = texts.description,
+        details = texts.details,
         showGlassesConnectionPermission = false,
         glassesConnectionPermissionGranted = bluetooth == IosPermissionState.ALLOWED,
         showStoragePermission = false,
@@ -264,8 +246,8 @@ private fun IosOnboardingStep(flow: OnboardingFlowViewModel, screen: OnboardingS
         showOpenSourceContribution = step == OnboardingStep.FINISH,
         choices = choices,
         selectedChoiceId = flow.selectedModelId,
-        backLabel = stringResource(if (screen.index == 0) Res.string.onboarding_skip_all else Res.string.onboarding_back),
-        nextLabel = stringResource(if (isLast) Res.string.onboarding_get_started else Res.string.onboarding_next),
+        backLabel = if (screen.index == 0) labels.skipAll else labels.back,
+        nextLabel = if (isLast) labels.getStarted else labels.next,
         stepIndex = screen.index,
         hero = when (step) {
             OnboardingStep.GLASSES_CONNECTION -> RadarScene
@@ -275,19 +257,16 @@ private fun IosOnboardingStep(flow: OnboardingFlowViewModel, screen: OnboardingS
             else -> DoneScene
         },
         stepCount = screen.count,
-        deviceCapabilitySummary = if (isModelStep) stringResource(Res.string.onboarding_device_ram, ramLabel) else null,
-        lowMemoryWarningTitle = if (lowMemory) stringResource(Res.string.onboarding_ram_warning_title) else null,
-        lowMemoryWarning = if (lowMemory) {
-            stringResource(if (ramGb < 4.0) Res.string.onboarding_ram_too_low else Res.string.onboarding_ram_limited, ramLabel)
-        } else {
-            null
-        },
+        // Gemma 4 E2B runs from 4 GB: only phones below that get a warning (as on Android).
+        deviceCapabilitySummary = if (isModelStep) ram.summary else null,
+        lowMemoryWarningTitle = if (isModelStep) ram.warningTitle else null,
+        lowMemoryWarning = if (isModelStep) ram.warning else null,
         showBluetoothSkipWarning = flow.showBluetoothSkipWarning,
-        bluetoothSkipWarningTitle = stringResource(Res.string.onboarding_bluetooth_skip_title),
-        bluetoothSkipWarningBody = stringResource(Res.string.onboarding_bluetooth_skip_body),
-        bluetoothSkipConfirmLabel = stringResource(Res.string.onboarding_bluetooth_skip_confirm),
-        bluetoothSkipCancelLabel = stringResource(Res.string.onboarding_bluetooth_skip_cancel),
-        findGlassesLabel = stringResource(Res.string.onboarding_find_glasses),
+        bluetoothSkipWarningTitle = labels.bluetoothSkipTitle,
+        bluetoothSkipWarningBody = labels.bluetoothSkipBody,
+        bluetoothSkipConfirmLabel = labels.bluetoothSkipConfirm,
+        bluetoothSkipCancelLabel = labels.bluetoothSkipCancel,
+        findGlassesLabel = labels.findGlasses,
         permissionCards = permissionCards,
         showFindGlassesButton = step == OnboardingStep.GLASSES_CONNECTION && bluetooth == IosPermissionState.ALLOWED,
         icon = if (step == OnboardingStep.VOICE_QUESTIONS) AppIcon.Microphone else null,

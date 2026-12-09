@@ -1,14 +1,18 @@
 <resources>
     <string name="onboarding_glasses_connection_title">连接眼镜</string>
     <string name="onboarding_glasses_connection_desc">允许 CyanBridge 查找并连接附近的眼镜。</string>
-    <string name="onboarding_glasses_connection_details">蓝牙权限仅用于发现、配对和与眼镜通信。您可以现在不允许，稍后连接设备时再授予权限。</string>
+    <string name="onboarding_glasses_connection_details">蓝牙仅用于查找眼镜并与其通信。您也可以稍后再允许。</string>
     <string name="onboarding_local_model_title">选择设备端 AI</string>
-    <string name="onboarding_local_model_desc">选择一个入门模型。CyanBridge 会在您完成设置期间于后台下载该模型。</string>
-    <string name="onboarding_local_model_details">系统会根据模型自动选择生成设置，并优先使用 GPU 加速。以后可以在“本地模型”中更改或导入模型。</string>
+    <string name="onboarding_local_model_desc">选择一个模型。它会在您完成设置时在后台下载。它的回答免费且不限次数；准备好之前，您每天有 10 次免费云端回答。</string>
     <string name="onboarding_open_source_title">坚持开源</string>
-    <string name="onboarding_open_source_desc">查看代码、报告问题并帮助改进 CyanBridge。</string>
-    <string name="onboarding_open_source_details">CyanBridge 是开源项目。您可以查看代码了解行为，报告错误或安全问题，提出改进建议，或通过 GitHub 贡献代码。</string>
+    <string name="onboarding_open_source_desc">一切就绪。连接您的眼镜，开始探索吧。</string>
+    <string name="onboarding_open_source_details">CyanBridge 是开源项目。您可以在 GitHub 上阅读代码、报告问题或参与贡献。</string>
     <string name="onboarding_skip_all">全部跳过</string>
     <string name="onboarding_next">下一步</string>
     <string name="onboarding_get_started">开始使用</string>
+    <string name="onboarding_ram_too_low">此手机有 %1$s GB 内存。手机端 AI 至少需要 4 GB，因此眼镜提问由云端回答，每天可免费回答 10 次。</string>
+    <string name="onboarding_optional_features_title">可选功能</string>
+    <string name="onboarding_optional_features_desc">AutoDiary、Auto Audio、Local Agent 和 Pro 都是可选的。需要时可在插件中开启。</string>
+    <string name="onboarding_optional_features_details">每个插件只在开启时请求所需的权限。</string>
+    <string name="onboarding_voice_details">当您提问、说出唤醒词或录制会议时会使用麦克风。Apple 语音识别会把您的话转成文字。您也可以稍后再允许。</string>
 </resources>
