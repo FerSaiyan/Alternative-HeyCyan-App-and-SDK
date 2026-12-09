@@ -1,6 +1,9 @@
 package com.fersaiyan.cyanbridge.shared.ble
 
 import com.fersaiyan.cyanbridge.shared.devices.memomind.GmCodec
+import com.fersaiyan.cyanbridge.shared.generated.resources.Res
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_memomind_session_refused
+import org.jetbrains.compose.resources.getString
 import com.fersaiyan.cyanbridge.shared.devices.memomind.MemoMindRecordingLink
 import com.fersaiyan.cyanbridge.shared.devices.memomind.MemoMindTransport
 import com.fersaiyan.cyanbridge.shared.platform.PlatformLogger
@@ -77,7 +80,7 @@ class IosMemoMindAccessoryTransport(
     }
 
     /** Opens the command session on [target]; throws when iOS refuses it (for example another app holds it). */
-    fun open(target: EAAccessory) {
+    suspend fun open(target: EAAccessory) {
         close()
         val stream = AccessoryStream(target, COMMAND_PROTOCOL, onCommandBytes, onClosed = {
             command = null
@@ -119,8 +122,8 @@ class IosMemoMindAccessoryTransport(
 
         val isOpen: Boolean get() = session != null
 
-        fun open() {
-            val refused = "iOS did not open the MemoMind $protocol session (is the official MemoMind app using it?)"
+        suspend fun open() {
+            val refused = getString(Res.string.i18n_ios_memomind_session_refused, protocol)
             val opened = runCatching { EASession(accessory = accessory, forProtocol = protocol) }.getOrNull() ?: error(refused)
             val input: NSStream = opened.inputStream ?: error(refused)
             val output: NSStream = opened.outputStream ?: error(refused)

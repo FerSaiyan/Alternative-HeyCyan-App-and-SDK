@@ -34,6 +34,10 @@ import platform.AVFAudio.AVSpeechUtterance
 import platform.UIKit.UIApplication
 import platform.UIKit.UIBackgroundTaskInvalid
 import platform.darwin.NSObject
+import com.fersaiyan.cyanbridge.shared.generated.resources.Res
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_live_account_check_failed
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_live_stopped
+import org.jetbrains.compose.resources.getString
 
 /** What the next [IosGeminiLive.start] uses. */
 data class IosLiveOptions(
@@ -115,6 +119,9 @@ object IosGeminiLive {
     private var backgroundTask: ULong = UIBackgroundTaskInvalid
     private val speaker = IosLiveSpeaker()
 
+    /** The Stop button's detail line in the app language, resolved at [start] (Stop itself must not wait). */
+    @Volatile private var stoppedDetail: String? = null
+
     /**
      * Starts Live (call on the main thread). [imageProvider] asks the glasses for an AI photo (true
      * when they accepted); the photo itself must come back through [offerGlassesPhoto]. Null: no
@@ -148,6 +155,7 @@ object IosGeminiLive {
             return true
         }
         sessionOpen = true
+        mainScope.launch { stoppedDetail = getString(Res.string.i18n_ios_live_stopped) }
         val glasses = deviceClass ?: DeviceClass.HEY_CYAN
         // The Live images choice (Glasses ▸ Live images, or accessible Settings ▸ Live mode), as on Android 2.6.0.
         val current = options.copy(vision = LiveVisionChoice.settings(LiveVisionChoice.stored(glasses)))
@@ -187,7 +195,7 @@ object IosGeminiLive {
     /** Ends the session (the UI's Stop button). */
     fun stop() {
         PlatformLogger.i(TAG, "Stop requested app=${appStateName()}")
-        engine?.stop("Stopped")
+        engine?.let { running -> stoppedDetail?.let(running::stop) ?: running.stop() }
     }
 
     /**
@@ -306,7 +314,7 @@ object IosGeminiLive {
         val stored = IosProAccountPlatform.apiToken()
         if (stored.isBlank()) return LiveAccount("", "none")
         val account = IosProAccountPlatform.client.fetchAccount()
-            .getOrElse { throw IllegalStateException("Could not check the CyanBridge account: ${it.message}") }
+            .getOrElse { throw IllegalStateException(getString(Res.string.i18n_ios_live_account_check_failed, "${it.message}")) }
         PlatformLogger.i(TAG, "Live account plan=${account.plan} status=${account.subscriptionStatus}")
         return LiveAccount(account.apiToken.ifBlank { stored }, account.plan)
     }

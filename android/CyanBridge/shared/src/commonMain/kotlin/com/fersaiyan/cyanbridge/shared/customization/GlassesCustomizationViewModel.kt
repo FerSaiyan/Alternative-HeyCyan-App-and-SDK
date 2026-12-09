@@ -3,6 +3,7 @@ package com.fersaiyan.cyanbridge.shared.customization
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fersaiyan.cyanbridge.shared.billing.subscriptionGateCopy
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import com.fersaiyan.cyanbridge.shared.viewmodel.DialogButton
 import com.fersaiyan.cyanbridge.shared.viewmodel.ScreenDialog
 import com.fersaiyan.cyanbridge.shared.viewmodel.ScreenEffect
@@ -10,6 +11,7 @@ import com.fersaiyan.cyanbridge.shared.viewmodel.ScreenEffects
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +21,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 
 enum class CustomizationPhase { IDLE, LOCKED, LOADING, NO_GLASSES, UNSUPPORTED, DISABLED, READY }
 
@@ -184,7 +188,8 @@ class GlassesCustomizationViewModel(
             } catch (error: CustomizationApiError) {
                 handleApiError(error)
             } catch (error: Throwable) {
-                _state.update { it.copy(phase = CustomizationPhase.IDLE, statusText = "Could not load customization: ${error.message ?: "unknown error"}") }
+                val text = getString(Res.string.i18n_custom_could_not_load, error.message ?: getString(Res.string.i18n_pro_unknown_error))
+                _state.update { it.copy(phase = CustomizationPhase.IDLE, statusText = text) }
             }
         }
     }
@@ -212,8 +217,8 @@ class GlassesCustomizationViewModel(
             null
         }
         val status = when {
-            phase == CustomizationPhase.LOCKED -> "The server reports that your plan does not include glasses customization."
-            !cfg.eligible && cfg.ineligibleReason == "verified_email_required" -> "Verify your account email (Account card) before sending a customization."
+            phase == CustomizationPhase.LOCKED -> getString(Res.string.i18n_custom_plan_excludes_customization)
+            !cfg.eligible && cfg.ineligibleReason == "verified_email_required" -> getString(Res.string.i18n_custom_verify_email_before_sending)
             phase == CustomizationPhase.DISABLED -> CustomizationJson.SERVICE_NOT_OPEN
             phase == CustomizationPhase.UNSUPPORTED -> "We do not have the base firmware of these glasses yet (${found.label}). Update them to the latest official firmware and try again."
             else -> "Choose what to change, then send it. We build and test the firmware and email it to you."
@@ -258,7 +263,7 @@ class GlassesCustomizationViewModel(
         viewModelScope.launch {
             val result = runCatching { withContext(io) { platform.readDocument(ref) } }
             val doc = result.getOrElse { error ->
-                setToneError(slotId, "Could not read the file: ${error.message}")
+                setToneError(slotId, getString(Res.string.i18n_custom_could_not_read_file, error.message.toString()))
                 return@launch
             }
             val contentType = toneContentType(doc)
@@ -266,9 +271,9 @@ class GlassesCustomizationViewModel(
             // capacity of the encoded tone: the worker encodes and shortens the sound to fit it.
             val limit = cfg.toneMaxBytes
             val error = when {
-                contentType == null -> "Use a WAV, MP3, OGG, AAC, M4A or FLAC file."
-                doc.bytes.size > limit -> "The file is too large (max ${sizeLabel(limit)})."
-                doc.bytes.isEmpty() -> "The file is empty."
+                contentType == null -> getString(Res.string.i18n_custom_tone_format)
+                doc.bytes.size > limit -> getString(Res.string.i18n_custom_file_too_large_max, sizeLabel(limit))
+                doc.bytes.isEmpty() -> getString(Res.string.i18n_custom_file_empty)
                 else -> null
             }
             if (error != null) {
@@ -337,7 +342,9 @@ class GlassesCustomizationViewModel(
         if (!current.canRecord || found == null) return
         val phrase = current.wakePhrase.trim()
         if (phrase.isEmpty()) {
-            effects.toast("Type the wake phrase first.")
+            viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                effects.toast(getString(Res.string.i18n_custom_type_wake_phrase_first))
+            }
             return
         }
         val stop = CompletableDeferred<Unit>()
@@ -356,7 +363,11 @@ class GlassesCustomizationViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
-                _state.update { it.copy(recordingHint = "Recording failed: ${error.message ?: "no audio from the glasses"}") }
+                val hint = getString(
+                    Res.string.i18n_custom_recording_failed,
+                    error.message ?: getString(Res.string.i18n_custom_no_audio_from_glasses),
+                )
+                _state.update { it.copy(recordingHint = hint) }
             } finally {
                 stopSignal = null
                 _state.update { it.copy(recording = false, level = 0f) }
@@ -364,15 +375,15 @@ class GlassesCustomizationViewModel(
         }
     }
 
-    private fun acceptTake(raw: ByteArray) {
+    private suspend fun acceptTake(raw: ByteArray) {
         val cfg = config
         val maxBytes = ((cfg?.sampleMaxMs ?: 10_000L) * WakeSampleAudio.BYTES_PER_MS).toInt()
         val pcm = WakeSampleAudio.trimHead(raw).let { if (it.size > maxBytes) it.copyOf(maxBytes) else it }
         val duration = WakeSampleAudio.durationMs(pcm)
         val peak = WakeSampleAudio.peakDbfs(pcm)
         val hint = when {
-            duration < (cfg?.sampleMinMs ?: 300L) + 200L -> "That take was too short. Hold Record a little longer and try again."
-            peak < QUIET_DBFS -> "The glasses heard almost nothing. Speak a little louder and try again."
+            duration < (cfg?.sampleMinMs ?: 300L) + 200L -> getString(Res.string.i18n_custom_take_too_short)
+            peak < QUIET_DBFS -> getString(Res.string.i18n_custom_take_too_quiet)
             else -> null
         }
         if (hint != null) {
@@ -423,22 +434,26 @@ class GlassesCustomizationViewModel(
         if (!s.canSubmit || found == null || cfg == null) {
             if (s.capturesCue && !CountryNames.isValid(s.attestedCountry)) effects.toast(COUNTRY_MISSING)
             else if (s.capturesCue && !s.accessibilityAttested) effects.toast(ATTESTATION_MISSING)
-            else if (!s.consentChecked) effects.toast("Accept the consent first.")
+            else if (!s.consentChecked) {
+                viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    effects.toast(getString(Res.string.i18n_custom_accept_consent_first))
+                }
+            }
             return
         }
         val country = s.attestedCountry.trim()
         val phrase = s.wakePhrase.trim().replace(Regex("\\s+"), " ")
         val wantsWake = phrase.isNotEmpty()
         val problem = when {
-            wantsWake && !s.wakeSupported -> "These glasses do not support a custom wake word yet."
-            wantsWake && takes.size < s.sampleMin -> "Record at least ${s.sampleMin} samples of the wake phrase (${takes.size} so far)."
-            wantsWake && takes.size > s.sampleMax -> "Keep at most ${s.sampleMax} samples."
+            wantsWake && !s.wakeSupported -> UiText(Res.string.i18n_custom_wake_word_unsupported)
+            wantsWake && takes.size < s.sampleMin -> UiText(Res.string.i18n_custom_record_at_least_samples, s.sampleMin, takes.size)
+            wantsWake && takes.size > s.sampleMax -> UiText(Res.string.i18n_custom_keep_at_most_samples, s.sampleMax)
             wantsWake -> validatePhrase(phrase, cfg.wakeLanguages.firstOrNull { it.code == s.wakeLanguage })
-            takes.isNotEmpty() -> "Type the wake phrase you recorded, or delete the samples."
+            takes.isNotEmpty() -> UiText(Res.string.i18n_custom_type_recorded_phrase)
             else -> null
-        } ?: if (!wantsWake && toneRefs.isEmpty() && !s.disableLed && !s.muteShutter) "Choose at least one change." else null
+        } ?: if (!wantsWake && toneRefs.isEmpty() && !s.disableLed && !s.muteShutter) UiText(Res.string.i18n_custom_choose_one_change) else null
         if (problem != null) {
-            _state.update { it.copy(progress = problem) }
+            progress(problem.res, *problem.args)
             return
         }
         // The build is tied to this unit's classic Bluetooth address; without it nothing is sent.
@@ -498,21 +513,21 @@ class GlassesCustomizationViewModel(
             } catch (error: UploadTooLarge) {
                 progress(error.message)
             } catch (error: Throwable) {
-                progress("Sending failed: ${error.message ?: "unknown error"}. Try again.")
+                progress(getString(Res.string.i18n_custom_sending_failed, error.message ?: getString(Res.string.i18n_pro_unknown_error)))
             } finally {
                 _state.update { it.copy(busy = false) }
             }
         }
     }
 
-    private fun validatePhrase(phrase: String, language: WakeLanguage?): String? {
-        val rule = language ?: return "Choose the wake phrase language."
+    private fun validatePhrase(phrase: String, language: WakeLanguage?): UiText? {
+        val rule = language ?: return UiText(Res.string.i18n_custom_choose_wake_language)
         val letters = phrase.count { it.isLetter() }
         return when {
-            phrase.any { it.isDigit() } -> "Spell numbers out in the wake phrase."
-            phrase.length > rule.maxChars -> "Use at most ${rule.maxChars} characters."
-            phrase.split(' ').size > rule.maxWords -> "Use at most ${rule.maxWords} words."
-            letters < rule.minLetters -> "Use at least ${rule.minLetters} letters."
+            phrase.any { it.isDigit() } -> UiText(Res.string.i18n_custom_spell_numbers_out)
+            phrase.length > rule.maxChars -> UiText(Res.string.i18n_custom_at_most_characters, rule.maxChars)
+            phrase.split(' ').size > rule.maxWords -> UiText(Res.string.i18n_custom_at_most_words, rule.maxWords)
+            letters < rule.minLetters -> UiText(Res.string.i18n_custom_at_least_letters, rule.minLetters)
             else -> null
         }
     }
@@ -544,7 +559,7 @@ class GlassesCustomizationViewModel(
             takes.forEachIndexed { i, pcm ->
                 val wav = WakeSampleAudio.toWav(pcm)
                 if (wav.size > cfg.sampleMaxBytes) {
-                    throw UploadTooLarge("Sample ${i + 1} is too large to send (max ${sizeLabel(cfg.sampleMaxBytes)}). Delete it and record it again.")
+                    throw UploadTooLarge(getString(Res.string.i18n_custom_sample_too_large, i + 1, sizeLabel(cfg.sampleMaxBytes)))
                 }
                 uploads += CustomizationUpload("wake_sample", wakeSlot(i + 1), "audio/wav", wav, platform.sha256Hex(wav), WakeSampleAudio.durationMs(pcm))
             }
@@ -554,16 +569,13 @@ class GlassesCustomizationViewModel(
             val bytes = platform.readDocument(ref).bytes
             if (bytes.size > cfg.toneMaxBytes) {
                 val label = cfg.toneSlots.firstOrNull { it.id == slot }?.label ?: CustomizationJson.slotLabel(slot)
-                throw UploadTooLarge("The file for “$label” is too large (max ${sizeLabel(cfg.toneMaxBytes)}). Choose a smaller file.")
+                throw UploadTooLarge(getString(Res.string.i18n_custom_tone_file_too_large, label, sizeLabel(cfg.toneMaxBytes)))
             }
             uploads += CustomizationUpload("tone", slot, contentType ?: "audio/wav", bytes, platform.sha256Hex(bytes))
         }
         val total = uploads.sumOf { it.bytes.size.toLong() }
         if (total > cfg.jobMaxBytes) {
-            throw UploadTooLarge(
-                "Your recordings and files add up to ${sizeLabel(total)}, more than the ${sizeLabel(cfg.jobMaxBytes)} one request can send. " +
-                    "Use shorter tone files.",
-            )
+            throw UploadTooLarge(getString(Res.string.i18n_custom_job_too_large, sizeLabel(total), sizeLabel(cfg.jobMaxBytes)))
         }
         return uploads
     }
@@ -601,22 +613,24 @@ class GlassesCustomizationViewModel(
     }
 
     override fun cancelJob(id: String) {
-        effects.send(
-            ScreenDialog(
-                title = "Cancel this build?",
-                message = "Your recordings and tone files for it are deleted.",
-                positive = DialogButton("Cancel build") {
-                    viewModelScope.launch {
-                        runCatching {
-                            call("DELETE", "/api/customization/jobs/$id")
-                            if (draftJobId == id) draftJobId = null
-                            refreshJobs()
-                        }.onFailure { effects.toast("Could not cancel: ${it.message}") }
-                    }
-                },
-                negative = DialogButton("Keep"),
-            ),
-        )
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            effects.send(
+                ScreenDialog(
+                    title = getString(Res.string.i18n_custom_cancel_build_title),
+                    message = getString(Res.string.i18n_custom_cancel_build_message),
+                    positive = DialogButton(getString(Res.string.i18n_custom_cancel_build_confirm)) {
+                        viewModelScope.launch {
+                            runCatching {
+                                call("DELETE", "/api/customization/jobs/$id")
+                                if (draftJobId == id) draftJobId = null
+                                refreshJobs()
+                            }.onFailure { effects.toast(getString(Res.string.i18n_custom_could_not_cancel, it.message.toString())) }
+                        }
+                    },
+                    negative = DialogButton(getString(Res.string.i18n_custom_keep)),
+                ),
+            )
+        }
     }
 
     private fun startPolling() {
@@ -635,14 +649,16 @@ class GlassesCustomizationViewModel(
 
     override fun installFirmware() {
         if (_state.value.installing) return
-        effects.send(
-            ScreenDialog(
-                title = "Install custom firmware",
-                message = "Pick the firmware file from the email we sent you. Keep the glasses charged, close to the phone and connected until the update finishes.",
-                positive = DialogButton("Choose file") { effects.send(PickCustomFirmware) },
-                negative = DialogButton("Not now"),
-            ),
-        )
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            effects.send(
+                ScreenDialog(
+                    title = getString(Res.string.i18n_custom_install_title),
+                    message = getString(Res.string.i18n_custom_install_message),
+                    positive = DialogButton(getString(Res.string.i18n_custom_choose_file)) { effects.send(PickCustomFirmware) },
+                    negative = DialogButton(getString(Res.string.i18n_custom_not_now)),
+                ),
+            )
+        }
     }
 
     /** The bundle picked first, waiting for its Wi-Fi `.swu` (HeyCyan LED-off and other Wi-Fi changes). */
@@ -657,7 +673,10 @@ class GlassesCustomizationViewModel(
     fun onWifiFirmwarePicked(ref: String?) {
         val bundle = bundleAwaitingWifi ?: return
         if (ref == null) {
-            _state.update { it.copy(installStatus = "Install not started: the Wi-Fi firmware file (.swu) is needed too.") }
+            viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                val status = getString(Res.string.i18n_custom_install_needs_wifi_file)
+                _state.update { it.copy(installStatus = status) }
+            }
             return
         }
         bundleAwaitingWifi = null
@@ -668,7 +687,8 @@ class GlassesCustomizationViewModel(
         viewModelScope.launch {
             val found = glasses ?: (withContext(io) { platform.detectGlasses() } as? GlassesDetection.Found)?.glasses?.also { glasses = it }
             if (found == null) {
-                _state.update { it.copy(installStatus = "Connect your glasses first.") }
+                val status = getString(Res.string.i18n_custom_connect_glasses_first)
+                _state.update { it.copy(installStatus = status) }
                 return@launch
             }
             _state.update { it.copy(installing = true, installStatus = "Checking the firmware file…") }
@@ -691,7 +711,8 @@ class GlassesCustomizationViewModel(
                     ),
                 )
             } catch (error: Throwable) {
-                _state.update { it.copy(installStatus = "Install failed: ${error.message ?: "unknown error"}") }
+                val status = getString(Res.string.i18n_custom_install_failed, error.message ?: getString(Res.string.i18n_pro_unknown_error))
+                _state.update { it.copy(installStatus = status) }
             } finally {
                 _state.update { it.copy(installing = false) }
             }
@@ -707,6 +728,14 @@ class GlassesCustomizationViewModel(
     }
 
     private fun progress(text: String) = _state.update { it.copy(progress = text) }
+
+    /** Shows a string resource as the progress line (read right away unless reading it suspends). */
+    private fun progress(text: StringResource, vararg args: Any) {
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { progress(getString(text, *args)) }
+    }
+
+    /** A message as a string resource and its format arguments. */
+    private class UiText(val res: StringResource, vararg val args: Any)
 
     private fun handleApiError(error: CustomizationApiError) {
         when (error.code) {
@@ -724,21 +753,28 @@ class GlassesCustomizationViewModel(
                     ),
                 )
             }
-            "verified_email_required" -> progress("Verify your account email (Account card) first.")
-            "active_job_exists" -> progress("You already have a build in progress. Wait for it, or cancel it in the list below.")
+            "verified_email_required" -> progress(Res.string.i18n_custom_verify_email_first)
+            "active_job_exists" -> progress(Res.string.i18n_custom_build_in_progress)
             "customization_consent_required" -> {
-                _state.update { it.copy(consentChecked = false, progress = "The consent text changed. Read it again and accept it.") }
+                _state.update { it.copy(consentChecked = false) }
+                progress(Res.string.i18n_custom_consent_changed)
                 glasses?.let { found -> viewModelScope.launch { runCatching { loadConfig(found) } } }
             }
             "customization_disabled" -> progress(CustomizationJson.SERVICE_NOT_OPEN)
-                        "asset_too_large" -> progress("A file is too large for the server${error.maxBytes?.let { " (max ${sizeLabel(it)})" }.orEmpty()}. Choose a smaller file.")
-            "job_upload_limit" -> progress(
-                "Your recordings and files are over the server's limit for one request${error.maxBytes?.let { " (${sizeLabel(it)})" }.orEmpty()}. Use shorter tone files.",
-            )
-            "sha256_mismatch" -> progress("A file was damaged while sending. Send the customization again.")
+            "asset_too_large" -> {
+                val max = error.maxBytes
+                if (max != null) progress(Res.string.i18n_custom_server_file_too_large_max, sizeLabel(max))
+                else progress(Res.string.i18n_custom_server_file_too_large)
+            }
+            "job_upload_limit" -> {
+                val max = error.maxBytes
+                if (max != null) progress(Res.string.i18n_custom_server_job_limit_size, sizeLabel(max))
+                else progress(Res.string.i18n_custom_server_job_limit)
+            }
+            "sha256_mismatch" -> progress(Res.string.i18n_custom_file_damaged)
             "job_not_found", "invalid_job_status", "no_uploads_expected" -> {
                 draftJobId = null
-                progress("This build request can no longer take files. Send the customization again.")
+                progress(Res.string.i18n_custom_build_request_closed)
             }
             "unit_mac_required", "unit_mac_invalid" -> {
                 draftJobId = null
@@ -747,8 +783,8 @@ class GlassesCustomizationViewModel(
             "accessibility_attestation_required" -> {
                 _state.update { it.copy(accessibilityAttested = false, progress = ATTESTATION_MISSING) }
             }
-            "rate_limited" -> progress("You reached today's limit of build requests. Try again tomorrow.")
-            "missing_token", "invalid_token" -> progress("Sign in to your CyanBridge account first.")
+            "rate_limited" -> progress(Res.string.i18n_custom_rate_limited)
+            "missing_token", "invalid_token" -> progress(Res.string.i18n_custom_sign_in_first)
             else -> progress("${error.message} (${error.code})")
         }
         if (_state.value.phase == CustomizationPhase.LOADING) {

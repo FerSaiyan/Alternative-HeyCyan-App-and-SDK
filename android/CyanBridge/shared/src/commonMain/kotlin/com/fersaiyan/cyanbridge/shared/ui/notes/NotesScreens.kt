@@ -40,6 +40,19 @@ import com.fersaiyan.cyanbridge.shared.generated.resources.notes_editor_help
 import com.fersaiyan.cyanbridge.shared.generated.resources.notes_save
 import com.fersaiyan.cyanbridge.shared.generated.resources.notes_tags
 import com.fersaiyan.cyanbridge.shared.generated.resources.notes_title
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_notes_saving
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_notes_placeholder_bold
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_notes_placeholder_italic
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_notes_placeholder_code
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_notes_placeholder_link
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_notes_placeholder_wiki
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_notes_tool_list
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_notes_tool_task
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_notes_tool_bold
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_notes_tool_italic
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_notes_tool_code
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_notes_tool_quote
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_notes_tool_link
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.jetbrains.compose.resources.stringResource
 
@@ -83,7 +96,7 @@ fun MarkdownNoteEditorScreen(
                         modifier = Modifier.heightIn(min = 48.dp),
                         shapes = ButtonDefaults.shapes(),
                     ) {
-                        Text(if (isSaving) "Saving..." else stringResource(Res.string.notes_save))
+                        Text(if (isSaving) stringResource(Res.string.i18n_notes_saving) else stringResource(Res.string.notes_save))
                     }
                 },
             )
@@ -170,17 +183,22 @@ private fun MarkdownToolbar(
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        val boldPlaceholder = stringResource(Res.string.i18n_notes_placeholder_bold)
+        val italicPlaceholder = stringResource(Res.string.i18n_notes_placeholder_italic)
+        val codePlaceholder = stringResource(Res.string.i18n_notes_placeholder_code)
+        val linkPlaceholder = stringResource(Res.string.i18n_notes_placeholder_link)
+        val wikiPlaceholder = stringResource(Res.string.i18n_notes_placeholder_wiki)
         EditorToolButton("H1", enabled) { onValueChange(MarkdownEditorActions.prefixCurrentLine(value, "# ")) }
-        EditorToolButton("List", enabled) { onValueChange(MarkdownEditorActions.prefixCurrentLine(value, "- ")) }
-        EditorToolButton("Task", enabled) { onValueChange(MarkdownEditorActions.prefixCurrentLine(value, "- [ ] ")) }
+        EditorToolButton(stringResource(Res.string.i18n_notes_tool_list), enabled) { onValueChange(MarkdownEditorActions.prefixCurrentLine(value, "- ")) }
+        EditorToolButton(stringResource(Res.string.i18n_notes_tool_task), enabled) { onValueChange(MarkdownEditorActions.prefixCurrentLine(value, "- [ ] ")) }
         EditorToolButton("1.", enabled) { onValueChange(MarkdownEditorActions.prefixCurrentLine(value, "1. ")) }
-        EditorToolButton("Bold", enabled) { onValueChange(MarkdownEditorActions.wrap(value, "**", "**", "bold")) }
-        EditorToolButton("Italic", enabled) { onValueChange(MarkdownEditorActions.wrap(value, "_", "_", "italic")) }
-        EditorToolButton("Code", enabled) { onValueChange(MarkdownEditorActions.wrap(value, "`", "`", "code")) }
-        EditorToolButton("Quote", enabled) { onValueChange(MarkdownEditorActions.prefixCurrentLine(value, "> ")) }
-        EditorToolButton("Link", enabled) { onValueChange(MarkdownEditorActions.wrap(value, "[", "](https://)", "link text")) }
+        EditorToolButton(stringResource(Res.string.i18n_notes_tool_bold), enabled) { onValueChange(MarkdownEditorActions.wrap(value, "**", "**", boldPlaceholder)) }
+        EditorToolButton(stringResource(Res.string.i18n_notes_tool_italic), enabled) { onValueChange(MarkdownEditorActions.wrap(value, "_", "_", italicPlaceholder)) }
+        EditorToolButton(stringResource(Res.string.i18n_notes_tool_code), enabled) { onValueChange(MarkdownEditorActions.wrap(value, "`", "`", codePlaceholder)) }
+        EditorToolButton(stringResource(Res.string.i18n_notes_tool_quote), enabled) { onValueChange(MarkdownEditorActions.prefixCurrentLine(value, "> ")) }
+        EditorToolButton(stringResource(Res.string.i18n_notes_tool_link), enabled) { onValueChange(MarkdownEditorActions.wrap(value, "[", "](https://)", linkPlaceholder)) }
         EditorToolButton("#tag", enabled) { onValueChange(MarkdownEditorActions.insert(value, "#tag")) }
-        EditorToolButton("[[Wiki]]", enabled) { onValueChange(MarkdownEditorActions.wrap(value, "[[", "]]", "note")) }
+        EditorToolButton("[[Wiki]]", enabled) { onValueChange(MarkdownEditorActions.wrap(value, "[[", "]]", wikiPlaceholder)) }
     }
 }
 

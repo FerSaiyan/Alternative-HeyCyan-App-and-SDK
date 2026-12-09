@@ -96,8 +96,7 @@ fun MainViewControllerForDestination(destination: String) = ComposeUIViewControl
         // "chat:<thread id>" opens that conversation.
         if (destination.startsWith("chat:")) SharedChatHooks.initialThreadId = destination.substringAfter(':')
         if (destination.startsWith("local-models")) {
-            IosLocalModels.open()
-            destination.substringAfter(':', "").takeIf { it.isNotBlank() }?.let(IosLocalModels::onCatalogSearchQueryChange)
+            IosLocalModels.open(initialQuery = destination.substringAfter(':', "").takeIf { it.isNotBlank() })
         }
     }
     IosCyanBridgeApp(

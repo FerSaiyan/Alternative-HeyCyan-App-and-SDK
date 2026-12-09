@@ -9,7 +9,13 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.usePinned
+import com.fersaiyan.cyanbridge.shared.generated.resources.Res
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_media_ok
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Image
@@ -145,11 +151,18 @@ object IosMediaPlatform {
             presenter.presentViewController(alert, animated = true, completion = null)
         }
 
+    /** Main-thread scope for alerts that first load their button titles in the app language. */
+    private val alertScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
     /** Shows a message with a button that copies [copyValue] (for example a hotspot password). */
     fun showCopyAlert(title: String, message: String, copyTitle: String, copyValue: String) {
+        alertScope.launch { presentCopyAlert(title, message, copyTitle, copyValue, getString(Res.string.i18n_ios_media_ok)) }
+    }
+
+    private fun presentCopyAlert(title: String, message: String, copyTitle: String, copyValue: String, okTitle: String) {
         val presenter = topViewController() ?: return
         val alert = UIAlertController.alertControllerWithTitle(title, message, UIAlertControllerStyleAlert)
-        alert.addAction(UIAlertAction.actionWithTitle("OK", UIAlertActionStyleCancel, handler = null))
+        alert.addAction(UIAlertAction.actionWithTitle(okTitle, UIAlertActionStyleCancel, handler = null))
         alert.addAction(
             UIAlertAction.actionWithTitle(copyTitle, UIAlertActionStyleDefault) { _ ->
                 UIPasteboard.generalPasteboard.string = copyValue

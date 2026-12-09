@@ -30,6 +30,8 @@ import com.fersaiyan.cyanbridge.localmodels.benchmark.LocalModelBenchmarkMeasure
 import com.fersaiyan.cyanbridge.shared.format.formatFixed
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelTestUiState
 import com.fersaiyan.cyanbridge.shared.localmodels.signedPercent
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,10 +42,10 @@ fun LocalModelTestScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Model performance test") },
+                title = { Text(stringResource(Res.string.i18n_modeltest_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(Res.string.action_back))
                     }
                 },
             )
@@ -74,7 +76,7 @@ fun LocalModelTestScreen(
                     if (state.running) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     state.mtpSupported?.let {
                         Text(
-                            if (it) "MTP capability: supported" else "MTP capability: not supported",
+                            if (it) stringResource(Res.string.i18n_modeltest_mtp_supported) else stringResource(Res.string.i18n_modeltest_mtp_not_supported),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -82,23 +84,23 @@ fun LocalModelTestScreen(
                 }
             }
 
-            state.mtpOff?.let { MeasurementCard(title = "MTP off", measurement = it) }
-            state.mtpOn?.let { MeasurementCard(title = "MTP on", measurement = it) }
+            state.mtpOff?.let { MeasurementCard(title = stringResource(Res.string.i18n_modeltest_mtp_off), measurement = it) }
+            state.mtpOn?.let { MeasurementCard(title = stringResource(Res.string.i18n_modeltest_mtp_on), measurement = it) }
 
             if (state.baselineDone) {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Baseline", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(Res.string.i18n_modeltest_baseline), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         val prefill = state.baselinePrefillTokensPerSecond
                         val decode = state.baselineDecodeTokensPerSecond
                         if (prefill == null && decode == null) {
-                            MetricRow("Speed", "Not measured")
+                            MetricRow(stringResource(Res.string.i18n_modeltest_speed), stringResource(Res.string.i18n_modeltest_not_measured))
                         } else {
-                            prefill?.let { MetricRow("Prompt speed", "${format2(it)} tok/s") }
-                            decode?.let { MetricRow("Decode speed", "${format2(it)} tok/s") }
+                            prefill?.let { MetricRow(stringResource(Res.string.i18n_modeltest_prompt_speed), "${format2(it)} tok/s") }
+                            decode?.let { MetricRow(stringResource(Res.string.i18n_modeltest_decode_speed), "${format2(it)} tok/s") }
                         }
-                        state.baselineFirstTokenMs?.let { MetricRow("First token", "${it} ms") }
-                        state.baselineElapsedMs?.let { MetricRow("Elapsed", "${it} ms") }
+                        state.baselineFirstTokenMs?.let { MetricRow(stringResource(Res.string.i18n_modeltest_first_token), "${it} ms") }
+                        state.baselineElapsedMs?.let { MetricRow(stringResource(Res.string.i18n_modeltest_elapsed), "${it} ms") }
                     }
                 }
             }
@@ -106,11 +108,11 @@ fun LocalModelTestScreen(
             if (state.recommendation.isNotBlank()) {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Automatic MTP", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(Res.string.i18n_modeltest_automatic_mtp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(state.recommendation)
                         state.speedDeltaPercent?.let {
                             Text(
-                                "Decode speed change: ${signedPercent(it)}",
+                                stringResource(Res.string.i18n_modeltest_decode_speed_change, signedPercent(it)),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -142,16 +144,16 @@ private fun MeasurementCard(title: String, measurement: LocalModelBenchmarkMeasu
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            MetricRow("Initialization", "${measurement.initTimeMs} ms")
-            MetricRow("Time to first token", "${measurement.timeToFirstTokenMs} ms")
+            MetricRow(stringResource(Res.string.i18n_modeltest_initialization), "${measurement.initTimeMs} ms")
+            MetricRow(stringResource(Res.string.i18n_modeltest_time_to_first_token), "${measurement.timeToFirstTokenMs} ms")
             HorizontalDivider()
             MetricRow(
-                "Prefill speed",
-                "${format2(measurement.prefillTokensPerSecond)} tok/s (${measurement.prefillTokens} tokens)",
+                stringResource(Res.string.i18n_modeltest_prefill_speed),
+                stringResource(Res.string.i18n_modeltest_rate_tokens, format2(measurement.prefillTokensPerSecond), measurement.prefillTokens),
             )
             MetricRow(
-                "Token generation speed",
-                "${format2(measurement.decodeTokensPerSecond)} tok/s (${measurement.decodeTokens} tokens)",
+                stringResource(Res.string.i18n_modeltest_token_generation_speed),
+                stringResource(Res.string.i18n_modeltest_rate_tokens, format2(measurement.decodeTokensPerSecond), measurement.decodeTokens),
             )
         }
     }

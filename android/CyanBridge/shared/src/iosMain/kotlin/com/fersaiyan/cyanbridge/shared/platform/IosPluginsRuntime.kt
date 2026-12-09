@@ -42,6 +42,8 @@ import platform.UserNotifications.UNNotificationRequest
 import platform.UserNotifications.UNNotificationSound
 import platform.UserNotifications.UNTimeIntervalNotificationTrigger
 import platform.UserNotifications.UNUserNotificationCenter
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import org.jetbrains.compose.resources.getString
 
 /**
  * iOS runtime for the native plugins (Android: LiveCaptionRelayService,
@@ -76,6 +78,9 @@ class IosPluginsRuntime(
     private var walkingJob: Job? = null
     private val meetingTranscript = StringBuilder()
     private var lastLine = ""
+    /** The running plugin's shortcut card title and button, in the app language (set by [start]). */
+    private var shortcutTitle = ""
+    private var shortcutButtonLabel = ""
 
     val isWalkingAidActive: Boolean get() = activeId == NativePluginIds.WALKING_AID
 
@@ -102,11 +107,21 @@ class IosPluginsRuntime(
         _enabled.value = setOf(id)
         meetingTranscript.clear()
         lastLine = ""
+        shortcutTitle = when (id) {
+            NativePluginIds.LIVE_CAPTION_RELAY -> getString(Res.string.i18n_ios_plugins_live_caption)
+            NativePluginIds.HANDS_FREE_TRANSLATOR -> getString(Res.string.i18n_ios_plugins_translator)
+            NativePluginIds.MEETING_SPARK_NOTES -> "Meeting Spark Notes"
+            NativePluginIds.ERRAND_BRAIN -> getString(Res.string.i18n_ios_plugins_remind_me)
+            else -> "Walking Aid"
+        }
+        shortcutButtonLabel = getString(
+            if (id == NativePluginIds.MEETING_SPARK_NOTES) Res.string.i18n_ios_plugins_stop_and_save else Res.string.action_stop,
+        )
         if (id == NativePluginIds.WALKING_AID) {
-            publish("Walking Aid is watching the path…")
+            publish(getString(Res.string.i18n_ios_plugins_walking_watching))
             walkingJob = scope.launch {
                 while (activeId == NativePluginIds.WALKING_AID) {
-                    if (!requestGlassesPhoto()) publish("Connect HeyCyan glasses to use Walking Aid")
+                    if (!requestGlassesPhoto()) publish(getString(Res.string.i18n_ios_plugins_walking_connect))
                     delay(WALKING_AID_INTERVAL_MS)
                 }
             }
@@ -122,7 +137,7 @@ class IosPluginsRuntime(
             return
         }
         speech = engine
-        publish("Listening…")
+        publish(getString(Res.string.i18n_ios_plugins_listening))
     }
 
     private suspend fun stopActive(summarize: Boolean) {
@@ -184,18 +199,20 @@ class IosPluginsRuntime(
         val tasks = parseErrands(reply)
         if (tasks.isEmpty()) return
         val now = platformCurrentTimeMillis()
-        val lines = tasks.joinToString("\n") { (task, minutes) ->
-            "- [ ] $task" + (minutes?.let { " (in $it min)" } ?: "")
-        }
+        val lines = tasks.map { (task, minutes) ->
+            "- [ ] $task" + (minutes?.let { " " + getString(Res.string.i18n_ios_plugins_in_minutes, it) } ?: "")
+        }.joinToString("\n")
         val existing = notesRepository.getNote(ERRANDS_NOTE_ID)
         if (existing == null) {
-            notesRepository.insertNote(NoteEntity(ERRANDS_NOTE_ID, "Errands", lines, now, now, "agent"))
+            notesRepository.insertNote(NoteEntity(ERRANDS_NOTE_ID, getString(Res.string.i18n_ios_plugins_errands_title), lines, now, now, "agent"))
         } else {
             notesRepository.updateNote(existing.copy(content = existing.content.trimEnd() + "\n" + lines, updatedAt = now))
         }
-        tasks.forEach { (task, minutes) -> if (minutes != null && minutes > 0) scheduleReminder(task, minutes) }
-        publish("Saved: " + tasks.joinToString(", ") { it.first })
-        speakWithoutEcho("Saved " + tasks.joinToString(", ") { it.first })
+        val reminderTitle = getString(Res.string.i18n_ios_plugins_remind_me)
+        tasks.forEach { (task, minutes) -> if (minutes != null && minutes > 0) scheduleReminder(task, minutes, reminderTitle) }
+        val taskList = tasks.joinToString(", ") { it.first }
+        publish(getString(Res.string.i18n_ios_plugins_saved_list, taskList))
+        speakWithoutEcho(getString(Res.string.i18n_ios_plugins_saved_spoken, taskList))
     }
 
     /** Walking Aid: analyze a glasses photo for hazards and speak short warnings. */
@@ -210,7 +227,7 @@ class IosPluginsRuntime(
                 )
             }.getOrNull()?.trim() ?: return@launch
             if (warning.equals("ok", ignoreCase = true) || warning.startsWith("OK", ignoreCase = true)) {
-                publish("Path looks clear")
+                publish(getString(Res.string.i18n_ios_plugins_path_clear))
             } else {
                 publish(warning)
                 speechQueue.withLock { IosChatPlatform.speak(warning) }
@@ -229,7 +246,7 @@ class IosPluginsRuntime(
         notesRepository.insertNote(
             NoteEntity(
                 id = "spark-$now",
-                title = "Meeting notes",
+                title = getString(Res.string.i18n_ios_plugins_meeting_notes_title),
                 content = listOf(summary, "## Transcript\n\n$transcript").filter { it.isNotBlank() }.joinToString("\n\n---\n\n"),
                 createdAt = now,
                 updatedAt = now,
@@ -261,12 +278,12 @@ class IosPluginsRuntime(
         }
     }
 
-    private fun scheduleReminder(task: String, minutes: Int) {
+    private fun scheduleReminder(task: String, minutes: Int, title: String) {
         val center = UNUserNotificationCenter.currentNotificationCenter()
         center.requestAuthorizationWithOptions(UNAuthorizationOptionAlert or UNAuthorizationOptionSound) { granted, _ ->
             if (!granted) return@requestAuthorizationWithOptions
             val content = UNMutableNotificationContent()
-            content.setTitle("Remind Me")
+            content.setTitle(title)
             content.setBody(task)
             content.setSound(UNNotificationSound.defaultSound)
             val trigger = UNTimeIntervalNotificationTrigger.triggerWithTimeInterval(minutes * 60.0, repeats = false)
@@ -277,21 +294,14 @@ class IosPluginsRuntime(
 
     private fun publish(description: String) {
         val id = activeId ?: return
-        val title = when (id) {
-            NativePluginIds.LIVE_CAPTION_RELAY -> "Live Caption"
-            NativePluginIds.HANDS_FREE_TRANSLATOR -> "Hands-Free Translator"
-            NativePluginIds.MEETING_SPARK_NOTES -> "Meeting Spark Notes"
-            NativePluginIds.ERRAND_BRAIN -> "Remind Me"
-            else -> "Walking Aid"
-        }
         val buttons = buildList {
             if (id == NativePluginIds.MEETING_SPARK_NOTES) {
-                add(NativePluginShortcutButton(NativePluginShortcutAction.SUMMARIZE, "Stop and save notes"))
+                add(NativePluginShortcutButton(NativePluginShortcutAction.SUMMARIZE, shortcutButtonLabel))
             } else {
-                add(NativePluginShortcutButton(NativePluginShortcutAction.STOP, "Stop"))
+                add(NativePluginShortcutButton(NativePluginShortcutAction.STOP, shortcutButtonLabel))
             }
         }
-        onShortcutChanged(NativePluginShortcutUiState(id, title, description, isEnabled = true, buttons = buttons))
+        onShortcutChanged(NativePluginShortcutUiState(id, shortcutTitle, description, isEnabled = true, buttons = buttons))
     }
 
     override suspend fun fetchCommunityPlugins(): List<CommunityPluginCardData> {

@@ -2,17 +2,20 @@ package com.fersaiyan.cyanbridge.shared.billing
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import com.fersaiyan.cyanbridge.shared.format.formatLocalDate
 import com.fersaiyan.cyanbridge.shared.format.formatLocalDateTime
 import com.fersaiyan.cyanbridge.shared.viewmodel.CloseScreen
 import com.fersaiyan.cyanbridge.shared.viewmodel.ScreenEffect
 import com.fersaiyan.cyanbridge.shared.viewmodel.ScreenEffects
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.getString
 
 /**
  * The Pro plan's on-device settings: feature toggles and the two AI choices. [requestsModel] is the
@@ -86,8 +89,10 @@ class ProSubscriptionSettingsViewModel(
     fun start(): Boolean {
         if (started) return true
         if (!platform.entitlement.isActiveLocally()) {
-            effects.toast("No active Pro plan found.")
-            effects.send(CloseScreen)
+            viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                effects.toast(getString(Res.string.i18n_pro_no_active_plan))
+                effects.send(CloseScreen)
+            }
             return false
         }
         started = true
@@ -140,7 +145,9 @@ class ProSubscriptionSettingsViewModel(
     // ── Actions (each publishes where the screen always did) ──
 
     fun refreshPlan() {
-        effects.toast("Checking subscription status…")
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            effects.toast(getString(Res.string.i18n_pro_checking_subscription_status))
+        }
         viewModelScope.launch {
             val result = withContext(io) { platform.verifyNow(strict = null) }
             onVisible {
@@ -167,26 +174,34 @@ class ProSubscriptionSettingsViewModel(
     }
 
     fun joinBetaCloud() {
-        draft.betaStatus = "Sending your beta cloud signup..."
-        viewModelScope.launch {
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            draft.betaStatus = getString(Res.string.i18n_pro_beta_signup_sending)
+            publish()
             val result = withContext(io) { platform.registerBetaCloudInterest() }
+            val countSuffix = result.getOrNull()?.interestedCount
+                ?.let { " " + getString(Res.string.i18n_pro_beta_interested_users, it) } ?: ""
+            val recorded = getString(Res.string.i18n_pro_beta_interest_recorded)
+            val failedStatus = result.exceptionOrNull()?.let {
+                getString(Res.string.i18n_pro_beta_signup_failed, it.message ?: getString(Res.string.i18n_pro_unknown_error))
+            }
+            val submitFailed = getString(Res.string.i18n_pro_beta_submit_failed)
             onVisible {
                 result.onSuccess { signup ->
-                    val countSuffix = signup.interestedCount?.let { " Current interested users: $it." } ?: ""
                     draft.betaStatus = signup.message + countSuffix
-                    effects.toast("Beta cloud interest recorded")
+                    effects.toast(recorded)
                 }.onFailure {
-                    draft.betaStatus = "Signup failed: ${it.message ?: "unknown error"}"
-                    effects.toast(platform.relayUnavailableHint(it) ?: "Could not submit beta cloud interest", long = true)
+                    draft.betaStatus = failedStatus.orEmpty()
+                    effects.toast(platform.relayUnavailableHint(it) ?: submitFailed, long = true)
                 }
             }
         }
-        publish()
     }
 
     fun startGeminiLive() {
         effects.send(StartGeminiLive(useRelay = !platform.entitlement.hasPaidPlan()))
-        effects.toast("Checking Live microphone and notification permissions")
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            effects.toast(getString(Res.string.i18n_pro_checking_live_permissions))
+        }
     }
 
     fun setCloudSync(enabled: Boolean) = editToggles { draft.cloudSync = enabled }
@@ -251,13 +266,16 @@ class ProSubscriptionSettingsViewModel(
         }
         viewModelScope.launch {
             val result = withContext(io) { platform.cancelSubscription() }
+            val cancelFailed = result.exceptionOrNull()?.let {
+                getString(Res.string.i18n_pro_unable_cancel_subscription, it.message.toString())
+            }
             onVisible {
                 result.onSuccess { cancel ->
                     platform.entitlement.applyCancellation(cancel)
                     effects.toast(cancel.message, long = true)
                     if (!cancel.active) effects.send(CloseScreen) else load()
                 }.onFailure {
-                    effects.toast("Unable to cancel subscription: ${it.message}", long = true)
+                    effects.toast(cancelFailed.orEmpty(), long = true)
                 }
             }
         }
@@ -301,10 +319,13 @@ class ProSubscriptionSettingsViewModel(
         draft.showQuotaLoading(model)
         viewModelScope.launch {
             val result = withContext(io) { platform.fetchQuota(model) }
+            val quotaError = result.exceptionOrNull()?.let {
+                val reason = platform.relayUnavailableHint(it) ?: it.message ?: getString(Res.string.i18n_pro_unknown_error)
+                getString(Res.string.i18n_pro_quota_unavailable, reason)
+            }
             onVisible {
                 result.onSuccess(draft::showQuotaInfo).onFailure {
-                    val reason = platform.relayUnavailableHint(it) ?: it.message ?: "unknown error"
-                    draft.showQuotaError("Quota unavailable: $reason")
+                    draft.showQuotaError(quotaError.orEmpty())
                 }
             }
         }
@@ -334,6 +355,9 @@ class ProSubscriptionSettingsViewModel(
     private fun refreshModels() {
         viewModelScope.launch {
             val result = withContext(io) { platform.fetchModelCatalog() }
+            val loadFailed = result.exceptionOrNull()?.let {
+                getString(Res.string.i18n_pro_could_not_load_models, it.message ?: getString(Res.string.i18n_pro_unknown_error))
+            }
             onVisible {
                 result.onSuccess { catalog ->
                     if (catalog.models.isEmpty()) {
@@ -354,7 +378,7 @@ class ProSubscriptionSettingsViewModel(
                     effects.toast("Loaded ${nonLive.size} models")
                     refreshQuota()
                 }.onFailure {
-                    effects.toast(platform.relayUnavailableHint(it) ?: "Could not load models: ${it.message ?: "unknown error"}", long = true)
+                    effects.toast(platform.relayUnavailableHint(it) ?: loadFailed.orEmpty(), long = true)
                 }
             }
         }

@@ -42,6 +42,7 @@ import com.fersaiyan.cyanbridge.shared.ble.awaitVolume
 import com.fersaiyan.cyanbridge.shared.ble.awaitWearingDetection
 import com.fersaiyan.cyanbridge.shared.ble.awaitWifiIp
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfile
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
 import com.fersaiyan.cyanbridge.shared.glasses.AqcHotspotProtocol
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardUiState
@@ -74,6 +75,7 @@ import platform.Foundation.NSData
 import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationState
 import platform.UIKit.UIImage
+import org.jetbrains.compose.resources.getString
 
 private const val IOS_TRANSFER_IP_TIMEOUT_MS = 15_000L
 private const val IOS_HOST_CREDENTIAL_TIMEOUT_MS = 10_000L
@@ -511,7 +513,7 @@ internal class IosHeyCyanGlasses(
             val label = if (bridge != null) {
                 bridge.awaitVersion()?.also(::rememberFirmware)?.let(::formatVendorVersion)
             } else {
-                runCatching { bleManager.requestFirmwareVersion() }.getOrNull()?.let { "Firmware: $it" }
+                runCatching { bleManager.requestFirmwareVersion() }.getOrNull()?.let { getString(Res.string.i18n_ios_glasses_firmware, it) }
             }
             host.updateDashboard {
                 it.copy(
@@ -1142,19 +1144,19 @@ internal class IosHeyCyanGlasses(
                 withContext(NonCancellable) { exitTransferMode(bridge) }
             }
             try {
-                detail("Enabling glasses transfer mode")
+                detail(getString(Res.string.i18n_ios_glasses_sync_enabling_transfer))
                 val hotspot = enterTransferMode(bridge, attempts = 1)
                 inTransferMode = hotspot != null || transferControlSent
                 if (hotspot == null) {
-                    detail("The glasses did not enter transfer mode. Make sure they are not recording, then retry.")
+                    detail(getString(Res.string.i18n_ios_glasses_sync_transfer_refused))
                     return@launch
                 }
 
                 // Joined first, within 30 s: the glasses close a hotspot nobody joined after about 32 s.
-                detail("Joining the glasses hotspot ${hotspot.credentials.ssid}")
+                detail(getString(Res.string.i18n_ios_glasses_sync_joining_hotspot, hotspot.credentials.ssid))
                 val (joined, joinError) = joinTransferHotspot(bridge, hotspot) { text -> detail(text) }
                 val credentials = joined.credentials
-                detail("Looking for the glasses on ${credentials.ssid}")
+                detail(getString(Res.string.i18n_ios_glasses_sync_looking, credentials.ssid))
                 val reportedIp = reportedGlassesIp(bridge)
                 var ip: String?
                 if (joinError == null) {
@@ -1168,13 +1170,17 @@ internal class IosHeyCyanGlasses(
                     if (ip == null) {
                         // Free-account builds cannot join automatically; the user joins in Settings.
                         val password = credentials.passphrase.ifBlank { HEYCYAN_DEFAULT_HOTSPOT_PASSWORD }
-                        val instructions = "Open Settings ▸ Wi-Fi and join:\n${credentials.ssid}\n" +
-                            "Password: $password\n(if rejected, try $HEYCYAN_DEFAULT_HOTSPOT_PASSWORD)\n\nThen return to CyanBridge."
+                        val instructions = getString(
+                            Res.string.i18n_ios_glasses_join_wifi_instructions,
+                            credentials.ssid,
+                            password,
+                            HEYCYAN_DEFAULT_HOTSPOT_PASSWORD,
+                        )
                         detail(instructions)
                         IosMediaPlatform.showCopyAlert(
-                            title = "Join the glasses Wi-Fi",
+                            title = getString(Res.string.i18n_ios_glasses_join_wifi_title),
                             message = instructions,
-                            copyTitle = "Copy password",
+                            copyTitle = getString(Res.string.i18n_ios_glasses_copy_password),
                             copyValue = password,
                         )
                         ip = withTimeoutOrNull(IOS_MANUAL_JOIN_TIMEOUT_MS) {
@@ -1184,36 +1190,38 @@ internal class IosHeyCyanGlasses(
                 }
                 if (ip == null) {
                     detail(
-                        "Could not reach the glasses (tried ${hotspotCandidates(reportedIp).joinToString()}). " +
-                            "Join ${credentials.ssid} and retry sync.",
+                        getString(
+                            Res.string.i18n_ios_glasses_sync_unreachable,
+                            hotspotCandidates(reportedIp).joinToString(),
+                            credentials.ssid,
+                        ),
                     )
                     return@launch
                 }
                 useGlassesIp(joined, ip)
 
-                detail("Reading the glasses media list")
+                detail(getString(Res.string.i18n_ios_glasses_sync_reading_list))
+                val downloadedTemplate = getString(Res.string.i18n_ios_glasses_sync_downloaded)
                 val result = try {
                     mediaTransfer.sync(ip) { completed, total ->
-                        detail("Downloaded $completed of $total files", if (total == 0) 1f else completed.toFloat() / total)
+                        detail(downloadedTemplate.fillResourceArgs(completed, total), if (total == 0) 1f else completed.toFloat() / total)
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
                     PlatformLogger.w(TAG, "Media sync failed: ${error.message}", error)
-                    detail(error.message ?: "Sync failed")
+                    detail(error.message ?: getString(Res.string.i18n_ios_glasses_sync_failed))
                     return@launch
                 }
 
                 val newRecords = result.newRecords
-                host.updateDashboard {
-                    it.copy(
-                        transfer = it.transfer.copy(
-                            countsLabel = "Photos: ${newRecords.count { r -> GlassesMediaTypes.isImage(r.filename) }}  " +
-                                "Videos: ${newRecords.count { r -> GlassesMediaTypes.isVideo(r.filename) }}  " +
-                                "Audio: ${newRecords.count { r -> GlassesMediaTypes.isAudio(r.filename) }}",
-                        ),
-                    )
-                }
+                val newCounts = getString(
+                    Res.string.i18n_ios_glasses_counts_label,
+                    newRecords.count { r -> GlassesMediaTypes.isImage(r.filename) },
+                    newRecords.count { r -> GlassesMediaTypes.isVideo(r.filename) },
+                    newRecords.count { r -> GlassesMediaTypes.isAudio(r.filename) },
+                )
+                host.updateDashboard { it.copy(transfer = it.transfer.copy(countsLabel = newCounts)) }
 
                 var savedToPhotos = 0
                 newRecords.filter { GlassesMediaTypes.isImage(it.filename) || GlassesMediaTypes.isVideo(it.filename) }
@@ -1223,17 +1231,17 @@ internal class IosHeyCyanGlasses(
                         }
                     }
                 leaveTransferMode()
-                detail("Sync complete: ${newRecords.size} new files, $savedToPhotos saved to Photos", 1f)
+                detail(getString(Res.string.i18n_ios_glasses_sync_complete_saved, newRecords.size, savedToPhotos), 1f)
 
                 if (newRecords.isNotEmpty() && IosMediaPlatform.confirm(
-                        title = "Delete from glasses?",
-                        message = "${newRecords.size} files are now on this iPhone. Delete them from the glasses to free space?",
-                        confirmTitle = "Delete",
-                        cancelTitle = "Keep",
+                        title = getString(Res.string.i18n_ios_glasses_delete_title),
+                        message = getString(Res.string.i18n_ios_glasses_delete_message, newRecords.size),
+                        confirmTitle = getString(Res.string.action_delete),
+                        cancelTitle = getString(Res.string.i18n_ios_glasses_keep),
                     )
                 ) {
                     val deleted = newRecords.count { bridge.awaitDeleteMedia(it.filename) }
-                    detail("Sync complete. Deleted $deleted of ${newRecords.size} files from the glasses.", 1f)
+                    detail(getString(Res.string.i18n_ios_glasses_sync_complete_deleted, deleted, newRecords.size), 1f)
                     bridge.awaitMediaCounts()?.let { counts -> showMediaCounts(counts.photos, counts.videos, counts.audio) }
                 }
             } finally {
@@ -1327,9 +1335,9 @@ internal class IosHeyCyanGlasses(
         val firstError = joinWithinBudget(hotspot.credentials) ?: return hotspot to null
         if (!HeyCyanHotspotPlan.isFiveGhzHotspotFirmware(firmwareVersion, wifiFirmwareVersion)) return hotspot to firstError
         PlatformLogger.w(TAG, "Hotspot join failed ($firstError); asking the glasses for 2.4 GHz")
-        onDetail("Asking the glasses for a 2.4 GHz hotspot…")
+        onDetail(getString(Res.string.i18n_ios_glasses_sync_asking_24ghz))
         val retry = startHotspotByControl(bridge, AqcHotspotProtocol.TRANSFER_MODE_HOTSPOT_24GHZ, previous = hotspot) ?: hotspot
-        onDetail("Joining the glasses hotspot ${retry.credentials.ssid}")
+        onDetail(getString(Res.string.i18n_ios_glasses_sync_joining_hotspot, retry.credentials.ssid))
         return retry to joinWithinBudget(retry.credentials)
     }
 
@@ -1475,13 +1483,14 @@ internal class IosHeyCyanGlasses(
         }
     }
 
-    private fun showMediaCounts(photos: Int, videos: Int, audio: Int) {
+    private suspend fun showMediaCounts(photos: Int, videos: Int, audio: Int) {
         lastPhotoCount = photos
+        val countsLabel = getString(Res.string.i18n_ios_glasses_counts_label, photos, videos, audio)
         host.updateDashboard {
             it.copy(
                 storageLabel = "$photos photos / $videos videos / $audio audio",
                 mediaCounts = com.fersaiyan.cyanbridge.shared.glasses.GlassesMediaCounts(photos, videos, audio),
-                transfer = it.transfer.copy(countsLabel = "Photos: $photos  Videos: $videos  Audio: $audio"),
+                transfer = it.transfer.copy(countsLabel = countsLabel),
             )
         }
     }
@@ -1496,46 +1505,38 @@ internal class IosHeyCyanGlasses(
 
     private fun startHotspotSync() {
         syncJob?.cancel()
-        host.updateDashboard {
-            it.copy(
-                transfer = GlassesTransferUiState(
-                    isVisible = true,
-                    detail = "Preparing glasses for Wi-Fi transfer",
-                ),
-                agentLastError = "",
-            )
-        }
         syncJob = scope.launch {
+            val preparing = getString(Res.string.i18n_ios_glasses_sync_preparing)
+            host.updateDashboard {
+                it.copy(
+                    transfer = GlassesTransferUiState(
+                        isVisible = true,
+                        detail = preparing,
+                    ),
+                    agentLastError = "",
+                )
+            }
+            /** Shows [text] as the transfer card's detail line. */
+            fun detail(text: String) = host.updateDashboard { it.copy(transfer = it.transfer.copy(detail = text)) }
+
             if (!host.isBleConnected) {
-                host.updateDashboard {
-                    it.copy(transfer = it.transfer.copy(detail = "Connect to the glasses over Bluetooth first"))
-                }
+                detail(getString(Res.string.i18n_ios_glasses_sync_connect_bluetooth_first))
                 return@launch
             }
 
             if (!bleManager.awaitCommandReady()) {
-                host.updateDashboard {
-                    it.copy(
-                        transfer = it.transfer.copy(
-                            detail = "Bluetooth is connected, but the glasses command channel is not ready",
-                        ),
-                    )
-                }
+                detail(getString(Res.string.i18n_ios_glasses_sync_command_not_ready))
                 return@launch
             }
 
             var hotspotCredentials = IosTransferModeConfiguration.current()
             if (hotspotCredentials?.transferModePrepared == true) {
-                host.updateDashboard {
-                    it.copy(transfer = it.transfer.copy(detail = "Using host-prepared glasses transfer mode"))
-                }
+                detail(getString(Res.string.i18n_ios_glasses_sync_host_prepared))
             } else {
-                host.updateDashboard {
-                    it.copy(transfer = it.transfer.copy(detail = "Requesting glasses transfer mode over Bluetooth"))
-                }
+                detail(getString(Res.string.i18n_ios_glasses_sync_requesting_transfer))
                 runCatching { bleManager.sendCommand(IOS_TRANSFER_MODE_COMMAND) }
                 .onFailure { error ->
-                    host.updateDashboard { it.copy(transfer = it.transfer.copy(detail = error.message ?: "Unable to enter transfer mode")) }
+                    detail(error.message ?: getString(Res.string.i18n_ios_glasses_sync_transfer_unavailable))
                     return@launch
                 }
             }
@@ -1547,13 +1548,7 @@ internal class IosHeyCyanGlasses(
                 ip == null &&
                 !hasCurrentWifi
             ) {
-                host.updateDashboard {
-                    it.copy(
-                        transfer = it.transfer.copy(
-                            detail = "Waiting for iOS hotspot credentials from the host",
-                        ),
-                    )
-                }
+                detail(getString(Res.string.i18n_ios_glasses_sync_waiting_credentials))
                 hotspotCredentials = IosTransferModeConfiguration.awaitCredentials(IOS_HOST_CREDENTIAL_TIMEOUT_MS)
             }
 
@@ -1561,83 +1556,58 @@ internal class IosHeyCyanGlasses(
             ip = wifiP2pManager.glassesIpAddress.value ?: ip
             val credentials = hotspotCredentials
             if (credentials != null) {
-                host.updateDashboard {
-                    it.copy(transfer = it.transfer.copy(detail = "Waiting for the glasses Wi-Fi readiness signal"))
-                }
+                detail(getString(Res.string.i18n_ios_glasses_sync_waiting_wifi_ready))
                 ip = awaitGlassesIp(ip)
                 if (ip == null) {
-                    host.updateDashboard {
-                        it.copy(
-                            transfer = it.transfer.copy(
-                                detail = "The glasses did not report a Wi-Fi IP. Retry transfer mode or wire the host QCSDK readiness callback.",
-                            ),
-                        )
-                    }
+                    detail(getString(Res.string.i18n_ios_glasses_sync_no_wifi_ip))
                     return@launch
                 }
 
-                host.updateDashboard {
-                    it.copy(transfer = it.transfer.copy(detail = "Joining glasses hotspot ${credentials.ssid}"))
-                }
+                detail(getString(Res.string.i18n_ios_glasses_sync_joining_hotspot, credentials.ssid))
                 runCatching {
                     wifiP2pManager.connectToHotspot(credentials.ssid, credentials.passphrase)
                 }.onFailure { error ->
-                    host.updateDashboard {
-                        it.copy(
-                            transfer = it.transfer.copy(
-                                detail = error.message ?: "Unable to join the glasses hotspot",
-                            ),
-                        )
-                    }
+                    detail(error.message ?: getString(Res.string.i18n_ios_glasses_sync_join_failed))
                     return@launch
                 }
             } else if (!wifiP2pManager.isConnected() && ip == null && !hasCurrentWifi) {
-                host.updateDashboard {
-                    it.copy(
-                        transfer = it.transfer.copy(
-                            detail = "iOS hotspot credentials are unavailable. The host must call IosTransferModeConfiguration.configurePreparedHotspot after QCSDK openWifiWithMode, or join the hotspot first.",
-                        ),
-                    )
-                }
+                detail(getString(Res.string.i18n_ios_glasses_sync_no_credentials))
                 return@launch
             } else {
-                host.updateDashboard {
-                    it.copy(transfer = it.transfer.copy(detail = "Using the current iOS Wi-Fi connection; verifying media.config"))
-                }
+                detail(getString(Res.string.i18n_ios_glasses_sync_using_current_wifi))
             }
 
             if (!wifiP2pManager.bindToP2pNetwork()) {
-                host.updateDashboard {
-                    it.copy(transfer = it.transfer.copy(detail = "The iOS Wi-Fi connection changed before transfer started"))
-                }
+                detail(getString(Res.string.i18n_ios_glasses_sync_wifi_changed))
                 return@launch
             }
 
             ip = awaitGlassesIp(ip)
             if (ip == null) {
-                host.updateDashboard {
-                    it.copy(transfer = it.transfer.copy(detail = "Waiting for the glasses BLE IP notification"))
-                }
+                detail(getString(Res.string.i18n_ios_glasses_sync_waiting_ip))
                 return@launch
             }
 
-            host.updateDashboard { it.copy(transfer = it.transfer.copy(detail = "Downloading media.config")) }
+            detail(getString(Res.string.i18n_ios_glasses_sync_downloading_config))
+            val downloadedTemplate = getString(Res.string.i18n_ios_glasses_sync_downloaded)
+            val completeText = getString(Res.string.i18n_ios_glasses_sync_complete)
+            val failedText = getString(Res.string.i18n_ios_glasses_sync_failed)
             runCatching {
                 mediaTransfer.sync(ip) { completed, total ->
                     host.updateDashboard {
                         it.copy(
                             transfer = it.transfer.copy(
                                 isVisible = true,
-                                detail = "Downloaded $completed of $total files",
+                                detail = downloadedTemplate.fillResourceArgs(completed, total),
                                 progress = if (total == 0) 1f else completed.toFloat() / total,
                             ),
                         )
                     }
                 }
             }.onSuccess {
-                host.updateDashboard { it.copy(transfer = it.transfer.copy(detail = "Sync complete", progress = 1f)) }
+                host.updateDashboard { it.copy(transfer = it.transfer.copy(detail = completeText, progress = 1f)) }
             }.onFailure { error ->
-                host.updateDashboard { it.copy(transfer = it.transfer.copy(detail = error.message ?: "Sync failed")) }
+                host.updateDashboard { it.copy(transfer = it.transfer.copy(detail = error.message ?: failedText)) }
             }
         }
     }
@@ -1653,7 +1623,10 @@ internal class IosHeyCyanGlasses(
         syncJob?.cancel()
         syncJob = null
         vendor?.let { bridge -> scope.launch { exitTransferMode(bridge) } }
-        host.updateDashboard { it.copy(transfer = GlassesTransferUiState(detail = "Sync stopped")) }
+        scope.launch {
+            val stopped = getString(Res.string.i18n_ios_glasses_sync_stopped)
+            host.updateDashboard { it.copy(transfer = GlassesTransferUiState(detail = stopped)) }
+        }
     }
 
     private fun sendGlassesCommand(label: String, command: ByteArray) {

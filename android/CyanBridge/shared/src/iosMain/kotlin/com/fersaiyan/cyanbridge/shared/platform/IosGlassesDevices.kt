@@ -33,3 +33,13 @@ internal class IosProfiledGlasses(
     override val profile: GlassesFamilyProfile,
     base: IosGlassesDevice,
 ) : IosGlassesDevice by base
+
+/**
+ * Fills the `%1$s` / `%1$d` placeholders of a string resource loaded earlier with `getString(resource)`, for
+ * callbacks that cannot suspend (a progress callback, a synchronous render) and so cannot call `getString(resource, args)`.
+ */
+internal fun String.fillResourceArgs(vararg args: Any?): String =
+    Regex("""%(\d+)\$[ds]""").replace(this) { match ->
+        val index = match.groupValues[1].toInt() - 1
+        if (index in args.indices) args[index].toString() else match.value
+    }

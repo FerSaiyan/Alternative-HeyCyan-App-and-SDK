@@ -97,6 +97,8 @@ import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationDidBecomeActiveNotification
 import platform.UIKit.UIModalPresentationFullScreen
 import platform.darwin.NSObject
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 private enum class IosProPage { CHECKOUT, SETTINGS }
 
@@ -118,6 +120,16 @@ internal fun IosProSubscriptionDestination(onBack: () -> Unit, onStartGeminiLive
     var messageJob by remember { mutableStateOf<Job?>(null) }
     var dialog by remember { mutableStateOf<ScreenDialog?>(null) }
     var emailPrompt by remember { mutableStateOf<PromptAccountEmail?>(null) }
+    val checkoutOpenFailed = stringResource(Res.string.i18n_ios_pro_checkout_open_failed)
+    val verificationLinkOpened = stringResource(Res.string.i18n_ios_pro_verification_link_opened)
+    val googlePlayTitle = stringResource(Res.string.i18n_ios_pro_google_play_title)
+    val googlePlayMessage = stringResource(Res.string.i18n_ios_pro_google_play_message)
+    val okLabel = stringResource(Res.string.i18n_ios_app_ok)
+    val storeUnavailable = stringResource(Res.string.i18n_ios_pro_store_unavailable)
+    val signOutTitle = stringResource(Res.string.i18n_ios_pro_sign_out_title)
+    val signOutMessage = stringResource(Res.string.i18n_ios_pro_sign_out_message)
+    val signOutLabel = stringResource(Res.string.i18n_ios_pro_sign_out)
+    val cancelLabel = stringResource(Res.string.action_cancel)
 
     fun showMessage(message: UiMessage) {
         messageJob?.cancel()
@@ -141,21 +153,21 @@ internal fun IosProSubscriptionDestination(onBack: () -> Unit, onStartGeminiLive
             }
             is OpenCheckoutUrl -> {
                 val opened = IosProBrowser.openCheckout(effect.url) { checkout?.verifyCheckoutReturn() }
-                if (!opened) showMessage(UiMessage("Unable to open website checkout.", long = true))
+                if (!opened) showMessage(UiMessage(checkoutOpenFailed, long = true))
             }
             is OpenEmailVerificationLink -> {
                 IosProBrowser.openExternally(effect.url)
-                showMessage(UiMessage("Opened verification link. Return here after confirming.", long = true))
+                showMessage(UiMessage(verificationLinkOpened, long = true))
             }
             OpenStoreSubscriptions -> dialog = ScreenDialog(
-                title = "Managed by Google Play",
-                message = "This subscription was bought on Google Play. Change or cancel it from the Google Play app on an Android device.",
-                positive = DialogButton("OK"),
+                title = googlePlayTitle,
+                message = googlePlayMessage,
+                positive = DialogButton(okLabel),
             )
             // IosGeminiLive picks the mode itself: the free relay without a paid plan, Economy/Private with one.
             is StartGeminiLive -> onStartGeminiLive()
             is ShowDonationIntro -> effect.onCancel()
-            is LaunchStorePurchase -> showMessage(UiMessage("Store purchases are not available on iOS.", long = true))
+            is LaunchStorePurchase -> showMessage(UiMessage(storeUnavailable, long = true))
             PlayClickSound, ReportActivated -> Unit
             else -> Unit
         }
@@ -170,14 +182,14 @@ internal fun IosProSubscriptionDestination(onBack: () -> Unit, onStartGeminiLive
                 onEffect = { handle(it, null) },
                 onSignOut = {
                     dialog = ScreenDialog(
-                        title = "Sign out of Pro on this iPhone?",
-                        message = "This removes the account token and the Pro status from this iPhone. Your subscription is not cancelled; sign in again with your email to restore it.",
-                        positive = DialogButton("Sign out") {
+                        title = signOutTitle,
+                        message = signOutMessage,
+                        positive = DialogButton(signOutLabel) {
                             IosProAccountPlatform.signOut()
                             checkoutLaunch = ProSubscriptionLaunch()
                             page = IosProPage.CHECKOUT
                         },
-                        negative = DialogButton("Cancel"),
+                        negative = DialogButton(cancelLabel),
                     )
                 },
             )
@@ -229,7 +241,7 @@ private fun IosProCheckoutPage(
         showPurchaseOptions = IOS_WEB_CHECKOUT_ENABLED,
         showStoreCheckout = false,
         showDonation = false,
-        restoreLabel = "Restore Pro access (sign in with email)",
+        restoreLabel = stringResource(Res.string.i18n_ios_pro_restore_label),
         onCheckPaymentAgain = if (canCheckPayment) viewModel::verifyCheckoutReturn else null,
     )
     screen.emailCode?.let { request ->
@@ -403,6 +415,7 @@ private fun ScreenDialogAlert(dialog: ScreenDialog, onClose: () -> Unit) {
 private fun AccountEmailDialog(request: PromptAccountEmail, onClose: () -> Unit) {
     var input by remember(request) { mutableStateOf(request.initialEmail) }
     var error by remember(request) { mutableStateOf<String?>(null) }
+    val invalidEmail = stringResource(Res.string.i18n_ios_pro_invalid_email)
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(request.title) },
@@ -432,17 +445,17 @@ private fun AccountEmailDialog(request: PromptAccountEmail, onClose: () -> Unit)
                 onClick = {
                     val email = request.accept(input)
                     if (email == null) {
-                        error = "Enter a valid email address"
+                        error = invalidEmail
                     } else {
                         onClose()
                         request.onAccepted(email)
                     }
                 },
                 shapes = ButtonDefaults.shapes(),
-            ) { Text("Continue") }
+            ) { Text(stringResource(Res.string.i18n_ios_pro_continue)) }
         },
         dismissButton = {
-            TextButton(onClick = onClose, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+            TextButton(onClick = onClose, shapes = ButtonDefaults.shapes()) { Text(stringResource(Res.string.action_cancel)) }
         },
     )
 }
@@ -463,9 +476,10 @@ private fun IosEmailVerificationCodeDialog(
     val displayedError = request.error ?: localError
     val verifying = request.verifying
     val focusRequester = remember { FocusRequester() }
+    val enterAllDigits = stringResource(Res.string.i18n_ios_pro_enter_all_digits)
     // Six digits (typed, pasted or from the "From Mail" suggestion) verify at once.
     fun submit() {
-        if (code.length == CODE_LENGTH) onVerify(code) else localError = "Enter all 6 digits"
+        if (code.length == CODE_LENGTH) onVerify(code) else localError = enterAllDigits
     }
     LaunchedEffect(request.email) { focusRequester.requestFocus() }
     // A failed attempt clears the field so the next code can be typed straight away.
@@ -474,14 +488,14 @@ private fun IosEmailVerificationCodeDialog(
     // Compact enough to stay above the number pad on a 6.1" iPhone; the content scrolls if it must.
     AlertDialog(
         onDismissRequest = { if (!verifying) onDismissRequest() },
-        title = { Text("Enter the code from your email", style = MaterialTheme.typography.titleLarge) },
+        title = { Text(stringResource(Res.string.i18n_ios_pro_code_title), style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    "We sent a 6-digit code to ${request.email}. It expires in 15 minutes.",
+                    stringResource(Res.string.i18n_ios_pro_code_sent, request.email),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 OutlinedTextField(
@@ -523,9 +537,9 @@ private fun IosEmailVerificationCodeDialog(
                     supportingText = displayedError?.let { message -> { Text(message) } },
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(enabled = !verifying, onClick = onResend) { Text("Resend code") }
+                    TextButton(enabled = !verifying, onClick = onResend) { Text(stringResource(Res.string.i18n_ios_pro_resend_code)) }
                     if (onOpenLink != null) {
-                        TextButton(enabled = !verifying, onClick = onOpenLink) { Text("Use the email link instead") }
+                        TextButton(enabled = !verifying, onClick = onOpenLink) { Text(stringResource(Res.string.i18n_ios_pro_use_email_link)) }
                     }
                 }
             }
@@ -535,12 +549,12 @@ private fun IosEmailVerificationCodeDialog(
                 if (verifying) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Verify")
+                    Text(stringResource(Res.string.i18n_ios_pro_verify))
                 }
             }
         },
         dismissButton = {
-            TextButton(enabled = !verifying, onClick = onDismissRequest, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+            TextButton(enabled = !verifying, onClick = onDismissRequest, shapes = ButtonDefaults.shapes()) { Text(stringResource(Res.string.action_cancel)) }
         },
         shape = MaterialTheme.shapes.extraLarge,
     )

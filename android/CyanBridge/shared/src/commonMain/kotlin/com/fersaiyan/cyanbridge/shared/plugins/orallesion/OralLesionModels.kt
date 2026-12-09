@@ -1,6 +1,9 @@
 package com.fersaiyan.cyanbridge.shared.plugins.orallesion
 
+import com.fersaiyan.cyanbridge.shared.generated.resources.Res
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_oral_model_stock_description
 import kotlinx.serialization.Serializable
+import org.jetbrains.compose.resources.StringResource
 
 /**
  * A `.litertlm` the bench can run, pinned by revision and SHA-256 (both mandatory). [gated] models
@@ -12,7 +15,7 @@ import kotlinx.serialization.Serializable
 data class OralLesionModel(
     val id: String,
     val displayName: String,
-    val description: String,
+    val description: StringResource,
     val repo: String,
     val revision: String,
     val path: String,
@@ -34,7 +37,7 @@ object OralLesionModels {
     val stockE4b = OralLesionModel(
         id = "gemma4-e4b-stock",
         displayName = "Gemma 4 E4B (Google, baseline)",
-        description = "Unmodified Google model, for comparison.",
+        description = Res.string.i18n_oral_model_stock_description,
         repo = "litert-community/gemma-4-E4B-it-litert-lm",
         revision = "8b77b27bfeb8d39447ac174c07d5bcde70e45d81",
         path = "gemma-4-E4B-it.litertlm",
@@ -48,7 +51,7 @@ object OralLesionModels {
     val stockE2b = OralLesionModel(
         id = "gemma4-e2b-stock",
         displayName = "Gemma 4 E2B (Google, baseline)",
-        description = "Unmodified Google model, for comparison.",
+        description = Res.string.i18n_oral_model_stock_description,
         repo = "litert-community/gemma-4-E2B-it-litert-lm",
         revision = "3d48132a00cf76de57d926de30f5c5c5ed9b8c0d",
         path = "gemma-4-E2B-it.litertlm",

@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import com.fersaiyan.cyanbridge.shared.platform.platformCurrentTimeMillis
 import com.fersaiyan.cyanbridge.shared.prefs.MemoryPrefs.Knowledge
 import kotlinx.coroutines.launch
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import org.jetbrains.compose.resources.getString
 
 data class ObsidianVaultUi(val treeUri: String, val displayName: String?, val writable: Boolean)
 
@@ -28,7 +30,7 @@ interface KnowledgeVaultBackend {
 }
 
 class KnowledgeIntegrationsViewModel(private val backend: KnowledgeVaultBackend) : ViewModel() {
-    var status by mutableStateOf("Ready")
+    var status by mutableStateOf("")
         private set
     var busy by mutableStateOf(false)
         private set
@@ -45,6 +47,10 @@ class KnowledgeIntegrationsViewModel(private val backend: KnowledgeVaultBackend)
     init {
         backend.scheduleSync()
         reload()
+        viewModelScope.launch {
+            val ready = getString(Res.string.i18n_knowledge_ready)
+            if (status.isEmpty()) status = ready
+        }
     }
 
     private fun reload() {
@@ -69,36 +75,38 @@ class KnowledgeIntegrationsViewModel(private val backend: KnowledgeVaultBackend)
 
     fun disconnect() {
         setVault(null, null, null)
-        status = "Obsidian vault disconnected. Existing Markdown files were not deleted."
         reload()
+        viewModelScope.launch { status = getString(Res.string.i18n_knowledge_disconnected) }
     }
 
     fun connectExisting(treeUri: String) {
         if (!backend.persistAccess(treeUri)) {
-            status = "CyanBridge needs retained read and write access to use an Obsidian vault. Please choose the folder again and allow access."
+            viewModelScope.launch { status = getString(Res.string.i18n_knowledge_needs_access) }
             return
         }
         setVault(treeUri, null, backend.displayNameOf(treeUri))
-        status = "Obsidian vault connected with scoped read/write access."
         reload()
-        syncNow()
+        viewModelScope.launch {
+            status = getString(Res.string.i18n_knowledge_connected)
+            syncNow()
+        }
     }
 
     fun createUnder(parentTreeUri: String) {
         if (!backend.persistAccess(parentTreeUri)) {
-            status = "CyanBridge needs read and write access to the selected parent location before it can create a vault."
+            viewModelScope.launch { status = getString(Res.string.i18n_knowledge_needs_parent_access) }
             return
         }
         viewModelScope.launch {
             busy = true
-            status = "Creating Markdown vault…"
+            status = getString(Res.string.i18n_knowledge_creating)
             val result = runCatching { backend.createVault(parentTreeUri, newVaultName) }
             result.onSuccess { name ->
-                status = "Created '$name'. You can open this folder as a vault in Obsidian, or use it directly from CyanBridge."
+                status = getString(Res.string.i18n_knowledge_created, name)
                 reload()
                 backend.scheduleSync()
             }.onFailure {
-                status = "Could not create vault: ${it.message ?: "unknown error"}"
+                status = getString(Res.string.i18n_knowledge_create_failed, it.message ?: getString(Res.string.i18n_knowledge_unknown_error))
             }
             busy = false
             if (result.isSuccess) syncNow()
@@ -108,10 +116,10 @@ class KnowledgeIntegrationsViewModel(private val backend: KnowledgeVaultBackend)
     fun syncNow() {
         viewModelScope.launch {
             busy = true
-            status = "Syncing Obsidian vault…"
+            status = getString(Res.string.i18n_knowledge_syncing)
             status = runCatching { backend.sync() }.fold(
-                onSuccess = { it ?: "No Obsidian vault connected." },
-                onFailure = { "Sync failed: ${it.message ?: "unknown error"}" },
+                onSuccess = { it ?: getString(Res.string.i18n_knowledge_no_vault) },
+                onFailure = { getString(Res.string.i18n_knowledge_sync_failed, it.message ?: getString(Res.string.i18n_knowledge_unknown_error)) },
             )
             Knowledge.lastSyncMs.set(platformCurrentTimeMillis())
             Knowledge.lastSummary.set(status.take(500))

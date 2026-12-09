@@ -22,6 +22,9 @@ import platform.Foundation.NSNumber
 import platform.Foundation.NSProcessInfo
 import com.fersaiyan.cyanbridge.localmodels.device.RamTier
 import kotlin.math.roundToInt
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 
 /**
  * Model catalog for iOS: Android's curated list (LocalModelCatalogRepository, minus NPU-only
@@ -134,6 +137,38 @@ internal object IosModelCatalog {
         gatedDownload = false, licenseTermsNote = license, enabled = true,
     )
 
+    /** App-language descriptions of [extraModels] (their entries keep the English text). */
+    private val extraDescriptions: Map<String, StringResource> = mapOf(
+        "smollm2-135m-q8" to Res.string.i18n_ios_models_desc_smollm2_135m,
+        "smollm2-360m-q8" to Res.string.i18n_ios_models_desc_smollm2_360m,
+        "gemma3-270m-q8" to Res.string.i18n_ios_models_desc_gemma3_270m,
+        "qwen3-0.6b-litert" to Res.string.i18n_ios_models_desc_qwen3_06b_litert,
+        "qwen25-05b-q4" to Res.string.i18n_ios_models_desc_qwen25_05b,
+        "llama32-1b-q4" to Res.string.i18n_ios_models_desc_llama32_1b,
+        "gemma3-1b-q4" to Res.string.i18n_ios_models_desc_gemma3_1b,
+        "smollm2-1.7b-q4" to Res.string.i18n_ios_models_desc_smollm2_17b,
+        "qwen3-1.7b-q4" to Res.string.i18n_ios_models_desc_qwen3_17b,
+        "qwen25-1.5b-litert" to Res.string.i18n_ios_models_desc_qwen25_15b_litert,
+        "llama32-3b-q4" to Res.string.i18n_ios_models_desc_llama32_3b,
+        "gemma3-4b-q4" to Res.string.i18n_ios_models_desc_gemma3_4b,
+        "qwen3-4b-q4" to Res.string.i18n_ios_models_desc_qwen3_4b,
+        "phi4-mini-q4" to Res.string.i18n_ios_models_desc_phi4_mini,
+    )
+
+    /** The entry's short description in the app language when this catalog has a translation for it. */
+    suspend fun description(entry: LocalModelCatalogEntry): String =
+        extraDescriptions[entry.id]?.let { getString(it) } ?: entry.shortDescription
+
+    /** The entry's license note in the app language (license names stay as they are). */
+    suspend fun licenseNote(entry: LocalModelCatalogEntry): String =
+        if (entry.id in extraDescriptions && entry.licenseTermsNote == GEMMA_LICENSE_NOTE) {
+            getString(Res.string.i18n_ios_models_gemma_license)
+        } else {
+            entry.licenseTermsNote
+        }
+
+    private const val GEMMA_LICENSE_NOTE = "Use under Gemma model license terms."
+
     fun matches(entry: LocalModelCatalogEntry, query: String): Boolean {
         val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
         val haystack = "${entry.displayName} ${entry.family} ${entry.expectedFilename} ${entry.tags.joinToString(" ")}".lowercase()
@@ -141,10 +176,17 @@ internal object IosModelCatalog {
     }
 }
 
+/** A message in the app language: a Compose string resource and the values for its placeholders. */
+internal class IosText(val resource: StringResource, vararg val args: Any) {
+    suspend fun resolve(): String = getString(resource, *args)
+}
+
+internal suspend fun List<IosText>.resolveAll(): List<String> = map { it.resolve() }
+
 /** Same checks and wording as Android's DeviceCapabilityService. */
 @OptIn(ExperimentalForeignApi::class)
 internal object IosDeviceCapability {
-    data class Assessment(val blockers: List<String>, val warnings: List<String>) {
+    data class Assessment(val blockers: List<IosText>, val warnings: List<IosText>) {
         val supported: Boolean get() = blockers.isEmpty()
     }
 
@@ -167,23 +209,22 @@ internal object IosDeviceCapability {
             ?.longLongValue ?: Long.MAX_VALUE
 
     fun assess(entry: LocalModelCatalogEntry): Assessment {
-        val blockers = mutableListOf<String>()
-        val warnings = mutableListOf<String>()
+        val blockers = mutableListOf<IosText>()
+        val warnings = mutableListOf<IosText>()
         if (ramGb < entry.minRamGb) {
-            blockers += "RAM unsuitable: this model needs at least ${format(entry.minRamGb, 1)} GB, " +
-                "but this device has ${format(ramGb, 1)} GB."
+            blockers += IosText(Res.string.i18n_ios_models_ram_unsuitable, format(entry.minRamGb, 1), format(ramGb, 1))
         }
         val freeGb = freeStorageBytes() / GIB
         val requiredGb = entry.sizeBytes / GIB + 0.35
         if (freeGb < requiredGb) {
-            blockers += "Not enough free storage. Need about ${format(requiredGb, 2)} GB."
+            blockers += IosText(Res.string.i18n_ios_models_storage_insufficient, format(requiredGb, 2))
         } else if (freeGb < entry.minStorageGb) {
-            warnings += "Storage is close to the recommended minimum (${format(freeGb, 2)} GB free)."
+            warnings += IosText(Res.string.i18n_ios_models_storage_low, format(freeGb, 2))
         }
         if (NSProcessInfo.processInfo.activeProcessorCount.toInt() <= 4 &&
             ("quality" in entry.tags || entry.minRamGb >= 8.0)
         ) {
-            warnings += "This model may feel slow on low core-count CPUs."
+            warnings += IosText(Res.string.i18n_ios_models_slow_cpu)
         }
         return Assessment(blockers, warnings)
     }
@@ -271,10 +312,10 @@ internal object IosHuggingFaceSearch {
             promptTemplateId = "auto",
             minRamGb = minRam,
             minStorageGb = sizeGb + 0.35,
-            shortDescription = "From $repo · $downloads downloads. RAM need is estimated from the file size.",
+            shortDescription = getString(Res.string.i18n_ios_models_search_description, repo, downloads),
             tags = listOf("huggingface"),
             gatedDownload = gated,
-            licenseTermsNote = "Check the license on the model page.",
+            licenseTermsNote = getString(Res.string.i18n_ios_models_search_license),
             enabled = true,
         )
     }

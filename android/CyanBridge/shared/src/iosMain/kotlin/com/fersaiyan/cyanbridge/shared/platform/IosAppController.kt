@@ -72,6 +72,8 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import platform.CoreBluetooth.CBAdvertisementDataManufacturerDataKey
 import platform.Foundation.NSData
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import org.jetbrains.compose.resources.getString
 
 private const val IOS_BLE_CONNECT_TIMEOUT_MS = 20_000L
 private const val GLASSES_CHAT_ID = "glasses-assistant"
@@ -407,14 +409,18 @@ internal class IosAppController {
         SharedRecordingsHooks.provider = meetingRecorder
         SharedPluginsHooks.platform = pluginsRuntime
         // Firmware flashing needs account auth and hardware validation on iOS (plan tasks 5.7-5.9).
-        updateState {
-            it.copy(
-                ota = com.fersaiyan.cyanbridge.shared.glasses.OtaSectionUiState(
-                    stateLabel = "Not available on iOS yet",
-                    detail = "Firmware updates still require the Android app.",
-                    canStart = false,
-                ),
-            )
+        scope.launch {
+            val stateLabel = getString(Res.string.i18n_ios_app_ota_unavailable)
+            val detail = getString(Res.string.i18n_ios_app_ota_android_only)
+            updateState {
+                it.copy(
+                    ota = com.fersaiyan.cyanbridge.shared.glasses.OtaSectionUiState(
+                        stateLabel = stateLabel,
+                        detail = detail,
+                        canStart = false,
+                    ),
+                )
+            }
         }
         // Settings ▸ Voice profile, when the host registered the LiteRT bridge that runs the speaker model.
         SharedSettingsHooks.voiceProfile = IosVoiceProfileSettings.takeIf { IosVoiceProfile.available }
@@ -427,12 +433,17 @@ internal class IosAppController {
         )
         scope.launch {
             meetingRecorder.meetingState.collect { meeting ->
+                val bannerLabel = if (meeting.isRecording) {
+                    getString(Res.string.i18n_ios_meeting_banner, meeting.sourceLabel.toString())
+                } else {
+                    ""
+                }
                 updateState {
                     it.copy(
                         meeting = it.meeting.copy(
                             isRecording = meeting.isRecording,
                             sourceLabel = meeting.sourceLabel ?: "(not recording)",
-                            bannerLabel = if (meeting.isRecording) "Recording meeting · ${meeting.sourceLabel}" else "",
+                            bannerLabel = bannerLabel,
                         ),
                     )
                 }
@@ -898,7 +909,7 @@ internal class IosAppController {
         }
         val userContent = photoFile?.let { com.fersaiyan.cyanbridge.shared.chat.ChatImageMarkup.attach(it, question) } ?: question
         if (chatRepository.getChat(GLASSES_CHAT_ID) == null) {
-            chatRepository.insertChat(ChatEntity(id = GLASSES_CHAT_ID, title = "Glasses", createdAt = now, updatedAt = now))
+            chatRepository.insertChat(ChatEntity(id = GLASSES_CHAT_ID, title = getString(Res.string.i18n_ios_app_glasses_chat_title), createdAt = now, updatedAt = now))
         }
         chatRepository.insertMessage(ChatMessageEntity("user-$now", GLASSES_CHAT_ID, "user", userContent, now))
         chatRepository.insertMessage(ChatMessageEntity("assistant-$now", GLASSES_CHAT_ID, "assistant", answer, now + 1))

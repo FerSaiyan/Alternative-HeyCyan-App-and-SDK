@@ -156,10 +156,10 @@ fun CommunityPluginsScreen(
             }
 
             if (taskerIntegrations.isNotEmpty()) {
-                item { PluginSectionLabel("Tasker integrations") }
+                item { PluginSectionLabel(stringResource(Res.string.i18n_plugins_tasker_integrations)) }
                 item {
                     Text(
-                        text = "These features keep their CyanBridge settings and AI/memory logic, but require the matching Tasker profile for Android automation or scheduling.",
+                        text = stringResource(Res.string.i18n_plugins_tasker_integrations_body),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -175,7 +175,7 @@ fun CommunityPluginsScreen(
                         ) {
                             Icon(Icons.Outlined.PlayCircle, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text("Watch Tasker setup videos")
+                            Text(stringResource(Res.string.i18n_plugins_watch_tasker_videos))
                         }
                     }
                 }
@@ -379,7 +379,7 @@ private fun TaskerIntegrationCard(
                 ) {
                     Icon(Icons.Outlined.Download, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("Download profile")
+                    Text(stringResource(Res.string.i18n_plugins_download_profile))
                 }
                 OutlinedButton(
                     onClick = onOpenSettings,
@@ -390,7 +390,7 @@ private fun TaskerIntegrationCard(
                 ) {
                     Icon(Icons.Outlined.Settings, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("Settings")
+                    Text(stringResource(Res.string.nav_settings))
                 }
             }
         }

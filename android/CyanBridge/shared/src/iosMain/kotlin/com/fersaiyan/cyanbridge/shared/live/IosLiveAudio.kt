@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import platform.AVFAudio.AVAudioCommonFormat
@@ -71,6 +72,13 @@ import platform.UIKit.UIApplicationState
 import platform.darwin.NSObjectProtocol
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
+import com.fersaiyan.cyanbridge.shared.generated.resources.Res
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_live_audio_category_failed
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_live_audio_services_reset
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_live_audio_session_failed
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_live_audio_stopped_starting
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_live_mic_permission
+import org.jetbrains.compose.resources.getString
 
 /** Options of [IosLiveAudio]. */
 data class IosLiveAudioOptions(
@@ -163,7 +171,7 @@ internal class IosLiveAudio(
         this.onPcm = onPcm16k
         this.events = events
         resetStats()
-        if (!requestRecordPermission()) return "Microphone permission is required for Gemini Live (Settings ▸ CyanBridge ▸ Microphone)"
+        if (!requestRecordPermission()) return getString(Res.string.i18n_ios_live_mic_permission)
         val session = AVAudioSession.sharedInstance()
         PlatformLogger.i(TAG, "Live audio begin app=${appStateName()} ${describeSession()} inputs=[${availableInputsDescription()}]")
         var categoryOptions = AVAudioSessionCategoryOptionAllowBluetooth
@@ -174,13 +182,13 @@ internal class IosLiveAudio(
             PlatformLogger.i(TAG, "Session already PlayAndRecord/Default with Bluetooth: kept as is (no category change)")
         } else {
             nsError { session.setCategory(AVAudioSessionCategoryPlayAndRecord, mode = AVAudioSessionModeDefault, options = categoryOptions, error = it) }
-                ?.let { return "Audio session category failed: $it" }
+                ?.let { return getString(Res.string.i18n_ios_live_audio_category_failed, it) }
         }
         nsError { session.setActive(true, error = it) }
-            ?.let { return "The audio session could not start: $it (app ${appStateName()})" }
+            ?.let { return getString(Res.string.i18n_ios_live_audio_session_failed, it, appStateName()) }
         sessionConfigured = true
         if (options.preferBluetooth) preferBluetoothInput(session)
-        if (myGeneration != generation) return "Live audio was stopped while starting"
+        if (myGeneration != generation) return getString(Res.string.i18n_ios_live_audio_stopped_starting)
         installObservers()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         mainScope = scope
@@ -546,7 +554,7 @@ internal class IosLiveAudio(
         }
         observers += center.addObserverForName(AVAudioSessionMediaServicesWereResetNotification, `object` = null, queue = main) { _ ->
             PlatformLogger.e(TAG, "iOS media services were reset during Live")
-            events?.onCaptureError("iOS reset its audio services; start Live again")
+            mainScope?.launch { events?.onCaptureError(getString(Res.string.i18n_ios_live_audio_services_reset)) }
         }
     }
 

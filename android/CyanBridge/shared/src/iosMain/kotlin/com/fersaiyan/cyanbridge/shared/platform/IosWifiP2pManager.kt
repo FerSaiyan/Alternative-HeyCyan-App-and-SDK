@@ -1,5 +1,9 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.shared.generated.resources.Res
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_wifi_join_failed
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_wifi_join_not_connected
+import org.jetbrains.compose.resources.getString
 import kotlinx.coroutines.withTimeoutOrNull
 import com.fersaiyan.cyanbridge.shared.network.P2pConnectionState
 import com.fersaiyan.cyanbridge.shared.network.P2pPeer
@@ -79,14 +83,14 @@ internal class IosWifiP2pManager : WifiP2pManager {
                 PlatformLogger.w(TAG, "iOS hotspot configuration was not accepted: $applyError")
             }
 
-            check(waitForCurrentNetwork(ssid)) {
-                if (applyError == null) {
-                    "iOS accepted the hotspot request, but is not connected to $ssid. " +
-                        "Open Settings > Wi-Fi and join the glasses hotspot, then retry."
-                } else {
-                    "iOS could not join $ssid ($applyError). " +
-                        "Open Settings > Wi-Fi and join the glasses hotspot, then retry."
-                }
+            if (!waitForCurrentNetwork(ssid)) {
+                throw IllegalStateException(
+                    if (applyError == null) {
+                        getString(Res.string.i18n_ios_wifi_join_not_connected, ssid)
+                    } else {
+                        getString(Res.string.i18n_ios_wifi_join_failed, ssid, applyError)
+                    },
+                )
             }
             connectedSsid = ssid
             _connectionState.value = P2pConnectionState.CONNECTED

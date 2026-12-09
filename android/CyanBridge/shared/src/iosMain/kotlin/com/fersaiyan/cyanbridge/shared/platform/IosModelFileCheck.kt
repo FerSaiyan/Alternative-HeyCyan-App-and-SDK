@@ -22,6 +22,8 @@ import platform.Foundation.closeFile
 import platform.Foundation.fileHandleForReadingAtPath
 import platform.Foundation.readDataOfLength
 import platform.posix.memcpy
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import org.jetbrains.compose.resources.getString
 
 /**
  * The checks Android's LocalModelDownloadManager runs on a finished download (2.6.0): the exact size for a
@@ -29,14 +31,18 @@ import platform.posix.memcpy
  */
 @OptIn(ExperimentalForeignApi::class)
 internal object IosModelFileCheck {
-    /** Null when the file is fine, else the reason (the caller deletes it). */
-    fun problem(path: String, entry: LocalModelCatalogEntry): String? {
-        val size = fileSize(path) ?: return "The downloaded file is missing."
-        if (!hasExpectedLength(size, entry)) return "Download incomplete: expected ${entry.sizeBytes} bytes, got $size bytes."
-        if (!formatMatches(path, size, entry.format)) return "The downloaded file is not a ${entry.format} model."
+    /** Null when the file is fine, else the reason in the app language (the caller deletes it). */
+    suspend fun problem(path: String, entry: LocalModelCatalogEntry): String? {
+        val size = fileSize(path) ?: return getString(Res.string.i18n_ios_models_file_missing)
+        if (!hasExpectedLength(size, entry)) {
+            return getString(Res.string.i18n_ios_models_file_incomplete, entry.sizeBytes, size)
+        }
+        if (!formatMatches(path, size, entry.format)) {
+            return getString(Res.string.i18n_ios_models_file_wrong_format, entry.format.toString())
+        }
         val pinned = entry.sha256?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
-        val actual = sha256Hex(path) ?: return "Could not read the downloaded file to check it."
-        return if (actual == pinned) null else "Checksum mismatch: the download is damaged. Try again."
+        val actual = sha256Hex(path) ?: return getString(Res.string.i18n_ios_models_file_unreadable)
+        return if (actual == pinned) null else getString(Res.string.i18n_ios_models_file_checksum)
     }
 
     /** Catalog sizes are exact for checksum-pinned files (the others are approximate). */
