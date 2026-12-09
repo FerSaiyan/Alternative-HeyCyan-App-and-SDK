@@ -42,6 +42,7 @@ class GlassesAssistantRoutingTest {
         routes: Boolean = true,
         local: AssistantLocalAnswers? = null,
         shortcuts: VoiceShortcutBook? = null,
+        plugins: AssistantPlugins? = null,
     ): GlassesAssistant {
         val voice = object : AssistantVoice {
             override suspend fun listen(initialTimeoutMs: Long): String? = recorder.heard.removeFirstOrNull()
@@ -104,7 +105,39 @@ class GlassesAssistantRoutingTest {
             shortcuts = shortcuts,
             startLive = { recorder.liveStarts++; recorder.liveStartsOk },
             events = AssistantEvents { event, detail -> if (event == "smart") recorder.smart += detail else recorder.routes += detail },
+            plugins = plugins,
         )
+    }
+
+    private class FakePlugins(private val note: String?) : AssistantPlugins {
+        val commands = mutableListOf<Pair<SpokenRoute, PluginCommand?>>()
+
+        override fun transcriptNote() = note
+
+        override suspend fun run(route: SpokenRoute, command: PluginCommand?): String {
+            commands += route to command
+            return "Captions: on."
+        }
+    }
+
+    @Test
+    fun anOfferedPluginTagRunsThePluginAndSaysItsReply() = runTest {
+        val recorder = Recorder().apply { routedReply = { listOf("[captions] start") } }
+        val plugins = FakePlugins(note = "\n[captions] start or stop: live captions.")
+        ask(recorder, "liga as legendas") { assistant(recorder, plugins = plugins) }
+        assertTrue(recorder.instructions.single().endsWith("[captions] start or stop: live captions."), recorder.instructions.toString())
+        assertEquals(listOf<Pair<SpokenRoute, PluginCommand?>>(SpokenRoute.CAPTIONS to PluginCommand.Start), plugins.commands)
+        assertTrue("speak Captions: on." in recorder.events, recorder.events.toString())
+        assertEquals(listOf(Triple("liga as legendas", "Captions: on.", false)), recorder.saved)
+    }
+
+    @Test
+    fun aPluginTagWithoutOfferedPluginsIsAnsweredPlainly() = runTest {
+        val recorder = Recorder().apply { routedReply = { listOf("[captions] start") } }
+        val plugins = FakePlugins(note = null)
+        ask(recorder, "liga as legendas") { assistant(recorder, plugins = plugins) }
+        assertTrue(plugins.commands.isEmpty())
+        assertTrue("text answer to liga as legendas" in recorder.events, recorder.events.toString())
     }
 
     private fun TestScope.ask(recorder: Recorder, vararg heard: String?, setup: GlassesAssistant.() -> Unit = {}, build: () -> GlassesAssistant) {

@@ -262,6 +262,8 @@ class GlassesAssistant(
     private val setFollowUps: (Boolean) -> Unit = {},
     /** SMART photo questions on the decision flow; null keeps every photo question on the transcript image flow. */
     private val photoQuestions: SpokenPhotoQuestions? = null,
+    /** The native plugins' voice tags on the transcript path; null: no plugins (Android offers them on SMART only). */
+    private val plugins: AssistantPlugins? = null,
 ) {
     private var questionJob: Job? = null
 
@@ -628,7 +630,8 @@ class GlassesAssistant(
         val camera = hooks.canTakeQuestionPhoto()
         val live = startLive != null
         val started = platformElapsedRealtimeMillis()
-        val routed = speakRoutedAnswer(question, SpokenDecisionInstructions.transcriptRoutes(camera, live))
+        val pluginNote = plugins?.transcriptNote()
+        val routed = speakRoutedAnswer(question, SpokenDecisionInstructions.transcriptRoutes(camera, live) + pluginNote.orEmpty())
         val decision = routed.decision
         smart(
             "model decision route=${decision?.route ?: "failed"} tagged=${decision?.tagged} spoken=${routed.spoken} " +
@@ -643,6 +646,11 @@ class GlassesAssistant(
             decision.route == SpokenRoute.CAMERA && camera -> {
                 route("model-camera")
                 if (!answerWithQuestionPhoto(question, question, hooks)) sayPhotoFailed(hooks)
+            }
+            decision.route.isPlugin && pluginNote != null -> {
+                route("model-${decision.route.tag}")
+                val reply = plugins?.run(decision.route, PluginCommand.of(decision.route, decision.payload))
+                if (reply == null) answerPlainly(question) else deliverAnswer(question, speakAnswer { reply })
             }
             decision.route == SpokenRoute.LIVE && live -> {
                 route("model-live")
@@ -824,4 +832,13 @@ class GlassesAssistant(
     private companion object {
         const val TAG = "GlassesAssistant"
     }
+}
+
+/** The native plugins' voice tags on the transcript path (Android: PluginVoiceCommands in the SMART decision). */
+interface AssistantPlugins {
+    /** The plugin part of the routing note (PluginVoiceRoutes.transcriptNote); null when no plugin is offered. */
+    fun transcriptNote(): String?
+
+    /** Runs a plugin tag's command and returns the sentence to say (null: answer the question instead). */
+    suspend fun run(route: SpokenRoute, command: PluginCommand?): String?
 }
