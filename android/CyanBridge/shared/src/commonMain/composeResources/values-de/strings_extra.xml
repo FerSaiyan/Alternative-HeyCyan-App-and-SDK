@@ -486,9 +486,9 @@
     <string name="voice_enroll_skip">Überspringen</string>
     <string name="voice_enroll_continue">Weiter</string>
     <string name="voice_enroll_close">Schließen</string>
-    <string name="voice_enroll_phrase_1">Hey CyanBridge, was sehe ich gerade vor mir?</string>
+    <string name="voice_enroll_phrase_1">Hey Cyan, was sehe ich gerade vor mir?</string>
     <string name="voice_enroll_phrase_2">Lies das Schild vor mir und sag mir, was darauf steht.</string>
-    <string name="voice_enroll_phrase_3">Erinnere mich daran, auf dem Heimweg frisches Brot und Kaffee zu kaufen.</string>
+    <string name="voice_enroll_phrase_3">Hey Cyan, starte den Live-Modus.</string>
     <string name="pro_memory_for_cloud">Mein Gedächtnis mit Cloud-Modellen nutzen</string>
     <string name="pro_memory_for_cloud_note">Aus: Deine persönlichen Fakten, die heutigen Notizen und Suchergebnisse aus dem Gedächtnis bleiben auf diesem Telefon. An: Sie werden mit deinen Fragen und Chats an Cloud-Modelle (Pro und Taskers Gemini) gesendet, damit die Antworten sie nutzen können. Das lokale Modell nutzt sie immer.</string>
     <string name="notes_and_chats">Notizen &amp; Chats</string>

@@ -531,9 +531,9 @@
     <string name="voice_enroll_skip">Pular</string>
     <string name="voice_enroll_continue">Continuar</string>
     <string name="voice_enroll_close">Fechar</string>
-    <string name="voice_enroll_phrase_1">Ei CyanBridge, o que estou vendo agora?</string>
+    <string name="voice_enroll_phrase_1">Hey Cyan, o que estou vendo agora?</string>
     <string name="voice_enroll_phrase_2">Leia a placa na minha frente e me diga o que está escrito.</string>
-    <string name="voice_enroll_phrase_3">Me lembre de comprar pão fresco e café no caminho de casa.</string>
+    <string name="voice_enroll_phrase_3">Hey Cyan, começar modo live.</string>
     <string name="pro_memory_for_cloud">Usar minha memória com modelos na nuvem</string>
     <string name="pro_memory_for_cloud_note">Desligado: seus fatos pessoais, as notas de hoje e os resultados da busca na memória ficam neste celular. Ligado: eles são enviados com suas perguntas e chats aos modelos na nuvem (Pro e o Gemini do Tasker) para que as respostas possam usá-los. O modelo local sempre os usa.</string>
     <string name="dashboard_live_image_periodic">Foto a cada 30 s</string>

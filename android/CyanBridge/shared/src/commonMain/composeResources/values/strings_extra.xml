@@ -542,9 +542,9 @@
     <string name="voice_enroll_skip">Skip</string>
     <string name="voice_enroll_continue">Continue</string>
     <string name="voice_enroll_close">Close</string>
-    <string name="voice_enroll_phrase_1">Hey CyanBridge, what am I looking at right now?</string>
+    <string name="voice_enroll_phrase_1">Hey Cyan, what am I looking at right now?</string>
     <string name="voice_enroll_phrase_2">Read the sign in front of me and tell me what it says.</string>
-    <string name="voice_enroll_phrase_3">Remind me to buy fresh bread and coffee on the way home.</string>
+    <string name="voice_enroll_phrase_3">Hey Cyan, start live mode.</string>
     <string name="pro_memory_for_cloud">Use my memory with cloud models</string>
     <string name="pro_memory_for_cloud_note">Off: your user facts, today's notes and memory search results stay on this phone. On: they are sent with your questions and chats to cloud models (Pro and Tasker's Gemini) so answers can use them. The local model always uses them.</string>
     <string name="dashboard_live_image_periodic">Photo every 30 s</string>

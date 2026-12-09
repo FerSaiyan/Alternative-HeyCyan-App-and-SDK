@@ -486,9 +486,9 @@
     <string name="voice_enroll_skip">Passer</string>
     <string name="voice_enroll_continue">Continuer</string>
     <string name="voice_enroll_close">Fermer</string>
-    <string name="voice_enroll_phrase_1">Dis CyanBridge, qu’est-ce que je regarde en ce moment ?</string>
+    <string name="voice_enroll_phrase_1">Hey Cyan, qu’est-ce que je regarde en ce moment ?</string>
     <string name="voice_enroll_phrase_2">Lis le panneau devant moi et dis-moi ce qui est écrit.</string>
-    <string name="voice_enroll_phrase_3">Rappelle-moi d’acheter du pain frais et du café en rentrant.</string>
+    <string name="voice_enroll_phrase_3">Hey Cyan, lance le mode live.</string>
     <string name="pro_memory_for_cloud">Utiliser ma mémoire avec les modèles cloud</string>
     <string name="pro_memory_for_cloud_note">Désactivé : vos informations personnelles, les notes du jour et les résultats de recherche dans la mémoire restent sur ce téléphone. Activé : ils sont envoyés avec vos questions et discussions aux modèles cloud (Pro et le Gemini de Tasker) pour que les réponses puissent les utiliser. Le modèle local les utilise toujours.</string>
     <string name="notes_and_chats">Notes et discussions</string>

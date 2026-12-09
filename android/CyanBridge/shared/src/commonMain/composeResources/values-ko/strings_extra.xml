@@ -486,9 +486,9 @@
     <string name="voice_enroll_skip">건너뛰기</string>
     <string name="voice_enroll_continue">계속</string>
     <string name="voice_enroll_close">닫기</string>
-    <string name="voice_enroll_phrase_1">헤이 CyanBridge, 지금 내가 보고 있는 게 뭐야?</string>
+    <string name="voice_enroll_phrase_1">Hey Cyan, 지금 내가 보고 있는 게 뭐야?</string>
     <string name="voice_enroll_phrase_2">내 앞에 있는 표지판을 읽고 뭐라고 쓰여 있는지 알려줘.</string>
-    <string name="voice_enroll_phrase_3">집에 가는 길에 신선한 빵이랑 커피 사라고 알려줘.</string>
+    <string name="voice_enroll_phrase_3">Hey Cyan, 라이브 모드 시작해.</string>
     <string name="pro_memory_for_cloud">클라우드 모델에서 내 기억 사용</string>
     <string name="pro_memory_for_cloud_note">끄기: 사용자 정보, 오늘의 메모, 기억 검색 결과가 이 휴대폰에만 남습니다. 켜기: 답변에 활용할 수 있도록 질문과 채팅과 함께 클라우드 모델(Pro 및 Tasker의 Gemini)로 전송됩니다. 로컬 모델은 항상 사용합니다.</string>
     <string name="notes_and_chats">노트 및 채팅</string>

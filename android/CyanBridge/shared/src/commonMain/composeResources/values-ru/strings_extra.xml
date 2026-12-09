@@ -486,9 +486,9 @@
     <string name="voice_enroll_skip">Пропустить</string>
     <string name="voice_enroll_continue">Продолжить</string>
     <string name="voice_enroll_close">Закрыть</string>
-    <string name="voice_enroll_phrase_1">Привет, CyanBridge, на что я сейчас смотрю?</string>
+    <string name="voice_enroll_phrase_1">Hey Cyan, на что я сейчас смотрю?</string>
     <string name="voice_enroll_phrase_2">Прочитай табличку передо мной и скажи, что там написано.</string>
-    <string name="voice_enroll_phrase_3">Напомни мне купить свежий хлеб и кофе по дороге домой.</string>
+    <string name="voice_enroll_phrase_3">Hey Cyan, включи режим Live.</string>
     <string name="pro_memory_for_cloud">Использовать мою память в облачных моделях</string>
     <string name="pro_memory_for_cloud_note">Выкл.: ваши личные факты, сегодняшние заметки и результаты поиска по памяти остаются на этом телефоне. Вкл.: они отправляются вместе с вопросами и чатами в облачные модели (Pro и Gemini в Tasker), чтобы ответы могли их учитывать. Локальная модель использует их всегда.</string>
     <string name="notes_and_chats">Заметки и чаты</string>
