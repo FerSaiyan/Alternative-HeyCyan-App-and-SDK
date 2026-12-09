@@ -84,33 +84,35 @@ internal object IosDialogs {
 
     /** True when [confirmTitle] is chosen; false for [cancelTitle], outside taps and dismissals. */
     suspend fun confirm(title: String, message: String?, confirmTitle: String, cancelTitle: String): Boolean =
-        suspendCancellableCoroutine { continuation ->
-            var chosen = false
-            val handle = alert(
-                title = title,
-                message = message,
-                confirm = ExpressiveAlertAction(confirmTitle) { chosen = true },
-                dismiss = ExpressiveAlertAction(cancelTitle),
-                onClosed = { if (continuation.isActive) continuation.resume(chosen) },
-            )
-            continuation.invokeOnCancellation { handle.dismiss() }
-        }
+        choose(title, message, listOf(confirmTitle), cancelTitle) == 0
 
     /**
      * Three-way choice (Android: confirm, neutral "Keep …" and Cancel): 0 for [confirmTitle], 1 for [neutralTitle],
      * null for [cancelTitle] or a dismissal.
      */
     suspend fun choose3(title: String, message: String?, confirmTitle: String, neutralTitle: String, cancelTitle: String): Int? =
+        choose(title, message, listOf(confirmTitle, neutralTitle), cancelTitle)
+
+    /** [choices]: the main action, then an optional other way out; the answer is set before the dialog closes. */
+    private suspend fun choose(title: String, message: String?, choices: List<String>, cancelTitle: String): Int? =
         suspendCancellableCoroutine { continuation ->
             var chosen: Int? = null
-            val handle = alert(
-                title = title,
-                message = message,
-                confirm = ExpressiveAlertAction(confirmTitle) { chosen = 0 },
-                neutral = ExpressiveAlertAction(neutralTitle) { chosen = 1 },
-                dismiss = ExpressiveAlertAction(cancelTitle),
-                onClosed = { if (continuation.isActive) continuation.resume(chosen) },
-            )
+            val handle = show(onClosed = { if (continuation.isActive) continuation.resume(chosen) }) { close ->
+                fun action(index: Int) = choices.getOrNull(index)?.let { label ->
+                    ExpressiveAlertAction(label, dismissOnClick = false) {
+                        chosen = index
+                        close()
+                    }
+                }
+                ExpressiveAlert(
+                    title = title,
+                    message = message,
+                    confirm = action(0),
+                    neutral = action(1),
+                    dismiss = ExpressiveAlertAction(cancelTitle),
+                    close = close,
+                )
+            }
             continuation.invokeOnCancellation { handle.dismiss() }
         }
 
@@ -176,7 +178,11 @@ internal object IosDialogs {
             ExpressiveAlert(
                 title = title,
                 message = null,
-                confirm = ExpressiveAlertAction(confirmTitle) { result = text.trim().takeIf { it.isNotEmpty() } },
+                // The answer is set before the dialog closes (closing resumes the caller).
+                confirm = ExpressiveAlertAction(confirmTitle, dismissOnClick = false) {
+                    result = text.trim().takeIf { it.isNotEmpty() }
+                    close()
+                },
                 dismiss = ExpressiveAlertAction(cancelTitle),
                 close = close,
                 body = {

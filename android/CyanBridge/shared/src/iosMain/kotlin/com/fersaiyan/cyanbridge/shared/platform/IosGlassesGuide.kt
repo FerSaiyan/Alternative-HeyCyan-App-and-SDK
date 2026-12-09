@@ -142,7 +142,8 @@ internal object IosGlassesGuide {
         }
         // QCSDK does not report the capability byte with the control layout: the server matches model and firmware.
         val request = GuideRequestKey.of(layoutId = null, hardware = versions.first, firmware = versions.second, locale = platformLanguageTag())
-        repository.refresh(id, request)
+        // Files and loop downloads off the main thread.
+        withContext(Dispatchers.Default) { repository.refresh(id, request) }
     }
 
     private suspend fun awaitBleVersions(): Pair<String, String>? {
