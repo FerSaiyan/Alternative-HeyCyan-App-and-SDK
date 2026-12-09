@@ -25,12 +25,19 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
-/** Obsidian vault connection and sync settings; the host opens the folder pickers. */
+/**
+ * Obsidian vault connection and sync settings; the host opens the folder pickers.
+ *
+ * The optional texts let a host without Android's Storage Access Framework or WorkManager (iOS) describe its own
+ * folder access and periodic sync; null keeps the Android text. A non-null [cloudEnrichmentUnavailableReason]
+ * disables the cloud enrichment switch (the host has no overnight note enrichment) and says why.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun KnowledgeIntegrationsScreen(
@@ -38,6 +45,9 @@ fun KnowledgeIntegrationsScreen(
     onChooseExisting: () -> Unit,
     onCreateNew: () -> Unit,
     onBack: () -> Unit,
+    vaultHelpText: String? = null,
+    periodicSyncDescription: String? = null,
+    cloudEnrichmentUnavailableReason: String? = null,
 ) {
     val busy = viewModel.busy
     Scaffold(
@@ -58,7 +68,7 @@ fun KnowledgeIntegrationsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            ObsidianVaultCard(viewModel, onChooseExisting, onCreateNew)
+            ObsidianVaultCard(viewModel, onChooseExisting, onCreateNew, vaultHelpText)
 
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
@@ -72,7 +82,10 @@ fun KnowledgeIntegrationsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(stringResource(Res.string.i18n_knowledge_periodic_sync), fontWeight = FontWeight.SemiBold)
-                            Text(stringResource(Res.string.i18n_knowledge_periodic_sync_desc), style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                periodicSyncDescription ?: stringResource(Res.string.i18n_knowledge_periodic_sync_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
                         Switch(checked = viewModel.autoSync, onCheckedChange = viewModel::updateAutoSync)
                     }
@@ -87,8 +100,20 @@ fun KnowledgeIntegrationsScreen(
                                 stringResource(Res.string.i18n_knowledge_cloud_enrichment_desc),
                                 style = MaterialTheme.typography.bodySmall,
                             )
+                            if (cloudEnrichmentUnavailableReason != null) {
+                                Text(
+                                    cloudEnrichmentUnavailableReason,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("knowledge_cloud_enrichment_unavailable"),
+                                )
+                            }
                         }
-                        Switch(checked = viewModel.cloudEnrichment, onCheckedChange = viewModel::updateCloudEnrichment)
+                        Switch(
+                            checked = viewModel.cloudEnrichment && cloudEnrichmentUnavailableReason == null,
+                            onCheckedChange = viewModel::updateCloudEnrichment,
+                            enabled = cloudEnrichmentUnavailableReason == null,
+                        )
                     }
                     Button(
                         onClick = viewModel::syncNow,
@@ -119,6 +144,7 @@ private fun ObsidianVaultCard(
     viewModel: KnowledgeIntegrationsViewModel,
     onChooseExisting: () -> Unit,
     onCreateNew: () -> Unit,
+    vaultHelpText: String?,
 ) {
     val vault = viewModel.vault
     val busy = viewModel.busy
@@ -142,7 +168,7 @@ private fun ObsidianVaultCard(
                 if (vault != null && !vault.writable) {
                     stringResource(Res.string.i18n_knowledge_access_lost)
                 } else {
-                    stringResource(Res.string.i18n_knowledge_choose_vault_help)
+                    vaultHelpText ?: stringResource(Res.string.i18n_knowledge_choose_vault_help)
                 },
                 style = MaterialTheme.typography.bodyMedium,
             )

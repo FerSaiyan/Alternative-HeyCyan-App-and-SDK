@@ -504,6 +504,12 @@ internal class IosAppController {
             meetingRecorder = meetingRecorder,
             relayBaseUrl = DEFAULT_RELAY_URL,
         )
+        // Chats: the provider/model behind the badge and "Change model", and the local agent memory behind daily
+        // review chats and chat memory extraction (Android: chatModelInfo, LocalAgentMemoryStore).
+        SharedChatHooks.models = IosChatModels
+        SharedChatHooks.localAgentMemory = IosLocalAgentMemory.memory
+        // Notes ▸ settings: the Obsidian / Markdown vault; its periodic sync runs when it is due.
+        SharedKnowledgeHooks.platform = IosKnowledgeIntegration().also { it.syncIfDue() }
         scope.launch {
             meetingRecorder.meetingState.collect { meeting ->
                 val bannerLabel = if (meeting.isRecording) {

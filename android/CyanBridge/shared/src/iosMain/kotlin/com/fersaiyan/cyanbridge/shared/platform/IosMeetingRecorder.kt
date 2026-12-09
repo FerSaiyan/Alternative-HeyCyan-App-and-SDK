@@ -10,6 +10,8 @@ import com.fersaiyan.cyanbridge.shared.persistence.NoteEntity
 import com.fersaiyan.cyanbridge.shared.persistence.NotesRepository
 import com.fersaiyan.cyanbridge.shared.recordings.MeetingRecordingUiState
 import com.fersaiyan.cyanbridge.shared.recordings.RecordingItem
+import com.fersaiyan.cyanbridge.shared.prefs.MemoryPrefs
+import com.fersaiyan.cyanbridge.shared.settings.CaptureSource
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,8 +28,15 @@ import kotlinx.serialization.json.Json
 import platform.AVFAudio.AVAudioPlayer
 import platform.AVFAudio.AVAudioPlayerDelegateProtocol
 import platform.AVFAudio.AVAudioRecorder
+import platform.AVFoundation.AVURLAsset
+import platform.CoreMedia.CMTimeGetSeconds
+import platform.Foundation.NSDate
+import platform.Foundation.NSDateFormatter
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSFileModificationDate
+import platform.Foundation.NSLocale
 import platform.Foundation.NSURL
+import platform.Foundation.timeIntervalSince1970
 import platform.darwin.NSObject
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import org.jetbrains.compose.resources.getString
@@ -52,6 +61,8 @@ class IosMeetingRecorder(
         val durationSec: Long,
         val source: String,
         val transcript: String? = null,
+        /** Transcribed, also when Settings ▸ Transcripts ▸ Store transcripts kept the text from being saved. */
+        val transcribed: Boolean = false,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -93,7 +104,11 @@ class IosMeetingRecorder(
             durationSec = 0,
             source = source,
         )
-        _meetingState.value = MeetingRecordingUiState(isRecording = true, sourceLabel = source)
+        _meetingState.value = MeetingRecordingUiState(
+            isRecording = true,
+            sourceLabel = source,
+            captureSource = if (IosChatPlatform.isGlassesMicrophoneLabel(source)) CaptureSource.BLUETOOTH_MIC else CaptureSource.PHONE_MIC,
+        )
         timerJob?.cancel()
         if (durationSec != null && durationSec > 0) {
             timerJob = scope.launch {
@@ -126,8 +141,8 @@ class IosMeetingRecorder(
                 RecordingItem(
                     id = recording.id,
                     title = recording.title,
-                    metadata = "${formatDuration(recording.durationSec)} · ${recording.source}",
-                    stopReason = if (recording.transcript != null) transcribed else null,
+                    metadata = listOf(formatDuration(recording.durationSec), recording.source).filter { it.isNotBlank() }.joinToString(" · "),
+                    stopReason = if (recording.transcript != null || recording.transcribed) transcribed else null,
                     durationSec = recording.durationSec,
                     captureSource = recording.source,
                     deviceClass = "",
@@ -159,8 +174,15 @@ class IosMeetingRecorder(
         val audio = IosMediaPlatform.readFile(pathOf(recording)) ?: error("Recording file is missing")
         val transcript = voiceAiService.transcribe(audio, "audio/mp4").trim()
         check(transcript.isNotEmpty()) { "The transcription came back empty" }
-        save(load().map { if (it.id == id) it.copy(transcript = transcript) else it })
+        // Android (DefaultTranscriptionService): with transcript storage off only the status is kept, not the text.
+        val storeTranscript = MemoryPrefs.Privacy.transcriptStorageEnabled.get()
+        save(load().map { if (it.id == id) it.copy(transcript = transcript.takeIf { storeTranscript }, transcribed = true) else it })
 
+        // Android (RecordingsListDestination.saveNote): the transcript's candidate facts go to the daily review.
+        runCatching {
+            com.fersaiyan.cyanbridge.shared.dailyfacts.TranscriptCandidateFacts(IosLocalAgentMemory.memory)
+                .appendFromTranscript(recording.startedAt, transcript)
+        }
         onProgress(getString(Res.string.i18n_ios_meeting_summarizing))
         runCatching { summarize(recording.title, transcript) }.onSuccess { summary ->
             val now = platformCurrentTimeMillis()
@@ -168,7 +190,9 @@ class IosMeetingRecorder(
                 NoteEntity(
                     id = "meeting-${recording.id}",
                     title = recording.title,
-                    content = summary + "\n\n---\n\n## Transcript\n\n" + transcript,
+                    // Android NotesRepository.createFromTranscript(storeTranscript): the note keeps the transcript only
+                    // while transcripts are stored.
+                    content = if (storeTranscript) summary + "\n\n---\n\n## Transcript\n\n" + transcript else summary,
                     createdAt = now,
                     updatedAt = now,
                     source = "meeting",
@@ -199,6 +223,37 @@ class IosMeetingRecorder(
     suspend fun deleteAll() {
         stopMeetingCapture()
         delete(load().map { it.id })
+    }
+
+    /** Where the recordings live (a backup's external/recordings/ folder). */
+    internal val recordingsDirectory: String get() = directory
+
+    /**
+     * Lists audio restored from a backup that the restored list does not name (Android's meeting_*.m4a): one entry
+     * per playable file, dated from its name or file date. Returns how many were added.
+     */
+    internal suspend fun registerImportedFiles(fileNames: List<String>): Int {
+        val existing = load()
+        val known = existing.mapTo(HashSet()) { it.fileName }
+        val ids = existing.mapTo(HashSet()) { it.id }
+        val added = mutableListOf<StoredRecording>()
+        fileNames.filter { it !in known }.forEach { fileName ->
+            val path = "$directory/$fileName"
+            val durationSec = importedDurationSeconds(path) ?: return@forEach
+            val startedAt = importedStartTime(fileName, path)
+            var id = startedAt
+            while (!ids.add(id)) id++
+            added += StoredRecording(
+                id = id,
+                title = getString(Res.string.i18n_ios_meeting_title, formatDate(startedAt)),
+                fileName = fileName,
+                startedAt = startedAt,
+                durationSec = durationSec,
+                source = "",
+            )
+        }
+        if (added.isNotEmpty()) save(existing + added)
+        return added.size
     }
 
     /** Same prompt, parsing and note layout as Android's meeting notes. */
@@ -232,6 +287,31 @@ class IosMeetingRecorder(
     private companion object {
         const val KEY = "recordings_json"
     }
+}
+
+/** Seconds of audio in [path]; null when iOS cannot play it (e.g. raw glasses .opus). */
+@OptIn(ExperimentalForeignApi::class)
+private fun importedDurationSeconds(path: String): Long? {
+    @Suppress("DEPRECATION")
+    val seconds = CMTimeGetSeconds(AVURLAsset(uRL = NSURL.fileURLWithPath(path), options = null).duration)
+    return seconds.takeIf { !it.isNaN() && it > 0.0 }?.toLong()
+}
+
+/** Start time of an imported recording: iOS "meeting-<ms>", Android "meeting_yyyyMMdd_HHmmss", else the file date. */
+@OptIn(ExperimentalForeignApi::class)
+private fun importedStartTime(fileName: String, path: String): Long {
+    val base = fileName.substringAfterLast('/').substringBeforeLast('.')
+    if (base.startsWith("meeting-")) base.removePrefix("meeting-").toLongOrNull()?.let { return it }
+    Regex("(\\d{8}_\\d{6})").find(base)?.groupValues?.get(1)?.let { stamp ->
+        val formatter = NSDateFormatter().apply {
+            dateFormat = "yyyyMMdd_HHmmss"
+            locale = NSLocale(localeIdentifier = "en_US_POSIX")
+        }
+        formatter.dateFromString(stamp)?.let { return (it.timeIntervalSince1970 * 1000.0).toLong() }
+    }
+    (NSFileManager.defaultManager.attributesOfItemAtPath(path, error = null)?.get(NSFileModificationDate) as? NSDate)
+        ?.let { return (it.timeIntervalSince1970 * 1000.0).toLong() }
+    return platformCurrentTimeMillis()
 }
 
 private class PlayerDelegate(private val onFinished: () -> Unit) : NSObject(), AVAudioPlayerDelegateProtocol {

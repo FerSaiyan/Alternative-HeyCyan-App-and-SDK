@@ -193,11 +193,16 @@ object IosChatPlatform {
         val choice = GlassesHfpInput.choose(availableInputPorts(), routePorts(inputs = true), routePorts(inputs = false))
         return if (choice != null) {
             preferInput(choice, "question")
-            "Glasses microphone (Bluetooth)"
+            GLASSES_MICROPHONE_LABEL
         } else {
             "iPhone microphone"
         }
     }
+
+    private const val GLASSES_MICROPHONE_LABEL = "Glasses microphone (Bluetooth)"
+
+    /** True for the [configureRecordingSession] label of the glasses' Bluetooth microphone. */
+    internal fun isGlassesMicrophoneLabel(label: String?): Boolean = label == GLASSES_MICROPHONE_LABEL
 
     /** UID of the HFP input chosen for the current question ([configureRecordingSession], [switchGlassesInput]). */
     private var chosenGlassesInput: String? = null

@@ -35,6 +35,7 @@ import com.fersaiyan.cyanbridge.shared.ui.localmodels.LocalModelTestScreen
 import com.fersaiyan.cyanbridge.shared.ui.localmodels.LocalModelsConfigureScreen
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingScreen
 import com.fersaiyan.cyanbridge.shared.ui.theme.CyanBridgeMaterialTheme
+import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogHost
 import com.fersaiyan.cyanbridge.shared.voiceprofile.IosVoiceEnrollment
 import com.fersaiyan.cyanbridge.shared.voiceprofile.IosVoiceEnrollmentScreen
 import kotlinx.coroutines.delay
@@ -164,6 +165,7 @@ private fun IosCyanBridgeApp(
                 IosOnboardingFlow(onboarding, controller, onPurposeAnswered = { appearanceSettings = appearanceStore.load() })
                 DeviceBindOverlay(controller)
                 IosDialogs.Host()
+                AppDialogHost()
             }
             return@CyanBridgeMaterialTheme
         }
@@ -259,6 +261,9 @@ private fun IosCyanBridgeApp(
             }
             // Every app popup as a Material 3 Expressive dialog (IosDialogs), over all of the above.
             IosDialogs.Host()
+            // Material 3 dialogs and notices asked for by Settings, Chats and the platform code (Android:
+            // ExpressiveDialogs and Toasts), over everything else.
+            AppDialogHost()
         }
     }
     }

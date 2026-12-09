@@ -50,8 +50,6 @@ import com.fersaiyan.cyanbridge.shared.recordings.SyncedMediaItem
 import com.fersaiyan.cyanbridge.shared.accessibility.AccessibleMode
 import com.fersaiyan.cyanbridge.shared.accessibility.VisionAssistancePreferences
 import com.fersaiyan.cyanbridge.shared.settings.AgentProviderType
-import com.fersaiyan.cyanbridge.shared.settings.QuestionRoutingMode
-import com.fersaiyan.cyanbridge.shared.assistant.QuestionRoutingSetting
 import com.fersaiyan.cyanbridge.shared.settings.SettingsSection
 import com.fersaiyan.cyanbridge.shared.settings.MemoryPrivacyMode
 import com.fersaiyan.cyanbridge.shared.settings.MemorySourceType
@@ -82,7 +80,8 @@ import com.fersaiyan.cyanbridge.shared.ui.recordings.SyncedMediaGalleryScreen
 import com.fersaiyan.cyanbridge.shared.ui.settings.SettingsScreenActions
 import com.fersaiyan.cyanbridge.shared.ui.settings.SettingsUiState
 import com.fersaiyan.cyanbridge.shared.ui.settings.SettingsScreen
-import kotlinx.coroutines.MainScope
+import com.fersaiyan.cyanbridge.shared.prefs.MemoryPrefs
+import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
 import kotlinx.coroutines.launch
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import org.jetbrains.compose.resources.ExperimentalResourceApi
@@ -169,6 +168,9 @@ private fun SharedMediaDestination(onDestinationSelected: (AppDestination) -> Un
     var transcribingId by remember { mutableStateOf<Long?>(null) }
     var transcriptionProgress by remember { mutableStateOf<TranscriptionProgressUiState?>(null) }
     var transcriptDialog by remember { mutableStateOf<TranscriptDialogUiState?>(null) }
+    // Transcripts kept only for this visit while Settings ▸ Transcripts ▸ Store transcripts is off (Android:
+    // RecordingsViewModel.ephemeralTranscripts).
+    val ephemeralTranscripts = remember { mutableMapOf<Long, String>() }
     val meetingState = recordings?.meetingState?.collectAsState()?.value ?: MeetingRecordingUiState()
     val playingId = recordings?.playingId?.collectAsState()?.value
 
@@ -228,6 +230,7 @@ private fun SharedMediaDestination(onDestinationSelected: (AppDestination) -> Un
                             transcriptionProgress = TranscriptionProgressUiState(title = item.title, message = message)
                         }
                     }.onSuccess { text ->
+                        ephemeralTranscripts[item.id] = text
                         transcriptDialog = TranscriptDialogUiState(title = item.title, text = text)
                     }.onFailure { error ->
                         transcriptDialog = TranscriptDialogUiState(
@@ -242,9 +245,20 @@ private fun SharedMediaDestination(onDestinationSelected: (AppDestination) -> Un
             },
             onViewTranscript = { item ->
                 scope.launch {
-                    recordings?.transcript(item.id)?.let { text ->
-                        transcriptDialog = TranscriptDialogUiState(title = item.title, text = text)
+                    val stored = recordings?.transcript(item.id)?.takeIf { it.isNotBlank() }
+                    val text = stored ?: ephemeralTranscripts[item.id]
+                    if (text.isNullOrBlank()) {
+                        AppDialogs.toast(getString(Res.string.i18n_recordings_no_transcription_yet))
+                        return@launch
                     }
+                    transcriptDialog = TranscriptDialogUiState(
+                        title = item.title,
+                        text = if (stored == null && !MemoryPrefs.Privacy.transcriptStorageEnabled.get()) {
+                            getString(Res.string.i18n_recordings_transcript_storage_off_note, text)
+                        } else {
+                            text
+                        },
+                    )
                 }
             },
             onStopMeetingCapture = {
@@ -493,60 +507,6 @@ private fun SharedPublishPluginDestination(
     )
 }
 
-@Composable
-private fun SharedSettingsDestination(
-    onDestinationSelected: (AppDestination) -> Unit,
-    onOpenAppearance: () -> Unit,
-    onOpenSubscription: () -> Unit,
-) {
-    var expandedSections by remember { mutableStateOf<Set<SettingsSection>>(emptySet()) }
-    val preferences = remember { createPlatformPreferences(SHARED_SETTINGS_PREFS) }
-    var settingsState by remember {
-        mutableStateOf(loadSharedSettings(preferences))
-    }
-    val actions = remember(onDestinationSelected, onOpenAppearance, onOpenSubscription) {
-        SharedSettingsScreenActions(
-            onDestinationSelected = onDestinationSelected,
-            onOpenAppearance = onOpenAppearance,
-            onOpenSubscription = onOpenSubscription,
-            currentState = { settingsState },
-            updateState = { next ->
-                settingsState = next
-                saveSharedSettings(preferences, next)
-            },
-        )
-    }
-
-    // Settings ▸ Voice profile (iOS): reload whenever the platform reports a change (enrolled, deleted, model ready).
-    val voiceProfile = SharedSettingsHooks.voiceProfile
-    val voiceRevision = voiceProfile?.revision ?: 0
-    val voiceTexts = VoiceProfileTexts(
-        none = stringResource(Res.string.settings_voice_profile_status_none),
-        enrolled = stringResource(Res.string.settings_voice_profile_status_enrolled),
-        ready = stringResource(Res.string.settings_voice_profile_status_model_ready),
-        missing = stringResource(Res.string.settings_voice_profile_status_model_missing),
-        downloading = stringResource(Res.string.settings_voice_profile_status_model_downloading),
-    )
-    LaunchedEffect(voiceProfile, voiceRevision, voiceTexts) {
-        settingsState = settingsState.withVoiceProfile(voiceProfile?.state(), voiceTexts)
-    }
-
-    SettingsScreen(
-        state = settingsState,
-        expandedSections = expandedSections,
-        onToggleSection = { section ->
-            expandedSections = if (section in expandedSections) {
-                expandedSections - section
-            } else {
-                expandedSections + section
-            }
-        },
-        actions = actions,
-        showNavigationBar = false,
-        voiceShortcuts = SharedSettingsHooks.platform?.voiceShortcuts,
-    )
-}
-
 @OptIn(ExperimentalResourceApi::class)
 @Composable
 private fun SharedProSubscriptionDestination(
@@ -585,169 +545,7 @@ private fun SharedProSubscriptionDestination(
     )
 }
 
-private class SharedSettingsScreenActions(
-    private val onDestinationSelected: (AppDestination) -> Unit,
-    private val onOpenAppearance: () -> Unit,
-    private val onOpenSubscription: () -> Unit,
-    private val currentState: () -> SettingsUiState,
-    private val updateState: (SettingsUiState) -> Unit,
-) : SettingsScreenActions {
-    private val platform get() = SharedSettingsHooks.platform
-    private val scope = MainScope()
-
-    private fun update(transform: (SettingsUiState) -> SettingsUiState) {
-        updateState(transform(currentState()))
-    }
-
-    override fun onDestinationSelected(destination: AppDestination) = onDestinationSelected.invoke(destination)
-    override fun openAppearance() = onOpenAppearance.invoke()
-    override fun openAppLanguageSelection() { platform?.openAppLanguageSettings() }
-    override fun openSubscription() = onOpenSubscription.invoke()
-    override fun setDefaultImageQuestion(question: String) = update { it.copy(defaultImageQuestion = question) }
-    override fun resetDefaultImageQuestion() = update {
-        it.copy(defaultImageQuestion = LocalizedPromptDefaults.imageQuestion(platformLanguageTag()))
-    }
-    override fun setMemoryMode(mode: MemoryPrivacyMode) = update { it.copy(memoryMode = mode) }
-    override fun setMemorySync(source: MemorySourceType, enabled: Boolean) = update { state ->
-        when (source) {
-            MemorySourceType.EXPLICIT_USER_FACT -> state.copy(syncExplicit = enabled)
-            MemorySourceType.AUTO_DAILY_FACT -> state.copy(syncDaily = enabled)
-            MemorySourceType.SCREEN_OCR -> state.copy(syncOcr = enabled)
-            MemorySourceType.DERIVED_SUMMARY -> state.copy(syncDerived = enabled)
-            else -> state
-        }
-    }
-    override fun deletePassiveCapture() { platform?.stopMeetingCapture() }
-    override fun lockVault() = update { it.copy(vaultLocked = true) }
-    override fun unlockVault() {
-        val hooks = platform ?: return update { it.copy(vaultLocked = false) }
-        scope.launch { if (hooks.unlockVault()) update { it.copy(vaultLocked = false) } }
-    }
-    override fun setVaultPassphrase() {
-        val hooks = platform ?: return
-        scope.launch { if (hooks.setVaultPassphrase()) update { it.copy(vaultRequiresPassphrase = true) } }
-    }
-    override fun clearVaultPassphrase() {
-        val hooks = platform ?: return
-        scope.launch { if (hooks.clearVaultPassphrase()) update { it.copy(vaultRequiresPassphrase = false) } }
-    }
-    override fun resetVault() = update { it.copy(vaultLocked = false, vaultRequiresPassphrase = false) }
-    override fun setTranscriptStorageEnabled(enabled: Boolean) = update { it.copy(transcriptStorageEnabled = enabled) }
-    override fun setRedactNamesEnabled(enabled: Boolean) = update { it.copy(redactNamesEnabled = enabled) }
-    override fun setIncludeFullTranscriptionEnabled(enabled: Boolean) = update { it.copy(includeFullTranscriptionInExports = enabled) }
-    override fun exportLocalData() { platform?.exportLocalData() }
-    override fun importLocalData() { platform?.importLocalData() }
-    override fun importChatGptData() { platform?.importChatGptData() }
-    override fun importClaudeData() { platform?.importClaudeData() }
-    override fun clearLocalData() { platform?.clearLocalData() }
-    override fun sendDebugLogs() { platform?.sendDebugLogs() }
-    override fun stopMeetingCapture() { platform?.stopMeetingCapture() }
-    override fun setProviderType(type: AgentProviderType) = update { it.copy(providerType = type) }
-    override fun openTaskerIntegrations() = Unit
-    override fun openLocalModels() { platform?.openLocalModels() }
-    override fun setKeepAiReady(enabled: Boolean) {
-        platform?.setKeepAiReady(enabled)
-        update { it.copy(keepAiReady = enabled) }
-    }
-    override fun openGlassesControls() { platform?.openGlassesControls() }
-    override fun setVisionAssistanceEnabled(enabled: Boolean) {
-        // Stored apart from the other shared settings so an unrelated save never turns UNSET into DISABLED.
-        AccessibleMode.setEnabled(enabled)
-        update { it.copy(visionAssistanceEnabled = enabled) }
-    }
-
-    // Settings ▸ Question routing (Android SettingsDestination.setQuestionRoutingMode): the key both apps read.
-    override fun setQuestionRoutingMode(mode: QuestionRoutingMode) {
-        QuestionRoutingSetting.setMode(mode)
-        update { it.copy(questionRoutingMode = mode) }
-    }
-
-    // Settings ▸ Voice profile: the platform keeps the profile; the screen reloads on its revision.
-    override fun openVoiceEnrollment() { SharedSettingsHooks.voiceProfile?.openEnrollment() }
-    override fun setAnswerOnlyMyVoice(enabled: Boolean) {
-        SharedSettingsHooks.voiceProfile?.setFilterEnabled(enabled)
-        update { it.copy(voiceFilterEnabled = enabled) }
-    }
-    override fun downloadVoiceModel() { SharedSettingsHooks.voiceProfile?.downloadModel() }
-    override fun deleteVoiceProfile() {
-        val voice = SharedSettingsHooks.voiceProfile ?: return
-        scope.launch {
-            voice.delete(
-                title = getString(Res.string.settings_voice_profile_delete_title),
-                message = getString(Res.string.settings_voice_profile_delete_body),
-                confirm = getString(Res.string.settings_voice_profile_delete_confirm),
-                cancel = getString(Res.string.action_cancel),
-            )
-        }
-    }
-}
-
-/** Localized Settings ▸ Voice profile status lines (same texts as Android's voice_profile_status_*). */
-private data class VoiceProfileTexts(
-    val none: String,
-    val enrolled: String,
-    val ready: String,
-    val missing: String,
-    val downloading: String,
-)
-
-/** Android SettingsDestination.voiceProfileStatus: "Set up on <date>." plus the model line, or "Not set up.". */
-private fun SettingsUiState.withVoiceProfile(voice: SharedVoiceProfileState?, texts: VoiceProfileTexts): SettingsUiState {
-    if (voice == null) return copy(voiceProfileAvailable = false)
-    val status = if (!voice.enrolled) {
-        texts.none
-    } else {
-        val modelLine = when (voice.model) {
-            SharedVoiceModelState.INSTALLED -> texts.ready
-            SharedVoiceModelState.DOWNLOADING -> texts.downloading
-            SharedVoiceModelState.MISSING -> texts.missing
-        }.replace("%1\$s", voice.modelName)
-        texts.enrolled.replace("%1\$s", voice.enrolledOn.orEmpty()) + "\n" + modelLine
-    }
-    return copy(
-        voiceProfileAvailable = true,
-        voiceProfileEnrolled = voice.enrolled,
-        voiceProfileStatus = status,
-        voiceFilterEnabled = voice.filterEnabled,
-        voiceModelDownloadSize = voice.downloadSize,
-    )
-}
-
 internal const val SHARED_SETTINGS_PREFS = "cyanbridge_shared_settings"
-
-private fun loadSharedSettings(preferences: PlatformPreferences): SettingsUiState = SettingsUiState(
-    // The Pro entitlement the host stored (iOS: after account sign-in).
-    isProSubscribed = com.fersaiyan.cyanbridge.shared.prefs.ProPrefs.Subscription.let { pro ->
-        val expiresAt = pro.expiresAt.get()
-        pro.isSubscribed.get() && (expiresAt <= 0L || expiresAt > platformCurrentTimeMillis())
-    },
-    proPlan = com.fersaiyan.cyanbridge.shared.prefs.ProPrefs.Subscription.plan.get(),
-    geminiLiveAvailable = SharedSettingsHooks.platform?.geminiLiveAvailable ?: true,
-    geminiLivePeriodicPhotos = SharedSettingsHooks.platform?.geminiLivePeriodicPhotos ?: false,
-    appLanguageLabel = SharedSettingsHooks.platform?.appLanguageLabel() ?: SettingsUiState().appLanguageLabel,
-    providerType = AgentProviderType.valueOf(preferences.getString("provider_type", AgentProviderType.LOCAL_AGENT.name)),
-    memoryMode = MemoryPrivacyMode.fromRaw(preferences.getString("memory_mode", MemoryPrivacyMode.PRIVATE_LOCAL.name)),
-    syncExplicit = preferences.getBoolean("sync_explicit", true),
-    syncDaily = preferences.getBoolean("sync_daily", true),
-    syncOcr = preferences.getBoolean("sync_ocr", false),
-    syncDerived = preferences.getBoolean("sync_derived", false),
-    vaultLocked = preferences.getBoolean("vault_locked", false),
-    vaultRequiresPassphrase = SharedSettingsHooks.platform?.vaultHasPassphrase() ?: false,
-    transcriptStorageEnabled = preferences.getBoolean("transcript_storage", true),
-    redactNamesEnabled = preferences.getBoolean("redact_names", true),
-    includeFullTranscriptionInExports = preferences.getBoolean("full_transcript_exports", false),
-    defaultImageQuestion = sharedDefaultImageQuestion(),
-    visionAssistanceEnabled = VisionAssistancePreferences.isEnabled(VisionAssistancePreferences.store()),
-    // "Keep AI ready while glasses are connected" where the host keeps the model resident (iOS), without Android's
-    // notification.
-    keepAiReadyAvailable = SharedSettingsHooks.platform?.keepAiReadyAvailable ?: false,
-    keepAiReady = SharedSettingsHooks.platform?.keepAiReady() ?: true,
-    keepAiReadyNotification = false,
-    // SMART / Classic, as on Android (shadow mode stays a debug-only Android choice).
-    questionRoutingAvailable = true,
-    questionRoutingMode = QuestionRoutingSetting.mode(),
-    glassesControlsAvailable = SharedSettingsHooks.platform?.glassesControlsAvailable ?: false,
-)
 
 /** The image-question prompt from Settings, shared by chat attachments and glasses image questions. */
 internal fun sharedDefaultImageQuestion(): String =
@@ -756,20 +554,6 @@ internal fun sharedDefaultImageQuestion(): String =
         .takeUnless(LocalizedPromptDefaults::isDefaultImageQuestion)
         // Untouched defaults follow the app language (English system → English text, and so on).
         ?: LocalizedPromptDefaults.imageQuestion(platformLanguageTag())
-
-private fun saveSharedSettings(preferences: PlatformPreferences, state: SettingsUiState) {
-    preferences.putString("provider_type", state.providerType.name)
-    preferences.putString("memory_mode", state.memoryMode.name)
-    preferences.putBoolean("sync_explicit", state.syncExplicit)
-    preferences.putBoolean("sync_daily", state.syncDaily)
-    preferences.putBoolean("sync_ocr", state.syncOcr)
-    preferences.putBoolean("sync_derived", state.syncDerived)
-    preferences.putBoolean("vault_locked", state.vaultLocked)
-    preferences.putBoolean("transcript_storage", state.transcriptStorageEnabled)
-    preferences.putBoolean("redact_names", state.redactNamesEnabled)
-    preferences.putBoolean("full_transcript_exports", state.includeFullTranscriptionInExports)
-    preferences.putString("default_image_question", state.defaultImageQuestion)
-}
 
 internal fun ChatMessageEntity.toSharedMessage(): ChatMessage = ChatMessage(
     id = id,

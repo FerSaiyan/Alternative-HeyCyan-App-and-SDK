@@ -20,4 +20,35 @@ object SharedChatHooks {
 
     var copyText: ((String) -> Unit)? = null
     var shareText: ((String) -> Unit)? = null
+
+    /** The chat provider and its models (badge, "Change model", local-model setup); null: provider "other". */
+    var models: SharedChatModels? = null
+
+    /** The local agent memory behind daily review chats and chat memory extraction; null hides daily reviews. */
+    var localAgentMemory: com.fersaiyan.cyanbridge.shared.dailyfacts.LocalAgentMemory? = null
+}
+
+/** A model offered by the chat's "Change model" pickers. */
+data class SharedChatModelChoice(val id: String, val label: String)
+
+/**
+ * The selected chat provider and its models on hosts that render the shared chats (iOS), as Android's
+ * chatModelInfo and ChatThreadDestination's model pickers see them.
+ */
+interface SharedChatModels {
+    fun modelInfo(): com.fersaiyan.cyanbridge.shared.chat.ChatModelInfo
+
+    /** Opens the local / remote model configuration (Android: Local Models). */
+    fun openModelSettings()
+
+    fun installedLocalModels(): List<SharedChatModelChoice>
+    fun selectedLocalModelId(): String?
+    fun selectLocalModel(id: String)
+
+    /** The Pro relay's chat model id ("auto" by default). */
+    fun relayModelId(): String
+    fun setRelayModel(id: String)
+
+    /** The models the Pro relay offers; empty when they could not be fetched. */
+    suspend fun relayModels(): List<SharedChatModelChoice>
 }

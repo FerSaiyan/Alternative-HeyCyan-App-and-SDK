@@ -218,6 +218,14 @@ object IosLocalModels {
     /** True when chats should run on the selected on-device model. */
     val isActive: Boolean get() = bridge != null && selectedName != null
 
+    /** Installed models as (file name, label), for the chat's "Change local model" (Android: listInstalled). */
+    internal fun installedModelChoices(): List<Pair<String, String>> = installedFiles().map { name ->
+        name to (IosModelCatalog.curated.firstOrNull { it.expectedFilename == name }?.displayName ?: name)
+    }
+
+    /** File name of the selected installed model, or null. */
+    internal val selectedModelFile: String? get() = selectedName
+
     // ── Readiness (Android LocalModelReadinessMonitor, IosLocalModelReadiness) ──
 
     /** The catalog id of the download in flight, or null. */
