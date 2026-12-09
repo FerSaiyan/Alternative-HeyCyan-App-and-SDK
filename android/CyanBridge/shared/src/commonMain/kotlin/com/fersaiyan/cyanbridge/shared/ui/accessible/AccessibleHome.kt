@@ -174,7 +174,7 @@ private fun AccessibleHomeScreen(
             else stringResource(Res.string.a11y_import_running)
             InfoCard(text, modifier = Modifier.announceChanges(text), testTag = "a11y_import_status")
             BigButton(
-                stringResource(Res.string.a11y_action_stop_import),
+                stringResource(if (state.transfer.isFinished) Res.string.action_close else Res.string.a11y_action_stop_import),
                 onClick = { onAction(GlassesDashboardAction.StopSync) },
                 primary = false,
                 testTag = "a11y_stop_import",

@@ -822,10 +822,14 @@ private fun TransferCard(
                     modifier = Modifier.heightIn(min = 48.dp),
                     shapes = ButtonDefaults.shapes(),
                 ) {
-                    Text(
-                        stringResource(Res.string.dashboard_stop_sync),
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                    if (state.transfer.isFinished) {
+                        Text(stringResource(Res.string.action_close))
+                    } else {
+                        Text(
+                            stringResource(Res.string.dashboard_stop_sync),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             }
         }
@@ -848,27 +852,8 @@ private fun CoreGlassesControls(
             WearingDetectionControl(state, onAction)
             Spacer(Modifier.height(8.dp))
         }
-        SectionTitle(stringResource(Res.string.dashboard_media_controls))
-        ActionRow(
-            primaryLabel = stringResource(Res.string.dashboard_photo),
-            onPrimary = { onAction(GlassesDashboardAction.CapturePhoto) },
-            secondaryLabel = if (state.showTuneBudsControls && state.isVideoRecording) {
-                stringResource(Res.string.dashboard_stop)
-            } else {
-                stringResource(Res.string.dashboard_video)
-            },
-            onSecondary = { onAction(GlassesDashboardAction.ToggleVideo) },
-        )
-        ActionRow(
-            primaryLabel = if (state.showTuneBudsControls && state.isAudioRecording) {
-                stringResource(Res.string.dashboard_stop)
-            } else {
-                stringResource(Res.string.dashboard_audio)
-            },
-            onPrimary = { onAction(GlassesDashboardAction.StartAudioRecording) },
-            secondaryLabel = stringResource(Res.string.dashboard_count),
-            onSecondary = { onAction(GlassesDashboardAction.RequestMediaCount) },
-        )
+        // Photo, video, audio and count live in the Advanced card; they stay here only when there is none.
+        if (!state.showAdvancedControls) MediaControls(state, onAction)
         if (state.showMediaSync) {
             ActionButton(
                 label = stringResource(Res.string.dashboard_sync_wifi),
@@ -949,6 +934,40 @@ private fun CoreGlassesControls(
                 )
             }
         }
+    }
+}
+
+/** Photo, video, audio and media count of HeyCyan, EyeVue and TuneBuds glasses. */
+@Composable
+private fun MediaControls(
+    state: GlassesDashboardUiState,
+    onAction: (GlassesDashboardAction) -> Unit,
+) {
+    Column(
+        modifier = Modifier.testTag("dashboard_media_controls"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SectionTitle(stringResource(Res.string.dashboard_media_controls))
+        ActionRow(
+            primaryLabel = stringResource(Res.string.dashboard_photo),
+            onPrimary = { onAction(GlassesDashboardAction.CapturePhoto) },
+            secondaryLabel = if (state.showTuneBudsControls && state.isVideoRecording) {
+                stringResource(Res.string.dashboard_stop)
+            } else {
+                stringResource(Res.string.dashboard_video)
+            },
+            onSecondary = { onAction(GlassesDashboardAction.ToggleVideo) },
+        )
+        ActionRow(
+            primaryLabel = if (state.showTuneBudsControls && state.isAudioRecording) {
+                stringResource(Res.string.dashboard_stop)
+            } else {
+                stringResource(Res.string.dashboard_audio)
+            },
+            onPrimary = { onAction(GlassesDashboardAction.StartAudioRecording) },
+            secondaryLabel = stringResource(Res.string.dashboard_count),
+            onSecondary = { onAction(GlassesDashboardAction.RequestMediaCount) },
+        )
     }
 }
 
@@ -1506,6 +1525,9 @@ private fun AdvancedControls(
     var pendingDetailedQuality by remember { mutableStateOf<Int?>(null) }
     var developerToolsExpanded by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        if (state.showHeyCyanControls || state.showEyevueControls || state.showTuneBudsControls) {
+            MediaControls(state, onAction)
+        }
         if (state.showAdvancedDeviceInfo) {
             Column(
                 modifier = Modifier.testTag("advanced_device_info"),

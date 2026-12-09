@@ -55,7 +55,7 @@ internal fun GlassesDashboardUiState.withIosFamilyGating(
         familyOta = null,
         showSdkFirmwareUpdate = false,
         showAdvancedControls = heyCyan || deviceInfo || volume || imageQuality || developerTools || ota,
-        // Android's dashboard (DeviceConnectionCoordinator) always offers "What does this button do?".
+        // Android's dashboard (DeviceConnectionCoordinator) always offers "Tutorial: glasses features".
         controlsGuideAvailable = true,
     )
 }

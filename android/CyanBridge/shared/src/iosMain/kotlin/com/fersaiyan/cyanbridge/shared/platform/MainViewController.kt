@@ -210,7 +210,7 @@ private fun IosCyanBridgeApp(
                 val testState by test.state.collectAsState()
                 LocalModelTestScreen(state = testState, onBack = IosLocalModels::closeModelTest)
             }
-            // Settings ▸ Glasses controls, "What does this button do?" and the walkthrough (Android GLASSES_CONTROLS).
+            // Settings ▸ Glasses controls, "Tutorial: glasses features" and the walkthrough (Android GLASSES_CONTROLS).
             if (IosGlassesGuide.isOpen) {
                 SystemBackHandler { IosGlassesGuide.close() }
                 GlassesControlsGuideScreen(

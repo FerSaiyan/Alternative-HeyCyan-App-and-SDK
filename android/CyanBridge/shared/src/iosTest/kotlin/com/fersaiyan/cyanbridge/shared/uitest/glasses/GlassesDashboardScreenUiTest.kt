@@ -123,30 +123,78 @@ class GlassesDashboardScreenUiTest {
     }
 
     @Test
-    fun keepsCoreGlassesActionsVisibleOutsideAdvancedControls() = runComposeUiTest {
+    fun keepsCoreGlassesActionsVisibleAndMediaButtonsInAdvancedControls() = runComposeUiTest {
         setContent {
             IosUiTestTheme {
                 GlassesDashboardScreen(
                     state = GlassesDashboardUiState(
                         showHeyCyanControls = true,
                         showAdvancedControls = true,
+                        showMediaSync = true,
+                        controlsGuideAvailable = true,
                     ),
                     onAction = {},
                 )
             }
         }
 
-        onNodeWithText("Photo").assertExists()
-        onNodeWithText("Video").assertExists()
-        onNodeWithText("Audio").assertExists()
-        onNodeWithText("Count").assertExists()
         onNodeWithText("Sync data over Wi-Fi").assertExists()
         onNodeWithText("Test voice").assertExists()
         onNodeWithText("Test image AI description").assertExists()
+        onNodeWithText("Tutorial: glasses features").assertExists()
         onAllNodesWithText("Meeting capture").assertCountEquals(0)
+        // Photo, video, audio and count sit in the collapsed Advanced card.
+        onAllNodesWithText("Photo").assertCountEquals(0)
+        onAllNodesWithText("Video").assertCountEquals(0)
+        onAllNodesWithText("Audio").assertCountEquals(0)
+        onAllNodesWithText("Count").assertCountEquals(0)
         // The advanced card is the last LazyColumn item, below the 768 dp simulator window.
         onNodeWithTag("glasses_dashboard").performScrollToNode(hasText("Show advanced controls"))
         onNodeWithText("Show advanced controls").assertExists()
+    }
+
+    @Test
+    fun showsMediaButtonsInsideExpandedAdvancedControls() = runComposeUiTest {
+        var action: GlassesDashboardAction? = null
+        setContent {
+            IosUiTestTheme {
+                GlassesDashboardScreen(
+                    state = GlassesDashboardUiState(
+                        showHeyCyanControls = true,
+                        showAdvancedControls = true,
+                        advancedExpanded = true,
+                    ),
+                    onAction = { action = it },
+                )
+            }
+        }
+
+        onNodeWithTag("glasses_dashboard").performScrollToNode(hasText("Count"))
+        onNodeWithText("Photo").assertExists()
+        onNodeWithText("Video").assertExists()
+        onNodeWithText("Audio").assertExists()
+        onNodeWithText("Count").performClick()
+        runOnIdle { assertEquals(GlassesDashboardAction.RequestMediaCount, action) }
+    }
+
+    @Test
+    fun keepsMediaButtonsInTheCoreControlsWithoutAnAdvancedCard() = runComposeUiTest {
+        setContent {
+            IosUiTestTheme {
+                GlassesDashboardScreen(
+                    state = GlassesDashboardUiState(
+                        showTuneBudsControls = true,
+                        showAdvancedControls = false,
+                    ),
+                    onAction = {},
+                )
+            }
+        }
+
+        onNodeWithTag("glasses_dashboard").performScrollToNode(hasText("Count"))
+        onNodeWithText("Photo").assertExists()
+        onNodeWithText("Count").assertExists()
+        onAllNodesWithText("Show advanced controls").assertCountEquals(0)
     }
 
     @Test

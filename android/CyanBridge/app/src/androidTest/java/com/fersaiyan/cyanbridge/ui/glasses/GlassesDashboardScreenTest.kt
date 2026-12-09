@@ -122,28 +122,54 @@ class GlassesDashboardScreenTest {
     }
 
     @Test
-    fun keepsCoreGlassesActionsVisibleOutsideAdvancedControls() {
+    fun keepsCoreGlassesActionsVisibleAndMediaButtonsInAdvancedControls() {
         composeRule.setContent {
             CyanBridgeTheme {
                 GlassesDashboardScreen(
                     state = GlassesDashboardUiState(
                         showHeyCyanControls = true,
                         showAdvancedControls = true,
+                        showMediaSync = true,
+                        controlsGuideAvailable = true,
                     ),
                     onAction = {},
                 )
             }
         }
 
+        composeRule.onNodeWithText("Sync data over Wi-Fi").assertExists()
+        composeRule.onNodeWithText("Test voice").assertExists()
+        composeRule.onNodeWithText("Test image AI description").assertExists()
+        composeRule.onNodeWithText("Tutorial: glasses features").assertExists()
+        composeRule.onNodeWithText("Show advanced controls").assertExists()
+        composeRule.onAllNodesWithText("Meeting capture").assertCountEquals(0)
+        // Photo, video, audio and count sit in the collapsed Advanced card.
+        composeRule.onAllNodesWithText("Photo").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Video").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Audio").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Count").assertCountEquals(0)
+    }
+
+    @Test
+    fun showsMediaButtonsInsideExpandedAdvancedControls() {
+        composeRule.setContent {
+            CyanBridgeTheme {
+                GlassesDashboardScreen(
+                    state = GlassesDashboardUiState(
+                        showHeyCyanControls = true,
+                        showAdvancedControls = true,
+                        advancedExpanded = true,
+                    ),
+                    onAction = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("glasses_dashboard").performScrollToNode(hasText("Count"))
         composeRule.onNodeWithText("Photo").assertExists()
         composeRule.onNodeWithText("Video").assertExists()
         composeRule.onNodeWithText("Audio").assertExists()
         composeRule.onNodeWithText("Count").assertExists()
-        composeRule.onNodeWithText("Sync data over Wi-Fi").assertExists()
-        composeRule.onNodeWithText("Test voice").assertExists()
-        composeRule.onNodeWithText("Test image AI description").assertExists()
-        composeRule.onNodeWithText("Show advanced controls").assertExists()
-        composeRule.onAllNodesWithText("Meeting capture").assertCountEquals(0)
     }
 
     @Test

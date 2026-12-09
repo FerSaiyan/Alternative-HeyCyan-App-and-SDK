@@ -88,7 +88,7 @@ const val GUIDE_READ_ALL_ID = "__all__"
 private const val LOOP_ASPECT = 4f / 3f
 
 /**
- * Settings ▸ Glasses controls and the dashboard's "What does this button do?" (Android GlassesControlsDestination):
+ * Settings ▸ Glasses controls and the dashboard's "Tutorial: glasses features" (Android GlassesControlsDestination):
  * the short tour of the daily gestures when [inTour] (opened from the walkthrough offer), otherwise every control by
  * situation. Each row is one sentence for screen readers; "Read aloud" speaks it.
  */

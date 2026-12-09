@@ -120,7 +120,7 @@ class GlassesDashboardGatingTest {
 
     /**
      * The iOS sections match Android's: shown while the glasses are disconnected too (their actions report that the
-     * glasses are not connected), HeyCyan-only settings stay HeyCyan-only, and "What does this button do?" is offered.
+     * glasses are not connected), HeyCyan-only settings stay HeyCyan-only, and "Tutorial: glasses features" is offered.
      */
     @Test
     fun iosGatingShowsTheSectionsWhileDisconnectedAsOnAndroid() {
