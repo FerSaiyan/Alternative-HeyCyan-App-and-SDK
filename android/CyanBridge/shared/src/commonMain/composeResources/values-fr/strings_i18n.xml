@@ -610,6 +610,7 @@
     <string name="i18n_ios_glasses_sync_reading_list">Lecture de la liste des médias des lunettes</string>
     <string name="i18n_ios_glasses_sync_downloaded">%1$s fichiers sur %2$s téléchargés</string>
     <string name="i18n_ios_glasses_sync_failed">Échec de la synchronisation</string>
+    <string name="i18n_ios_glasses_sync_flow_hotspot">Wi-Fi des lunettes (point d’accès)</string>
     <string name="i18n_ios_glasses_sync_complete_saved">Synchronisation terminée : %1$s nouveaux fichiers, %2$s enregistrés dans Photos</string>
     <string name="i18n_ios_glasses_delete_title">Supprimer des lunettes ?</string>
     <string name="i18n_ios_glasses_delete_message">%1$s fichiers sont maintenant sur cet iPhone. Les supprimer des lunettes pour libérer de l'espace ?</string>

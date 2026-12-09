@@ -610,6 +610,7 @@
     <string name="i18n_ios_glasses_sync_reading_list">正在读取眼镜的媒体列表</string>
     <string name="i18n_ios_glasses_sync_downloaded">已下载 %1$s/%2$s 个文件</string>
     <string name="i18n_ios_glasses_sync_failed">同步失败</string>
+    <string name="i18n_ios_glasses_sync_flow_hotspot">眼镜 Wi-Fi（热点）</string>
     <string name="i18n_ios_glasses_sync_complete_saved">同步完成：%1$s 个新文件，%2$s 个已存入“照片”</string>
     <string name="i18n_ios_glasses_delete_title">从眼镜中删除？</string>
     <string name="i18n_ios_glasses_delete_message">%1$s 个文件已保存到此 iPhone。要从眼镜中删除以释放空间吗？</string>

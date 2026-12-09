@@ -610,6 +610,7 @@
     <string name="i18n_ios_glasses_sync_reading_list">Lettura dell'elenco dei media degli occhiali</string>
     <string name="i18n_ios_glasses_sync_downloaded">Scaricati %1$s di %2$s file</string>
     <string name="i18n_ios_glasses_sync_failed">Sincronizzazione non riuscita</string>
+    <string name="i18n_ios_glasses_sync_flow_hotspot">Wi-Fi degli occhiali (hotspot)</string>
     <string name="i18n_ios_glasses_sync_complete_saved">Sincronizzazione completata: %1$s nuovi file, %2$s salvati in Foto</string>
     <string name="i18n_ios_glasses_delete_title">Eliminare dagli occhiali?</string>
     <string name="i18n_ios_glasses_delete_message">%1$s file sono ora su questo iPhone. Vuoi eliminarli dagli occhiali per liberare spazio?</string>

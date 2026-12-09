@@ -610,6 +610,7 @@
     <string name="i18n_ios_glasses_sync_reading_list">Medienliste der Brille wird gelesen</string>
     <string name="i18n_ios_glasses_sync_downloaded">%1$s von %2$s Dateien heruntergeladen</string>
     <string name="i18n_ios_glasses_sync_failed">Synchronisierung fehlgeschlagen</string>
+    <string name="i18n_ios_glasses_sync_flow_hotspot">WLAN der Brille (Hotspot)</string>
     <string name="i18n_ios_glasses_sync_complete_saved">Synchronisierung abgeschlossen: %1$s neue Dateien, %2$s in Fotos gespeichert</string>
     <string name="i18n_ios_glasses_delete_title">Von der Brille löschen?</string>
     <string name="i18n_ios_glasses_delete_message">%1$s Dateien sind jetzt auf diesem iPhone. Möchten Sie sie von der Brille löschen, um Speicher freizugeben?</string>

@@ -610,6 +610,7 @@
     <string name="i18n_ios_glasses_sync_reading_list">Reading the glasses media list</string>
     <string name="i18n_ios_glasses_sync_downloaded">Downloaded %1$s of %2$s files</string>
     <string name="i18n_ios_glasses_sync_failed">Sync failed</string>
+    <string name="i18n_ios_glasses_sync_flow_hotspot">Glasses Wi-Fi (hotspot)</string>
     <string name="i18n_ios_glasses_sync_complete_saved">Sync complete: %1$s new files, %2$s saved to Photos</string>
     <string name="i18n_ios_glasses_delete_title">Delete from glasses?</string>
     <string name="i18n_ios_glasses_delete_message">%1$s files are now on this iPhone. Delete them from the glasses to free space?</string>
