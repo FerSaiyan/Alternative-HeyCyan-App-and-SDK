@@ -2,4 +2,6 @@
 <resources>
     <string name="settings_keep_ai_ready">KI bereithalten, solange die Brille verbunden ist</string>
     <string name="settings_keep_ai_ready_desc">Hält das lokale Modell geladen, solange die Brille verbunden ist (mit Benachrichtigung), damit Antworten schneller beginnen. Braucht mehr Speicher.</string>
+    <!-- iOS: no notification goes with it (Android keeps a connected-device service with one). -->
+    <string name="settings_keep_ai_ready_desc_no_notification">Hält das lokale Modell geladen, solange die Brille verbunden ist, damit Antworten schneller beginnen. Braucht mehr Speicher.</string>
 </resources>

@@ -137,6 +137,8 @@ private fun IosCyanBridgeApp(
         if (onboarding.isCompleted) {
             IosLocalModels.resumeInterruptedDownload()
             IosLiveVoiceTip.maybeShow()
+            // Android 2.6.1: a free cloud offer that came while the app was in the background shows now.
+            IosFreeCloudOffer.showPending()
         }
     }
     // Bluetooth starts (and iOS asks for it) from the glasses step on first run; at once afterwards.
@@ -202,6 +204,19 @@ private fun IosCyanBridgeApp(
                 otherDialogShown = IosLocalModels.isOpen || onboarding.screen is OnboardingScreen.VisionOffer,
                 startGeminiLive = { controller.startGeminiLive() },
             )
+            // Android 2.6.1 FreeCloudOffer: download a model or start the trial (with the day's first free cloud question
+            // and at the daily limit).
+            IosFreeCloudOffer.Dialog(
+                otherDialogShown = IosLocalModels.isOpen || IosFreeCloudOffer.subscriptionOpen || IosLiveVoiceTip.isShowing ||
+                    onboarding.screen is OnboardingScreen.VisionOffer,
+            )
+            // The offer's trial choice: Settings ▸ Subscription over the app (Android opens the Pro screen).
+            if (IosFreeCloudOffer.subscriptionOpen) {
+                IosProSubscriptionDestination(
+                    onBack = IosFreeCloudOffer::closeSubscription,
+                    onStartGeminiLive = { controller.startGeminiLive() },
+                )
+            }
             // Settings ▸ Voice profile ▸ Enroll: the enrollment screen over the app.
             if (IosVoiceEnrollment.isOpen) {
                 IosVoiceEnrollmentScreen(

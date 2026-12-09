@@ -369,6 +369,15 @@ internal interface IosSpokenEnvironment {
      * null where it cannot run, and the model then answers from what it knows.
      */
     suspend fun webSearch(query: String): IosWebSearch.Result? = null
+
+    /** A spoken question starts or ends: "Keep AI ready" leaves the model alone around it ([IosModelResidency]). */
+    fun questionActivity() {}
+
+    /** The question was recorded: "Initializing local model" if it has to wait for a cold load ([IosLocalModelLoadCue]). */
+    fun armLocalModelLoadCue() {}
+
+    /** The question ended: a later load (chat, Keep AI ready) stays silent. */
+    fun disarmLocalModelLoadCue() {}
 }
 
 @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
@@ -378,6 +387,13 @@ internal object IosSystemSpokenEnvironment : IosSpokenEnvironment {
     /** iOS pauses web views in the background, so the search runs only with the app on screen. */
     override suspend fun webSearch(query: String): IosWebSearch.Result? =
         if (IosBackgroundExecution.isInBackground) null else IosWebSearch.search(query, languageTag = platformLanguageTag())
+
+    override fun questionActivity() = IosModelResidency.questionActivity()
+
+    override fun armLocalModelLoadCue() = IosLocalModelLoadCue.arm()
+
+    override fun disarmLocalModelLoadCue() = IosLocalModelLoadCue.disarm()
+
     private val transport: HttpTransport get() = IosHttpTransport
 
     override val relay: RelayClient by lazy { RelayClient(IosRelaySettings, transport) }
@@ -550,6 +566,7 @@ internal class IosSpokenQuestions(
     /** GlassesAssistant.spokenQuestions: the audio flow for this turn, or null for the transcript path. */
     fun flowForTurn(): SpokenQuestionFlow? {
         IosQuestionLatency.ensureBegun("app")
+        environment.questionActivity()
         environment.refreshProModelsIfStale(scope)
         val inputs = environment.inputs()
         val choice = SpokenQuestionSelection.choose(inputs)
@@ -604,6 +621,8 @@ internal class IosSpokenQuestions(
                     recording.error != null -> Unit
                     recording.path == null -> turn.notHeard = true
                     else -> {
+                        // Android QuestionMicrophone.onQuestionRecorded: "Initializing local model" if a cold load follows.
+                        environment.armLocalModelLoadCue()
                         output.status(
                             if (turn.path == SpokenQuestionPath.AUDIO_PRO) "Thinking… (Pro ${inputs.proQuestionsModel})"
                             else "Thinking… (on-device ${inputs.localModelName})",
@@ -751,6 +770,8 @@ internal class IosSpokenQuestions(
             outcome = turn?.outcome() ?: "done"
         } finally {
             withContext(NonCancellable) {
+                environment.disarmLocalModelLoadCue()
+                environment.questionActivity()
                 runCatching { hooks.afterAnswer() }.onFailure { PlatformLogger.w(ASSISTANT_TAG, "Glasses AI-mode release failed: ${it.message}") }
                 if (turn?.liveStarted == true) {
                     PlatformLogger.i(ASSISTANT_TAG, "Spoken question opened Live: the audio session stays with Live")

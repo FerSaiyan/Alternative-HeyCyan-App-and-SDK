@@ -389,6 +389,37 @@ internal class IosSpokenTexts(languageTag: String) {
             ru = "Месячная квота вашего тарифа Pro исчерпана.",
         )
 
+    /**
+     * Today's free cloud questions are used up and the relay sent no sentence of its own (Android:
+     * R.string.relay_free_cloud_daily_limit with FreeCloudFallback.DAILY_FREE_QUESTIONS).
+     */
+    val freeCloudDailyLimit: String
+        get() = pick(
+            en = "You've used today's $FREE_QUESTIONS free cloud answers. Download a local model in CyanBridge to keep asking for free, or start the free trial.",
+            pt = "Você usou as $FREE_QUESTIONS respostas grátis na nuvem de hoje. Baixe um modelo local no CyanBridge para continuar perguntando de graça, ou comece o teste grátis.",
+            es = "Ya usaste las $FREE_QUESTIONS respuestas gratis en la nube de hoy. Descarga un modelo local en CyanBridge para seguir preguntando gratis, o empieza la prueba gratis.",
+            de = "Sie haben die $FREE_QUESTIONS kostenlosen Cloud-Antworten für heute verbraucht. Laden Sie in CyanBridge ein lokales Modell herunter, um weiter kostenlos zu fragen, oder starten Sie die kostenlose Testphase.",
+            fr = "Vous avez utilisé les $FREE_QUESTIONS réponses gratuites dans le cloud d'aujourd'hui. Téléchargez un modèle local dans CyanBridge pour continuer gratuitement, ou commencez l'essai gratuit.",
+            it = "Hai usato le $FREE_QUESTIONS risposte gratuite nel cloud di oggi. Scarica un modello locale in CyanBridge per continuare gratis, oppure inizia la prova gratuita.",
+            zh = "你今天的 $FREE_QUESTIONS 次免费云端回答已用完。在 CyanBridge 中下载本地模型即可继续免费提问，或开始免费试用。",
+            ko = "오늘 무료 클라우드 답변 ${FREE_QUESTIONS}회를 모두 사용했어요. CyanBridge에서 로컬 모델을 다운로드하면 계속 무료로 질문할 수 있고, 무료 체험을 시작할 수도 있어요.",
+            ru = "Вы использовали $FREE_QUESTIONS бесплатных облачных ответов на сегодня. Скачайте локальную модель в CyanBridge, чтобы и дальше спрашивать бесплатно, или начните бесплатный пробный период.",
+        )
+
+    /** A question waits for a cold load of the on-device model (Android: ImageQuestionDefaults.initializingLocalModelCueForLanguage). */
+    val initializingLocalModel: String
+        get() = pick(
+            en = "Initializing local model.",
+            pt = "Inicializando o modelo local.",
+            es = "Inicializando el modelo local.",
+            de = "Lokales Modell wird initialisiert.",
+            fr = "Initialisation du modèle local.",
+            it = "Inizializzazione del modello locale.",
+            zh = "正在初始化本地模型。",
+            ko = "로컬 모델을 초기화하고 있습니다.",
+            ru = "Инициализация локальной модели.",
+        )
+
     val subscriptionInactive: String
         get() = pick(
             en = "Your Pro subscription isn't active on this iPhone. Sign in again in Settings.",
@@ -401,6 +432,10 @@ internal class IosSpokenTexts(languageTag: String) {
             ko = "이 iPhone에서 Pro 구독이 활성화되어 있지 않아요. 설정에서 다시 로그인해 주세요.",
             ru = "Подписка Pro на этом iPhone не активна. Войдите снова в настройках.",
         )
+
+    private companion object {
+        const val FREE_QUESTIONS = com.fersaiyan.cyanbridge.shared.localmodels.FreeCloudFallback.DAILY_FREE_QUESTIONS
+    }
 }
 
 /** An audio session port as the glasses-microphone choice sees it (AVAudioSessionPortDescription). */

@@ -115,9 +115,11 @@ data class SettingsUiState(
     /** Glasses voice-question routing is Android-only for now; hosts without it leave this false. */
     val questionRoutingAvailable: Boolean = false,
     val questionRoutingMode: QuestionRoutingMode = QuestionRoutingMode.SMART,
-    /** "Keep AI ready while glasses are connected" (model residency + glasses foreground service); Android only. */
+    /** "Keep AI ready while glasses are connected" (model residency; Android adds a glasses foreground service). */
     val keepAiReadyAvailable: Boolean = false,
     val keepAiReady: Boolean = true,
+    /** The description mentions the notification of Android's glasses service; iOS has none. */
+    val keepAiReadyNotification: Boolean = true,
     /** SHADOW is a diagnostics mode, offered only in debug builds. */
     val shadowRoutingAvailable: Boolean = false,
     /** Voice enrollment is Android-only for now; hosts without it leave this false. */
@@ -727,7 +729,10 @@ private fun QuestionRoutingContent(state: SettingsUiState, actions: SettingsScre
             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(stringResource(Res.string.settings_keep_ai_ready), style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    stringResource(Res.string.settings_keep_ai_ready_desc),
+                    stringResource(
+                        if (state.keepAiReadyNotification) Res.string.settings_keep_ai_ready_desc
+                        else Res.string.settings_keep_ai_ready_desc_no_notification,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

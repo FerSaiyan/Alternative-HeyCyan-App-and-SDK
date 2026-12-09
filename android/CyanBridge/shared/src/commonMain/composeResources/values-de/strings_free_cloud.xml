@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The free cloud offer (Android app res strings_free_cloud.xml): with the first free cloud question of a day and at the daily limit. -->
+    <string name="free_cloud_offer_title">Mehr Fragen kostenlos beantworten</string>
+    <string name="free_cloud_offer_body">Sie haben %1$d kostenlose Cloud-Antworten pro Tag. Um weiter kostenlos zu fragen, laden Sie ein Modell herunter, das auf Ihrem Telefon antwortet, oder starten Sie die 30-tägige kostenlose Testphase.</string>
+    <string name="free_cloud_offer_body_limit">Sie haben die %1$d kostenlosen Cloud-Antworten für heute verbraucht. Laden Sie ein Modell herunter, das kostenlos auf Ihrem Telefon antwortet, oder starten Sie die 30-tägige kostenlose Testphase.</string>
+    <string name="free_cloud_offer_gemma">Gemma 4 E2B herunterladen (empfohlen, %1$s GB)</string>
+    <string name="free_cloud_offer_qwen">Qwen 0.8B herunterladen (kleiner, %1$s GB)</string>
+    <string name="free_cloud_offer_trial">30-tägige kostenlose Testphase starten</string>
+    <string name="free_cloud_offer_later">Später</string>
+</resources>

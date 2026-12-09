@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogEntry
 import com.fersaiyan.cyanbridge.localmodels.device.LocalBackendRamDefault
+import com.fersaiyan.cyanbridge.localmodels.session.LocalModelLoadAnnouncer
 import com.fersaiyan.cyanbridge.shared.ai.ChatMessage
 import com.fersaiyan.cyanbridge.shared.ai.RelayChatAiService
 import com.fersaiyan.cyanbridge.shared.ai.RelayImageAiService
@@ -491,7 +492,12 @@ object IosLocalModels {
         val settings = generationSettings
         // Chats with earlier turns run fresh on the Swift side; a first message with a long chat prompt can be cached.
         val cache = cachePlan(systemPrompt, settings, PromptCacheRequest(systemPrompt, hasAudio = false, imageCount = if (imagePath.isEmpty()) 0 else 1))
-        val reply = runtime.awaitGenerate(messagesJson, systemPrompt, settings, imagePath, cache, onToken).getOrThrow()
+        val reply = try {
+            runtime.awaitGenerate(messagesJson, systemPrompt, settings, imagePath, cache, onToken).getOrThrow()
+        } finally {
+            // Earlier chat turns make the Swift side start a fresh conversation, whatever the plan said.
+            afterRequest(if (messages.count { !it.role.equals("system", ignoreCase = true) } > 1) PromptCachePlan.FRESH else cache)
+        }
         logCache(runtime, cache)
         refreshUi()
         stripReasoning(reply).ifBlank { error("The model returned an empty reply") }
@@ -503,6 +509,121 @@ object IosLocalModels {
         if (backgroundGpuBlocked("preload")) return
         runCatching { runMutex.withLock { ensureLoaded() } }
             .onFailure { PlatformLogger.w(TAG, "Preload failed: ${it.message}") }
+    }
+
+    // ── Keep AI ready (IosModelResidency) ──
+
+    /** A model is loaded (the selected one or one loaded before the selection changed). */
+    internal val hasLoadedModel: Boolean get() = loadedPath != null
+
+    /** A load or a generation is running. */
+    internal val isBusy: Boolean get() = runMutex.isLocked
+
+    /** When the last request or load ended (platformElapsedRealtimeMillis); 0 before the first. */
+    internal var lastUseElapsedMs = 0L
+        private set
+
+    /** The system turn the next glasses question starts with is primed ([warmForQuestions]) and still held. */
+    internal var questionsTurnPrimed = false
+        private set
+
+    /** The cache key that turn was primed with. */
+    private var primedKey: String? = null
+
+    /**
+     * The turn the next glasses question starts with ([questionTurnPlan]) is primed and still held; also true when that
+     * request has no system-prompt cache (nothing to prime).
+     */
+    internal fun questionTurnHeld(decisionSystemPrompt: String): Boolean {
+        val plan = questionTurnPlan(decisionSystemPrompt) ?: return false
+        if (plan.second.mode == PromptCacheMode.FRESH) return true
+        return questionsTurnPrimed && primedKey == plan.second.key
+    }
+
+    /**
+     * The system turn the next glasses question starts with, and its cache plan: the spoken decision for a model that
+     * hears audio with the app in front; in the background iOS does not let a question start the microphone, so it is
+     * transcribed and asked with the chat prompt (SpokenQuestionSelection). Null without a loaded model.
+     */
+    private fun questionTurnPlan(decisionSystemPrompt: String): Pair<String, PromptCachePlan>? {
+        val runtime = bridge ?: return null
+        if (loadedPath == null) return null
+        val audio = runtime.loadedModelHearsAudio() && !IosBackgroundExecution.isInBackground
+        val system = if (audio) decisionSystemPrompt else systemPrompt
+        return system to cachePlan(system, generationSettings, PromptCacheRequest(system, hasAudio = audio, imageCount = 0))
+    }
+
+    /**
+     * Keep AI ready: loads the selected model, then primes the system turn the next glasses question uses: the spoken
+     * decision ([decisionSystemPrompt]) for a model that hears audio with the app in front, else the chat prompt the
+     * transcript path sends. A question waiting meanwhile runs before the prime (the lock is fair), as on Android.
+     */
+    internal suspend fun warmForQuestions(decisionSystemPrompt: String) {
+        if (!isActive) return
+        if (backgroundGpuBlocked("preload")) return
+        runMutex.withLock { ensureLoaded() }
+        runMutex.withLock { primeQuestionTurn(decisionSystemPrompt) }
+    }
+
+    /**
+     * The runtime primes a system turn on its own only after a request with a cache plan (a spare after a GPU turn, the
+     * root before a CPU clone), so one short request with that plan does it: one token, its reply dropped.
+     */
+    private suspend fun primeQuestionTurn(decisionSystemPrompt: String) {
+        val runtime = bridge ?: return
+        if (backgroundGpuBlocked("preload")) return
+        val (system, plan) = questionTurnPlan(decisionSystemPrompt) ?: return
+        val audio = system == decisionSystemPrompt
+        val settings = generationSettings
+        if (plan.mode == PromptCacheMode.FRESH) {
+            PlatformLogger.i(TAG, "Nothing to prime for $selectedName (no system-prompt cache for this request)")
+            return
+        }
+        if (questionsTurnPrimed && primedKey == plan.key) return
+        val started = TimeSource.Monotonic.markNow()
+        val primer = buildJsonArray {
+            addJsonObject {
+                put("role", "user")
+                put("content", ".")
+            }
+        }.toString()
+        primedKey = plan.key
+        val primed = runtime.awaitGenerate(primer, system, settings.copy(maxTokens = 1), "", plan) {}
+        afterRequest(plan)
+        primed.getOrElse { failure ->
+            questionsTurnPrimed = false
+            throw failure
+        }
+        logCache(runtime, plan)
+        PlatformLogger.i(
+            TAG,
+            "Primed the ${if (audio) "spoken decision" else "chat"} system turn (${plan.mode}, ${system.length} chars) " +
+                "in ${started.elapsedNow().inWholeMilliseconds} ms",
+        )
+    }
+
+    /**
+     * After every request: whether the primed question turn is still held. The GPU keeps one spare, primed again after
+     * a spoken turn with its key (only in the foreground) and dropped by any other request; the CPU keeps the root of
+     * the last cached key.
+     */
+    private fun afterRequest(plan: PromptCachePlan) {
+        lastUseElapsedMs = platformElapsedRealtimeMillis()
+        val key = primedKey ?: return
+        questionsTurnPrimed = when (plan.mode) {
+            PromptCacheMode.FRESH -> questionsTurnPrimed && !runsOnGpu
+            PromptCacheMode.CLONE_ROOT -> plan.key == key
+            PromptCacheMode.SPARE -> plan.key == key && !IosBackgroundExecution.isInBackground
+        }
+    }
+
+    /** Keep AI ready's unload; false while the model is in use (a question or a chat reply). */
+    internal fun unloadForResidency(): Boolean {
+        if (runMutex.isLocked || loadedPath == null) return false
+        bridge?.unload()
+        forgetLoadedModel()
+        refreshUi()
+        return true
     }
 
     // ── Spoken questions straight to the model (IosSpokenQuestions) ──
@@ -564,10 +685,11 @@ object IosLocalModels {
             val reply = try {
                 coroutineScope {
                     val run = async {
-                        if (audioPath != null) {
-                            runtime.awaitGenerateWithAudio(messagesJson, systemPrompt, settings, imagePath.orEmpty(), imageNote.orEmpty(), audioPath, cache, onToken)
-                        } else {
-                            runtime.awaitGenerate(messagesJson, systemPrompt, settings, imagePath.orEmpty(), cache, onToken)
+                        // The primed question turn: still held after this request? (Keep AI ready)
+                        try {
+                            runRequest(runtime, messagesJson, systemPrompt, settings, imagePath, imageNote, audioPath, cache, onToken)
+                        } finally {
+                            afterRequest(cache)
                         }
                     }
                     if (useGpu) {
@@ -591,6 +713,23 @@ object IosLocalModels {
             stripReasoning(reply)
         }
     }
+
+    private suspend fun runRequest(
+        runtime: LocalModelBridge,
+        messagesJson: String,
+        systemPrompt: String,
+        settings: LocalGenerationSettings,
+        imagePath: String?,
+        imageNote: String?,
+        audioPath: String?,
+        cache: PromptCachePlan,
+        onToken: (String) -> Unit,
+    ): Result<String> =
+        if (audioPath != null) {
+            runtime.awaitGenerateWithAudio(messagesJson, systemPrompt, settings, imagePath.orEmpty(), imageNote.orEmpty(), audioPath, cache, onToken)
+        } else {
+            runtime.awaitGenerate(messagesJson, systemPrompt, settings, imagePath.orEmpty(), cache, onToken)
+        }
 
     /**
      * The shared system-prompt cache rules ([LocalPromptCache], as on Android) for the loaded model: a clone of the
@@ -678,6 +817,8 @@ object IosLocalModels {
                 (if (failed) ": $reply" else " (${reply.length} chars)") + " (${IosBackgroundExecution.describe()})",
         )
         if (!failed) onToken(reply)
+        // Without Pro the turn was a free cloud question: the daily limit is said, not dropped as an error.
+        if (failed) IosFreeCloud.limitSentence(reply)?.let { sentence -> return sentence.also(onToken) }
         return reply
     }
 
@@ -688,17 +829,33 @@ object IosLocalModels {
         val contextSize = generationSettings.contextSize
         if (loadedPath != path || loadedOnGpu != useGpu || loadedContextSize != contextSize) {
             refreshUi(getString(Res.string.i18n_ios_models_loading, name))
-            runtime.awaitLoad(path, useGpu, contextSize).getOrElse {
-                loadedPath = null
-                refreshUi()
-                throw it
+            // A new engine holds no primed turn.
+            forgetPrimedTurn()
+            // A glasses question waiting for this load says "Initializing local model" (IosLocalModelLoadCue).
+            LocalModelLoadAnnouncer.shared.onColdLoadStarted(name)
+            try {
+                runtime.awaitLoad(path, useGpu, contextSize).getOrElse {
+                    loadedPath = null
+                    refreshUi()
+                    throw it
+                }
+            } finally {
+                LocalModelLoadAnnouncer.shared.onColdLoadFinished()
             }
             loadedPath = path
             loadedOnGpu = useGpu
             loadedContextSize = contextSize
+            lastUseElapsedMs = platformElapsedRealtimeMillis()
             PlatformLogger.i(TAG, "Loaded $name (gpu=${runtime.loadedModelOnGpu()}, asked gpu=$useGpu, context=$contextSize, audio input=${runtime.loadedModelHearsAudio()}): ${runtime.loadedModelNote()}")
+            // Keep AI ready: the idle and memory checks start with any load.
+            IosModelResidency.onModelLoaded()
         }
         return runtime
+    }
+
+    private fun forgetPrimedTurn() {
+        questionsTurnPrimed = false
+        primedKey = null
     }
 
     /** Qwen3-style models think inside <think> tags before answering. */
@@ -1049,11 +1206,12 @@ object IosLocalModels {
     /** The bench unloaded the model: the next question loads it again. */
     internal fun forgetLoadedModel() {
         loadedPath = null
+        forgetPrimedTurn()
     }
 
     private fun unload(message: suspend () -> String?) {
         bridge?.unload()
-        loadedPath = null
+        forgetLoadedModel()
         refreshUi(message)
     }
 

@@ -382,11 +382,9 @@ internal class IosProSpokenBrain(
         val classified = RelayErrorClassifier.classify(error?.message)
         return when (classified.kind) {
             RelayErrorClassifier.Kind.QUOTA_EXHAUSTED -> Outcome.Fixed(texts.quotaExhausted)
-            // 2.6.1 free cloud: today's free questions are used up; the relay's sentence says so (IosFreeCloud).
-            RelayErrorClassifier.Kind.FREE_CLOUD_DAILY_LIMIT -> {
-                IosFreeCloud.onDailyLimit()
-                Outcome.Fixed(classified.argument.ifBlank { texts.quotaExhausted })
-            }
+            // 2.6.1 free cloud: today's free questions are used up; the relay's sentence (else the app's, in the app
+            // language) says so, and the download/trial offer appears (IosFreeCloud.onDailyLimit).
+            RelayErrorClassifier.Kind.FREE_CLOUD_DAILY_LIMIT -> Outcome.Fixed(IosFreeCloud.onDailyLimit(classified.argument, texts))
             RelayErrorClassifier.Kind.SUBSCRIPTION_REQUIRED, RelayErrorClassifier.Kind.AUTHENTICATION_REQUIRED ->
                 Outcome.Fixed(texts.subscriptionInactive)
             RelayErrorClassifier.Kind.GENERIC -> throw IllegalStateException("Pro relay $kind failed: ${error?.message}", error)

@@ -38,6 +38,14 @@ interface SharedSettingsPlatform {
 
     /** The voice shortcuts listed in Settings (iOS); null hides the section. */
     val voiceShortcuts: com.fersaiyan.cyanbridge.shared.assistant.VoiceShortcutBook? get() = null
+
+    /** Settings ▸ "Keep AI ready while glasses are connected" (iOS: IosModelResidency); false hides the switch. */
+    val keepAiReadyAvailable: Boolean get() = false
+
+    /** The switch's state (default on, AssistantPrefs.QuestionRouting.keepAiReady). */
+    fun keepAiReady(): Boolean = true
+
+    fun setKeepAiReady(enabled: Boolean) = Unit
 }
 
 /** The voice model behind "Answer only my voice", as Settings shows it. */

@@ -142,8 +142,11 @@ internal class IosAppController {
         override val dashboard: GlassesDashboardUiState get() = _dashboardState.value
         override val isBleConnected: Boolean get() = this@IosAppController.isBleConnected
 
-        override fun updateDashboard(transform: (GlassesDashboardUiState) -> GlassesDashboardUiState) =
+        override fun updateDashboard(transform: (GlassesDashboardUiState) -> GlassesDashboardUiState) {
             updateState(transform)
+            // Families that report their link only through the dashboard (MemoMind's bring-up): Keep AI ready.
+            IosModelResidency.onGlassesLink(selectedDevice.isLinked, "dashboard")
+        }
 
         override fun onGlassesPhoto(bytes: ByteArray) = answerGlassesPhoto(bytes)
 
@@ -405,6 +408,9 @@ internal class IosAppController {
         IosMediaPlatform.installSharedMediaHooks()
         IosChatPlatform.installSharedChatHooks()
         IosChatPlatform.glassesConnected = { bleManager.isConnected() }
+        // Android 2.6.1 ModelResidency: "Keep AI ready while glasses are connected" (the selected family's link). A bench
+        // launch owns the model.
+        if (!IosPromptCacheBench.isRequested) IosModelResidency.install { selectedDevice.isLinked }
         IosPromptCacheBench.runIfRequested(scope)
         SharedRecordingsHooks.provider = meetingRecorder
         SharedPluginsHooks.platform = pluginsRuntime
@@ -946,5 +952,7 @@ internal class IosAppController {
     private fun updateConnectionCapabilities() {
         val device = selectedDevice
         updateState { it.withIosFamilyGating(device.profile, linked = device.isLinked) }
+        // Android GlassesLinkState -> ModelResidency: "Keep AI ready while glasses are connected".
+        IosModelResidency.onGlassesLink(device.isLinked, device.profile.deviceClass.name.lowercase())
     }
 }

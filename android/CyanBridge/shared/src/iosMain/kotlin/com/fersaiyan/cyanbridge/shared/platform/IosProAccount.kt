@@ -416,12 +416,14 @@ internal object IosProSettingsStore : ProSettingsStore {
 
 /**
  * Relay settings of the iOS app: the public relay, the app language and, while Pro is active on
- * this device, `Authorization: Bearer <token>` and the Pro instructions (Android: AndroidRelaySettings).
+ * this device or glasses questions use free cloud ([IosFreeCloud], counted on the relay account),
+ * `Authorization: Bearer <token>` and the Pro instructions (Android: AndroidRelaySettings).
  */
 internal object IosRelaySettings : RelaySettings {
     override val baseUrl: String get() = IosProAccountPlatform.relayBaseUrl
     override val backend: CliRelayBackend? get() = null
-    override val systemPrompt: String? get() = if (IosProAccountPlatform.isSignedInAndActive) IosProSettingsStore.systemPrompt else null
+    override val systemPrompt: String?
+        get() = if (IosProAccountPlatform.isSignedInAndActive || IosFreeCloud.isActive) IosProSettingsStore.systemPrompt else null
 
     override val headers: Map<String, String>
         get() = buildMap {

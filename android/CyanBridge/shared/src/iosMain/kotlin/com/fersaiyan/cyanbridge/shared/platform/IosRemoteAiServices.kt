@@ -284,15 +284,8 @@ internal object IosProRelay {
 
     /**
      * 402 free_cloud_daily_limit (2.6.1 free cloud): today's free questions are used up. The relay's sentence (in the
-     * app language) is the answer the glasses speak (Android RelayErrorLocalizer); null for any other error.
+     * app language), else the app's in the app language, is the answer the glasses speak (Android RelayErrorLocalizer),
+     * and the download/trial offer appears ([IosFreeCloud.onDailyLimit]); null for any other error.
      */
-    private fun freeCloudLimitReply(error: Throwable): String? {
-        val classified = com.fersaiyan.cyanbridge.shared.ai.RelayErrorClassifier.classify(error.message)
-        if (classified.kind != com.fersaiyan.cyanbridge.shared.ai.RelayErrorClassifier.Kind.FREE_CLOUD_DAILY_LIMIT) return null
-        IosFreeCloud.onDailyLimit()
-        return classified.argument.ifBlank {
-            "Today's ${com.fersaiyan.cyanbridge.shared.localmodels.FreeCloudFallback.DAILY_FREE_QUESTIONS} free questions are used up. " +
-                "Download a local model in Local Models, or try CyanBridge Pro."
-        }
-    }
+    private fun freeCloudLimitReply(error: Throwable): String? = IosFreeCloud.limitSentence(error.message)
 }

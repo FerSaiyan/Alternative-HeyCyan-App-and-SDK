@@ -22,11 +22,15 @@ internal object IosPromptCacheBench {
     private const val REPEATS = 3
     private const val QUESTION = "Quem descobriu o Brasil?"
 
+    /** The app was launched for a bench (it owns the model: Keep AI ready stays out of its way). */
+    val isRequested: Boolean
+        get() = NSProcessInfo.processInfo.arguments.any { it == ARGUMENT || it == "-imageBench" || it == "-pipelineBench" }
+
     fun runIfRequested(scope: CoroutineScope) {
         val arguments = NSProcessInfo.processInfo.arguments
         val images = arguments.any { it == "-imageBench" }
         val pipeline = arguments.any { it == "-pipelineBench" }
-        if (arguments.none { it == ARGUMENT } && !images && !pipeline) return
+        if (!isRequested) return
         scope.launch {
             delay(4_000) // the app finishes starting
             val report = StringBuilder()

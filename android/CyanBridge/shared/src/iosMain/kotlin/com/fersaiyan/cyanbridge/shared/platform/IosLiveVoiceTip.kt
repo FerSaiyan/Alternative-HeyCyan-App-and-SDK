@@ -33,6 +33,9 @@ internal object IosLiveVoiceTip {
     private var visible by mutableStateOf(false)
     private var modelOffer by mutableStateOf<LocalModelCatalogEntry?>(null)
 
+    /** One of its dialogs is up (another dialog waits for it). */
+    val isShowing: Boolean get() = visible || modelOffer != null
+
     /** The app came to the front with setup done (Android: the glasses screen became visible). */
     fun maybeShow() {
         if (visible || modelOffer != null) return

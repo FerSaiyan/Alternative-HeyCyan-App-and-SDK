@@ -2,4 +2,6 @@
 <resources>
     <string name="settings_keep_ai_ready">Держать ИИ наготове, пока очки подключены</string>
     <string name="settings_keep_ai_ready_desc">Модель остаётся загруженной, пока очки подключены (с уведомлением), чтобы ответы начинались быстрее. Использует больше памяти.</string>
+    <!-- iOS: no notification goes with it (Android keeps a connected-device service with one). -->
+    <string name="settings_keep_ai_ready_desc_no_notification">Модель остаётся загруженной, пока очки подключены, чтобы ответы начинались быстрее. Использует больше памяти.</string>
 </resources>

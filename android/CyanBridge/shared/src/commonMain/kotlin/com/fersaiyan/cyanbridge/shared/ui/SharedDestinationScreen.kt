@@ -561,6 +561,10 @@ private class SharedSettingsScreenActions(
     override fun setProviderType(type: AgentProviderType) = update { it.copy(providerType = type) }
     override fun openTaskerIntegrations() = Unit
     override fun openLocalModels() { platform?.openLocalModels() }
+    override fun setKeepAiReady(enabled: Boolean) {
+        platform?.setKeepAiReady(enabled)
+        update { it.copy(keepAiReady = enabled) }
+    }
     override fun setVisionAssistanceEnabled(enabled: Boolean) {
         // Stored apart from the other shared settings so an unrelated save never turns UNSET into DISABLED.
         AccessibleMode.setEnabled(enabled)
@@ -643,6 +647,11 @@ private fun loadSharedSettings(preferences: PlatformPreferences): SettingsUiStat
     includeFullTranscriptionInExports = preferences.getBoolean("full_transcript_exports", false),
     defaultImageQuestion = sharedDefaultImageQuestion(),
     visionAssistanceEnabled = VisionAssistancePreferences.isEnabled(VisionAssistancePreferences.store()),
+    // "Keep AI ready while glasses are connected" where the host keeps the model resident (iOS), without Android's
+    // notification.
+    keepAiReadyAvailable = SharedSettingsHooks.platform?.keepAiReadyAvailable ?: false,
+    keepAiReady = SharedSettingsHooks.platform?.keepAiReady() ?: true,
+    keepAiReadyNotification = false,
 )
 
 /** The image-question prompt from Settings, shared by chat attachments and glasses image questions. */

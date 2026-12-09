@@ -54,6 +54,13 @@ class IosSettingsPlatform(
 
     override val voiceShortcuts: com.fersaiyan.cyanbridge.shared.assistant.VoiceShortcutBook get() = IosLocalAnswers.shortcuts
 
+    /** Android 2.6.1 Settings ▸ "Keep AI ready while glasses are connected" (IosModelResidency), on by default. */
+    override val keepAiReadyAvailable: Boolean get() = true
+
+    override fun keepAiReady(): Boolean = IosModelResidency.settingOn()
+
+    override fun setKeepAiReady(enabled: Boolean) = IosModelResidency.setEnabled(enabled)
+
     @Serializable
     private data class BackupChat(val chat: BackupChatInfo, val messages: List<BackupMessage>)
 
