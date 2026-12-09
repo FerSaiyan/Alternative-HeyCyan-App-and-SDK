@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="a11y_purpose_title">你将如何使用 CyanBridge？</string>
-    <string name="a11y_purpose_blind">我有视力障碍</string>
-    <string name="a11y_purpose_low_vision">我视力较弱</string>
+    <string name="a11y_purpose_vision">我是盲人或视力低下</string>
     <string name="a11y_purpose_standard">我视力正常</string>
-    <string name="a11y_purpose_not_said">不想说</string>
     <string name="a11y_home_title">CyanBridge</string>
     <string name="a11y_status_connected">%1$s 眼镜已连接。</string>
     <string name="a11y_status_battery">电量 %1$d%%。</string>

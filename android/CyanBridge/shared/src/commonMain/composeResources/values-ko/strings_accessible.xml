@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="a11y_purpose_title">CyanBridge를 어떻게 사용하시나요?</string>
-    <string name="a11y_purpose_blind">저는 시각장애가 있습니다</string>
-    <string name="a11y_purpose_low_vision">저는 저시력입니다</string>
+    <string name="a11y_purpose_vision">시각장애가 있거나 저시력입니다</string>
     <string name="a11y_purpose_standard">저는 잘 보입니다</string>
-    <string name="a11y_purpose_not_said">말하고 싶지 않음</string>
     <string name="a11y_home_title">CyanBridge</string>
     <string name="a11y_status_connected">%1$s 안경이 연결되었습니다.</string>
     <string name="a11y_status_battery">배터리 %1$d퍼센트.</string>

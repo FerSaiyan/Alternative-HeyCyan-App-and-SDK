@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="a11y_purpose_title">Как вы будете использовать CyanBridge?</string>
-    <string name="a11y_purpose_blind">У меня нарушение зрения</string>
-    <string name="a11y_purpose_low_vision">У меня слабое зрение</string>
+    <string name="a11y_purpose_vision">Я незрячий или слабовидящий</string>
     <string name="a11y_purpose_standard">Я хорошо вижу</string>
-    <string name="a11y_purpose_not_said">Не хочу отвечать</string>
     <string name="a11y_home_title">CyanBridge</string>
     <string name="a11y_status_connected">Очки %1$s подключены.</string>
     <string name="a11y_status_battery">Заряд батареи: %1$d процентов.</string>

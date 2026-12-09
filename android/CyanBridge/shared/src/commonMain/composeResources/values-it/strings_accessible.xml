@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="a11y_purpose_title">Come userai CyanBridge?</string>
-    <string name="a11y_purpose_blind">Sono non vedente</string>
-    <string name="a11y_purpose_low_vision">Sono ipovedente</string>
+    <string name="a11y_purpose_vision">Sono cieco o ipovedente</string>
     <string name="a11y_purpose_standard">Ci vedo bene</string>
-    <string name="a11y_purpose_not_said">Preferisco non dirlo</string>
     <string name="a11y_home_title">CyanBridge</string>
     <string name="a11y_status_connected">Occhiali %1$s connessi.</string>
     <string name="a11y_status_battery">Batteria al %1$d per cento.</string>

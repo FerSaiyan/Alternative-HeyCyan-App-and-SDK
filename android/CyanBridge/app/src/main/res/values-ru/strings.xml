@@ -69,13 +69,4 @@
     <string name="translator_two_way_needs_android13">Нужен Android 13 или новее.</string>
     <string name="translator_two_way_needs_recognizer">Нужно распознавание речи на устройстве для обоих языков.</string>
     <string name="translator_two_way_needs_language">Выберите их язык (отключите автоопределение).</string>
-    <string name="onboarding_device_ram">Это устройство: %.1f ГБ ОЗУ</string>
-    <string name="onboarding_ram_warning_title">Ограниченная память</string>
-    <string name="onboarding_ram_limited">На этом устройстве %.1f ГБ ОЗУ. Рекомендуются только компактные локальные модели ИИ; более крупные могут работать медленно или неожиданно закрываться.</string>
-    <string name="onboarding_ram_too_low">На этом устройстве всего %.1f ГБ ОЗУ. Для локального ИИ нужно не менее 4 ГБ, поэтому подходящих локальных моделей нет. Вы можете продолжить и позже настроить облачного или удалённого провайдера.</string>
-    <string name="onboarding_bluetooth_skip_title">Продолжить без Bluetooth?</string>
-    <string name="onboarding_bluetooth_skip_body">Вы можете выдать это разрешение позже. До тех пор CyanBridge не сможет находить очки, сопрягаться с ними и подключаться к ним.</string>
-    <string name="onboarding_bluetooth_skip_confirm">Всё равно продолжить</string>
-    <string name="onboarding_bluetooth_skip_cancel">Назад</string>
-    <string name="onboarding_find_glasses">Найти доступные очки</string>
 </resources>

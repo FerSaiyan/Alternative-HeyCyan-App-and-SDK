@@ -76,13 +76,4 @@
     <string name="translator_two_way_needs_android13">Android 13 이상이 필요합니다.</string>
     <string name="translator_two_way_needs_recognizer">두 언어 모두 기기 내 음성 인식이 필요합니다.</string>
     <string name="translator_two_way_needs_language">상대의 언어를 선택하세요(자동 감지 끄기).</string>
-    <string name="onboarding_device_ram">이 기기: RAM %.1f GB</string>
-    <string name="onboarding_ram_warning_title">메모리 부족</string>
-    <string name="onboarding_ram_limited">이 기기의 RAM은 %.1f GB입니다. 경량 로컬 AI 모델만 권장하며, 더 큰 모델은 느리거나 예기치 않게 종료될 수 있습니다.</string>
-    <string name="onboarding_ram_too_low">이 기기의 RAM은 %.1f GB뿐입니다. 로컬 AI에는 최소 4 GB가 필요하므로 현재 호환되는 로컬 모델이 없습니다. 계속 진행한 후 나중에 클라우드나 원격 제공업체를 설정할 수 있습니다.</string>
-    <string name="onboarding_bluetooth_skip_title">Bluetooth 없이 계속할까요?</string>
-    <string name="onboarding_bluetooth_skip_body">이 권한은 나중에 허용할 수 있습니다. 허용하기 전에는 CyanBridge가 안경을 찾거나 페어링하거나 연결할 수 없습니다.</string>
-    <string name="onboarding_bluetooth_skip_confirm">그래도 계속</string>
-    <string name="onboarding_bluetooth_skip_cancel">뒤로</string>
-    <string name="onboarding_find_glasses">사용 가능한 안경 찾기</string>
 </resources>

@@ -77,6 +77,8 @@ import platform.UIKit.UIDocumentPickerViewController
 import platform.UniformTypeIdentifiers.UTTypeData
 import platform.darwin.NSObject
 import kotlin.time.TimeSource
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import org.jetbrains.compose.resources.getString
 
 /**
  * On-device models for the "Local" AI provider (Android: LocalModelsConfigureDestination +
@@ -95,7 +97,6 @@ object IosLocalModels {
     private const val KEY_PENDING_DOWNLOAD = "pending_download_id"
     /** What the file check needs about that download ([PendingDownload]): search results are not kept across launches. */
     private const val KEY_PENDING_ENTRY = "pending_download_entry"
-    private const val USER_CANCELLED_MESSAGE = "Download cancelled."
     /** NSURLErrorCancelled. */
     private const val NSURL_ERROR_CANCELLED = -999L
     /** The errorMessage ModelDownloadSession.swift sends for a download the user cancelled. */
@@ -124,6 +125,8 @@ object IosLocalModels {
     private var downloadEntry: LocalModelCatalogEntry? = null
     private var downloadJob: Job? = null
     private var downloadsAttached = false
+    /** Bumped when a download ends, so a progress text still being worded never replaces the end message. */
+    private var downloadGeneration = 0
     /** An interrupted download restarts on its own once per launch, so a download iOS keeps cancelling cannot loop. */
     private var autoRestarted = false
     private var pickerDelegate: ModelPickerDelegate? = null
@@ -272,13 +275,7 @@ object IosLocalModels {
             val percent = if (expected > 0) (received * 100 / expected).toInt().coerceIn(0, 100) else null
             IosLocalModelReadiness.progress(modelId, percent)
             IosStatusPresence.downloadProgress(name, percent)
-            uiState = uiState.copy(
-                download = LocalModelDownloadUiState(
-                    isInFlight = true,
-                    message = "Downloading $name: ${formatSize(received)}" + if (expected > 0) " of ${formatSize(expected)}" else "",
-                    progressPercent = percent,
-                ),
-            )
+            showProgress(name, received, expected, percent)
         }
 
         override fun onFinished(modelId: String, httpStatus: Int, errorMessage: String, saved: Boolean, interrupted: Boolean) {
@@ -300,15 +297,44 @@ object IosLocalModels {
                 downloadEntry = entry
             }
             val failure = when {
-                errorMessage == SWIFT_CANCELLED_MESSAGE -> USER_CANCELLED_MESSAGE
-                errorMessage.isNotEmpty() -> "Download stopped: $errorMessage"
-                httpStatus !in 200..299 ->
-                    if (httpStatus == 401 || httpStatus == 403) "Download refused (HTTP $httpStatus). Accept the license and check the token."
-                    else "Download failed (HTTP $httpStatus)."
-                !saved -> "Could not save the model file."
+                errorMessage == SWIFT_CANCELLED_MESSAGE -> TransferFailure.Cancelled
+                errorMessage.isNotEmpty() -> TransferFailure.Stopped(errorMessage)
+                httpStatus !in 200..299 -> TransferFailure.Http(httpStatus)
+                !saved -> TransferFailure.NotSaved
                 else -> null
             }
             finishDownload(entry, httpStatus, failure)
+        }
+    }
+
+    /** Why a transfer ended without the whole file; [finishDownload] words it (in the app language) on the main thread. */
+    private sealed interface TransferFailure {
+        data object Cancelled : TransferFailure
+        data class Stopped(val reason: String) : TransferFailure
+        data class Http(val status: Int) : TransferFailure
+        data object NotSaved : TransferFailure
+    }
+
+    private suspend fun TransferFailure.text(): String = when (this) {
+        TransferFailure.Cancelled -> getString(Res.string.i18n_localmodels_download_cancelled)
+        is TransferFailure.Stopped -> getString(Res.string.i18n_ios_models_download_stopped, reason)
+        is TransferFailure.Http ->
+            if (status == 401 || status == 403) getString(Res.string.i18n_ios_models_download_refused, status)
+            else getString(Res.string.i18n_ios_models_download_failed, status)
+        TransferFailure.NotSaved -> getString(Res.string.i18n_ios_models_save_failed)
+    }
+
+    /** Shows the download progress line; called on the main thread. */
+    private fun showProgress(name: String, received: Long, expected: Long, percent: Int?) {
+        val generation = downloadGeneration
+        scope.launch {
+            val message = if (expected > 0) {
+                getString(Res.string.i18n_ios_models_progress_of, name, formatSize(received), formatSize(expected))
+            } else {
+                getString(Res.string.i18n_ios_models_progress, name, formatSize(received))
+            }
+            if (generation != downloadGeneration) return@launch
+            uiState = uiState.copy(download = LocalModelDownloadUiState(isInFlight = true, message = message, progressPercent = percent))
         }
     }
 
@@ -329,6 +355,7 @@ object IosLocalModels {
     /** iOS stopped the download (the app was closed from the app switcher): it starts again when the app is open. */
     private fun onInterrupted(entry: LocalModelCatalogEntry) {
         PlatformLogger.i(TAG, "Background download of ${entry.id} was interrupted by iOS")
+        downloadGeneration++
         if (downloadingId == entry.id) {
             downloadingId = null
             downloadEntry = null
@@ -337,7 +364,11 @@ object IosLocalModels {
         preferences.putString(KEY_PENDING_DOWNLOAD, entry.id)
         IosLocalModelReadiness.downloadInterrupted(entry.id)
         IosStatusPresence.downloadStopped()
-        uiState = uiState.copy(download = LocalModelDownloadUiState(message = "${entry.displayName}: the download stopped. Tap Download to continue."))
+        val generation = downloadGeneration
+        scope.launch {
+            val stopped = getString(Res.string.i18n_ios_models_download_interrupted, entry.displayName)
+            if (generation == downloadGeneration) uiState = uiState.copy(download = LocalModelDownloadUiState(message = stopped))
+        }
         refreshUi()
         if (!autoRestarted && !IosBackgroundExecution.isInBackground) {
             autoRestarted = true
@@ -642,7 +673,7 @@ object IosLocalModels {
         val path = pathOf(name)
         val contextSize = generationSettings.contextSize
         if (loadedPath != path || loadedOnGpu != useGpu || loadedContextSize != contextSize) {
-            refreshUi("Loading $name…")
+            refreshUi(getString(Res.string.i18n_ios_models_loading, name))
             runtime.awaitLoad(path, useGpu, contextSize).getOrElse {
                 loadedPath = null
                 refreshUi()
@@ -689,9 +720,13 @@ object IosLocalModels {
 
     // ── Screen ──
 
-    fun open() {
-        uiState = buildState(remote = IosRemoteModelSettings.savedDraft())
-        isOpen = true
+    /** Opens the screen (its texts load first); [initialQuery] (screenshot harness) then searches the catalog. */
+    fun open(initialQuery: String? = null) {
+        scope.launch {
+            uiState = buildState(remote = IosRemoteModelSettings.savedDraft())
+            isOpen = true
+            initialQuery?.let(::onCatalogSearchQueryChange)
+        }
     }
 
     /** Filters the curated list as the user types and searches Hugging Face after a short pause. */
@@ -703,9 +738,16 @@ object IosLocalModels {
             catalogSearch = LocalModelCatalogSearchUiState(
                 query = query,
                 isSearching = trimmed.length >= 2,
-                status = if (trimmed.isNotEmpty() && trimmed.length < 2) "Type at least 2 letters to search Hugging Face." else "",
+                status = "",
             ),
         )
+        if (trimmed.isNotEmpty() && trimmed.length < 2) {
+            scope.launch {
+                val hint = getString(Res.string.i18n_ios_models_search_too_short)
+                val search = uiState.catalogSearch
+                if (search != null && search.query == query) uiState = uiState.copy(catalogSearch = search.copy(status = hint))
+            }
+        }
         refreshUi()
         if (trimmed.length < 2) return
         searchJob = scope.launch {
@@ -718,14 +760,19 @@ object IosLocalModels {
                 TAG,
                 "Search \"$trimmed\": ${found.exceptionOrNull()?.message ?: results.joinToString { "${it.displayName} ${formatSize(it.sizeBytes)}" }}",
             )
+            val status = found.exceptionOrNull()?.let { getString(Res.string.i18n_ios_models_search_failed, it.message.toString()) }
+                ?: if (results.isEmpty()) {
+                    getString(Res.string.i18n_ios_models_search_no_results, trimmed)
+                } else {
+                    getString(Res.string.i18n_ios_models_search_results, results.size)
+                }
+            val items = results.map { catalogItem(it) }
             if (uiState.catalogSearch?.query?.trim() != trimmed) return@launch
             uiState = uiState.copy(
                 catalogSearch = LocalModelCatalogSearchUiState(
                     query = uiState.catalogSearch?.query ?: query,
-                    status = found.exceptionOrNull()?.let { "Search failed: ${it.message}" }
-                        ?: if (results.isEmpty()) "No GGUF or LiteRT-LM model found for \"$trimmed\"." else
-                            "${results.size} models. Each uses its recommended file (Q4_K_M when available).",
-                    results = results.map(::catalogItem),
+                    status = status,
+                    results = items,
                 ),
             )
         }
@@ -741,7 +788,7 @@ object IosLocalModels {
                 refreshUi()
             }
             LocalModelsAction.ShowSelectedModelInfo -> showSelectedModelInfo()
-            LocalModelsAction.UnloadSelectedModel -> unload("Model unloaded. It loads again on the next question.")
+            LocalModelsAction.UnloadSelectedModel -> unload { getString(Res.string.i18n_ios_models_unloaded) }
             LocalModelsAction.RemoveSelectedModel -> selectedName?.let(::confirmDelete)
             is LocalModelsAction.DownloadCatalogModel -> download(action.id)
             is LocalModelsAction.ShowCatalogModelInfo -> findEntry(action.id)?.let(::showCatalogInfo)
@@ -769,13 +816,18 @@ object IosLocalModels {
             is LocalModelsAction.SetToggle -> uiState.withDraftEdit(action)?.let { uiState = it }
             LocalModelsAction.TestRemoteServer -> {
                 val draft = uiState.remoteServer
-                setRemoteStatus("Testing ${draft.baseUrl.trim()}…")
-                scope.launch { setRemoteStatus(IosRemoteOpenAiClient.healthCheck(draft.baseUrl, draft.apiKey)) }
+                scope.launch {
+                    setRemoteStatus(getString(Res.string.i18n_ios_models_remote_testing, draft.baseUrl.trim()))
+                    setRemoteStatus(IosRemoteOpenAiClient.healthCheck(draft.baseUrl, draft.apiKey))
+                }
             }
             LocalModelsAction.SaveRemoteServer -> {
-                val status = IosRemoteModelSettings.save(uiState.remoteServer)
-                uiState = buildState(remote = uiState.remoteServer.copy(status = status))
-                    .copy(hasUnsavedChanges = false)
+                val draft = uiState.remoteServer
+                scope.launch {
+                    val status = IosRemoteModelSettings.save(draft)
+                    val state = buildState(remote = draft.copy(status = status))
+                    uiState = state.copy(hasUnsavedChanges = false)
+                }
             }
             else -> Unit
         }
@@ -785,24 +837,37 @@ object IosLocalModels {
         uiState = uiState.copy(remoteServer = uiState.remoteServer.copy(status = status))
     }
 
-    private fun refreshUi(warmup: String? = null) {
+    private fun refreshUi(warmup: String? = null) = refreshUi { warmup }
+
+    /**
+     * Rebuilds the screen state. Every text is resolved (suspending) before the current state is read, so edits made
+     * meanwhile (search typing, downloads) are never overwritten.
+     */
+    private fun refreshUi(warmup: suspend () -> String?) {
         scope.launch {
+            val message = warmup()
+            val wanted = uiState.catalogSearch?.results.orEmpty().mapNotNull { searchResults[it.id] }
+            val items = catalogItems(IosModelCatalog.curated + wanted)
+            val fresh = buildState(remote = uiState.remoteServer, curatedItems = items)
             val current = uiState
-            uiState = buildState(remote = current.remoteServer).copy(
+            val query = current.catalogSearch?.query.orEmpty()
+            uiState = fresh.copy(
+                remoteServer = current.remoteServer,
                 catalogExpanded = current.catalogExpanded,
                 remoteServerExpanded = current.remoteServerExpanded,
                 download = current.download,
                 hasUnsavedChanges = current.hasUnsavedChanges,
-                warmupResult = warmup ?: current.warmupResult,
+                warmupResult = message ?: current.warmupResult,
                 catalogSearch = current.catalogSearch?.let { search ->
-                    search.copy(results = search.results.mapNotNull { searchResults[it.id] }.map(::catalogItem))
+                    search.copy(results = search.results.map { items[it.id] ?: it })
                 },
-                catalog = filteredCatalog(current.catalogSearch?.query.orEmpty()),
+                catalog = IosModelCatalog.curated.filter { query.isBlank() || IosModelCatalog.matches(it, query) }
+                    .mapNotNull { items[it.id] },
                 generationSettingsExpanded = current.generationSettingsExpanded,
                 generation = current.generation.copy(
                     computeBackendOptions = backendOptions(),
                     computeBackendIndex = if (useGpu) 0 else backendOptions().lastIndex,
-                    computeBackendNote = backendNote(),
+                    computeBackendNote = fresh.generation.computeBackendNote,
                 ),
             )
         }
@@ -811,36 +876,49 @@ object IosLocalModels {
     private fun backendOptions(): List<String> =
         if (bridge?.gpuAvailable() == true) listOf("GPU (Metal)", "CPU") else listOf("CPU")
 
-    private fun backendNote(): String =
-        if (bridge?.gpuAvailable() == true) "GPU is faster; switch to CPU if a model fails to load."
-        else "The simulator runs models on the CPU only."
+    private suspend fun backendNote(): String = getString(
+        if (bridge?.gpuAvailable() == true) Res.string.i18n_ios_models_backend_gpu_note else Res.string.i18n_ios_models_backend_cpu_note,
+    )
 
-    private fun buildState(remote: RemoteInferenceUiState): LocalModelsConfigureUiState {
+    private suspend fun catalogItems(entries: List<LocalModelCatalogEntry>): Map<String, LocalModelCatalogUiItem> =
+        entries.associate { it.id to catalogItem(it) }
+
+    /** [curatedItems]: the curated rows when the caller already built them. */
+    private suspend fun buildState(
+        remote: RemoteInferenceUiState,
+        curatedItems: Map<String, LocalModelCatalogUiItem>? = null,
+    ): LocalModelsConfigureUiState {
+        val items = curatedItems ?: catalogItems(IosModelCatalog.curated)
         val files = installedFiles()
         val selected = selectedName
         val loaded = selected != null && loadedPath == pathOf(selected)
+        val engineStatus = getString(
+            if (bridge != null) Res.string.i18n_ios_models_engine_ready else Res.string.i18n_ios_models_engine_missing,
+        )
+        val selectedModelStatus = when {
+            selected == null -> getString(Res.string.i18n_ios_models_status_none)
+            IosRemoteModelSettings.isActive -> getString(Res.string.i18n_ios_models_status_remote, selected)
+            loaded -> getString(Res.string.i18n_ios_models_status_loaded, selected, if (loadedOnGpu) "GPU" else "CPU")
+            else -> getString(Res.string.i18n_ios_models_status_selected, selected)
+        }
+        val emptyStateMessage = getString(Res.string.i18n_ios_models_empty_state)
+        val backendNote = backendNote()
         return LocalModelsConfigureUiState(
-            engineStatus = if (bridge != null) "Runtimes: llama.cpp (.gguf) + LiteRT-LM (.litertlm)"
-            else "On-device runtimes are not available in this build",
+            engineStatus = engineStatus,
             deviceSummary = "${UIDevice.currentDevice.model} · ${IosDeviceCapability.format(IosDeviceCapability.ramGb, 0)} GB RAM" +
                 if (IosDeviceCapability.isSimulator) " (simulated Pro Max)" else "",
-            selectedModelStatus = when {
-                selected == null -> "Status: no model selected — chats use the relay or remote server."
-                IosRemoteModelSettings.isActive -> "Status: $selected is selected, but the remote server is on and takes priority."
-                loaded -> "Status: $selected loaded on ${if (loadedOnGpu) "GPU" else "CPU"}. Chats run on this iPhone."
-                else -> "Status: $selected selected. It loads on the first question."
-            },
-            emptyStateMessage = "No model yet. Download a test model below or import a .gguf / .litertlm file from Files.",
+            selectedModelStatus = selectedModelStatus,
+            emptyStateMessage = emptyStateMessage,
             installedModels = files.map { InstalledModelUiItem(it, "$it (${formatSize(sizeOf(it))})") },
             selectedInstalledModelId = selected,
-            catalog = filteredCatalog(""),
+            catalog = IosModelCatalog.curated.mapNotNull { items[it.id] },
             catalogSearch = LocalModelCatalogSearchUiState(),
             catalogExpanded = files.isEmpty(),
             remoteServerExpanded = remote.enabled,
             generation = LocalModelGenerationUiState(
                 computeBackendOptions = backendOptions(),
                 computeBackendIndex = if (useGpu) 0 else backendOptions().lastIndex,
-                computeBackendNote = backendNote(),
+                computeBackendNote = backendNote,
                 systemPrompt = systemPrompt,
                 huggingFaceToken = huggingFaceToken,
             ).withSettings(generationSettings),
@@ -867,8 +945,11 @@ object IosLocalModels {
         uiState = uiState.copy(
             hasUnsavedChanges = false,
             generation = draft.withSettings(parsed),
-            warmupResult = "Settings saved. Context changes apply when the model reloads.",
         )
+        scope.launch {
+            val saved = getString(Res.string.i18n_ios_models_settings_saved)
+            uiState = uiState.copy(warmupResult = saved)
+        }
         PlatformLogger.i(TAG, "Generation settings saved: $parsed")
     }
 
@@ -882,50 +963,65 @@ object IosLocalModels {
         seed = settings.seed.toString(),
     )
 
-    private fun filteredCatalog(query: String): List<LocalModelCatalogUiItem> =
-        IosModelCatalog.curated.filter { query.isBlank() || IosModelCatalog.matches(it, query) }.map(::catalogItem)
-
     /** Mirrors Android's catalog rows: quantization • size • description, and the device check as status. */
-    private fun catalogItem(entry: LocalModelCatalogEntry): LocalModelCatalogUiItem {
+    private suspend fun catalogItem(entry: LocalModelCatalogEntry): LocalModelCatalogUiItem {
         val installed = entry.expectedFilename in installedFiles()
         val assessment = IosDeviceCapability.assess(entry)
         val runtime = if (entry.format == "litertlm") "LiteRT-LM" else "llama.cpp"
+        val description = IosModelCatalog.description(entry)
+        val status = when {
+            installed -> getString(Res.string.i18n_ios_models_ready)
+            !assessment.supported -> assessment.blockers.resolveAll().joinToString(" ")
+            entry.gatedDownload && huggingFaceToken.isBlank() -> getString(Res.string.i18n_ios_models_gated)
+            else -> assessment.warnings.resolveAll().joinToString(" ")
+                .ifBlank { getString(Res.string.i18n_ios_models_compatible) }
+        }
+        val downloadLabel = getString(
+            when {
+                downloadingId == entry.id -> Res.string.i18n_ios_models_downloading
+                installed -> Res.string.i18n_ios_models_installed
+                !assessment.supported -> Res.string.i18n_ios_models_download_anyway
+                else -> Res.string.i18n_ios_models_download
+            },
+        )
         return LocalModelCatalogUiItem(
             id = entry.id,
             title = entry.displayName,
-            details = "${entry.quantization} • ${formatSize(entry.sizeBytes)} • $runtime • ${entry.shortDescription}",
-            status = when {
-                installed -> "Ready"
-                !assessment.supported -> assessment.blockers.joinToString(" ")
-                entry.gatedDownload && huggingFaceToken.isBlank() ->
-                    "Gated: accept the license on Hugging Face and add a token below."
-                else -> assessment.warnings.joinToString(" ").ifBlank { "Compatible with this device" }
-            },
-            downloadLabel = when {
-                downloadingId == entry.id -> "Downloading…"
-                installed -> "Installed"
-                !assessment.supported -> "Download anyway"
-                else -> "Download"
-            },
+            details = "${entry.quantization} • ${formatSize(entry.sizeBytes)} • $runtime • $description",
+            status = status,
+            downloadLabel = downloadLabel,
             canDownload = !installed && downloadingId == null && entry.sourceUrl != null,
         )
     }
 
     private fun showCatalogInfo(entry: LocalModelCatalogEntry) {
-        val assessment = IosDeviceCapability.assess(entry)
-        val message = buildString {
-            appendLine(entry.shortDescription)
-            appendLine()
-            appendLine("File: ${entry.expectedFilename}")
-            appendLine("Size: ${formatSize(entry.sizeBytes)} · ${entry.quantization}")
-            appendLine("Needs: ${IosDeviceCapability.format(entry.minRamGb, 1)} GB RAM · this iPhone: ${IosDeviceCapability.format(IosDeviceCapability.ramGb, 1)} GB")
-            assessment.blockers.forEach { appendLine("⚠️ $it") }
-            assessment.warnings.forEach { appendLine("• $it") }
-            appendLine(entry.licenseTermsNote)
-            append(entry.sourcePageUrl ?: entry.sourceUrl.orEmpty())
+        scope.launch {
+            val assessment = IosDeviceCapability.assess(entry)
+            val description = IosModelCatalog.description(entry)
+            val fileLine = getString(Res.string.i18n_ios_models_info_file, entry.expectedFilename)
+            val sizeLine = getString(Res.string.i18n_ios_models_info_size, formatSize(entry.sizeBytes), entry.quantization)
+            val needsLine = getString(
+                Res.string.i18n_ios_models_info_needs,
+                IosDeviceCapability.format(entry.minRamGb, 1),
+                IosDeviceCapability.format(IosDeviceCapability.ramGb, 1),
+            )
+            val blockers = assessment.blockers.resolveAll()
+            val warnings = assessment.warnings.resolveAll()
+            val license = IosModelCatalog.licenseNote(entry)
+            val message = buildString {
+                appendLine(description)
+                appendLine()
+                appendLine(fileLine)
+                appendLine(sizeLine)
+                appendLine(needsLine)
+                blockers.forEach { appendLine("⚠️ $it") }
+                warnings.forEach { appendLine("• $it") }
+                appendLine(license)
+                append(entry.sourcePageUrl ?: entry.sourceUrl.orEmpty())
+            }
+            val link = entry.sourcePageUrl ?: entry.sourceUrl.orEmpty()
+            IosMediaPlatform.showCopyAlert(entry.displayName, message, getString(Res.string.i18n_ios_models_copy_link), link)
         }
-        val link = entry.sourcePageUrl ?: entry.sourceUrl.orEmpty()
-        IosMediaPlatform.showCopyAlert(entry.displayName, message, "Copy link", link)
     }
 
     private fun formatSize(bytes: Long): String =
@@ -941,7 +1037,7 @@ object IosLocalModels {
         loadedPath = null
     }
 
-    private fun unload(message: String) {
+    private fun unload(message: suspend () -> String?) {
         bridge?.unload()
         loadedPath = null
         refreshUi(message)
@@ -949,8 +1045,9 @@ object IosLocalModels {
 
     private fun runWarmup() {
         if (selectedName == null) return
-        uiState = uiState.copy(warmupResult = "Running a test prompt…")
         scope.launch {
+            val running = getString(Res.string.i18n_ios_models_running_test)
+            uiState = uiState.copy(warmupResult = running)
             val started = TimeSource.Monotonic.markNow()
             var pieces = 0
             val result = runCatching {
@@ -958,8 +1055,15 @@ object IosLocalModels {
             }
             val seconds = started.elapsedNow().inWholeMilliseconds / 1000.0
             val message = result.fold(
-                onSuccess = { "Reply in ${(seconds * 10).toInt() / 10.0}s (~${if (seconds > 0) (pieces / seconds).toInt() else 0} tokens/s):\n$it" },
-                onFailure = { "Test failed: ${it.message}" },
+                onSuccess = {
+                    getString(
+                        Res.string.i18n_ios_models_test_reply,
+                        (seconds * 10).toInt() / 10.0,
+                        if (seconds > 0) (pieces / seconds).toInt() else 0,
+                        it,
+                    )
+                },
+                onFailure = { getString(Res.string.i18n_ios_models_test_failed, it.message.toString()) },
             )
             PlatformLogger.i(TAG, message.lineSequence().first())
             uiState = uiState.copy(warmupResult = message)
@@ -969,30 +1073,38 @@ object IosLocalModels {
 
     private fun showSelectedModelInfo() {
         val name = selectedName ?: return
-        val presenter = IosMediaPlatform.topViewController() ?: return
-        val runtime = if (name.endsWith(".gguf", ignoreCase = true)) "llama.cpp" else "LiteRT-LM"
-        val alert = UIAlertController.alertControllerWithTitle(
-            name,
-            "Runtime: $runtime\nSize: ${formatSize(sizeOf(name))}\nContext: ${generationSettings.contextSize} tokens",
-            UIAlertControllerStyleAlert,
-        )
-        alert.addAction(UIAlertAction.actionWithTitle("Delete model", UIAlertActionStyleDestructive) { _ -> confirmDelete(name) })
-        alert.addAction(UIAlertAction.actionWithTitle("OK", UIAlertActionStyleCancel, handler = null))
-        presenter.presentViewController(alert, animated = true, completion = null)
+        scope.launch {
+            val runtime = if (name.endsWith(".gguf", ignoreCase = true)) "llama.cpp" else "LiteRT-LM"
+            val message = getString(
+                Res.string.i18n_ios_models_selected_info,
+                runtime,
+                formatSize(sizeOf(name)),
+                generationSettings.contextSize,
+            )
+            val deleteTitle = getString(Res.string.i18n_ios_models_delete_model)
+            val okTitle = getString(Res.string.i18n_ios_app_ok)
+            val presenter = IosMediaPlatform.topViewController() ?: return@launch
+            val alert = UIAlertController.alertControllerWithTitle(name, message, UIAlertControllerStyleAlert)
+            alert.addAction(UIAlertAction.actionWithTitle(deleteTitle, UIAlertActionStyleDestructive) { _ -> confirmDelete(name) })
+            alert.addAction(UIAlertAction.actionWithTitle(okTitle, UIAlertActionStyleCancel, handler = null))
+            presenter.presentViewController(alert, animated = true, completion = null)
+        }
     }
 
     private fun confirmDelete(name: String) {
         scope.launch {
-            if (!IosMediaPlatform.confirm("Delete $name?", "The file is removed from this iPhone.", "Delete", "Cancel")) return@launch
-            if (loadedPath == pathOf(name)) unload("")
+            val confirmed = IosMediaPlatform.confirm(
+                getString(Res.string.i18n_ios_models_delete_title, name),
+                getString(Res.string.i18n_ios_models_delete_message),
+                getString(Res.string.action_delete),
+                getString(Res.string.action_cancel),
+            )
+            if (!confirmed) return@launch
+            if (loadedPath == pathOf(name)) unload { "" }
             NSFileManager.defaultManager.removeItemAtPath(pathOf(name), null)
             if (preferences.getString(KEY_SELECTED, "") == name) preferences.putString(KEY_SELECTED, "")
-            refreshUi("Deleted $name.")
+            refreshUi(getString(Res.string.i18n_ios_models_deleted, name))
         }
-    }
-
-    private fun setDownload(state: LocalModelDownloadUiState) {
-        scope.launch { uiState = uiState.copy(download = state) }
     }
 
     /** First-run setup's starter model: downloads it unless it is installed (then selects it) or downloading. */
@@ -1011,7 +1123,7 @@ object IosLocalModels {
         if (downloadingId != null) return
         val token = huggingFaceToken
         if (entry.gatedDownload && token.isBlank()) {
-            refreshUi("${entry.displayName} is gated: accept its license on Hugging Face, then add your token in Curated models.")
+            refreshUi { getString(Res.string.i18n_ios_models_gated_named, entry.displayName) }
             return
         }
         val assessment = IosDeviceCapability.assess(entry)
@@ -1021,12 +1133,15 @@ object IosLocalModels {
             return
         }
         scope.launch {
+            val problemTexts = problems.resolveAll()
             val proceed = IosMediaPlatform.confirm(
-                title = "Device warning",
-                message = problems.joinToString("\n\n") +
-                    if (!assessment.supported) "\n\niOS may close CyanBridge while loading this model." else "",
-                confirmTitle = if (assessment.supported) "Continue" else "Download anyway",
-                cancelTitle = "Cancel",
+                title = getString(Res.string.i18n_ios_models_device_warning),
+                message = problemTexts.joinToString("\n\n") +
+                    if (!assessment.supported) "\n\n" + getString(Res.string.i18n_ios_models_may_close_app) else "",
+                confirmTitle = getString(
+                    if (assessment.supported) Res.string.i18n_ios_models_continue else Res.string.i18n_ios_models_download_anyway,
+                ),
+                cancelTitle = getString(Res.string.action_cancel),
             )
             if (proceed) startDownload(entry, token)
         }
@@ -1040,7 +1155,13 @@ object IosLocalModels {
         // .part file first, and only a checked file gets the model's name.
         val partial = "${pathOf(entry.expectedFilename)}.part"
         NSFileManager.defaultManager.removeItemAtPath(partial, null)
-        setDownload(LocalModelDownloadUiState(isInFlight = true, message = "Downloading ${entry.displayName}…", progressPercent = 0))
+        val generation = downloadGeneration
+        scope.launch {
+            val starting = getString(Res.string.i18n_ios_models_downloading_named, entry.displayName)
+            if (generation == downloadGeneration) {
+                uiState = uiState.copy(download = LocalModelDownloadUiState(isInFlight = true, message = starting, progressPercent = 0))
+            }
+        }
         downloadingId = entry.id
         downloadEntry = entry
         preferences.putString(KEY_PENDING_DOWNLOAD, entry.id)
@@ -1067,16 +1188,14 @@ object IosLocalModels {
         val task = NSURLSession.sharedSession.downloadTaskWithRequest(request) { location, response, error ->
             // The temporary file disappears when this handler returns, so move it here.
             val status = (response as? NSHTTPURLResponse)?.statusCode?.toInt() ?: 0
-            val failure: String? = when {
-                error?.code == NSURL_ERROR_CANCELLED -> USER_CANCELLED_MESSAGE
-                error != null -> "Download stopped: ${error.localizedDescription}"
-                location == null || status !in 200..299 ->
-                    if (status == 401 || status == 403) "Download refused (HTTP $status). Accept the license and check the token."
-                    else "Download failed (HTTP $status)."
+            val failure: TransferFailure? = when {
+                error?.code == NSURL_ERROR_CANCELLED -> TransferFailure.Cancelled
+                error != null -> TransferFailure.Stopped(error.localizedDescription)
+                location == null || status !in 200..299 -> TransferFailure.Http(status)
                 else -> {
                     NSFileManager.defaultManager.removeItemAtPath(partial, null)
                     if (NSFileManager.defaultManager.moveItemAtURL(location, NSURL.fileURLWithPath(partial), null)) null
-                    else "Could not save the model file."
+                    else TransferFailure.NotSaved
                 }
             }
             scope.launch { finishDownload(entry, status, failure) }
@@ -1092,14 +1211,7 @@ object IosLocalModels {
                 val percent = if (expected > 0) (received * 100 / expected).toInt() else null
                 IosLocalModelReadiness.progress(entry.id, percent)
                 IosStatusPresence.downloadProgress(entry.displayName, percent)
-                uiState = uiState.copy(
-                    download = LocalModelDownloadUiState(
-                        isInFlight = true,
-                        message = "Downloading ${entry.displayName}: ${formatSize(received)}" +
-                            if (expected > 0) " of ${formatSize(expected)}" else "",
-                        progressPercent = percent,
-                    ),
-                )
+                showProgress(entry.displayName, received, expected, percent)
             }
         }
     }
@@ -1117,17 +1229,20 @@ object IosLocalModels {
      * when iOS relaunched it in the background for this download); if iOS still suspends it, the check continues when
      * the app runs again, and if the app is closed during it, [resumeInterruptedDownload] checks the file again.
      */
-    private fun finishDownload(entry: LocalModelCatalogEntry, status: Int, transferFailure: String?) {
+    private fun finishDownload(entry: LocalModelCatalogEntry, status: Int, transferFailure: TransferFailure?) {
         val destination = pathOf(entry.expectedFilename)
         val partial = "$destination.part"
+        downloadGeneration++
         val hold = if (transferFailure == null) IosBackgroundExecution.begin("Model check ${entry.id}") else null
         scope.launch {
-            var failure = transferFailure
+            var failure: String? = null
             try {
                 downloadJob?.cancel()
+                failure = transferFailure?.text()
                 if (failure == null) {
+                    val verifying = getString(Res.string.i18n_ios_models_verifying, entry.displayName)
                     uiState = uiState.copy(
-                        download = LocalModelDownloadUiState(isInFlight = true, message = "Verifying ${entry.displayName}…", progressPercent = 100),
+                        download = LocalModelDownloadUiState(isInFlight = true, message = verifying, progressPercent = 100),
                     )
                     IosLocalModelReadiness.verifying(entry.id)
                     IosStatusPresence.downloadVerifying(entry.displayName)
@@ -1135,13 +1250,15 @@ object IosLocalModels {
                     failure = withContext(Dispatchers.Default) { IosModelFileCheck.problem(partial, entry) }
                     if (failure == null) {
                         NSFileManager.defaultManager.removeItemAtPath(destination, null)
-                        if (!NSFileManager.defaultManager.moveItemAtPath(partial, destination, null)) failure = "Could not save the model file."
+                        if (!NSFileManager.defaultManager.moveItemAtPath(partial, destination, null)) {
+                            failure = getString(Res.string.i18n_ios_models_save_failed)
+                        }
                     }
                 }
                 // A partial file is never kept (a failed or damaged one starts over).
                 NSFileManager.defaultManager.removeItemAtPath(partial, null)
                 val installed = failure == null
-                val message = failure ?: "${entry.displayName} installed."
+                val message = failure ?: getString(Res.string.i18n_ios_models_installed_named, entry.displayName)
                 if (downloadingId == entry.id) {
                     downloadTask = null
                     downloadingId = null
@@ -1154,7 +1271,7 @@ object IosLocalModels {
                 if (installed) IosLocalModelReadiness.downloadFinished(entry.id, failure = null)
                 else IosLocalModelReadiness.downloadFinished(entry.id, failure = message, retryable = status != 401 && status != 403)
                 // A download the user cancelled is not news.
-                if (failure == USER_CANCELLED_MESSAGE) IosStatusPresence.downloadStopped()
+                if (transferFailure == TransferFailure.Cancelled) IosStatusPresence.downloadStopped()
                 else IosStatusPresence.downloadFinished(entry.displayName, installed)
                 uiState = uiState.copy(download = LocalModelDownloadUiState(message = message))
                 refreshUi()
@@ -1173,7 +1290,7 @@ object IosLocalModels {
             val name = source.lastPathComponent ?: return@ModelPickerDelegate
             if (!isModelFile(name)) {
                 NSFileManager.defaultManager.removeItemAtURL(source, null)
-                refreshUi("$name is not a model. Pick a .gguf (llama.cpp) or .litertlm (LiteRT-LM) file.")
+                refreshUi { getString(Res.string.i18n_ios_models_not_a_model, name) }
                 return@ModelPickerDelegate
             }
             NSFileManager.defaultManager.removeItemAtPath(pathOf(name), null)
@@ -1182,7 +1299,7 @@ object IosLocalModels {
                 preferences.putString(KEY_SELECTED, name)
                 IosLocalModelReadiness.modelInstalled()
             }
-            refreshUi(if (moved) "Imported $name." else "Could not import $name.")
+            refreshUi { getString(if (moved) Res.string.i18n_ios_models_imported else Res.string.i18n_ios_models_import_failed, name) }
         }
         pickerDelegate = delegate // UIDocumentPickerViewController holds its delegate weakly.
         picker.delegate = delegate
