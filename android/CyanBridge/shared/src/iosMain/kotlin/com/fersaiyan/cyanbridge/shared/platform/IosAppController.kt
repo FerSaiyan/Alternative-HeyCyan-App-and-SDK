@@ -291,6 +291,8 @@ internal class IosAppController {
     init {
         spokenQuestions.startLive = { prompt, photo -> startGeminiLive(openingPrompt = prompt.ifBlank { null }, photo = photo) }
         spokenQuestions.plugins = pluginVoice
+        // Keep AI ready primes the spoken decision with the same plugin tags the question will offer.
+        IosModelResidency.spokenPlugins = pluginVoice
     }
 
     /** Gemini Live with the selected glasses' AI photo as its camera (HeyCyan: QCSDK AI-photo mode). */

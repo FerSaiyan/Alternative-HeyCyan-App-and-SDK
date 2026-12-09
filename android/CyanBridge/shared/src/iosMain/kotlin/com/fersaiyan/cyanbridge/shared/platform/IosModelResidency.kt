@@ -64,6 +64,12 @@ internal object IosModelResidency {
     private var lastQuestionAt = 0L
     private var memoryWarningAt = 0L
 
+    /**
+     * The native plugins whose voice tags the spoken decision offers (set by IosAppController), so the primed system
+     * turn is the one the next question sends (IosSpokenQuestions builds its prompts with them too).
+     */
+    var spokenPlugins: IosSpokenPlugins? = null
+
     /** Settings ▸ "Keep AI ready while glasses are connected" (default on, as on Android). */
     fun settingOn(): Boolean = AssistantPrefs.QuestionRouting.keepAiReady.get()
 
@@ -182,7 +188,7 @@ internal object IosModelResidency {
     /** The spoken decision's system turn (IosSpokenPrompts.localDecision), which the next audio question starts with. */
     private fun questionSystemPrompt(): String {
         val environment = IosSystemSpokenEnvironment
-        return IosSpokenPrompts(environment::languageTag, environment::languageLabel, environment::currentContext).localDecision()
+        return IosSpokenPrompts(environment::languageTag, environment::languageLabel, environment::currentContext, spokenPlugins).localDecision()
     }
 
     private fun ensureTicking() {
