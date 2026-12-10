@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS plugin texts that Android words differently (no Clock app, no per-family wording). -->
+<resources>
+    <string name="plugin_card_walking_aid_description">시각 장애인 보행을 위한 실시간 장면 설명과 장애물 경고입니다. 일정한 간격으로 안경으로 이미지를 촬영하고 주변 환경을 설명합니다.</string>
+    <string name="plugin_card_walking_aid_no_camera">%1$s에서는 사용할 수 없습니다: 이 안경에는 걷기 보조가 사용할 수 있는 카메라가 없습니다.</string>
+    <string name="plugin_card_meeting_description">실시간 음성 녹음과 대화를 실행 항목이 포함된 간결한 회의 요약으로 바꿉니다.</string>
+    <string name="plugin_card_captions_description">휴대폰이나 블루투스 안경 마이크로 들리는 말을 실시간 자막으로 보여 주며, 번역도 선택할 수 있습니다.</string>
+    <string name="plugin_card_translator_description">켜져 있는 동안 휴대폰이나 블루투스 안경 마이크로 들리는 말을 계속 번역합니다.</string>
+    <string name="plugin_ios_remind_me_description">안경에 한 질문으로 알람, 타이머, 리마인더, 할 일을 만듭니다. 시간이 되면 안경에서 말해 줍니다.</string>
+    <string name="plugin_ios_remind_me_help">안경에 질문할 때 할 일, “오후 6시에 …하라고 알려 줘”, “7시에 깨워 줘” 또는 “10분 타이머 시작해 줘”라고 말하세요. 시간이 되면 안경에서 말해 주며, CyanBridge가 닫혀 있으면 알림을 받고 앱을 열 때 말해 줍니다.</string>
+</resources>

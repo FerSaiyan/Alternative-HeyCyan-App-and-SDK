@@ -42,6 +42,10 @@ object IosAppLanguage {
     val selectedLabel: String
         get() = languages.first { it.id == selectedId }.label
 
+    /** The language chosen in the app ("pt-BR"), or null when it follows the iPhone's ("System default"). */
+    val selectedTag: String?
+        get() = languages.firstOrNull { it.id == selectedId }?.tag?.ifEmpty { null }
+
     fun select(id: String) {
         val language = languages.firstOrNull { it.id == id } ?: return
         AssistantPrefs.Language.selected.set(language.id)

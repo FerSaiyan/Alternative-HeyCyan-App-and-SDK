@@ -25,6 +25,7 @@ import com.fersaiyan.cyanbridge.shared.assistant.SpokenCue
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenQuestionActions
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenQuestionBrain
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenQuestionSpeech
+import com.fersaiyan.cyanbridge.shared.assistant.SpokenQuestionTexts
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenRoute
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenSessionTurn
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenSessionUnavailableException
@@ -294,6 +295,9 @@ internal class AndroidSpokenQuestionPorts(
     }
 
     override fun say(text: String) = speaker.speak(text)
+
+    /** "I couldn't hear a voice question", in the app language (shared SpokenQuestionTexts). */
+    override fun sayNotHeard() = say(SpokenQuestionTexts.notHeard(languageTag()))
 
     override fun sayQuestionFailed() {
         speaker.speak(

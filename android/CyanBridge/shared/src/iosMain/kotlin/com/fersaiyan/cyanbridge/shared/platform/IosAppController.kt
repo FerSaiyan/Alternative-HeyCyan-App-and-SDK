@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
 import com.fersaiyan.cyanbridge.shared.ble.advertisedServiceUuids
 import com.fersaiyan.cyanbridge.shared.ble.manufacturerData
 import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
@@ -23,11 +24,21 @@ import com.fersaiyan.cyanbridge.shared.ble.IosTuneBudsSession
 import com.fersaiyan.cyanbridge.shared.ble.VendorGlassesMode
 import com.fersaiyan.cyanbridge.shared.ble.awaitModeAccepted
 import com.fersaiyan.cyanbridge.shared.devices.BleDeviceClassifier
+import com.fersaiyan.cyanbridge.shared.devices.GlassesProtocolDetector
+import com.fersaiyan.cyanbridge.shared.devices.PairingAction
+import com.fersaiyan.cyanbridge.shared.devices.PairingScanCheck
+import com.fersaiyan.cyanbridge.shared.devices.ProtocolEvidence
+import com.fersaiyan.cyanbridge.shared.devices.ScanCheckAction
+import com.fersaiyan.cyanbridge.shared.devices.ScanEvidence
+import com.fersaiyan.cyanbridge.shared.devices.ScanEvidenceStrength
+import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents
+import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
 import com.fersaiyan.cyanbridge.shared.devices.ScannedDevice
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueProtocol
 import com.fersaiyan.cyanbridge.shared.devices.mentra.Ar99Advertisement
+import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraLiveButton
 import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraSdkModel
 import com.fersaiyan.cyanbridge.shared.devices.memomind.MemoMindDisplayAdapter
 import com.fersaiyan.cyanbridge.shared.devices.memomind.MemoMindSession
@@ -76,6 +87,12 @@ import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import org.jetbrains.compose.resources.getString
 
 private const val IOS_BLE_CONNECT_TIMEOUT_MS = 20_000L
+
+/** How long the pairing check waits for the new link's GATT services. */
+private const val PROTOCOL_CHECK_TIMEOUT_MS = 8_000L
+
+/** Pairings whose protocol is checked on the BLE link itself (MoYoung connects through its SDK). */
+private val BLE_CHECKED_CLASSES = setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.TUNEBUDS)
 private const val GLASSES_CHAT_ID = "glasses-assistant"
 /** Classes the app does not reconnect at launch (audio-only devices; Meizu's relay is RFCOMM-only). */
 private val NO_LINK_CLASSES = setOf(DeviceClass.GENERIC_AUDIO, DeviceClass.MEIZU_MYVU)
@@ -118,14 +135,42 @@ internal class IosAppController {
     private val imageAiService = IosRoutedImageAiService(RelayImageAiService(settings = IosRelaySettings))
     private val meetingRecorder = IosMeetingRecorder(voiceAiService, chatAiService, notesRepository)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val pluginsRuntime = IosPluginsRuntime(
+    private val pluginsRuntime: IosPluginsRuntime = IosPluginsRuntime(
         chatAiService = chatAiService,
         imageAiService = imageAiService,
-        notesRepository = notesRepository,
         relayBaseUrl = DEFAULT_RELAY_URL,
         onShortcutChanged = { shortcut -> updateState { it.copy(nativePluginShortcut = shortcut) } },
-        requestGlassesPhoto = { vendor?.awaitModeAccepted(VendorGlassesMode.AI_PHOTO) ?: false },
+        // Android GlassesAiPhotoCapture: the selected glasses' AI photo (HeyCyan, Meta, Mentra Live, …).
+        requestGlassesPhoto = { selectedDevice.takeIf { it.canTakeAiPhoto }?.requestAiPhoto() ?: false },
+        selectedClass = { selectedDeviceClass },
+        meetingRecorder = meetingRecorder,
+        questionBusy = { assistant.isBusy },
+        showOnGlasses = { title, text -> showCardOnGlasses(title, text) },
     )
+
+    /** The plugins' voice tags in both question paths (Android PluginVoiceCommands in the SMART decision). */
+    private val pluginVoice: PluginVoiceHooks = object : PluginVoiceHooks {
+        override fun offered(): Set<com.fersaiyan.cyanbridge.shared.plugins.PluginVoiceRoute> = pluginsRuntime.offeredRoutes()
+
+        override fun running(): Set<com.fersaiyan.cyanbridge.shared.plugins.PluginVoiceRoute> = pluginsRuntime.runningRoutes()
+
+        override fun transcriptNote(): String? =
+            com.fersaiyan.cyanbridge.shared.plugins.PluginVoiceRoutes.transcriptNote(offered(), running())
+
+        override suspend fun run(
+            route: com.fersaiyan.cyanbridge.shared.assistant.SpokenRoute,
+            command: com.fersaiyan.cyanbridge.shared.assistant.PluginCommand?,
+        ): String? = pluginsRuntime.runVoiceCommand(route, command)
+    }
+
+    /** Plugin cards on glasses with a display (Android GlassesBridge.showCard). */
+    private fun showCardOnGlasses(title: String, text: String) {
+        val display = selectedDevice.answerDisplay ?: return
+        scope.launch {
+            display.showCard(DisplayCommand.Card(title, text))
+                .onFailure { PlatformLogger.w(ASSISTANT_TAG, "Plugin card not shown on the glasses display: ${it.message}") }
+        }
+    }
 
     /** Scan and reconnect go through the app's pairing flow; [onDisconnect] drops the family's link. */
     private fun glassesConnection(onDisconnect: () -> Unit) = object : GlassesConnectionControl {
@@ -142,19 +187,31 @@ internal class IosAppController {
         override val dashboard: GlassesDashboardUiState get() = _dashboardState.value
         override val isBleConnected: Boolean get() = this@IosAppController.isBleConnected
 
-        override fun updateDashboard(transform: (GlassesDashboardUiState) -> GlassesDashboardUiState) =
+        override fun updateDashboard(transform: (GlassesDashboardUiState) -> GlassesDashboardUiState) {
             updateState(transform)
+            // Families that report their link only through the dashboard (MemoMind's bring-up): Keep AI ready.
+            IosModelResidency.onGlassesLink(selectedDevice.isLinked, "dashboard")
+        }
 
         override fun onGlassesPhoto(bytes: ByteArray) = answerGlassesPhoto(bytes)
 
-        override fun onGlassesButton() {
+        override fun onGlassesButton(gesture: String) {
             if (assistant.isBusy) return
-            // Mentra Live's button is its camera button: ask about what the glasses see.
-            if (selectedDeviceClass == DeviceClass.MENTRA_LIVE) {
-                handle(GlassesDashboardAction.TestImageQuestion)
-            } else {
+            if (selectedDeviceClass != DeviceClass.MENTRA_LIVE) {
                 scope.launch { onGlassesAiVoice() }
+                return
             }
+            // Mentra Live (Android MentraLiveGlasses.onButton): press asks about what the glasses see, long press asks
+            // by voice, any other press does nothing.
+            when (MentraLiveButton.actionFor(gesture)) {
+                MentraLiveButton.Action.IMAGE_QUESTION -> handle(GlassesDashboardAction.TestImageQuestion)
+                MentraLiveButton.Action.VOICE_QUESTION -> handle(GlassesDashboardAction.TestVoiceQuestion)
+                MentraLiveButton.Action.NONE -> PlatformLogger.i(ASSISTANT_TAG, "Mentra Live button $gesture has no assistant action")
+            }
+        }
+
+        override fun onGlassesWake(source: String, release: suspend () -> Unit) {
+            scope.launch { onFamilyWake(source, release) }
         }
 
         override fun onSdkConnectionChanged(connected: Boolean) {
@@ -178,8 +235,8 @@ internal class IosAppController {
             // Accessible mode says why a question got no answer: otherwise a blind user only hears silence.
             val notice = com.fersaiyan.cyanbridge.shared.ui.accessible.assistantNotice(text)
             when {
-                // Nothing heard: a tone (the listening tone's opposite), in every mode, instead of words.
-                notice == com.fersaiyan.cyanbridge.shared.ui.accessible.AssistantNotice.NO_QUESTION -> IosQuestionCues.notHeard()
+                // Nothing heard: the assistant already said "I couldn't hear a voice question" (Android parity).
+                notice == com.fersaiyan.cyanbridge.shared.ui.accessible.AssistantNotice.NO_QUESTION -> Unit
                 // A missing photo is already said by the assistant (photo failed / battery low).
                 notice == com.fersaiyan.cyanbridge.shared.ui.accessible.AssistantNotice.NO_PHOTO -> Unit
                 notice != null && com.fersaiyan.cyanbridge.shared.accessibility.AccessibleMode.isOn -> speakNotice(notice)
@@ -215,7 +272,7 @@ internal class IosAppController {
         brain = assistantBrain,
         output = assistantOutput,
         glassesHooks = { selectedDevice.assistantHooks.afterWakeRelease() },
-        // "Hey Cyan, …" in one breath: the transcript path waits as long as the audio path (8 s, Android 6 s).
+        // Speech must start within Android's 5 s after the cue, on the transcript path as on the audio path.
         settings = GlassesAssistantSettings(voiceQuestionListeningMs = IOS_QUESTION_ONSET_MS),
         spokenQuestions = spokenQuestions::flowForTurn,
         runSpokenQuestion = spokenQuestions::runTurn,
@@ -242,10 +299,16 @@ internal class IosAppController {
         // The follow-up window: the shared setting (Settings, or "ligar/desligar continuação").
         followUps = com.fersaiyan.cyanbridge.shared.assistant.SpokenFollowUps::enabled,
         setFollowUps = com.fersaiyan.cyanbridge.shared.assistant.SpokenFollowUps::setEnabled,
+        // SMART photo questions (Android ImageQuestionFlow): the decision flow with the photo when a model hears audio.
+        photoQuestions = spokenQuestions,
+        plugins = pluginVoice,
     )
 
     init {
         spokenQuestions.startLive = { prompt, photo -> startGeminiLive(openingPrompt = prompt.ifBlank { null }, photo = photo) }
+        spokenQuestions.plugins = pluginVoice
+        // Keep AI ready primes the spoken decision with the same plugin tags the question will offer.
+        IosModelResidency.spokenPlugins = pluginVoice
     }
 
     /** Gemini Live with the selected glasses' AI photo as its camera (HeyCyan: QCSDK AI-photo mode). */
@@ -405,6 +468,9 @@ internal class IosAppController {
         IosMediaPlatform.installSharedMediaHooks()
         IosChatPlatform.installSharedChatHooks()
         IosChatPlatform.glassesConnected = { bleManager.isConnected() }
+        // Android 2.6.1 ModelResidency: "Keep AI ready while glasses are connected" (the selected family's link). A bench
+        // launch owns the model.
+        if (!IosPromptCacheBench.isRequested) IosModelResidency.install { selectedDevice.isLinked }
         IosPromptCacheBench.runIfRequested(scope)
         SharedRecordingsHooks.provider = meetingRecorder
         SharedPluginsHooks.platform = pluginsRuntime
@@ -422,6 +488,14 @@ internal class IosAppController {
                 )
             }
         }
+        // The controls guide of the HeyCyan glasses (Settings ▸ Glasses controls, "What does this button do?").
+        IosGlassesGuide.currentIdentifier = { bleManager.connectedDeviceMac.value ?: lastDiscoveredIdentifier }
+        IosGlassesGuide.isConnected = { isBleConnected && selectedDeviceClass == DeviceClass.HEY_CYAN }
+        IosGlassesGuide.bleVersions = { heyCyan.bleVersions }
+        IosGlassesGuide.glassesBusy = { _dashboardState.value.transfer.isVisible }
+        IosGlassesGuide.otherPopupShowing = {
+            IosLocalModels.isOpen || com.fersaiyan.cyanbridge.shared.voiceprofile.IosVoiceEnrollment.isOpen || _deviceBindState.value != null
+        }
         // Settings ▸ Voice profile, when the host registered the LiteRT bridge that runs the speaker model.
         SharedSettingsHooks.voiceProfile = IosVoiceProfileSettings.takeIf { IosVoiceProfile.available }
         SharedSettingsHooks.platform = IosSettingsPlatform(
@@ -431,6 +505,12 @@ internal class IosAppController {
             meetingRecorder = meetingRecorder,
             relayBaseUrl = DEFAULT_RELAY_URL,
         )
+        // Chats: the provider/model behind the badge and "Change model", and the local agent memory behind daily
+        // review chats and chat memory extraction (Android: chatModelInfo, LocalAgentMemoryStore).
+        SharedChatHooks.models = IosChatModels
+        SharedChatHooks.localAgentMemory = IosLocalAgentMemory.memory
+        // Notes ▸ settings: the Obsidian / Markdown vault; its periodic sync runs when it is due.
+        SharedKnowledgeHooks.platform = IosKnowledgeIntegration().also { it.syncIfDue() }
         scope.launch {
             meetingRecorder.meetingState.collect { meeting ->
                 val bannerLabel = if (meeting.isRecording) {
@@ -453,9 +533,8 @@ internal class IosAppController {
         updateState {
             it.copy(
                 aiWakeWordRoute = AssistantPrefs.WakeWord.route.get(),
-                assistantMode = GlassesAssistantMode.entries.firstOrNull {
-                    it.name == AgentPrefs.LocalAgent.glassesAssistantMode.get()
-                } ?: GlassesAssistantMode.CUSTOM_AI_PROVIDER,
+                // No phone-assistant hand-off on iOS (it needs Tasker): questions always use the custom AI provider.
+                assistantMode = GlassesAssistantMode.CUSTOM_AI_PROVIDER,
                 imageThumbnailQualitySdkValue = thumbnailQuality,
                 imageThumbnailQualityLabel = THUMBNAIL_QUALITY_LABELS[thumbnailQuality] ?: "Clearer",
             )
@@ -482,6 +561,14 @@ internal class IosAppController {
             bleManager.connectionState.collect { connectionState ->
                 val wasBleConnected = isBleConnected
                 isBleConnected = connectionState == BleConnectionState.CONNECTED
+                // A new pairing's protocol check, once its link is up.
+                val pendingCheck = pendingProtocolCheck
+                if (!wasBleConnected && isBleConnected && pendingCheck != null) {
+                    pendingProtocolCheck = null
+                    if (bleManager.connectedDeviceMac.value == pendingCheck.device.macAddress) {
+                        scope.launch { checkProtocolAfterConnect(pendingCheck) }
+                    }
+                }
                 if (!wasBleConnected && isBleConnected && selectedDeviceClass == DeviceClass.EYEVUE) {
                     scope.launch { eyevue.onConnected() }
                 }
@@ -577,6 +664,13 @@ internal class IosAppController {
                             manufacturerData = manufacturerData,
                         )
                     }
+                    // What the advert says about the family, for the pairing check (Android PairingScanCheck).
+                    scanEvidence[found.identifier] = PairingScanCheck.evidence(
+                        name = found.name,
+                        serviceUuids = found.advertisedServiceUuids,
+                        manufacturerCompanyIds = found.manufacturerData.keys,
+                        manufacturerData = found.manufacturerData,
+                    )
                     _deviceBindState.value?.let { bind ->
                         bind.onDevicesChanged(bind.devices.upsert(found.identifier, found.name, found.rssi, detected))
                     }
@@ -617,7 +711,7 @@ internal class IosAppController {
     }
 
     fun confirmConnection() {
-        _deviceBindState.value?.confirmConnection(canConnect = { true })?.let(::connect)
+        _deviceBindState.value?.confirmConnection(canConnect = { true })?.let(::checkThenConnect)
     }
 
     fun confirmManualProtocol(deviceClass: DeviceClass) {
@@ -632,6 +726,138 @@ internal class IosAppController {
 
     /** A protocol the user picked by hand also sets the device's AQC mode, as Android's DeviceProfileStore.setAqcMode. */
     private fun connectChosenProtocol(connection: DeviceBindConnection) {
+        if (connection.deviceClass == DeviceClass.HEY_CYAN) IosAqcMode.setEnabled(connection.device.macAddress, connection.aqcMode)
+        checkThenConnect(connection)
+    }
+
+    // ── Pairing check (Android DeviceBindDestination.connect / checkProtocolThenConnect) ──
+
+    /** Scan-row evidence by identifier, from the current scan. */
+    private val scanEvidence = mutableMapOf<String, ScanEvidence>()
+
+    /** A pairing whose GATT services are checked once connected (Android checks them with a short connection first). */
+    private var pendingProtocolCheck: DeviceBindConnection? = null
+
+    /**
+     * The instant scan-row check: glasses that look like another family warn first; families with a protocol check get
+     * it once connected. Meta, MYVU and MemoMind only get the scan-row warning, as on Android.
+     */
+    private fun checkThenConnect(connection: DeviceBindConnection) {
+        val evidence = scanEvidence[connection.device.macAddress] ?: ScanEvidence(null, ScanEvidenceStrength.NONE)
+        val check = PairingScanCheck.decide(connection.deviceClass, evidence)
+        DiagnosticEvents.info(
+            DiagnosticSubsystem.BLE,
+            "pairing scan check",
+            mapOf(
+                "chosen" to connection.deviceClass.name + if (connection.aqcMode) "+AQC" else "",
+                "evidence" to "${evidence.family?.name ?: "none"}/${evidence.strength.name}",
+                "action" to check.action.name,
+            ),
+        )
+        when (check.action) {
+            ScanCheckAction.CONNECT -> connect(connection)
+            ScanCheckAction.WARN -> {
+                val suggested = check.suggested ?: return connect(connection)
+                scope.launch { warnLooksLikeOtherGlasses(connection, suggested) }
+            }
+            ScanCheckAction.PROBE -> {
+                // iOS checks the services of the real connection (no separate probe link); SDK glasses report none here.
+                if (connection.deviceClass in BLE_CHECKED_CLASSES) pendingProtocolCheck = connection
+                connect(connection)
+            }
+        }
+    }
+
+    /** The scan row looks like other glasses than the ones chosen (Android warnLooksLikeOtherGlasses). */
+    private suspend fun warnLooksLikeOtherGlasses(connection: DeviceBindConnection, suggested: DeviceClass) {
+        val chosen = connection.deviceClass
+        val name = connection.device.advertisedName?.takeIf { it.isNotBlank() } ?: getString(Res.string.i18n_pairing_these_glasses)
+        val suggestedName = if (suggested == DeviceClass.HEY_CYAN) "HeyCyan / AQC" else suggested.displayName()
+        val hint = when (chosen) {
+            DeviceClass.META_RAYBAN -> getString(Res.string.i18n_pairing_meta_hint)
+            DeviceClass.MEIZU_MYVU -> getString(Res.string.i18n_pairing_myvu_hint)
+            else -> null
+        }
+        val choice = AppDialogs.choose3(
+            title = getString(Res.string.i18n_pairing_looks_like_title, chosen.displayName()),
+            message = getString(Res.string.i18n_pairing_looks_like_message, name, suggestedName) + (hint?.let { " $it" } ?: ""),
+            confirmLabel = getString(Res.string.i18n_pairing_connect_as, suggestedName),
+            neutralLabel = getString(Res.string.i18n_pairing_keep, chosen.displayName()),
+            cancelLabel = getString(Res.string.action_cancel),
+        )
+        when (choice) {
+            0 -> {
+                val switched = connection.copy(deviceClass = suggested, aqcMode = false)
+                if (suggested == DeviceClass.HEY_CYAN) IosAqcMode.setEnabled(switched.device.macAddress, false)
+                if (suggested in DeviceBindViewModel.CONSUMER_PROTOCOLS) checkThenConnect(switched) else connect(switched)
+            }
+            1 -> connect(connection)
+            else -> Unit
+        }
+    }
+
+    /**
+     * After a pairing connected: the glasses' GATT services must be the chosen family's ([GlassesProtocolDetector]).
+     * Another family's: switch (default) or keep; none we know: keep or disconnect. AQC firmware is recognised by the
+     * connection's own firmware read ([IosAqcMode.onFirmwareVersion]).
+     */
+    private suspend fun checkProtocolAfterConnect(connection: DeviceBindConnection) {
+        val services = withTimeoutOrNull(PROTOCOL_CHECK_TIMEOUT_MS) {
+            var found = bleManager.discoveredServiceUuids()?.takeIf { it.isNotEmpty() }
+            while (found == null) {
+                delay(250L)
+                found = bleManager.discoveredServiceUuids()?.takeIf { it.isNotEmpty() }
+            }
+            found
+        }
+        val chosen = connection.deviceClass
+        val detection = services?.let { GlassesProtocolDetector.detect(ProtocolEvidence(gattServices = it)) }
+        val decision = GlassesProtocolDetector.decide(chosen, connection.aqcMode, detection)
+        DiagnosticEvents.info(
+            DiagnosticSubsystem.BLE,
+            "pairing protocol check",
+            mapOf(
+                "chosen" to chosen.name + if (connection.aqcMode) "+AQC" else "",
+                "detected" to (detection?.family?.name ?: if (services == null) "check failed" else "none"),
+                "action" to decision.action.name,
+                "services" to services.orEmpty().joinToString(","),
+            ),
+        )
+        when (decision.action) {
+            PairingAction.CONNECT, PairingAction.CONNECT_UNVERIFIED, PairingAction.CONNECT_WITH_AQC_SWITCHED -> Unit
+            PairingAction.ASK_SWITCH_FAMILY -> {
+                val detected = decision.family
+                val familyName = if (decision.aqc) "AQC" else detected.displayName()
+                val firmware = detection?.firmware?.let { " " + getString(Res.string.i18n_pairing_firmware, it) }.orEmpty()
+                val choice = AppDialogs.choose3(
+                    title = getString(Res.string.i18n_pairing_protocol_title, familyName),
+                    message = getString(Res.string.i18n_pairing_protocol_message, chosen.displayName(), familyName, firmware),
+                    confirmLabel = getString(Res.string.i18n_pairing_connect_as, familyName),
+                    neutralLabel = getString(Res.string.i18n_pairing_keep, chosen.displayName()),
+                    cancelLabel = getString(Res.string.action_cancel),
+                )
+                when (choice) {
+                    0 -> reconnectAs(connection.copy(deviceClass = detected, aqcMode = decision.aqc))
+                    1 -> Unit
+                    else -> bleManager.disconnect()
+                }
+            }
+            PairingAction.ASK_UNKNOWN -> if (chosen != DeviceClass.META_RAYBAN) {
+                val keep = AppDialogs.confirm(
+                    title = getString(Res.string.i18n_pairing_unknown_title),
+                    message = getString(Res.string.i18n_pairing_unknown_message, chosen.displayName()),
+                    confirmLabel = getString(Res.string.i18n_pairing_connect_anyway),
+                    cancelLabel = getString(Res.string.action_cancel),
+                )
+                if (!keep) bleManager.disconnect()
+            }
+        }
+    }
+
+    /** "Connect as …" after the check: drops this link, then pairs as the detected family. */
+    private suspend fun reconnectAs(connection: DeviceBindConnection) {
+        bleManager.disconnect()
+        withTimeoutOrNull(5_000L) { bleManager.connectionState.first { it == BleConnectionState.DISCONNECTED } }
         if (connection.deviceClass == DeviceClass.HEY_CYAN) IosAqcMode.setEnabled(connection.device.macAddress, connection.aqcMode)
         connect(connection)
     }
@@ -794,6 +1020,35 @@ internal class IosAppController {
         assistant.askByVoice()
     }
 
+    /**
+     * Android GlassesQuestions.handleAiWakeWordActivation for glasses whose wake arrives in their own protocol (EyeVue's
+     * AI wake word, TuneBuds' AI chat): the phone answers. What the glasses started is ended first ([release]: EyeVue
+     * stopVoiceRecognition, TuneBuds closeAiChat), then the setup check, then "Wake-word action": a voice question, or
+     * a photo question (the family's AI photo while the question is heard).
+     */
+    private suspend fun onFamilyWake(source: String, release: suspend () -> Unit) {
+        if (com.fersaiyan.cyanbridge.shared.live.IosGeminiLive.isRunning) {
+            PlatformLogger.i(ASSISTANT_TAG, "$source wake during Gemini Live: ignored")
+            return
+        }
+        if (assistant.isBusy) return
+        val wakeAt = platformElapsedRealtimeMillis()
+        val image = AssistantPrefs.WakeWord.route.get() == AiWakeWordRoute.IMAGE_QUESTION
+        PlatformLogger.i(ASSISTANT_TAG, "AI wake activation source=$source route=${if (image) "image" else "voice"}")
+        release()
+        if (announceSetupIssue(if (image) IosQuestionKind.IMAGE else IosQuestionKind.VOICE, "$source wake word", releaseAiMode = false)) return
+        IosBackgroundExecution.holdTurn("Glasses wake", scope, lingerMs = 10_000L) { assistant.isBusy }
+        IosQuestionLatency.begin("wake", wakeAt)
+        IosQuestionLatency.step("$source wake received")
+        IosQuestionPhotoPrefetch.voiceWake()
+        val device = selectedDevice
+        when {
+            !image -> assistant.askByVoice()
+            device.canTakeAiPhoto -> assistant.startPhotoQuestion { device.requestAiPhoto() }
+            else -> updateState { it.copy(agentLastError = device.aiPhotoUnavailableMessage) }
+        }
+    }
+
     /** The wake's AI-mode release still running while a voice question listens (null once it ended). */
     private var wakeAiModeRelease: Job? = null
 
@@ -945,6 +1200,11 @@ internal class IosAppController {
     /** The shared family gating of the selected glasses, with the iOS differences. */
     private fun updateConnectionCapabilities() {
         val device = selectedDevice
-        updateState { it.withIosFamilyGating(device.profile, linked = device.isLinked) }
+        updateState { it.withIosFamilyGating(device.profile) }
+        // Android GlassesLinkState -> ModelResidency: "Keep AI ready while glasses are connected".
+        IosModelResidency.onGlassesLink(device.isLinked, device.profile.deviceClass.name.lowercase())
     }
 }
+
+/** The plugins' voice tags for both question paths (spoken questions and the transcript path). */
+private interface PluginVoiceHooks : IosSpokenPlugins, com.fersaiyan.cyanbridge.shared.assistant.AssistantPlugins

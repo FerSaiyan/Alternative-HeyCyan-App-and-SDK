@@ -1,7 +1,8 @@
-package com.fersaiyan.cyanbridge.localmodels.tts
+package com.fersaiyan.cyanbridge.shared.speech
 
 /**
- * Configuration parameters for the multilingual streaming speech chunker.
+ * Configuration parameters for the multilingual streaming speech chunker ([MultilingualSpeechChunker]), used by the
+ * spoken answers of both apps.
  */
 data class SpeechChunkingConfig(
     // The first audible clause should arrive quickly; later chunks can be larger for prosody.

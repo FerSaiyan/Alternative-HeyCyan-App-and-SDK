@@ -3,6 +3,8 @@ package com.fersaiyan.cyanbridge.localmodels.tts
 import android.content.Context
 import android.util.Log
 import com.fersaiyan.cyanbridge.audio.TtsSpeaker
+import com.fersaiyan.cyanbridge.shared.speech.MultilingualSpeechChunker
+import com.fersaiyan.cyanbridge.shared.speech.SpeechChunkingConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

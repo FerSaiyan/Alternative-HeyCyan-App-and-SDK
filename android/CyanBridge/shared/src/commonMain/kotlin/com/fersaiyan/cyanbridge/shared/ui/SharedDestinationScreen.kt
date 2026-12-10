@@ -26,6 +26,22 @@ import com.fersaiyan.cyanbridge.shared.navigation.closeSubscription
 import com.fersaiyan.cyanbridge.shared.navigation.openSubscription
 import com.fersaiyan.cyanbridge.shared.persistence.ChatEntity
 import com.fersaiyan.cyanbridge.shared.persistence.ChatMessageEntity
+import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
+import com.fersaiyan.cyanbridge.shared.platform.NativePluginSettingsPlatform
+import com.fersaiyan.cyanbridge.shared.plugins.NativePluginSupport
+import com.fersaiyan.cyanbridge.shared.plugins.SharedNativePlugins
+import com.fersaiyan.cyanbridge.shared.plugins.settings.ErrandBrainSettingsViewModel
+import com.fersaiyan.cyanbridge.shared.plugins.settings.HandsFreeTranslatorSettingsViewModel
+import com.fersaiyan.cyanbridge.shared.plugins.settings.LiveCaptionRelaySettingsViewModel
+import com.fersaiyan.cyanbridge.shared.plugins.settings.MeetingSparkNotesSettingsViewModel
+import com.fersaiyan.cyanbridge.shared.plugins.walkingaid.WalkingAidSettingsViewModel
+import com.fersaiyan.cyanbridge.shared.prefs.PluginPrefs
+import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.HandsFreeTranslatorSettingsScreen
+import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.LiveCaptionRelaySettingsScreen
+import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.MeetingSparkNotesSettingsScreen
+import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.PluginVoicesUi
+import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.RemindMeSettingsScreen
+import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.WalkingAidSettingsScreen
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginCardData
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
 import com.fersaiyan.cyanbridge.shared.plugins.PluginTimeWindow
@@ -65,7 +81,8 @@ import com.fersaiyan.cyanbridge.shared.ui.recordings.SyncedMediaGalleryScreen
 import com.fersaiyan.cyanbridge.shared.ui.settings.SettingsScreenActions
 import com.fersaiyan.cyanbridge.shared.ui.settings.SettingsUiState
 import com.fersaiyan.cyanbridge.shared.ui.settings.SettingsScreen
-import kotlinx.coroutines.MainScope
+import com.fersaiyan.cyanbridge.shared.prefs.MemoryPrefs
+import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
 import kotlinx.coroutines.launch
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import org.jetbrains.compose.resources.ExperimentalResourceApi
@@ -152,6 +169,9 @@ private fun SharedMediaDestination(onDestinationSelected: (AppDestination) -> Un
     var transcribingId by remember { mutableStateOf<Long?>(null) }
     var transcriptionProgress by remember { mutableStateOf<TranscriptionProgressUiState?>(null) }
     var transcriptDialog by remember { mutableStateOf<TranscriptDialogUiState?>(null) }
+    // Transcripts kept only for this visit while Settings ▸ Transcripts ▸ Store transcripts is off (Android:
+    // RecordingsViewModel.ephemeralTranscripts).
+    val ephemeralTranscripts = remember { mutableMapOf<Long, String>() }
     val meetingState = recordings?.meetingState?.collectAsState()?.value ?: MeetingRecordingUiState()
     val playingId = recordings?.playingId?.collectAsState()?.value
 
@@ -211,6 +231,7 @@ private fun SharedMediaDestination(onDestinationSelected: (AppDestination) -> Un
                             transcriptionProgress = TranscriptionProgressUiState(title = item.title, message = message)
                         }
                     }.onSuccess { text ->
+                        ephemeralTranscripts[item.id] = text
                         transcriptDialog = TranscriptDialogUiState(title = item.title, text = text)
                     }.onFailure { error ->
                         transcriptDialog = TranscriptDialogUiState(
@@ -225,9 +246,20 @@ private fun SharedMediaDestination(onDestinationSelected: (AppDestination) -> Un
             },
             onViewTranscript = { item ->
                 scope.launch {
-                    recordings?.transcript(item.id)?.let { text ->
-                        transcriptDialog = TranscriptDialogUiState(title = item.title, text = text)
+                    val stored = recordings?.transcript(item.id)?.takeIf { it.isNotBlank() }
+                    val text = stored ?: ephemeralTranscripts[item.id]
+                    if (text.isNullOrBlank()) {
+                        AppDialogs.toast(getString(Res.string.i18n_recordings_no_transcription_yet))
+                        return@launch
                     }
+                    transcriptDialog = TranscriptDialogUiState(
+                        title = item.title,
+                        text = if (stored == null && !MemoryPrefs.Privacy.transcriptStorageEnabled.get()) {
+                            getString(Res.string.i18n_recordings_transcript_storage_off_note, text)
+                        } else {
+                            text
+                        },
+                    )
                 }
             },
             onStopMeetingCapture = {
@@ -257,7 +289,7 @@ private fun SharedPluginsDestination(onDestinationSelected: (AppDestination) -> 
     var isRefreshing by remember { mutableStateOf(false) }
     var selectedWindow by remember { mutableStateOf(PluginTimeWindow.ALL_TIME) }
     var publishState by remember { mutableStateOf<PublishPluginUiState?>(null) }
-    val iosBadge = stringResource(Res.string.native_ios_badge)
+    var settingsPluginId by remember { mutableStateOf<String?>(null) }
 
     fun refresh() {
         val hooks = pluginsPlatform ?: return
@@ -280,70 +312,70 @@ private fun SharedPluginsDestination(onDestinationSelected: (AppDestination) -> 
         return
     }
 
-    fun runnable(id: String, title: String, description: String) = NativePluginCardData(
-        id = id,
-        title = title,
-        description = description,
-        badge = iosBadge,
-        enabled = id in enabledIds,
-        hasSettings = false,
-        isAvailable = id in available,
-    )
+    val settings = pluginsPlatform?.nativePluginSettings
+    settingsPluginId?.let { id ->
+        if (settings != null) {
+            SystemBackHandler { settingsPluginId = null }
+            NativePluginSettingsDestination(
+                id,
+                settings,
+                onBack = { settingsPluginId = null },
+                // Settings has the voice profile (enrollment) section.
+                onSetUpVoiceProfile = { onDestinationSelected(AppDestination.SETTINGS) },
+            )
+            return
+        }
+    }
 
-    val nativePlugins = listOf(
-        runnable(
-            NativePluginIds.LIVE_CAPTION_RELAY,
-            stringResource(Res.string.native_live_caption_relay_title),
-            stringResource(Res.string.native_live_caption_relay_description),
-        ),
-        runnable(
-            NativePluginIds.HANDS_FREE_TRANSLATOR,
-            stringResource(Res.string.native_hands_free_translator_title),
-            stringResource(Res.string.native_hands_free_translator_description),
-        ),
-        runnable(
-            NativePluginIds.MEETING_SPARK_NOTES,
-            stringResource(Res.string.native_meeting_spark_notes_title),
-            stringResource(Res.string.native_meeting_spark_notes_description),
-        ),
-        runnable(
-            NativePluginIds.ERRAND_BRAIN,
-            stringResource(Res.string.native_errand_brain_title),
-            stringResource(Res.string.native_errand_brain_description),
-        ),
-        runnable(
-            NativePluginIds.WALKING_AID,
-            stringResource(Res.string.native_walking_aid_title),
-            stringResource(Res.string.native_walking_aid_description),
+    // Android CommunityPluginsDestination's native cards, in its order (SharedNativePlugins), for the plugins this
+    // platform runs.
+    val selectedClass = pluginsPlatform?.selectedGlasses
+    val hasCamera = NativePluginSupport.hasPluginCamera(selectedClass)
+    val noCamera = stringResource(Res.string.plugin_card_walking_aid_no_camera, (selectedClass ?: DeviceClass.UNKNOWN).displayName())
+    val cards = listOf(
+        NativePluginCardData(
+            id = NativePluginIds.WALKING_AID,
+            title = stringResource(SharedNativePlugins.name(NativePluginIds.WALKING_AID)),
+            description = if (hasCamera) stringResource(Res.string.plugin_card_walking_aid_description) else noCamera,
+            badge = "Accessibility",
+            enabled = hasCamera && NativePluginIds.WALKING_AID in enabledIds,
+            hasSettings = settings != null,
+            isAvailable = hasCamera,
         ),
         NativePluginCardData(
-            id = NativePluginIds.LOCAL_AGENT,
-            title = stringResource(Res.string.native_local_agent_title),
-            description = stringResource(Res.string.native_local_agent_description),
-            badge = stringResource(Res.string.native_android_only),
-            enabled = false,
-            hasSettings = false,
-            isAvailable = false,
+            id = NativePluginIds.MEETING_SPARK_NOTES,
+            title = stringResource(SharedNativePlugins.name(NativePluginIds.MEETING_SPARK_NOTES)),
+            description = stringResource(Res.string.plugin_card_meeting_description),
+            badge = "Productivity",
+            enabled = NativePluginIds.MEETING_SPARK_NOTES in enabledIds,
+            hasSettings = settings != null,
         ),
         NativePluginCardData(
-            id = NativePluginIds.AUTO_DIARY,
-            title = stringResource(Res.string.native_auto_diary_title),
-            description = stringResource(Res.string.native_auto_diary_description),
-            badge = stringResource(Res.string.native_android_only),
-            enabled = false,
-            hasSettings = false,
-            isAvailable = false,
+            id = NativePluginIds.LIVE_CAPTION_RELAY,
+            title = stringResource(SharedNativePlugins.name(NativePluginIds.LIVE_CAPTION_RELAY)),
+            description = stringResource(Res.string.plugin_card_captions_description),
+            badge = "Accessibility",
+            enabled = NativePluginIds.LIVE_CAPTION_RELAY in enabledIds,
+            hasSettings = settings != null,
         ),
         NativePluginCardData(
-            id = NativePluginIds.ORAL_LESION_BENCH,
-            title = stringResource(Res.string.native_oral_lesion_title),
-            description = stringResource(Res.string.native_oral_lesion_description),
-            badge = stringResource(Res.string.native_android_only),
-            enabled = false,
-            hasSettings = false,
-            isAvailable = false,
+            id = NativePluginIds.HANDS_FREE_TRANSLATOR,
+            title = stringResource(SharedNativePlugins.name(NativePluginIds.HANDS_FREE_TRANSLATOR)),
+            description = stringResource(Res.string.plugin_card_translator_description),
+            badge = "Language",
+            enabled = NativePluginIds.HANDS_FREE_TRANSLATOR in enabledIds,
+            hasSettings = settings != null,
         ),
-    )
+        NativePluginCardData(
+            id = NativePluginIds.ERRAND_BRAIN,
+            title = stringResource(SharedNativePlugins.name(NativePluginIds.ERRAND_BRAIN)),
+            description = stringResource(Res.string.plugin_ios_remind_me_description),
+            badge = "Planner",
+            enabled = NativePluginIds.ERRAND_BRAIN in enabledIds,
+            hasSettings = settings != null,
+        ),
+    ).associateBy { it.id }
+    val nativePlugins = SharedNativePlugins.shown(available).mapNotNull(cards::get)
 
     CommunityPluginsScreen(
         plugins = communityPlugins,
@@ -357,9 +389,78 @@ private fun SharedPluginsDestination(onDestinationSelected: (AppDestination) -> 
         onPublishPlugin = { publishState = PublishPluginUiState() },
         onDestinationSelected = onDestinationSelected,
         nativePlugins = nativePlugins,
+        onOpenNativePluginSettings = { id -> settingsPluginId = id },
         onToggleNativePlugin = { id, enabled -> pluginsPlatform?.setPluginEnabled(id, enabled) },
         showNavigationBar = false,
     )
+}
+
+/** One native plugin's settings screen (Android: its settings destination), drawn from commonMain. */
+@Composable
+private fun NativePluginSettingsDestination(
+    pluginId: String,
+    platform: NativePluginSettingsPlatform,
+    onBack: () -> Unit,
+    onSetUpVoiceProfile: () -> Unit,
+) {
+    val catalog = remember { PluginPrefs.Community.store() }
+    when (pluginId) {
+        NativePluginIds.LIVE_CAPTION_RELAY -> {
+            val viewModel = remember { LiveCaptionRelaySettingsViewModel(PluginPrefs.LiveCaptionRelay.store(), catalog, platform) }
+            var voices by remember { mutableStateOf<PluginVoicesUi?>(null) }
+            LaunchedEffect(viewModel.state.sourceLanguage) { voices = platform.voices(pluginId) }
+            LiveCaptionRelaySettingsScreen(
+                viewModel = viewModel,
+                onBack = onBack,
+                onKeepRunningChange = { platform.setKeepRunning(pluginId, it) },
+                onShortcutChanged = platform::shortcutChanged,
+                voices = voices,
+                onSetUpVoiceProfile = onSetUpVoiceProfile,
+            )
+        }
+        NativePluginIds.HANDS_FREE_TRANSLATOR -> {
+            val viewModel = remember { HandsFreeTranslatorSettingsViewModel(PluginPrefs.HandsFreeTranslator.store(), catalog, platform) }
+            var voices by remember { mutableStateOf<PluginVoicesUi?>(null) }
+            val state = viewModel.state
+            LaunchedEffect(state.sourceLanguage, state.targetLanguage, state.autoDetect) { voices = platform.voices(pluginId) }
+            HandsFreeTranslatorSettingsScreen(
+                viewModel = viewModel,
+                onBack = onBack,
+                onKeepRunningChange = { platform.setKeepRunning(pluginId, it) },
+                onShortcutChanged = platform::shortcutChanged,
+                voices = voices,
+                onSetUpVoiceProfile = onSetUpVoiceProfile,
+            )
+        }
+        NativePluginIds.MEETING_SPARK_NOTES -> {
+            val viewModel = remember {
+                MeetingSparkNotesSettingsViewModel(
+                    PluginPrefs.MeetingSparkNotes.store(),
+                    catalog,
+                    platform,
+                    summarizeCurrentMeeting = platform::summarizeLatestMeeting,
+                    transcriberLabel = platform::meetingTranscriberLabel,
+                )
+            }
+            MeetingSparkNotesSettingsScreen(viewModel, onBack, onShortcutChanged = platform::shortcutChanged)
+        }
+        NativePluginIds.ERRAND_BRAIN -> {
+            val viewModel = remember { ErrandBrainSettingsViewModel(PluginPrefs.ErrandBrain.store(), catalog, platform) }
+            RemindMeSettingsScreen(viewModel, platform.remindMe, platform::formatTime, onBack)
+        }
+        NativePluginIds.WALKING_AID -> {
+            val viewModel = remember { WalkingAidSettingsViewModel(PluginPrefs.WalkingAid.store(), catalog, platform.walkingAidSettings()) }
+            WalkingAidSettingsScreen(
+                vm = viewModel,
+                onBack = onBack,
+                onStart = platform::startWalkingAid,
+                onStop = platform::stopWalkingAid,
+                onKeepRunningChange = { platform.setKeepRunning(pluginId, it) },
+                onShortcutChanged = platform::shortcutChanged,
+            )
+        }
+        else -> onBack()
+    }
 }
 
 @Composable
@@ -409,60 +510,6 @@ private fun SharedPublishPluginDestination(
     )
 }
 
-@Composable
-private fun SharedSettingsDestination(
-    onDestinationSelected: (AppDestination) -> Unit,
-    onOpenAppearance: () -> Unit,
-    onOpenSubscription: () -> Unit,
-) {
-    var expandedSections by remember { mutableStateOf<Set<SettingsSection>>(emptySet()) }
-    val preferences = remember { createPlatformPreferences(SHARED_SETTINGS_PREFS) }
-    var settingsState by remember {
-        mutableStateOf(loadSharedSettings(preferences))
-    }
-    val actions = remember(onDestinationSelected, onOpenAppearance, onOpenSubscription) {
-        SharedSettingsScreenActions(
-            onDestinationSelected = onDestinationSelected,
-            onOpenAppearance = onOpenAppearance,
-            onOpenSubscription = onOpenSubscription,
-            currentState = { settingsState },
-            updateState = { next ->
-                settingsState = next
-                saveSharedSettings(preferences, next)
-            },
-        )
-    }
-
-    // Settings ▸ Voice profile (iOS): reload whenever the platform reports a change (enrolled, deleted, model ready).
-    val voiceProfile = SharedSettingsHooks.voiceProfile
-    val voiceRevision = voiceProfile?.revision ?: 0
-    val voiceTexts = VoiceProfileTexts(
-        none = stringResource(Res.string.settings_voice_profile_status_none),
-        enrolled = stringResource(Res.string.settings_voice_profile_status_enrolled),
-        ready = stringResource(Res.string.settings_voice_profile_status_model_ready),
-        missing = stringResource(Res.string.settings_voice_profile_status_model_missing),
-        downloading = stringResource(Res.string.settings_voice_profile_status_model_downloading),
-    )
-    LaunchedEffect(voiceProfile, voiceRevision, voiceTexts) {
-        settingsState = settingsState.withVoiceProfile(voiceProfile?.state(), voiceTexts)
-    }
-
-    SettingsScreen(
-        state = settingsState,
-        expandedSections = expandedSections,
-        onToggleSection = { section ->
-            expandedSections = if (section in expandedSections) {
-                expandedSections - section
-            } else {
-                expandedSections + section
-            }
-        },
-        actions = actions,
-        showNavigationBar = false,
-        voiceShortcuts = SharedSettingsHooks.platform?.voiceShortcuts,
-    )
-}
-
 @OptIn(ExperimentalResourceApi::class)
 @Composable
 private fun SharedProSubscriptionDestination(
@@ -501,149 +548,7 @@ private fun SharedProSubscriptionDestination(
     )
 }
 
-private class SharedSettingsScreenActions(
-    private val onDestinationSelected: (AppDestination) -> Unit,
-    private val onOpenAppearance: () -> Unit,
-    private val onOpenSubscription: () -> Unit,
-    private val currentState: () -> SettingsUiState,
-    private val updateState: (SettingsUiState) -> Unit,
-) : SettingsScreenActions {
-    private val platform get() = SharedSettingsHooks.platform
-    private val scope = MainScope()
-
-    private fun update(transform: (SettingsUiState) -> SettingsUiState) {
-        updateState(transform(currentState()))
-    }
-
-    override fun onDestinationSelected(destination: AppDestination) = onDestinationSelected.invoke(destination)
-    override fun openAppearance() = onOpenAppearance.invoke()
-    override fun openAppLanguageSelection() { platform?.openAppLanguageSettings() }
-    override fun openSubscription() = onOpenSubscription.invoke()
-    override fun setDefaultImageQuestion(question: String) = update { it.copy(defaultImageQuestion = question) }
-    override fun resetDefaultImageQuestion() = update {
-        it.copy(defaultImageQuestion = LocalizedPromptDefaults.imageQuestion(platformLanguageTag()))
-    }
-    override fun setMemoryMode(mode: MemoryPrivacyMode) = update { it.copy(memoryMode = mode) }
-    override fun setMemorySync(source: MemorySourceType, enabled: Boolean) = update { state ->
-        when (source) {
-            MemorySourceType.EXPLICIT_USER_FACT -> state.copy(syncExplicit = enabled)
-            MemorySourceType.AUTO_DAILY_FACT -> state.copy(syncDaily = enabled)
-            MemorySourceType.SCREEN_OCR -> state.copy(syncOcr = enabled)
-            MemorySourceType.DERIVED_SUMMARY -> state.copy(syncDerived = enabled)
-            else -> state
-        }
-    }
-    override fun deletePassiveCapture() { platform?.stopMeetingCapture() }
-    override fun lockVault() = update { it.copy(vaultLocked = true) }
-    override fun unlockVault() {
-        val hooks = platform ?: return update { it.copy(vaultLocked = false) }
-        scope.launch { if (hooks.unlockVault()) update { it.copy(vaultLocked = false) } }
-    }
-    override fun setVaultPassphrase() {
-        val hooks = platform ?: return
-        scope.launch { if (hooks.setVaultPassphrase()) update { it.copy(vaultRequiresPassphrase = true) } }
-    }
-    override fun clearVaultPassphrase() {
-        val hooks = platform ?: return
-        scope.launch { if (hooks.clearVaultPassphrase()) update { it.copy(vaultRequiresPassphrase = false) } }
-    }
-    override fun resetVault() = update { it.copy(vaultLocked = false, vaultRequiresPassphrase = false) }
-    override fun setTranscriptStorageEnabled(enabled: Boolean) = update { it.copy(transcriptStorageEnabled = enabled) }
-    override fun setRedactNamesEnabled(enabled: Boolean) = update { it.copy(redactNamesEnabled = enabled) }
-    override fun setIncludeFullTranscriptionEnabled(enabled: Boolean) = update { it.copy(includeFullTranscriptionInExports = enabled) }
-    override fun exportLocalData() { platform?.exportLocalData() }
-    override fun importLocalData() { platform?.importLocalData() }
-    override fun importChatGptData() { platform?.importChatGptData() }
-    override fun importClaudeData() { platform?.importClaudeData() }
-    override fun clearLocalData() { platform?.clearLocalData() }
-    override fun sendDebugLogs() { platform?.sendDebugLogs() }
-    override fun stopMeetingCapture() { platform?.stopMeetingCapture() }
-    override fun setProviderType(type: AgentProviderType) = update { it.copy(providerType = type) }
-    override fun openTaskerIntegrations() = Unit
-    override fun openLocalModels() { platform?.openLocalModels() }
-    override fun setVisionAssistanceEnabled(enabled: Boolean) {
-        // Stored apart from the other shared settings so an unrelated save never turns UNSET into DISABLED.
-        AccessibleMode.setEnabled(enabled)
-        update { it.copy(visionAssistanceEnabled = enabled) }
-    }
-
-    // Settings ▸ Voice profile: the platform keeps the profile; the screen reloads on its revision.
-    override fun openVoiceEnrollment() { SharedSettingsHooks.voiceProfile?.openEnrollment() }
-    override fun setAnswerOnlyMyVoice(enabled: Boolean) {
-        SharedSettingsHooks.voiceProfile?.setFilterEnabled(enabled)
-        update { it.copy(voiceFilterEnabled = enabled) }
-    }
-    override fun downloadVoiceModel() { SharedSettingsHooks.voiceProfile?.downloadModel() }
-    override fun deleteVoiceProfile() {
-        val voice = SharedSettingsHooks.voiceProfile ?: return
-        scope.launch {
-            voice.delete(
-                title = getString(Res.string.settings_voice_profile_delete_title),
-                message = getString(Res.string.settings_voice_profile_delete_body),
-                confirm = getString(Res.string.settings_voice_profile_delete_confirm),
-                cancel = getString(Res.string.action_cancel),
-            )
-        }
-    }
-}
-
-/** Localized Settings ▸ Voice profile status lines (same texts as Android's voice_profile_status_*). */
-private data class VoiceProfileTexts(
-    val none: String,
-    val enrolled: String,
-    val ready: String,
-    val missing: String,
-    val downloading: String,
-)
-
-/** Android SettingsDestination.voiceProfileStatus: "Set up on <date>." plus the model line, or "Not set up.". */
-private fun SettingsUiState.withVoiceProfile(voice: SharedVoiceProfileState?, texts: VoiceProfileTexts): SettingsUiState {
-    if (voice == null) return copy(voiceProfileAvailable = false)
-    val status = if (!voice.enrolled) {
-        texts.none
-    } else {
-        val modelLine = when (voice.model) {
-            SharedVoiceModelState.INSTALLED -> texts.ready
-            SharedVoiceModelState.DOWNLOADING -> texts.downloading
-            SharedVoiceModelState.MISSING -> texts.missing
-        }.replace("%1\$s", voice.modelName)
-        texts.enrolled.replace("%1\$s", voice.enrolledOn.orEmpty()) + "\n" + modelLine
-    }
-    return copy(
-        voiceProfileAvailable = true,
-        voiceProfileEnrolled = voice.enrolled,
-        voiceProfileStatus = status,
-        voiceFilterEnabled = voice.filterEnabled,
-        voiceModelDownloadSize = voice.downloadSize,
-    )
-}
-
 internal const val SHARED_SETTINGS_PREFS = "cyanbridge_shared_settings"
-
-private fun loadSharedSettings(preferences: PlatformPreferences): SettingsUiState = SettingsUiState(
-    // The Pro entitlement the host stored (iOS: after account sign-in).
-    isProSubscribed = com.fersaiyan.cyanbridge.shared.prefs.ProPrefs.Subscription.let { pro ->
-        val expiresAt = pro.expiresAt.get()
-        pro.isSubscribed.get() && (expiresAt <= 0L || expiresAt > platformCurrentTimeMillis())
-    },
-    proPlan = com.fersaiyan.cyanbridge.shared.prefs.ProPrefs.Subscription.plan.get(),
-    geminiLiveAvailable = SharedSettingsHooks.platform?.geminiLiveAvailable ?: true,
-    geminiLivePeriodicPhotos = SharedSettingsHooks.platform?.geminiLivePeriodicPhotos ?: false,
-    appLanguageLabel = SharedSettingsHooks.platform?.appLanguageLabel() ?: SettingsUiState().appLanguageLabel,
-    providerType = AgentProviderType.valueOf(preferences.getString("provider_type", AgentProviderType.LOCAL_AGENT.name)),
-    memoryMode = MemoryPrivacyMode.fromRaw(preferences.getString("memory_mode", MemoryPrivacyMode.PRIVATE_LOCAL.name)),
-    syncExplicit = preferences.getBoolean("sync_explicit", true),
-    syncDaily = preferences.getBoolean("sync_daily", true),
-    syncOcr = preferences.getBoolean("sync_ocr", false),
-    syncDerived = preferences.getBoolean("sync_derived", false),
-    vaultLocked = preferences.getBoolean("vault_locked", false),
-    vaultRequiresPassphrase = SharedSettingsHooks.platform?.vaultHasPassphrase() ?: false,
-    transcriptStorageEnabled = preferences.getBoolean("transcript_storage", true),
-    redactNamesEnabled = preferences.getBoolean("redact_names", true),
-    includeFullTranscriptionInExports = preferences.getBoolean("full_transcript_exports", false),
-    defaultImageQuestion = sharedDefaultImageQuestion(),
-    visionAssistanceEnabled = VisionAssistancePreferences.isEnabled(VisionAssistancePreferences.store()),
-)
 
 /** The image-question prompt from Settings, shared by chat attachments and glasses image questions. */
 internal fun sharedDefaultImageQuestion(): String =
@@ -652,20 +557,6 @@ internal fun sharedDefaultImageQuestion(): String =
         .takeUnless(LocalizedPromptDefaults::isDefaultImageQuestion)
         // Untouched defaults follow the app language (English system → English text, and so on).
         ?: LocalizedPromptDefaults.imageQuestion(platformLanguageTag())
-
-private fun saveSharedSettings(preferences: PlatformPreferences, state: SettingsUiState) {
-    preferences.putString("provider_type", state.providerType.name)
-    preferences.putString("memory_mode", state.memoryMode.name)
-    preferences.putBoolean("sync_explicit", state.syncExplicit)
-    preferences.putBoolean("sync_daily", state.syncDaily)
-    preferences.putBoolean("sync_ocr", state.syncOcr)
-    preferences.putBoolean("sync_derived", state.syncDerived)
-    preferences.putBoolean("vault_locked", state.vaultLocked)
-    preferences.putBoolean("transcript_storage", state.transcriptStorageEnabled)
-    preferences.putBoolean("redact_names", state.redactNamesEnabled)
-    preferences.putBoolean("full_transcript_exports", state.includeFullTranscriptionInExports)
-    preferences.putString("default_image_question", state.defaultImageQuestion)
-}
 
 internal fun ChatMessageEntity.toSharedMessage(): ChatMessage = ChatMessage(
     id = id,

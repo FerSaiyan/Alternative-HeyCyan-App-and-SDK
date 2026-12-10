@@ -60,6 +60,4 @@
     <string name="oral_export">导出 zip</string>
     <string name="oral_edit">编辑</string>
     <string name="oral_delete">删除</string>
-    <string name="native_oral_lesion_title">Oral Lesion Bench（实验性）</string>
-    <string name="native_oral_lesion_description">用照片和语音问诊（pt-BR）研究评测口腔病变模型。不是诊断。</string>
 </resources>

@@ -225,6 +225,10 @@ class IosBleManager : BleManager {
     fun isNotifying(characteristicUuid: String): Boolean =
         notifyCharacteristic(characteristicUuid)?.isNotifying == true
 
+    /** The connected peripheral's discovered GATT services (CBUUID strings), or null before discovery. */
+    fun discoveredServiceUuids(): List<String>? =
+        connectedPeripheral?.services?.filterIsInstance<CBService>()?.map { it.UUID.UUIDString }
+
     /** The service the discovered [characteristicUuid] belongs to, for diagnostics. */
     fun serviceUuidOf(characteristicUuid: String): String? =
         notifyCharacteristic(characteristicUuid)?.service?.UUID?.UUIDString

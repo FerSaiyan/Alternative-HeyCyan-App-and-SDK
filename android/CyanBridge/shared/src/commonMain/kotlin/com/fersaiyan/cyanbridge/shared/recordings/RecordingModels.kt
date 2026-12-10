@@ -21,6 +21,8 @@ data class SyncedMediaItem(
 data class MeetingRecordingUiState(
     val isRecording: Boolean = false,
     val sourceLabel: String? = null,
+    /** The microphone in use, for Settings' recording banner; null while it is not known yet. */
+    val captureSource: com.fersaiyan.cyanbridge.shared.settings.CaptureSource? = null,
 )
 
 data class TranscriptionProgressUiState(

@@ -8,6 +8,9 @@ import com.fersaiyan.cyanbridge.shared.assistant.AssistantGlassesHooks
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantSpeechStream
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantVoice
 import com.fersaiyan.cyanbridge.shared.assistant.HeardQuestion
+import com.fersaiyan.cyanbridge.shared.assistant.QuestionRoutingSetting
+import com.fersaiyan.cyanbridge.shared.assistant.SpokenDecisionParser
+import com.fersaiyan.cyanbridge.shared.assistant.SpokenRoute
 import com.fersaiyan.cyanbridge.shared.assistant.TranscriptVisionIntent
 import com.fersaiyan.cyanbridge.shared.assistant.VisionReplyPolicy
 import com.fersaiyan.cyanbridge.shared.ble.VendorAiSpeakMode
@@ -26,12 +29,26 @@ internal object IosAssistantVoice : AssistantVoice {
     override suspend fun listenForFollowUp(initialTimeoutMs: Long): String? {
         IosQuestionLatency.begin("follow-up")
         IosQuestionLatency.step("follow-up window")
-        return IosVoiceQuestion.ask(initialTimeoutMs, followUp = true).also { IosQuestionLatency.mark(QuestionLatencyStage.RECORDING_END) }
+        return IosVoiceQuestion.ask(initialTimeoutMs, followUp = true).also { heard ->
+            IosQuestionLatency.mark(QuestionLatencyStage.RECORDING_END)
+            if (!heard.isNullOrBlank()) {
+                // Free cloud: a follow-up in the open conversation is not counted as a new question (FreeCloudFollowup).
+                IosFreeCloud.markNextContinues()
+                IosLocalModelLoadCue.arm()
+            }
+        }
     }
 
-    /** With "Answer only my voice": another voice is not transcribed by a server or answered. */
+    /**
+     * With "Answer only my voice": another voice is not transcribed by a server or answered. Once a question was heard
+     * (or a photo question's silence asks for the description), "Initializing local model" is armed (Android
+     * QuestionMicrophone.onQuestionRecorded).
+     */
     override suspend fun listenChecked(initialTimeoutMs: Long, flow: String): HeardQuestion =
-        IosVoiceQuestion.askChecked(initialTimeoutMs, flow).also { IosQuestionLatency.mark(QuestionLatencyStage.RECORDING_END) }
+        IosVoiceQuestion.askChecked(initialTimeoutMs, flow).also { heard ->
+            IosQuestionLatency.mark(QuestionLatencyStage.RECORDING_END)
+            if (heard is HeardQuestion.Text || (flow == "image" && heard is HeardQuestion.Silence)) IosLocalModelLoadCue.arm()
+        }
 
     override fun stopSpeaking() = IosChatPlatform.stopSpeaking()
 
@@ -54,13 +71,19 @@ internal object IosAssistantVoice : AssistantVoice {
     override fun releaseAudio() {
         IosChatPlatform.releaseAudioSession()
         IosQuestionLatency.finish("transcript turn ended")
+        // Android GlassesQuestions.finish: a later load (chat, Keep AI ready) stays silent.
+        IosLocalModelLoadCue.disarm()
+        IosModelResidency.questionActivity()
     }
 
     override fun streamingSpeech(beforeFirstChunk: suspend () -> Unit): AssistantSpeechStream =
         IosStreamingSpeech(beforeFirstChunk)
 }
 
-/** The selected on-device model, unless Pro, a custom remote provider or the relay should answer. */
+/**
+ * The selected on-device model, unless Pro, free cloud ([IosFreeCloud]: no usable model and no plan), a custom remote
+ * provider or the relay should answer.
+ */
 internal class IosAssistantBrain(
     private val chatAiService: ChatAiService,
     private val imageAiService: ImageAiService,
@@ -68,15 +91,20 @@ internal class IosAssistantBrain(
     private val useLocalModel: Boolean
         get() = IosLocalModels.isActive && !IosRemoteModelSettings.isActive && !IosFreeCloud.relayAnswers
 
+    /** The photo answered last: a follow-up about the same photo is no new free cloud question. */
+    private var lastImage: ByteArray? = null
+
     override suspend fun preload() {
+        IosModelResidency.questionActivity()
         // Pro: the relay checks the account and warms up while the user is still speaking (Android RelayPrepare).
-        // Free cloud: the account its free questions are counted on is created on first use.
+        // Free cloud: the account its free questions are counted on is created on first use, the relay prepares, and
+        // the day's offer appears (Android GlassesQuestions.warmRelayForQuestion).
         if (useLocalModel) {
             IosLocalModels.preload()
         } else if (IosProRouting.isActive) {
             IosRelayPrepare.start()
         } else if (IosFreeCloud.isActive) {
-            IosFreeCloud.ensureAccount()
+            IosFreeCloud.onQuestionStarting()
         }
     }
 
@@ -86,7 +114,11 @@ internal class IosAssistantBrain(
             IosLocalModels.describeImage(image, question, firstTokenMarked(onToken))
         } else if (IosFreeCloud.relayAnswers) {
             // Pro (and free cloud) streams the answer (Android 2.6.0 ImageQuestionFlow); a whole reply still gets the apology rule.
-            IosQuestionLatency.step("model request: photo (${image.size} bytes) + question (Pro, streamed)")
+            val free = !IosProRouting.isActive
+            // Free cloud: a follow-up about the same photo continues the conversation (Android ImageQuestionFlow.offerFollowUp).
+            if (free && image === lastImage) IosFreeCloud.markNextContinues()
+            lastImage = image
+            IosQuestionLatency.step("model request: photo (${image.size} bytes) + question (${if (free) "free cloud" else "Pro"}, streamed)")
             var streamed = false
             val forward = firstTokenMarked(onToken)
             IosProRelay.analyzeImage(image, question, "image/jpeg") { delta ->
@@ -105,7 +137,7 @@ internal class IosAssistantBrain(
 
     override suspend fun answerText(question: String, onToken: (String) -> Unit): String {
         val messages = listOf(ChatMessage("user", question))
-        IosQuestionLatency.step("model request: question" + if (useLocalModel) " (on-device)" else " (cloud)")
+        IosQuestionLatency.step("model request: question" + if (useLocalModel) " (on-device)" else if (IosFreeCloud.isActive) " (free cloud)" else " (cloud)")
         return if (useLocalModel) {
             IosLocalModels.chat(messages, onToken = firstTokenMarked(onToken))
         } else if (IosFreeCloud.relayAnswers) {
@@ -123,18 +155,27 @@ internal class IosAssistantBrain(
     override suspend fun answerTextWithInstruction(question: String, instruction: String, onToken: (String) -> Unit): String {
         if (useLocalModel) return answerText(question, onToken)
         val messages = listOf(ChatMessage("system", instruction), ChatMessage("user", question))
-        IosQuestionLatency.step("model request: question with the SMART instruction (cloud)")
+        val free = IosFreeCloud.isActive
+        IosQuestionLatency.step("model request: question with the SMART instruction (${if (free) "free cloud" else "cloud"})")
         val reply = if (IosFreeCloud.relayAnswers) {
             IosProRelay.chat(messages, glassesQuestionsModel(), firstTokenMarked(onToken))
         } else {
             chatAiService.chat(messages, glassesQuestionsModel()).message.content
         }
+        // Free cloud: the `[camera]` answer is the second request of the same question (Android
+        // AndroidSpokenQuestionPorts.answerRecording), so the relay does not count it again (FreeCloudFollowup).
+        if (free && SpokenDecisionParser.routeOf(reply) == SpokenRoute.CAMERA) IosFreeCloud.markNextContinues()
         return reply.also { IosQuestionLatency.mark(QuestionLatencyStage.FIRST_TOKEN) }
     }
 
-    /** The model decides `[camera]` / `[live]` with the answer when the relay or Pro answers (not on-device, not a custom server). */
+    /**
+     * The model decides `[camera]` / `[live]` with the answer when the relay or Pro answers (not on-device, not a custom
+     * server), with Settings ▸ Question routing on SMART; Classic keeps the keyword classifier (Android's transcript
+     * router) as the only camera check.
+     */
     override fun routesTextQuestions(): Boolean =
-        SMART_MODEL_ROUTING && !useLocalModel && (IosFreeCloud.relayAnswers || !IosRemoteModelSettings.isActive)
+        SMART_MODEL_ROUTING && !QuestionRoutingSetting.isClassic() && !useLocalModel &&
+            (IosFreeCloud.relayAnswers || !IosRemoteModelSettings.isActive)
 
     /**
      * Pro: the Questions model answers every glasses question, also a transcribed one (Android

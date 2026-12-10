@@ -60,6 +60,4 @@
     <string name="oral_export">zip 내보내기</string>
     <string name="oral_edit">편집</string>
     <string name="oral_delete">삭제</string>
-    <string name="native_oral_lesion_title">Oral Lesion Bench (실험적)</string>
-    <string name="native_oral_lesion_description">사진과 음성 상담(pt-BR)으로 구강 병변 모델을 연구용으로 평가합니다. 진단이 아닙니다.</string>
 </resources>

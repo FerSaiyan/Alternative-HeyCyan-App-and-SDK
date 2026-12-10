@@ -18,7 +18,6 @@
     <string name="onboarding_skip_all">Pular tudo</string>
     <string name="onboarding_next">Avançar</string>
     <string name="onboarding_get_started">Começar</string>
-    <string name="onboarding_duration_note_short">Cerca de 1 minuto · Você mantém o controle</string>
     <string name="onboarding_voice_title">Pergunte em voz alta</string>
     <string name="onboarding_voice_desc">Faça perguntas por voz pelos seus óculos ou pelo celular.</string>
     <string name="onboarding_voice_details">O microfone é usado quando você faz uma pergunta, diz a palavra de ativação ou grava uma reunião. O reconhecimento de fala da Apple transforma suas palavras em texto. Você também pode permitir depois.</string>

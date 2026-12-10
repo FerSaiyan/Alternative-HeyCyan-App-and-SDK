@@ -2,6 +2,7 @@ package com.fersaiyan.cyanbridge.shared.assistant
 
 import com.fersaiyan.cyanbridge.shared.platform.PlatformLogger
 import com.fersaiyan.cyanbridge.shared.platform.platformElapsedRealtimeMillis
+import com.fersaiyan.cyanbridge.shared.platform.platformLanguageTag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -204,6 +205,12 @@ interface SpokenQuestionSpeech {
     /** Interrupts what is playing with the short "couldn't process that question" sentence. */
     fun sayQuestionFailed()
 
+    /**
+     * Interrupts what is playing with "I couldn't hear a voice question" in the app language
+     * ([SpokenQuestionTexts.notHeard]); the default reads the platform language.
+     */
+    fun sayNotHeard() = say(SpokenQuestionTexts.notHeard(platformLanguageTag()))
+
     /** Speaks an answer and returns once it was spoken. */
     suspend fun speakAnswer(text: String)
 
@@ -244,8 +251,9 @@ data class SpokenQuestionSettings(
     /** Upper bound for speaking one answer. */
     val answerSpeechTimeoutMs: Long = 180_000L,
     /**
-     * Early start (test flag): a model on the phone starts the decision turn at a tentative end of the question and the
-     * flow takes that turn over once the question really ended and the voice check passed ([EarlyStartListener]).
+     * Early start ([SpokenLatencyFeatures], on by default on both apps): a model on the phone starts the decision turn
+     * at a tentative end of the question and the flow takes that turn over once the question really ended and the voice
+     * check passed ([EarlyStartListener]).
      */
     val earlyStart: Boolean = false,
     /**
@@ -256,9 +264,10 @@ data class SpokenQuestionSettings(
      */
     val photoAtSpeechEnd: Boolean = false,
     /**
-     * Listen for a follow-up right after an answer ([SpokenFollowUpPolicy]). iOS turns it off: the glasses would
-     * have to switch back from the answer's A2DP route to the HFP microphone. A new question soon after still
-     * continues the conversation ([SpokenConversation.CONTINUE_WITHIN_MS]).
+     * Listen for a follow-up right after an answer ([SpokenFollowUpPolicy]): the shared "Continue conversation"
+     * setting ([SpokenFollowUps.enabled]) on both apps. The follow-up's microphone plays the beep and "Anything
+     * else?" ([SpokenQuestionTexts.followUpCue]). A new question soon after still continues the conversation
+     * ([SpokenConversation.CONTINUE_WITHIN_MS]).
      */
     val listenForFollowUps: Boolean = true,
 )
@@ -315,7 +324,7 @@ class SpokenQuestionFlow(
                 }
                 !captured.heardSpeech || audioPath == null -> {
                     early?.discard("not_heard")
-                    speech.say(NOT_HEARD)
+                    speech.sayNotHeard()
                     return
                 }
             }
@@ -842,6 +851,7 @@ class SpokenQuestionFlow(
 
         /** Replies starting with this are model failures (Android's local provider). */
         const val MODEL_ERROR_PREFIX = "Local Models error"
+        /** [SpokenQuestionTexts.notHeard] in English ([SpokenQuestionSpeech.sayNotHeard] speaks it in the app language). */
         const val NOT_HEARD = "I couldn't hear a voice question. Please try again."
 
         /** Text before the photo turn in the open conversation (the question is the earlier recording). */

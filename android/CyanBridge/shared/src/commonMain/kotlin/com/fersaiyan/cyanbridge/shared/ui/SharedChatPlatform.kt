@@ -27,6 +27,10 @@ import com.fersaiyan.cyanbridge.shared.ui.chat.ChatThreadBackend
 import com.fersaiyan.cyanbridge.shared.ui.chat.ChatVoiceRecorder
 import com.fersaiyan.cyanbridge.shared.ui.notes.NoteDraft
 import com.fersaiyan.cyanbridge.shared.ui.notes.NoteEditorStore
+import com.fersaiyan.cyanbridge.shared.dailyfacts.ChatMemoryAutoUpdater
+import com.fersaiyan.cyanbridge.shared.dailyfacts.ChatMemoryExtractor
+import com.fersaiyan.cyanbridge.shared.dailyfacts.SharedDailyReviewBackend
+import com.fersaiyan.cyanbridge.shared.platform.SharedKnowledgeHooks
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -84,7 +88,8 @@ internal object SharedChatStore : ChatRepository {
     override suspend fun clearAll() = chats.getAllChats().forEach { chats.deleteChat(it.id) }
 }
 
-private fun sharedModelInfo() = ChatModelInfo(
+/** The provider and model selected in Settings (Android chatModelInfo), from the host's [SharedChatHooks.models]. */
+internal fun sharedModelInfo(): ChatModelInfo = SharedChatHooks.models?.modelInfo() ?: ChatModelInfo(
     ChatProviderKind.OTHER,
     if (CyanBridgeServices.isInitialized()) CyanBridgeServices.aiModelRegistry.getDefaultModelId() else null,
 )
@@ -103,7 +108,17 @@ internal object SharedChatListSource : ChatListSource {
         if (CyanBridgeServices.isInitialized()) CyanBridgeServices.notesRepository.getAllNotes().map { it.toSummary() } else emptyList()
     }
 
-    override suspend fun deleteThread(id: String) = SharedChatStore.deleteThread(id)
+    /** The connected Obsidian vault's notes (Android StoredChatList.externalNotes). */
+    override suspend fun externalNotes(): List<NoteSummary> {
+        val knowledge = SharedKnowledgeHooks.platform ?: return emptyList()
+        knowledge.syncIfDue()
+        return runCatching { knowledge.obsidianNotes() }.getOrDefault(emptyList())
+    }
+
+    override suspend fun deleteThread(id: String) {
+        SharedChatStore.deleteThread(id)
+        SharedChatBackend.dailyReview?.forgetThread(id)
+    }
 
     override fun modelInfo() = sharedModelInfo()
 }
@@ -158,7 +173,35 @@ internal object SharedChatBackend : ChatThreadBackend {
         return if (audioPath != null) "$base\n[Attached voice note]" else base
     }
 
+    /** Daily facts review chats over the host's local agent memory (Android DailyFactsReviewChat). */
+    override val dailyReview: SharedDailyReviewBackend? by lazy {
+        SharedChatHooks.localAgentMemory?.let { memory ->
+            SharedDailyReviewBackend(
+                memory = memory,
+                chats = SharedChatStore,
+                textReply = ::textReply,
+                chatReply = { messages, _ -> CyanBridgeServices.chatAiService.chat(messages).message.content },
+                usesLocalModels = { modelInfo().usesLocalModels },
+                localTextReply = ::textReply,
+            )
+        }
+    }
+
+    private val memoryUpdater by lazy {
+        SharedChatHooks.localAgentMemory?.let { memory -> ChatMemoryAutoUpdater(memory, ChatMemoryExtractor(::textReply)) }
+    }
+
+    /** Android: ChatMemoryAutoUpdater after every normal reply (candidate user facts and draft daily facts). */
+    override suspend fun onReplyStored(prompt: String, reply: String) {
+        memoryUpdater?.extractAndStore(prompt, reply)
+    }
+
     override suspend fun reply(request: ChatReplyRequest, stream: ChatReplyStream?): String {
+        val review = request.review
+        val reviewBackend = dailyReview
+        if (review != null && reviewBackend != null) {
+            return CyanBridgeServices.chatAiService.chat(reviewBackend.buildMessages(request.chatId, review)).message.content
+        }
         val image = request.imagePaths.firstOrNull()?.let { PendingAttachments.bytes.remove(it) }
         request.imagePaths.forEach { PendingAttachments.bytes.remove(it) }
         val transcript = request.audioPath?.let { PendingAttachments.bytes.remove(it) }

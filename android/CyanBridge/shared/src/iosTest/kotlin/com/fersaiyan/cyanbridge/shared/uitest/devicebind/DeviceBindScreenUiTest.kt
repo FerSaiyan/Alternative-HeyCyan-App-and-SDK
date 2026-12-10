@@ -126,4 +126,38 @@ class DeviceBindScreenUiTest {
         onNode(hasText("Connect") and hasAnyAncestor(isDialog())).performClick()
         runOnIdle { assertTrue(confirmed) }
     }
+
+    /** Hosts without Meta support (the iOS build, metaGlassesEnabled = false) offer no Meta chip in the type picker. */
+    @Test
+    fun typePickerHidesMetaWithoutMetaSupport() = runComposeUiTest {
+        val device = ScannedDevice(
+            macAddress = "AA:BB:CC:DD:EE:FF",
+            advertisedName = "Smart Glasses",
+            rssi = -50,
+            detectedClass = DeviceClass.UNKNOWN,
+            selectedClass = null,
+            userOverridden = false,
+        )
+        setContent {
+            IosUiTestTheme {
+                DeviceBindScreen(
+                    devices = listOf(device),
+                    isScanning = false,
+                    connectingDevice = device,
+                    selectedClass = DeviceClass.HEY_CYAN,
+                    onScan = {},
+                    onPairMetaGlasses = null,
+                    onSelectDevice = {},
+                    onSelectedClassChange = {},
+                    onConfirmConnection = {},
+                    onDismissConnection = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        onNodeWithText("HeyCyan / AQC / EyeVue / TuneBuds / MoYoung").assertExists()
+        onAllNodesWithText("Meta Ray-Ban").assertCountEquals(0)
+        onAllNodesWithText("Pair Meta Glasses").assertCountEquals(0)
+    }
 }

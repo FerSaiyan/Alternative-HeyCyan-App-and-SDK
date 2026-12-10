@@ -22,7 +22,6 @@
     <string name="onboarding_bluetooth_skip_confirm">仍然继续</string>
     <string name="onboarding_bluetooth_skip_cancel">返回</string>
     <string name="onboarding_find_glasses">查找可用的眼镜</string>
-    <string name="onboarding_duration_note_short">约 1 分钟 · 一切由你掌控</string>
     <string name="onboarding_voice_title">大声提问</string>
     <string name="onboarding_voice_desc">通过眼镜或手机，用语音提问。</string>
     <string name="onboarding_voice_allowed">已允许使用麦克风和语音识别</string>

@@ -2,4 +2,6 @@
 <resources>
     <string name="settings_keep_ai_ready">Garder l’IA prête quand les lunettes sont connectées</string>
     <string name="settings_keep_ai_ready_desc">Garde le modèle local chargé tant que les lunettes sont connectées, avec une notification, pour que les réponses commencent plus vite. Utilise plus de mémoire.</string>
+    <!-- iOS: no notification goes with it (Android keeps a connected-device service with one). -->
+    <string name="settings_keep_ai_ready_desc_no_notification">Garde le modèle local chargé tant que les lunettes sont connectées, pour que les réponses commencent plus vite. Utilise plus de mémoire.</string>
 </resources>

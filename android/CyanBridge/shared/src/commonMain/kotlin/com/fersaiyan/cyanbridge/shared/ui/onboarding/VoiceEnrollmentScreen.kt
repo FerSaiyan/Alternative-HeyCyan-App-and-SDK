@@ -127,26 +127,28 @@ fun VoiceEnrollmentScreen(
             }
             BoxWithConstraints(Modifier.weight(1f)) {
             // Small screens or large fonts leave little room above the pinned action: the decorative
-            // shape goes, and the phrase to say comes before the consent notice so it stays in view.
-            val compact = maxHeight < 520.dp || LocalDensity.current.fontScale > 1.3f
+            // shape shrinks (short phones, e.g. an iPhone 16e during setup), then goes.
+            val waveSize = voiceWaveSize(maxHeight, LocalDensity.current.fontScale)
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (!compact) {
+                if (waveSize != VoiceWaveSize.HIDDEN) {
+                    val small = waveSize == VoiceWaveSize.SMALL
                     if (state.phase == VoiceEnrollmentPhase.DONE) {
-                        VoiceShape(phase = state.phase, level = level, size = 136.dp, modifier = Modifier.padding(top = 8.dp))
+                        VoiceShape(phase = state.phase, level = level, size = if (small) 96.dp else 136.dp, modifier = Modifier.padding(top = 8.dp))
                     } else {
                         // The voice wave: follows the microphone while listening, idles softly otherwise (decorative).
                         val waveLevel = rememberUpdatedState(if (state.phase == VoiceEnrollmentPhase.LISTENING) level else -1f)
                         AsciiAnimation(
                             VoiceScene,
-                            Modifier.padding(top = 8.dp).widthIn(max = 320.dp).fillMaxWidth(),
+                            Modifier.padding(top = 8.dp).widthIn(max = if (small) 220.dp else 320.dp).fillMaxWidth()
+                                .testTag(if (small) "voice_wave_small" else "voice_wave"),
                             ground = AsciiGround.Background,
                             level = { waveLevel.value },
                         )
                     }
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(if (small) 8.dp else 16.dp))
                 }
                 Text(stringResource(Res.string.voice_enroll_title), style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
@@ -218,6 +220,19 @@ fun VoiceEnrollmentScreen(
 }
 
 /** A rounded shape whose corners, scale and colour spring between idle, listening and done. */
+/** How much room the decorative voice wave gets above the phrase. */
+internal enum class VoiceWaveSize { FULL, SMALL, HIDDEN }
+
+/**
+ * Full on tall phones (as before), a smaller wave between 420 and 520 dp (an iPhone 16e during setup has about 503),
+ * none below 420 dp or with fonts above 130 %.
+ */
+internal fun voiceWaveSize(availableHeight: Dp, fontScale: Float): VoiceWaveSize = when {
+    fontScale > 1.3f || availableHeight < 420.dp -> VoiceWaveSize.HIDDEN
+    availableHeight < 520.dp -> VoiceWaveSize.SMALL
+    else -> VoiceWaveSize.FULL
+}
+
 @Composable
 private fun VoiceShape(phase: VoiceEnrollmentPhase, level: Float, size: Dp = 168.dp, modifier: Modifier = Modifier) {
     val k = size / 168.dp

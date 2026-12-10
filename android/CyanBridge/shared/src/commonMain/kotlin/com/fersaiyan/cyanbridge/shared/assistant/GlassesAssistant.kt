@@ -4,17 +4,20 @@ import com.fersaiyan.cyanbridge.shared.platform.PlatformLogger
 import com.fersaiyan.cyanbridge.shared.platform.platformElapsedRealtimeMillis
 import com.fersaiyan.cyanbridge.shared.platform.platformLanguageTag
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** What [AssistantVoice.listenChecked] heard. */
 sealed interface HeardQuestion {
@@ -59,6 +62,9 @@ interface AssistantVoice {
     /** Said when an explicit photo command ("foto") got no photo and asked nothing else. */
     fun photoFailedCue(): String = TranscriptVisionIntent.photoFailedCue(platformLanguageTag())
 
+    /** Said when no question was heard after the cue (Android: SpokenQuestionFlow / the Classic voice question). */
+    fun notHeardCue(): String = SpokenQuestionTexts.notHeard(platformLanguageTag())
+
     /** Says [text] and returns once it was spoken (the voice shortcut dialogue speaks, then listens). */
     suspend fun speakAndWait(text: String) {
         say(text)
@@ -67,7 +73,10 @@ interface AssistantVoice {
     /** Like [listen], for something up to [maxDurationMs] long (a voice command's prompt). */
     suspend fun listenFor(initialTimeoutMs: Long, maxDurationMs: Long): String? = listen(initialTimeoutMs)
 
-    /** The follow-up window after an answer ([SpokenFollowUps]): one beep, then listen like [listen]. */
+    /**
+     * The follow-up window after an answer ([SpokenFollowUps]): the beep and "Anything else?"
+     * ([SpokenQuestionTexts.followUpCue], Android's follow-up cue), then listen like [listen].
+     */
     suspend fun listenForFollowUp(initialTimeoutMs: Long): String? = listen(initialTimeoutMs)
 
     /** Leaves the Bluetooth call route after listening so the answer plays as normal audio. */
@@ -163,6 +172,29 @@ interface AssistantGlassesHooks {
     object None : AssistantGlassesHooks
 }
 
+/**
+ * SMART photo questions (Android ImageQuestionFlow.runDecisionPhotoQuestion): a model that hears the recording decides
+ * the route of a question asked about a glasses photo ([SpokenQuestionFlow.runWithPhoto]), so `[search]`, `[live]`,
+ * `[remind]`… work from the photo button too. The platform builds the flow, records the question and runs the turn.
+ */
+interface SpokenPhotoQuestions {
+    /**
+     * The decision flow for a photo question asked now, or null for the transcript image flow (Settings ▸ Question
+     * routing is Classic, the answering model does not hear audio, the app is in the background).
+     */
+    fun flowForPhotoQuestion(): SpokenQuestionFlow?
+
+    /** Records the question about the photo for the flow just built (the beep and "Ask." first, like any question). */
+    suspend fun recordPhotoQuestion(onsetMs: Long): CapturedQuestion
+
+    /**
+     * Runs the photo question inside the question job: [captured] heard (null: the photo request was refused, the turn
+     * ends quietly; an error is spoken), with the glasses photo [photo] (it may still be transferring). False when
+     * nothing was heard: the caller answers the default image question about the photo instead (Android parity).
+     */
+    suspend fun runPhotoQuestion(flow: SpokenQuestionFlow, captured: CapturedQuestion?, photo: Deferred<ByteArray?>): Boolean
+}
+
 /** Where the assistant reports progress and keeps the conversation. */
 interface AssistantOutput {
     fun status(text: String)
@@ -173,20 +205,19 @@ interface AssistantOutput {
 
 /** Timings of a glasses question, matching Android's image and voice question flows. */
 data class GlassesAssistantSettings(
-    val voiceQuestionListeningMs: Long = 6_000L,
+    /** Speech must start this soon after the cue (Android: SpokenQuestionSettings.questionOnsetMs, 5 s). */
+    val voiceQuestionListeningMs: Long = 5_000L,
     /** Android: IMAGE_QUESTION_INITIAL_LISTENING_TIMEOUT_MS. */
     val imageQuestionListeningMs: Long = 3_300L,
     /** Android: the 500 ms shutter settle delay before listening during a photo. */
     val shutterSettleMs: Long = 500L,
-    /** Follow-up questions about the same photo ("Pergunte." again); 0 because they were too eager. */
-    val maxImageFollowUps: Int = 0,
     /**
      * Pause after a spoken reply before the glasses' AI-speak STOP and the next cue or listening
      * window: the synthesizer reports the end before the glasses played the last words. Android
      * waits 500 ms too (offerFollowUp).
      */
     val speechTailMs: Long = 500L,
-    /** The follow-up window after an answer (Android: 5 s). */
+    /** The follow-up window after an answer, also after a photo answer (Android: 4 s, FOLLOW_UP_LISTENING_TIMEOUT_MS). */
     val followUpListeningMs: Long = SpokenFollowUps.LISTEN_MS,
 )
 
@@ -229,8 +260,15 @@ class GlassesAssistant(
     private val followUps: () -> Boolean = { false },
     /** Stores "ligar/desligar continuação" ([SpokenFollowUps.setEnabled] in the app). */
     private val setFollowUps: (Boolean) -> Unit = {},
+    /** SMART photo questions on the decision flow; null keeps every photo question on the transcript image flow. */
+    private val photoQuestions: SpokenPhotoQuestions? = null,
+    /** The native plugins' voice tags on the transcript path; null: no plugins (Android offers them on SMART only). */
+    private val plugins: AssistantPlugins? = null,
 ) {
     private var questionJob: Job? = null
+
+    /** A SMART photo question's photo still on the way ([startPhotoQuestion]); [askAboutPhoto] hands it over. */
+    private var smartPhoto: CompletableDeferred<ByteArray?>? = null
 
     /** Question captured while the photo is still being taken ([startPhotoQuestion]). */
     private var pendingImageQuestion: Deferred<HeardQuestion>? = null
@@ -245,6 +283,9 @@ class GlassesAssistant(
     fun startPhotoQuestion(requestPhoto: suspend () -> Boolean) = startQuestion {
         dropPendingImageQuestion()
         output.status("Waiting for the glasses photo… ask about it now")
+        val platform = photoQuestions
+        val smart = platform?.flowForPhotoQuestion()
+        if (platform != null && smart != null) return@startQuestion askSmartPhotoQuestion(platform, smart, requestPhoto)
         val question = scope.async {
             delay(settings.shutterSettleMs)
             voice.listenChecked(settings.imageQuestionListeningMs, flow = "image")
@@ -257,8 +298,9 @@ class GlassesAssistant(
         }
     }
 
-    /** A photo from the glasses: answer it, replacing the current turn. */
+    /** A photo from the glasses: answer it, replacing the current turn (or the SMART photo question waiting for it). */
     fun askAboutPhoto(image: ByteArray) {
+        if (smartPhoto?.complete(image) == true) return
         voice.stopSpeaking()
         startQuestion { answerImageQuestion(image) }
     }
@@ -288,14 +330,23 @@ class GlassesAssistant(
 
     /**
      * Android's image-question flow: ask "Pergunte." while the photo arrives (the model loads in
-     * parallel), answer the spoken question or the default description, then offer follow-ups
-     * about the same photo until the user stays silent.
+     * parallel), answer the spoken question or the default description, then, with "Continue conversation" on
+     * ([followUps]), follow-ups about the same photo (beep and "Anything else?") until the user stays silent.
      */
     private suspend fun answerImageQuestion(image: ByteArray) {
         scope.launch { brain.preload() }
         output.status("Ask about the photo now, or wait for the description…")
         // A question already asked while the photo transferred is final, even if it was silence.
         val pending = pendingImageQuestion?.also { pendingImageQuestion = null }
+        if (pending == null) {
+            // The photo came first (the glasses' camera button), SMART: the question is recorded for the decision.
+            val platform = photoQuestions
+            val smart = platform?.flowForPhotoQuestion()
+            if (platform != null && smart != null) {
+                val captured = platform.recordPhotoQuestion(settings.imageQuestionListeningMs)
+                return answerSmartPhoto(platform, smart, captured, CompletableDeferred(image))
+            }
+        }
         val spoken = if (pending != null) {
             try {
                 pending.await()
@@ -307,8 +358,56 @@ class GlassesAssistant(
         }
         // Another voice asked about the photo: not answered, not described (Android's image flow speaks the notice).
         if (spoken is HeardQuestion.NotWearer) return notWearer(spoken)
-        var question = (spoken as? HeardQuestion.Text)?.text ?: brain.defaultImageQuestion()
-        repeat(settings.maxImageFollowUps + 1) { round ->
+        answerAboutPhoto(image, (spoken as? HeardQuestion.Text)?.text ?: brain.defaultImageQuestion())
+    }
+
+    /**
+     * SMART photo question from a photo request (Test image): the question is recorded while the photo is taken and
+     * transfers (Android startParallelAudioQuestionIfEligible), then the platform's flow decides with the photo.
+     */
+    private suspend fun askSmartPhotoQuestion(
+        platform: SpokenPhotoQuestions,
+        flow: SpokenQuestionFlow,
+        requestPhoto: suspend () -> Boolean,
+    ) = coroutineScope {
+        val photo = CompletableDeferred<ByteArray?>()
+        smartPhoto = photo
+        try {
+            val recording = async {
+                delay(settings.shutterSettleMs)
+                platform.recordPhotoQuestion(settings.imageQuestionListeningMs)
+            }
+            if (!requestPhoto()) {
+                recording.cancel()
+                output.status("Image question was rejected by the glasses (they may be busy)")
+                platform.runPhotoQuestion(flow, captured = null, photo = photo)
+                return@coroutineScope
+            }
+            answerSmartPhoto(platform, flow, recording.await(), photo)
+        } finally {
+            if (smartPhoto === photo) smartPhoto = null
+            photo.cancel()
+        }
+    }
+
+    /** The platform runs the decision; nothing heard describes the photo, as Android's image flow does. */
+    private suspend fun answerSmartPhoto(
+        platform: SpokenPhotoQuestions,
+        flow: SpokenQuestionFlow,
+        captured: CapturedQuestion,
+        photo: Deferred<ByteArray?>,
+    ) {
+        if (platform.runPhotoQuestion(flow, captured, photo)) return
+        val image = withTimeoutOrNull(SpokenQuestionSettings().photoTimeoutMs) { photo.await() }
+            ?: return sayPhotoFailed(glassesHooks())
+        answerAboutPhoto(image, brain.defaultImageQuestion())
+    }
+
+    /** Answers [firstQuestion] about [image], then follow-ups about the same photo while "Continue conversation" is on. */
+    private suspend fun answerAboutPhoto(image: ByteArray, firstQuestion: String) {
+        var question = firstQuestion
+        var round = 0
+        while (true) {
             output.status("Analyzing the photo: $question")
             // Leave the HFP call route right after listening; answers use normal playback.
             voice.usePlaybackRoute()
@@ -317,12 +416,20 @@ class GlassesAssistant(
             val currentQuestion = question
             val reply = speakAnswer { onToken -> brain.answerImage(image, currentQuestion, onToken) }
             deliverAnswer("📷 $question", reply, photo = image.takeIf { round == 0 })
-            if (reply.isFailure || round >= settings.maxImageFollowUps) return
-            question = when (val next = voice.listenChecked(settings.imageQuestionListeningMs, flow = "image")) {
-                is HeardQuestion.Text -> next.text
-                is HeardQuestion.NotWearer -> return notWearer(next)
-                HeardQuestion.Silence -> return
+            if (reply.isFailure || !followUps()) return
+            // Android's offerFollowUp: a follow-up about the same photo, after the beep and "Anything else?".
+            events.emit("follow-up", "listening ${settings.followUpListeningMs} ms (photo)")
+            output.status("Listening for a follow-up…")
+            val next = voice.listenForFollowUp(settings.followUpListeningMs)
+            if (next.isNullOrBlank()) {
+                // Silence ends the conversation quietly, as after a spoken answer.
+                voice.releaseAudio()
+                glassesHooks().onNoQuestion()
+                output.status("Follow-up window closed")
+                return
             }
+            question = next
+            round++
         }
     }
 
@@ -349,8 +456,7 @@ class GlassesAssistant(
                 val ask = brain.defaultImageQuestion()
                 if (answerWithQuestionPhoto(ask, ask, hooks)) return
             }
-            voice.releaseAudio()
-            hooks.onNoQuestion()
+            sayNotHeard(hooks)
             output.status("No question heard. Tap Test voice and speak after \"${voice.questionCue()}\"")
             return
         }
@@ -524,7 +630,8 @@ class GlassesAssistant(
         val camera = hooks.canTakeQuestionPhoto()
         val live = startLive != null
         val started = platformElapsedRealtimeMillis()
-        val routed = speakRoutedAnswer(question, SpokenDecisionInstructions.transcriptRoutes(camera, live))
+        val pluginNote = plugins?.transcriptNote()
+        val routed = speakRoutedAnswer(question, SpokenDecisionInstructions.transcriptRoutes(camera, live) + pluginNote.orEmpty())
         val decision = routed.decision
         smart(
             "model decision route=${decision?.route ?: "failed"} tagged=${decision?.tagged} spoken=${routed.spoken} " +
@@ -539,6 +646,11 @@ class GlassesAssistant(
             decision.route == SpokenRoute.CAMERA && camera -> {
                 route("model-camera")
                 if (!answerWithQuestionPhoto(question, question, hooks)) sayPhotoFailed(hooks)
+            }
+            decision.route.isPlugin && pluginNote != null -> {
+                route("model-${decision.route.tag}")
+                val reply = plugins?.run(decision.route, PluginCommand.of(decision.route, decision.payload))
+                if (reply == null) answerPlainly(question) else deliverAnswer(question, speakAnswer { reply })
             }
             decision.route == SpokenRoute.LIVE && live -> {
                 route("model-live")
@@ -627,6 +739,24 @@ class GlassesAssistant(
     }
 
     /**
+     * No question after the cue: "I couldn't hear a voice question" on the answers' route (Android speaks it on
+     * every path; no tone), then the glasses' AI state and the audio route are left as after any turn.
+     */
+    private suspend fun sayNotHeard(hooks: AssistantGlassesHooks) {
+        try {
+            voice.usePlaybackRoute()
+            voice.speakAndWait(voice.notHeardCue())
+            // The glasses play the last words after the synthesizer reported the end.
+            delay(settings.speechTailMs)
+        } finally {
+            withContext(NonCancellable) {
+                voice.releaseAudio()
+                hooks.onNoQuestion()
+            }
+        }
+    }
+
+    /**
      * "Answer only my voice" blocked the question: speak the notice, then leave the glasses' AI state and the audio
      * route as after silence. No transcript, model or provider call was made.
      */
@@ -702,4 +832,13 @@ class GlassesAssistant(
     private companion object {
         const val TAG = "GlassesAssistant"
     }
+}
+
+/** The native plugins' voice tags on the transcript path (Android: PluginVoiceCommands in the SMART decision). */
+interface AssistantPlugins {
+    /** The plugin part of the routing note (PluginVoiceRoutes.transcriptNote); null when no plugin is offered. */
+    fun transcriptNote(): String?
+
+    /** Runs a plugin tag's command and returns the sentence to say (null: answer the question instead). */
+    suspend fun run(route: SpokenRoute, command: PluginCommand?): String?
 }

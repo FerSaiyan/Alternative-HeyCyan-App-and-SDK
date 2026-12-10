@@ -19,7 +19,6 @@
     <string name="onboarding_skip_all">Skip all</string>
     <string name="onboarding_next">Next</string>
     <string name="onboarding_get_started">Get started</string>
-    <string name="onboarding_duration_note_short">About 1 minute · You stay in control</string>
     <string name="onboarding_voice_title">Ask Out Loud</string>
     <string name="onboarding_voice_desc">Ask questions by voice through your glasses or your phone.</string>
     <string name="onboarding_voice_details">The microphone is used when you ask a question, say the wake word or record a meeting. Apple speech recognition turns your words into text. You can also allow this later.</string>

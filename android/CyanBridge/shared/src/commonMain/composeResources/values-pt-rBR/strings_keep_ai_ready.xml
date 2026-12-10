@@ -2,4 +2,6 @@
 <resources>
     <string name="settings_keep_ai_ready">Manter a IA pronta com os óculos conectados</string>
     <string name="settings_keep_ai_ready_desc">Mantém o modelo local carregado enquanto os óculos estão conectados, com uma notificação, para as respostas começarem mais rápido. Usa mais memória.</string>
+    <!-- iOS: no notification goes with it (Android keeps a connected-device service with one). -->
+    <string name="settings_keep_ai_ready_desc_no_notification">Mantém o modelo local carregado enquanto os óculos estão conectados, para as respostas começarem mais rápido. Usa mais memória.</string>
 </resources>

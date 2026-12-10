@@ -9,6 +9,7 @@ import com.fersaiyan.cyanbridge.shared.assistant.AssistantGlassesHooks
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantSpeechStream
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantSystemPrompt
 import com.fersaiyan.cyanbridge.shared.assistant.CapturedQuestion
+import com.fersaiyan.cyanbridge.shared.assistant.EarlyStartListener
 import com.fersaiyan.cyanbridge.shared.assistant.LivePhoto
 import com.fersaiyan.cyanbridge.shared.assistant.LocalAnswer
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenAnswerStream
@@ -25,7 +26,12 @@ import com.fersaiyan.cyanbridge.shared.assistant.SpokenSessionUnavailableExcepti
 import com.fersaiyan.cyanbridge.shared.assistant.WebSearchOutcome
 import com.fersaiyan.cyanbridge.shared.settings.AgentProviderType
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -42,7 +48,16 @@ internal class IosSpokenPrompts(
     private val languageTag: () -> String,
     private val languageLabel: (String) -> String,
     private val currentContext: () -> String,
+    /** The native plugins whose voice tag is offered now and those running (Android PluginVoiceCommands). */
+    private val plugins: IosSpokenPlugins? = null,
 ) {
+    /** The routes without `[phone]` (iOS cannot control the phone), plus the offered plugins' tags. */
+    private fun decisionRoutes(): String =
+        com.fersaiyan.cyanbridge.shared.plugins.PluginVoiceRoutes.decisionRoutes(
+            SpokenDecisionInstructions.ROUTES_NO_PHONE,
+            plugins?.offered().orEmpty(),
+        )
+
     private fun build(routes: String?, extra: String?, clockInSystem: Boolean): String {
         val tag = languageTag()
         val label = languageLabel(tag)
@@ -62,26 +77,35 @@ internal class IosSpokenPrompts(
      * The Pro decision turn's `system_context`: the routes without `[phone]` (iOS cannot control the phone) and the
      * `[heard]` line, no clock, so the text stays stable; the time goes in `turn_note`.
      */
-    fun relayDecision(): String = build(SpokenDecisionInstructions.ROUTES_NO_PHONE, SpokenDecisionInstructions.HEARD_INSTRUCTION, clockInSystem = false)
+    fun relayDecision(): String = build(decisionRoutes(), SpokenDecisionInstructions.HEARD_INSTRUCTION, clockInSystem = false)
 
     /** A Pro answer turn (the recording again, with the photo or the web note): no routes, the clock at the end. */
     fun relayAnswer(extra: String?): String = build(null, extra, clockInSystem = true)
 
     /** The on-device decision system turn; the clock goes in the user turn (Android: timeInUserTurn). */
-    fun localDecision(): String = build(SpokenDecisionInstructions.ROUTES_NO_PHONE, null, clockInSystem = false)
+    fun localDecision(): String = build(decisionRoutes(), null, clockInSystem = false)
 
     fun localAnswer(extra: String?): String = build(null, extra, clockInSystem = false)
 
-    fun clock(): String = currentContext()
+    /** The clock line of the user turn, then "Running now: …" while an offered plugin runs (Android: timeInUserTurn). */
+    fun clock(): String = listOfNotNull(
+        currentContext(),
+        plugins?.let { com.fersaiyan.cyanbridge.shared.plugins.PluginVoiceRoutes.runningInstruction(it.running()) },
+    ).joinToString("\n")
 }
 
 /**
- * A Pro spoken conversation kept by the app (Android: RelayConversation): the relay keeps none, so a question within
+ * A spoken conversation kept by the app (Android: RelayConversation): the relay keeps none, so a question within
  * [com.fersaiyan.cyanbridge.shared.assistant.SpokenConversation.CONTINUE_WITHIN_MS] resends the earlier turns as
- * `history` and the conversation's photo. The user turn is the reply's `[heard]` line.
+ * `history` and the conversation's photo. The user turn is the reply's `[heard]` line. The on-device model keeps no
+ * conversation either on iOS: its follow-ups get the same turns as text, the user turn being an on-device transcript
+ * of the recording made while the question is answered ([recordHeardLater]).
  */
 internal class IosRelayConversation(private val deleteFile: (String) -> Unit) {
     private val turns = mutableListOf<RelayTurn>()
+
+    /** User turns (by index in [turns]) whose words are still being transcribed. */
+    private val pendingHeard = mutableMapOf<Int, Deferred<String?>>()
 
     /** The photo of the conversation (one a `[camera]` reply took), resent with follow-ups. */
     var photo: String? = null
@@ -92,6 +116,8 @@ internal class IosRelayConversation(private val deleteFile: (String) -> Unit) {
     fun start(photo: String?) {
         endPhoto()
         turns.clear()
+        pendingHeard.values.forEach { it.cancel() }
+        pendingHeard.clear()
         this.photo = photo
     }
 
@@ -99,8 +125,33 @@ internal class IosRelayConversation(private val deleteFile: (String) -> Unit) {
     fun history(excludingCurrent: Boolean = false): List<RelayTurn> =
         if (excludingCurrent && turns.size >= 2) turns.dropLast(2) else turns.toList()
 
+    /**
+     * [history] once the user turns still being transcribed are in, waiting at most [waitMs] for them in all (a
+     * transcript not ready by then stays "(a spoken question)").
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    suspend fun resolvedHistory(excludingCurrent: Boolean = false, waitMs: Long = HEARD_WAIT_MS): List<RelayTurn> {
+        if (pendingHeard.isNotEmpty()) {
+            withTimeoutOrNull(waitMs) { pendingHeard.values.toList().forEach { it.join() } }
+            pendingHeard.entries.toList().forEach { (index, heard) ->
+                if (!heard.isCompleted) return@forEach
+                pendingHeard.remove(index)
+                val text = if (heard.isCancelled) null else heard.getCompleted()
+                if (!text.isNullOrBlank() && index < turns.size) turns[index] = RelayTurn(fromUser = true, text = text)
+            }
+        }
+        return history(excludingCurrent)
+    }
+
     fun record(heard: String?, reply: String) {
         turns += RelayTurn(fromUser = true, text = heard?.takeIf { it.isNotBlank() } ?: UNHEARD)
+        turns += RelayTurn(fromUser = false, text = reply)
+    }
+
+    /** [record] with the user's words still being transcribed (the on-device model hears audio, writes no `[heard]`). */
+    fun recordHeardLater(heard: Deferred<String?>, reply: String) {
+        pendingHeard[turns.size] = heard
+        turns += RelayTurn(fromUser = true, text = UNHEARD)
         turns += RelayTurn(fromUser = false, text = reply)
     }
 
@@ -119,6 +170,13 @@ internal class IosRelayConversation(private val deleteFile: (String) -> Unit) {
 
     fun keeps(path: String): Boolean = photoOwned && photo == path
 
+    /** A photo question's photo is this conversation's: it is kept for follow-ups; false when it is not its photo. */
+    fun own(path: String): Boolean {
+        if (photo != path) return false
+        photoOwned = true
+        return true
+    }
+
     private fun endPhoto() {
         if (photoOwned) photo?.let(deleteFile)
         photo = null
@@ -127,6 +185,9 @@ internal class IosRelayConversation(private val deleteFile: (String) -> Unit) {
 
     private companion object {
         const val UNHEARD = "(a spoken question)"
+
+        /** A follow-up waits at most this long for the earlier questions' transcripts. */
+        const val HEARD_WAIT_MS = 1_500L
     }
 }
 
@@ -171,15 +232,25 @@ internal class RelaySpokenStream(private val emit: (String) -> Unit) {
 
 /** The glasses microphone for the flow: [record] (IosVoiceQuestion.record), then [afterRecording]. */
 internal class IosSpokenMicrophone(
-    private val record: suspend (onsetTimeoutMs: Long, followUp: Boolean) -> QuestionRecording,
+    private val record: suspend (onsetTimeoutMs: Long, followUp: Boolean, earlyStart: EarlyStartListener?) -> QuestionRecording,
     private val afterRecording: suspend (QuestionRecording) -> Unit,
     private val deleteFile: (String) -> Unit,
     /** Recording is starting (Android 2.6.0 QuestionMicrophone.onCaptureStarted: the Pro relay prepares meanwhile). */
     private val onCaptureStarted: () -> Unit = {},
+    /**
+     * Before a follow-up's microphone: the answer's last words still play on the glasses (A2DP) after the synthesizer
+     * reported its end, and the follow-up's HFP route would cut them (Android's offerFollowUp waits 500 ms too).
+     */
+    private val followUpTailMs: Long = 0L,
 ) : SpokenQuestionMicrophone {
-    override suspend fun recordQuestion(onsetTimeoutMs: Long, followUp: Boolean): CapturedQuestion {
+    override suspend fun recordQuestion(onsetTimeoutMs: Long, followUp: Boolean): CapturedQuestion =
+        recordQuestion(onsetTimeoutMs, followUp, earlyStart = null)
+
+    /** Android QuestionMicrophone: tentative ends of the question go to [earlyStart] while it records. */
+    override suspend fun recordQuestion(onsetTimeoutMs: Long, followUp: Boolean, earlyStart: EarlyStartListener?): CapturedQuestion {
+        if (followUp && followUpTailMs > 0) delay(followUpTailMs)
         onCaptureStarted()
-        val recording = record(onsetTimeoutMs, followUp)
+        val recording = record(onsetTimeoutMs, followUp, earlyStart)
         try {
             afterRecording(recording)
         } catch (failure: Throwable) {
@@ -382,11 +453,9 @@ internal class IosProSpokenBrain(
         val classified = RelayErrorClassifier.classify(error?.message)
         return when (classified.kind) {
             RelayErrorClassifier.Kind.QUOTA_EXHAUSTED -> Outcome.Fixed(texts.quotaExhausted)
-            // 2.6.1 free cloud: today's free questions are used up; the relay's sentence says so (IosFreeCloud).
-            RelayErrorClassifier.Kind.FREE_CLOUD_DAILY_LIMIT -> {
-                IosFreeCloud.onDailyLimit()
-                Outcome.Fixed(classified.argument.ifBlank { texts.quotaExhausted })
-            }
+            // 2.6.1 free cloud: today's free questions are used up; the relay's sentence (else the app's, in the app
+            // language) says so, and the download/trial offer appears (IosFreeCloud.onDailyLimit).
+            RelayErrorClassifier.Kind.FREE_CLOUD_DAILY_LIMIT -> Outcome.Fixed(IosFreeCloud.onDailyLimit(classified.argument, texts))
             RelayErrorClassifier.Kind.SUBSCRIPTION_REQUIRED, RelayErrorClassifier.Kind.AUTHENTICATION_REQUIRED ->
                 Outcome.Fixed(texts.subscriptionInactive)
             RelayErrorClassifier.Kind.GENERIC -> throw IllegalStateException("Pro relay $kind failed: ${error?.message}", error)
@@ -417,17 +486,32 @@ internal interface IosSpokenLocalModel {
 
 /**
  * The on-device model hears the recording (Android: the local LiteRT-LM provider). iOS opens a fresh LiteRT-LM
- * conversation per request, so it keeps none: a `[camera]` answer hears the recording again with the photo. When the
- * loaded model turns out to have no audio input, the recording is transcribed on the iPhone and the same turn runs
- * on the transcript.
+ * conversation per request, so the app keeps the conversation as Android's engine session would ([conversation], as
+ * for Pro): a follow-up, or a new question within SpokenConversation.CONTINUE_WITHIN_MS, gets the earlier questions
+ * (on-device transcripts made while each was answered, [transcribeHeard]) and answers as text, and the conversation's
+ * photo again. A `[camera]` answer hears the recording again with the photo. When the loaded model turns out to have
+ * no audio input, the recording is transcribed on the iPhone and the same turn runs on the transcript.
  */
 internal class IosLocalSpokenBrain(
     private val model: IosSpokenLocalModel,
     private val prompts: IosSpokenPrompts,
     private val transcribe: suspend (String) -> String?,
+    private val conversation: IosRelayConversation = IosRelayConversation {},
+    /** The question's words for the conversation, on the iPhone only (null: not available). */
+    private val transcribeHeard: suspend (String) -> String? = { null },
+    private val fileExists: (String) -> Boolean = { false },
+    /** Runs [transcribeHeard] while the question is answered; null keeps no words (the turns say "a spoken question"). */
+    private val scope: CoroutineScope? = null,
 ) : SpokenQuestionBrain {
     override val name: String = AgentProviderType.LOCAL_AGENT.name
-    override val keepsConversation: Boolean = false
+
+    // Android: the engine session keeps the conversation between turns; here the app keeps it ([conversation]).
+    override val keepsConversation: Boolean = true
+
+    // Android AndroidSpokenQuestionPorts: the recording stays on the phone, so early start may begin the decision
+    // before the voice check's verdict (nothing is spoken before it).
+    override val prefillBeforeVerdict: Boolean = true
+
     private val transcripts = mutableMapOf<String, String>()
 
     override suspend fun decide(
@@ -436,15 +520,42 @@ internal class IosLocalSpokenBrain(
         session: SpokenSessionTurn?,
         routeOnly: Boolean,
         onToken: (String) -> Unit,
-    ): String = hear(
-        kind = "decision",
-        system = prompts.localDecision(),
-        audioPath = audioPath,
-        image = images.firstOrNull(),
-        imageNote = SpokenDecisionInstructions.PHOTO_QUESTION_NOTE.takeIf { images.isNotEmpty() },
-        maxTokens = ROUTE_ONLY_MAX_TOKENS.takeIf { routeOnly },
-        onToken = onToken,
-    )
+    ): String {
+        val followUp = session?.continueConversation == true
+        if (!followUp) conversation.start(images.firstOrNull())
+        val resent = conversation.photo?.takeIf { followUp && images.isEmpty() && fileExists(it) }
+        val earlier = if (followUp) {
+            conversation.resolvedHistory().let { turns ->
+                // A note the flow carries into the next turn ("You told them: …") is what was said last.
+                session?.note?.takeIf { it.isNotBlank() }?.let { turns + RelayTurn(fromUser = false, text = it) } ?: turns
+            }
+        } else {
+            emptyList()
+        }
+        // The question's words for later turns: read now, before the flow deletes the recording.
+        val heard = heardLater(audioPath)
+        val reply = try {
+            hear(
+                kind = "decision",
+                system = prompts.localDecision(),
+                audioPath = audioPath,
+                image = images.firstOrNull() ?: resent,
+                imageNote = when {
+                    images.isNotEmpty() -> SpokenDecisionInstructions.PHOTO_QUESTION_NOTE
+                    resent != null -> SpokenDecisionInstructions.PHOTO_RESENT_NOTE
+                    else -> null
+                },
+                maxTokens = ROUTE_ONLY_MAX_TOKENS.takeIf { routeOnly },
+                history = earlier,
+                onToken = onToken,
+            )
+        } catch (failure: Throwable) {
+            heard.cancel()
+            throw failure
+        }
+        conversation.recordHeardLater(heard, reply)
+        return reply
+    }
 
     override fun stopGeneration() = model.cancel()
 
@@ -453,12 +564,42 @@ internal class IosLocalSpokenBrain(
         images: List<String>,
         extraInstruction: String?,
         onToken: (String) -> Unit,
-    ): String = hear("answer", prompts.localAnswer(extraInstruction), audioPath, images.firstOrNull(), imageNote = null, maxTokens = null, onToken = onToken)
+    ): String {
+        val photo = images.firstOrNull()
+        val answer = hear(
+            kind = "answer",
+            system = prompts.localAnswer(extraInstruction),
+            audioPath = audioPath,
+            image = photo,
+            imageNote = null,
+            maxTokens = null,
+            history = conversation.resolvedHistory(excludingCurrent = true),
+            onToken = onToken,
+        )
+        conversation.replaceLastAnswer(answer)
+        // A [camera] reply's photo is what follow-ups are about.
+        photo?.let { if (it != conversation.photo) conversation.adoptPhoto(it) }
+        return answer
+    }
 
     override suspend fun answerInSession(text: String, images: List<String>, note: String?, onToken: (String) -> Unit): String =
-        throw SpokenSessionUnavailableException("On-device iOS models keep no conversation")
+        throw SpokenSessionUnavailableException("On-device iOS models keep no engine session: the app resends the conversation")
 
     override fun sessionTokens(): Int? = null
+
+    private fun heardLater(audioPath: String): Deferred<String?> {
+        val runner = scope ?: return CompletableDeferred<String?>(null)
+        return runner.async {
+            try {
+                transcribeHeard(audioPath)?.trim()?.takeIf { it.isNotEmpty() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                PlatformLogger.w(TAG, "On-device transcript for the conversation failed: ${failure.message}")
+                null
+            }
+        }
+    }
 
     private suspend fun hear(
         kind: String,
@@ -467,6 +608,7 @@ internal class IosLocalSpokenBrain(
         image: String?,
         imageNote: String?,
         maxTokens: Int?,
+        history: List<RelayTurn> = emptyList(),
         onToken: (String) -> Unit,
     ): String {
         var first = true
@@ -477,11 +619,11 @@ internal class IosLocalSpokenBrain(
             }
             onToken(piece)
         }
-        val clock = prompts.clock()
+        val clock = listOfNotNull(conversationText(history), prompts.clock()).joinToString("\n")
         if (model.hearsAudio()) {
             try {
                 return model.generate(system, clock, audioPath, image, imageNote, maxTokens, tokens).also {
-                    PlatformLogger.i(TAG, "On-device ${model.name} $kind heard the recording (${it.length} chars)")
+                    PlatformLogger.i(TAG, "On-device ${model.name} $kind heard the recording (${it.length} chars, ${history.size} earlier turns)")
                 }
             } catch (unavailable: IosLocalModels.AudioInputUnavailable) {
                 PlatformLogger.w(TAG, "On-device $kind: ${unavailable.message}; answering from a transcript")
@@ -493,6 +635,16 @@ internal class IosLocalSpokenBrain(
             ?: throw IllegalStateException("${model.name} cannot hear audio and the recording could not be transcribed")
         PlatformLogger.i(TAG, "On-device $kind from the transcript: $question")
         return model.generate(system, "$clock\nTheir question, transcribed from their voice: $question", null, image, imageNote, maxTokens, tokens)
+    }
+
+    internal companion object {
+        /** The earlier turns of the conversation for the user turn, oldest first; null when there are none. */
+        fun conversationText(history: List<RelayTurn>): String? {
+            if (history.isEmpty()) return null
+            return "Earlier in this conversation (oldest first):\n" + history.joinToString("\n") { turn ->
+                (if (turn.fromUser) "They asked: " else "You answered: ") + turn.text
+            } + "\nNow answer their new question (the recording)."
+        }
     }
 }
 
@@ -515,7 +667,14 @@ internal class IosSpokenActions(
     private val weather: (suspend (String) -> LocalAnswer?)? = null,
     /** Android 2.6.0 WebSearchAssist on this iPhone; null (or a null result): no web search here. */
     private val webSearch: (suspend (String) -> IosWebSearch.Result?)? = null,
+    /** The native plugins' voice tags (`[captions] start`, `[remind] …`); null: no plugins. */
+    private val plugins: IosSpokenPlugins? = null,
 ) : SpokenQuestionActions {
+    override suspend fun runPluginCommand(
+        route: com.fersaiyan.cyanbridge.shared.assistant.SpokenRoute,
+        command: com.fersaiyan.cyanbridge.shared.assistant.PluginCommand?,
+    ): String? = plugins?.run(route, command)
+
     override suspend fun takePhoto(): String? {
         val bytes = questionPhoto() ?: return null.also { PlatformLogger.w(TAG, "[camera]: no photo from the glasses") }
         turn.photo = bytes
@@ -662,7 +821,13 @@ internal class IosSpokenSpeech(
     }
 
     override fun say(text: String) {
-        out.interruptAndSay(if (text == SpokenQuestionFlow.NOT_HEARD) texts.notHeard else text)
+        out.interruptAndSay(text)
+    }
+
+    /** Android parity: the sentence, in the app language (no tone). */
+    override fun sayNotHeard() {
+        turn.notHeard = true
+        out.interruptAndSay(texts.notHeard)
     }
 
     override fun sayQuestionFailed() {

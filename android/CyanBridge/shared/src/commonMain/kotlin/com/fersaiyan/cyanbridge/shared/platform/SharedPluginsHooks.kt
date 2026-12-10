@@ -1,6 +1,11 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.plugins.CommunityPluginCardData
+import com.fersaiyan.cyanbridge.shared.plugins.RemindMeList
+import com.fersaiyan.cyanbridge.shared.plugins.settings.NativePluginHost
+import com.fersaiyan.cyanbridge.shared.plugins.walkingaid.WalkingAidSettingsPlatform
+import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.PluginVoicesUi
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -10,12 +15,48 @@ import kotlinx.coroutines.flow.StateFlow
 interface SharedPluginsPlatform {
     /** Native plugin ids this platform can run. */
     val availablePluginIds: Set<String>
+
+    /** The plugins switched on in Plugins (their catalog flag; Android CommunityPluginPrefs.isNativePluginEnabled). */
     val enabledPluginIds: StateFlow<Set<String>>
 
     fun setPluginEnabled(id: String, enabled: Boolean)
     suspend fun fetchCommunityPlugins(): List<CommunityPluginCardData>
     fun openLink(url: String)
     suspend fun publishPlugin(title: String, author: String, description: String, category: String, link: String): Boolean
+
+    /** The selected glasses, for the cards' camera check (null: nothing selected yet). */
+    val selectedGlasses: DeviceClass? get() = null
+
+    /** The settings screens of the native plugins; null when the platform has none. */
+    val nativePluginSettings: NativePluginSettingsPlatform? get() = null
+}
+
+/** What the shared native plugin settings screens need from the platform (Android: each settings destination). */
+interface NativePluginSettingsPlatform : NativePluginHost {
+    /** "Keep running until I stop it" was changed: a running session gets or loses its auto-stop. */
+    fun setKeepRunning(pluginId: String, keep: Boolean)
+
+    /** The glasses-tab shortcut slot changed: the dashboard card follows it. */
+    fun shortcutChanged()
+
+    /** The "Voices" card of a voice plugin (null: not shown). */
+    suspend fun voices(pluginId: String): PluginVoicesUi?
+
+    fun summarizeLatestMeeting()
+
+    /** Which transcriber meetings use here (empty: no line). */
+    fun meetingTranscriberLabel(): String = ""
+
+    val remindMe: RemindMeList
+
+    /** A reminder's time in the platform's short format. */
+    fun formatTime(ms: Long): String
+
+    fun walkingAidSettings(): WalkingAidSettingsPlatform
+
+    fun startWalkingAid()
+
+    fun stopWalkingAid()
 }
 
 object SharedPluginsHooks {

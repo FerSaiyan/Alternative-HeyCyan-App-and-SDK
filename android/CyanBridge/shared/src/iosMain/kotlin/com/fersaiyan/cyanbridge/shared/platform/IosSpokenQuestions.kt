@@ -2,9 +2,15 @@ package com.fersaiyan.cyanbridge.shared.platform
 
 import com.fersaiyan.cyanbridge.shared.ai.RelayClient
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantEvents
+import com.fersaiyan.cyanbridge.shared.assistant.CapturedQuestion
+import com.fersaiyan.cyanbridge.shared.assistant.SpokenPhotoQuestions
+import com.fersaiyan.cyanbridge.shared.assistant.TranscriptVisionIntent
+import com.fersaiyan.cyanbridge.shared.assistant.EarlyStartListener
+import com.fersaiyan.cyanbridge.shared.assistant.SpokenLatencyFeatures
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantLocalAnswers
 import com.fersaiyan.cyanbridge.shared.assistant.LocalAnswer
 import com.fersaiyan.cyanbridge.shared.assistant.LocalIntent
+import com.fersaiyan.cyanbridge.shared.assistant.QuestionRoutingSetting
 import com.fersaiyan.cyanbridge.shared.assistant.SmartPreCheck
 import com.fersaiyan.cyanbridge.shared.assistant.SmartPreChecks
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenFollowUps
@@ -24,7 +30,10 @@ import com.fersaiyan.cyanbridge.shared.billing.ProLiveModelChoice
 import com.fersaiyan.cyanbridge.shared.billing.ProModelCatalog
 import com.fersaiyan.cyanbridge.shared.prefs.ProPrefs
 import com.fersaiyan.cyanbridge.shared.ui.sharedDefaultImageQuestion
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -51,10 +60,10 @@ import kotlin.coroutines.EmptyCoroutineContext
 internal const val AUDIO_STRAIGHT_TO_MODEL = true
 
 /**
- * Speech must start this soon after the listening tone, on both paths (Android: 5 s). People say "Hey Cyan, what am
- * I looking at?" in one breath and the HFP route takes a moment, so iOS waits a little longer.
+ * Speech must start this soon after the cue ("Pergunte."), on both paths: Android's value
+ * (SpokenQuestionSettings.questionOnsetMs, also its Classic voice question).
  */
-internal const val IOS_QUESTION_ONSET_MS = 8_000L
+internal const val IOS_QUESTION_ONSET_MS = 5_000L
 
 /** Where a spoken question goes. */
 internal enum class SpokenQuestionPath {
@@ -86,9 +95,11 @@ internal data class SpokenPathInputs(
     val localModelHearsAudio: Boolean,
     /** "Photo with every question": the question is transcribed and asked with the wake's photo. */
     val photoEveryQuestion: Boolean = false,
+    /** Settings ▸ Question routing is Classic (Android: on-device transcript and the transcript router, no decision). */
+    val classicRouting: Boolean = false,
 ) {
     fun describe(): String =
-        "enabled=$enabled background=$inBackground pro=$proRouting proModel=${proQuestionsModel ?: "-"} " +
+        "enabled=$enabled classic=$classicRouting background=$inBackground pro=$proRouting proModel=${proQuestionsModel ?: "-"} " +
             "proAudio=$proModelHearsAudio remote=$remoteServer local=${if (localModelActive) localModelName ?: "?" else "off"} " +
             "localLoaded=$localModelLoaded localAudio=$localModelHearsAudio"
 }
@@ -104,6 +115,8 @@ internal object SpokenQuestionSelection {
         fun transcript(reason: String) = SpokenPathChoice(SpokenQuestionPath.TRANSCRIPT, reason)
         return when {
             !inputs.enabled -> transcript("AUDIO_STRAIGHT_TO_MODEL is off")
+            // Android GlassesQuestions.askVoiceQuestion: Classic never runs the spoken decision.
+            inputs.classicRouting -> transcript("Question routing is Classic (Settings)")
             inputs.photoEveryQuestion -> transcript("photo with every question: the transcript goes with the wake's photo")
             inputs.inBackground -> transcript("app in the background, where iOS does not let it start the microphone")
             inputs.proRouting -> if (inputs.proModelHearsAudio) {
@@ -322,7 +335,16 @@ internal interface IosSpokenEnvironment {
     /** Starts a background refresh of the Pro audio-model list when it is old (never blocks the question). */
     fun refreshProModelsIfStale(scope: CoroutineScope)
 
-    suspend fun record(onsetTimeoutMs: Long, followUp: Boolean = false): QuestionRecording
+    /**
+     * Records a question ([IosVoiceQuestion.record]): [earlyStart] hears its tentative ends (early start), [flow] names
+     * its voice check ("voice", "image" for a photo question).
+     */
+    suspend fun record(
+        onsetTimeoutMs: Long,
+        followUp: Boolean = false,
+        earlyStart: EarlyStartListener? = null,
+        flow: String = "voice",
+    ): QuestionRecording
 
     /** Leaves the HFP route right after listening; after a recorded question, plays the closing tone (IosQuestionCues). */
     suspend fun afterRecording(recording: QuestionRecording)
@@ -353,6 +375,12 @@ internal interface IosSpokenEnvironment {
     /** On-device speech-to-text of a recording (the on-device model's fallback); null when nothing came out. */
     suspend fun transcribe(audioPath: String): String?
 
+    /**
+     * The words of a question for the on-device model's conversation (its follow-ups), recognized on the iPhone only
+     * (never a server); null when that is not possible.
+     */
+    suspend fun transcribeOnDevice(audioPath: String): String? = null
+
     /** Waits until queued speech (cues, spoken errors) finished, bounded. */
     suspend fun awaitSpeechDone()
 
@@ -369,6 +397,15 @@ internal interface IosSpokenEnvironment {
      * null where it cannot run, and the model then answers from what it knows.
      */
     suspend fun webSearch(query: String): IosWebSearch.Result? = null
+
+    /** A spoken question starts or ends: "Keep AI ready" leaves the model alone around it ([IosModelResidency]). */
+    fun questionActivity() {}
+
+    /** The question was recorded: "Initializing local model" if it has to wait for a cold load ([IosLocalModelLoadCue]). */
+    fun armLocalModelLoadCue() {}
+
+    /** The question ended: a later load (chat, Keep AI ready) stays silent. */
+    fun disarmLocalModelLoadCue() {}
 }
 
 @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
@@ -378,12 +415,20 @@ internal object IosSystemSpokenEnvironment : IosSpokenEnvironment {
     /** iOS pauses web views in the background, so the search runs only with the app on screen. */
     override suspend fun webSearch(query: String): IosWebSearch.Result? =
         if (IosBackgroundExecution.isInBackground) null else IosWebSearch.search(query, languageTag = platformLanguageTag())
+
+    override fun questionActivity() = IosModelResidency.questionActivity()
+
+    override fun armLocalModelLoadCue() = IosLocalModelLoadCue.arm()
+
+    override fun disarmLocalModelLoadCue() = IosLocalModelLoadCue.disarm()
+
     private val transport: HttpTransport get() = IosHttpTransport
 
     override val relay: RelayClient by lazy { RelayClient(IosRelaySettings, transport) }
 
     override fun inputs() = SpokenPathInputs(
         enabled = AUDIO_STRAIGHT_TO_MODEL,
+        classicRouting = QuestionRoutingSetting.isClassic(),
         inBackground = IosBackgroundExecution.isInBackground,
         // Free cloud (2.6.1) rides the Pro route with the relay's cheap router, which takes the transcript.
         proRouting = IosFreeCloud.relayAnswers,
@@ -401,8 +446,8 @@ internal object IosSystemSpokenEnvironment : IosSpokenEnvironment {
         if (IosProRouting.isActive && IosProSpokenModels.stale()) IosProSpokenModels.refreshInBackground(scope)
     }
 
-    override suspend fun record(onsetTimeoutMs: Long, followUp: Boolean): QuestionRecording =
-        IosVoiceQuestion.record(onsetTimeoutMs, followUp)
+    override suspend fun record(onsetTimeoutMs: Long, followUp: Boolean, earlyStart: EarlyStartListener?, flow: String): QuestionRecording =
+        IosVoiceQuestion.record(onsetTimeoutMs, followUp, earlyStart, flow)
 
     override suspend fun afterRecording(recording: QuestionRecording) {
         // Answers play over A2DP: leaving the HFP call route right after listening keeps the camera button and
@@ -464,6 +509,9 @@ internal object IosSystemSpokenEnvironment : IosSpokenEnvironment {
     override suspend fun transcribe(audioPath: String): String? =
         IosMediaPlatform.readFile(audioPath)?.let { IosOnDeviceTranscriber.transcribe(it, "audio/wav") }?.takeIf { it.isNotBlank() }
 
+    override suspend fun transcribeOnDevice(audioPath: String): String? =
+        IosMediaPlatform.readFile(audioPath)?.let { IosOnDeviceTranscriber.transcribe(it, "audio/wav", onDeviceOnly = true) }?.takeIf { it.isNotBlank() }
+
     override suspend fun awaitSpeechDone() {
         withTimeoutOrNull(SPEECH_WAIT_MS) { IosChatPlatform.awaitSpeechDone() }
     }
@@ -480,7 +528,7 @@ internal object IosSystemSpokenEnvironment : IosSpokenEnvironment {
 }
 
 /** What one audio turn produced, for the Glasses chat, the status line and the latency log. */
-internal class IosSpokenTurn(val path: SpokenQuestionPath) {
+internal class IosSpokenTurn(val path: SpokenQuestionPath, val photoQuestion: Boolean = false) {
     /** The question as the Pro model heard it (its `[heard]` line). */
     var heard: String? = null
     var answer: String? = null
@@ -516,7 +564,8 @@ internal class IosSpokenTurn(val path: SpokenQuestionPath) {
 /**
  * Spoken glasses questions on iOS: per turn, [flowForTurn] applies the selection rule (logged) and builds the shared
  * [SpokenQuestionFlow] over the iOS ports, or returns null for the transcript path; [runTurn] runs it inside the
- * assistant's question job with what the glasses and the audio session need around a turn.
+ * assistant's question job with what the glasses and the audio session need around a turn. Photo questions take the
+ * same rule ([flowForPhotoQuestion], Android's SMART photo question) and run [SpokenQuestionFlow.runWithPhoto].
  */
 internal class IosSpokenQuestions(
     private val scope: CoroutineScope,
@@ -529,6 +578,8 @@ internal class IosSpokenQuestions(
     private val speechTailMs: Long = SPEECH_TAIL_MS,
     /** The follow-up window setting, read per question ([SpokenFollowUps.enabled]; tests pass their own). */
     private val followUps: () -> Boolean = SpokenFollowUps::enabled,
+    /** Android's latency features (early start, the voice check while speaking), read per question. */
+    private val latencyFeatures: () -> Boolean = SpokenLatencyFeatures::enabled,
     /** Questions the phone answers itself (time, notifications, weather), applied to the Pro model's `[heard]` line. */
     private val localAnswers: AssistantLocalAnswers? = null,
     /** Voice shortcuts, applied to the Pro model's `[heard]` line. */
@@ -536,7 +587,7 @@ internal class IosSpokenQuestions(
     /** A plain text answer (a voice command's prompt on the audio path); null leaves voice commands to the model. */
     private val answerText: (suspend (String) -> String)? = null,
     private val defaultImageQuestion: () -> String = { sharedDefaultImageQuestion() },
-) {
+) : SpokenPhotoQuestions {
     /**
      * Starts Live mode for a `[live]` reply; true when it started. Null (or false) speaks "Live is not available".
      * Set by the Live integration (com.fersaiyan.cyanbridge.shared.live); the flow passes the prompt to open with
@@ -544,16 +595,36 @@ internal class IosSpokenQuestions(
      */
     var startLive: ((prompt: String, photo: LivePhoto?) -> Boolean)? = null
 
+    /** The native plugins' voice tags (Android PluginVoiceCommands); set by the app controller. */
+    var plugins: IosSpokenPlugins? = null
+
     private val conversation = IosRelayConversation { environment.deleteFile(it) }
     private var current: IosSpokenTurn? = null
 
+    /** The microphone of the flow built last ([recordPhotoQuestion] records with it). */
+    private var currentMicrophone: IosSpokenMicrophone? = null
+
     /** GlassesAssistant.spokenQuestions: the audio flow for this turn, or null for the transcript path. */
-    fun flowForTurn(): SpokenQuestionFlow? {
-        IosQuestionLatency.ensureBegun("app")
+    fun flowForTurn(): SpokenQuestionFlow? = flowFor(photoQuestion = false)
+
+    /**
+     * SMART photo question (Android ImageQuestionFlow.decisionProvider): the same selection as a spoken question (Pro
+     * with an audio questions model, or the on-device model with audio input; SMART routing; foreground), so the
+     * recording and the photo go to the decision together. Null keeps the transcript image flow.
+     */
+    override fun flowForPhotoQuestion(): SpokenQuestionFlow? = flowFor(photoQuestion = true)
+
+    private fun flowFor(photoQuestion: Boolean): SpokenQuestionFlow? {
+        IosQuestionLatency.ensureBegun(if (photoQuestion) "photo" else "app")
+        environment.questionActivity()
         environment.refreshProModelsIfStale(scope)
-        val inputs = environment.inputs()
+        // The wake's photo for every question concerns spoken questions only.
+        val inputs = environment.inputs().let { if (photoQuestion) it.copy(photoEveryQuestion = false) else it }
         val choice = SpokenQuestionSelection.choose(inputs)
-        PlatformLogger.i(ASSISTANT_TAG, "Spoken question → ${choice.path}: ${choice.reason} [${inputs.describe()}]")
+        PlatformLogger.i(
+            ASSISTANT_TAG,
+            "${if (photoQuestion) "Photo" else "Spoken"} question → ${choice.path}: ${choice.reason} [${inputs.describe()}]",
+        )
         val brainLabel = when (choice.path) {
             SpokenQuestionPath.AUDIO_PRO -> "pro:${inputs.proQuestionsModel}"
             SpokenQuestionPath.AUDIO_LOCAL -> "local:${inputs.localModelName}"
@@ -567,16 +638,80 @@ internal class IosSpokenQuestions(
         IosQuestionLatency.describe(choice.path.name, brainLabel)
         if (choice.path == SpokenQuestionPath.TRANSCRIPT) {
             current = null
+            currentMicrophone = null
             return null
         }
-        val turn = IosSpokenTurn(choice.path)
+        val turn = IosSpokenTurn(choice.path, photoQuestion = photoQuestion)
         current = turn
         return buildFlow(turn, inputs)
     }
 
+    /** The question about the photo, recorded with the photo flow's microphone (the beep and "Ask." first). */
+    override suspend fun recordPhotoQuestion(onsetMs: Long): CapturedQuestion =
+        currentMicrophone?.recordQuestion(onsetMs, followUp = false) ?: CapturedQuestion(null, heardSpeech = false)
+
+    /**
+     * A photo question on the decision flow, wrapped like [runTurn]. The on-device model decides on the recording while
+     * the photo still transfers (Android startDecisionBeforePhoto); Pro waits for the photo and sends both in one
+     * request, as Android does. Nothing heard returns false (the caller describes the photo); the photo stays with the
+     * conversation for follow-ups and a new question soon after.
+     */
+    override suspend fun runPhotoQuestion(flow: SpokenQuestionFlow, captured: CapturedQuestion?, photo: Deferred<ByteArray?>): Boolean {
+        val turn = current
+        val audioPath = captured?.audioPath
+        if (captured != null && captured.error == null && (!captured.heardSpeech || audioPath == null)) {
+            audioPath?.let(environment::deleteFile)
+            PlatformLogger.i(ASSISTANT_TAG, "Photo question: nothing heard; the photo is described")
+            if (current === turn) current = null
+            return false
+        }
+        runWrapped(turn) {
+            when {
+                captured == null -> PlatformLogger.i(ASSISTANT_TAG, "Photo question: the glasses refused the photo")
+                captured.error != null -> {
+                    audioPath?.let(environment::deleteFile)
+                    environment.audioOut.interruptAndSay(captured.error)
+                }
+                else -> answerWithPhoto(flow, turn, audioPath!!, photo)
+            }
+        }
+        return true
+    }
+
+    private suspend fun answerWithPhoto(flow: SpokenQuestionFlow, turn: IosSpokenTurn?, audioPath: String, photo: Deferred<ByteArray?>) {
+        var saved: String? = null
+        fun save(bytes: ByteArray): String? {
+            turn?.photo = bytes
+            return environment.savePhoto(bytes).also { saved = it }
+        }
+        val decideFirst = turn?.path == SpokenQuestionPath.AUDIO_LOCAL && !photo.isCompleted
+        val photoFile: Deferred<String?> = if (decideFirst) {
+            PlatformLogger.i(ASSISTANT_TAG, "Photo question: the recording came first; deciding on it while the photo transfers")
+            scope.async { photo.await()?.let(::save) }
+        } else {
+            val bytes = withTimeoutOrNull(settings.photoTimeoutMs) { photo.await() }
+            if (bytes == null) {
+                environment.deleteFile(audioPath)
+                PlatformLogger.w(ASSISTANT_TAG, "Photo question: the photo never came")
+                environment.audioOut.interruptAndSay(
+                    glassesHooks().photoProblemCue() ?: TranscriptVisionIntent.photoFailedCue(environment.languageTag()),
+                )
+                return
+            }
+            CompletableDeferred(save(bytes))
+        }
+        try {
+            flow.runWithPhoto(audioPath, photoFile)
+        } finally {
+            photoFile.cancel()
+            // The conversation resends it with follow-ups (and deletes it when a new one starts); otherwise it goes.
+            saved?.let { path -> if (!conversation.own(path)) environment.deleteFile(path) }
+        }
+    }
+
     internal fun buildFlow(turn: IosSpokenTurn, inputs: SpokenPathInputs): SpokenQuestionFlow {
         val texts = IosSpokenTexts(environment.languageTag())
-        val prompts = IosSpokenPrompts(environment::languageTag, environment::languageLabel, environment::currentContext)
+        val prompts = IosSpokenPrompts(environment::languageTag, environment::languageLabel, environment::currentContext, plugins)
         val speech = IosSpokenSpeech(environment.audioOut, texts, glassesHooks, turn)
         val brain = when (turn.path) {
             SpokenQuestionPath.AUDIO_PRO -> IosProSpokenBrain(
@@ -590,11 +725,22 @@ internal class IosSpokenQuestions(
                 fileExists = environment::fileExists,
                 heardOverride = { heard, reply -> heardOverride(turn, heard, reply) },
             )
-            SpokenQuestionPath.AUDIO_LOCAL -> IosLocalSpokenBrain(environment.localModel, prompts) { environment.transcribe(it) }
+            SpokenQuestionPath.AUDIO_LOCAL -> IosLocalSpokenBrain(
+                model = environment.localModel,
+                prompts = prompts,
+                transcribe = { environment.transcribe(it) },
+                // Android keeps the engine session between turns; the app keeps this conversation (follow-ups).
+                conversation = conversation,
+                transcribeHeard = { environment.transcribeOnDevice(it) },
+                fileExists = environment::fileExists,
+                scope = scope,
+            )
             SpokenQuestionPath.TRANSCRIPT -> error("The transcript path does not use the spoken flow")
         }
         val microphone = IosSpokenMicrophone(
-            record = environment::record,
+            record = { onset, followUp, earlyStart -> environment.record(onset, followUp, earlyStart, if (turn.photoQuestion) "image" else "voice") },
+            // The answer's last words still play on the glasses after the synthesizer reported its end.
+            followUpTailMs = speechTailMs,
             // Android 2.6.0 GlassesQuestions.warmRelayForQuestion: the relay checks the login/quota and opens the
             // connection while the question is still being spoken.
             onCaptureStarted = { if (turn.path == SpokenQuestionPath.AUDIO_PRO) IosRelayPrepare.start() },
@@ -604,6 +750,8 @@ internal class IosSpokenQuestions(
                     recording.error != null -> Unit
                     recording.path == null -> turn.notHeard = true
                     else -> {
+                        // Android QuestionMicrophone.onQuestionRecorded: "Initializing local model" if a cold load follows.
+                        environment.armLocalModelLoadCue()
                         output.status(
                             if (turn.path == SpokenQuestionPath.AUDIO_PRO) "Thinking… (Pro ${inputs.proQuestionsModel})"
                             else "Thinking… (on-device ${inputs.localModelName})",
@@ -614,6 +762,7 @@ internal class IosSpokenQuestions(
             },
             deleteFile = environment::deleteFile,
         )
+        currentMicrophone = microphone
         val actions = IosSpokenActions(
             questionPhoto = { glassesHooks().photoForQuestion() },
             savePhoto = environment::savePhoto,
@@ -625,6 +774,7 @@ internal class IosSpokenQuestions(
             turn = turn,
             weather = localAnswers?.let { local -> { query -> weatherFor(local, query) } },
             webSearch = environment::webSearch,
+            plugins = plugins,
         )
         return SpokenQuestionFlow(
             generationScope = scope,
@@ -643,8 +793,9 @@ internal class IosSpokenQuestions(
                     }
                 }
             },
-            // The follow-up window follows the shared setting (Settings, or "ligar/desligar continuação"), read per question.
-            settings = settings.copy(listenForFollowUps = followUps()),
+            // The follow-up window follows the shared setting (Settings, or "ligar/desligar continuação"), read per question;
+            // early start follows Android's latency switch (used only by a model on the phone, prefillBeforeVerdict).
+            settings = settings.copy(listenForFollowUps = followUps(), earlyStart = !turn.photoQuestion && latencyFeatures()),
         )
     }
 
@@ -737,12 +888,16 @@ internal class IosSpokenQuestions(
      * goes to the Glasses chat and the turn's latency line is logged.
      */
     suspend fun runTurn(flow: SpokenQuestionFlow) {
-        val turn = current
+        output.status("Listening… ask your question")
+        runWrapped(current) { flow.run() }
+    }
+
+    /** [block] (a flow's turn), then the speech tail; always the glasses release, the audio session, the chat entry. */
+    private suspend fun runWrapped(turn: IosSpokenTurn?, block: suspend () -> Unit) {
         val hooks = glassesHooks()
         var outcome = "cancelled"
-        output.status("Listening… ask your question")
         try {
-            flow.run()
+            block()
             turn?.let { runPendingManagement(it) }
             environment.awaitSpeechDone()
             // Android parity (GlassesAssistantSettings.speechTailMs): the glasses play the last words after the
@@ -751,6 +906,8 @@ internal class IosSpokenQuestions(
             outcome = turn?.outcome() ?: "done"
         } finally {
             withContext(NonCancellable) {
+                environment.disarmLocalModelLoadCue()
+                environment.questionActivity()
                 runCatching { hooks.afterAnswer() }.onFailure { PlatformLogger.w(ASSISTANT_TAG, "Glasses AI-mode release failed: ${it.message}") }
                 if (turn?.liveStarted == true) {
                     PlatformLogger.i(ASSISTANT_TAG, "Spoken question opened Live: the audio session stays with Live")
@@ -774,4 +931,17 @@ internal class IosSpokenQuestions(
     private companion object {
         const val SPEECH_TAIL_MS = 500L
     }
+}
+
+/** The native plugins as the spoken questions see them (Android PluginVoiceCommands.offered / running / run). */
+internal interface IosSpokenPlugins {
+    fun offered(): Set<com.fersaiyan.cyanbridge.shared.plugins.PluginVoiceRoute>
+
+    fun running(): Set<com.fersaiyan.cyanbridge.shared.plugins.PluginVoiceRoute>
+
+    /** Runs a plugin tag's command; the sentence to say, or null for a route that is not a plugin's. */
+    suspend fun run(
+        route: com.fersaiyan.cyanbridge.shared.assistant.SpokenRoute,
+        command: com.fersaiyan.cyanbridge.shared.assistant.PluginCommand?,
+    ): String?
 }

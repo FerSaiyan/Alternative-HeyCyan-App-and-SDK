@@ -50,7 +50,6 @@ import platform.CoreAudioTypes.kAudioFormatMPEG4AAC
 import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSData
 import platform.Foundation.NSError
-import platform.Foundation.NSLocale
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSNumber
 import platform.Foundation.NSOperationQueue
@@ -58,7 +57,6 @@ import platform.Foundation.NSRange
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
 import platform.Foundation.dataWithContentsOfURL
-import platform.Foundation.preferredLanguages
 import platform.PhotosUI.PHPickerConfiguration
 import platform.PhotosUI.PHPickerFilter
 import platform.PhotosUI.PHPickerResult
@@ -195,11 +193,16 @@ object IosChatPlatform {
         val choice = GlassesHfpInput.choose(availableInputPorts(), routePorts(inputs = true), routePorts(inputs = false))
         return if (choice != null) {
             preferInput(choice, "question")
-            "Glasses microphone (Bluetooth)"
+            GLASSES_MICROPHONE_LABEL
         } else {
             "iPhone microphone"
         }
     }
+
+    private const val GLASSES_MICROPHONE_LABEL = "Glasses microphone (Bluetooth)"
+
+    /** True for the [configureRecordingSession] label of the glasses' Bluetooth microphone. */
+    internal fun isGlassesMicrophoneLabel(label: String?): Boolean = label == GLASSES_MICROPHONE_LABEL
 
     /** UID of the HFP input chosen for the current question ([configureRecordingSession], [switchGlassesInput]). */
     private var chosenGlassesInput: String? = null
@@ -343,8 +346,9 @@ object IosChatPlatform {
         speak(openAppHint())
     }
 
+    /** The app language's code ("pt"), as Android's cues use ImageQuestionPreferences.appLanguageTag. */
     private fun preferredLanguageCode(): String =
-        ((NSLocale.preferredLanguages.firstOrNull() as? String) ?: "en").substringBefore('-').lowercase()
+        com.fersaiyan.cyanbridge.shared.speech.speechLanguage(platformLanguageTag()).ifEmpty { "en" }
 
     /** HFP takes a moment to switch the route after setPreferredInput. */
     /** HFP takes a moment to switch the route after setPreferredInput: waits for the chosen input (any HFP input when none was chosen). */
@@ -405,7 +409,9 @@ object IosChatPlatform {
             useSpeechPlaybackRoute()
         }
         val utterance = AVSpeechUtterance.speechUtteranceWithString(text)
-        (NSLocale.preferredLanguages.firstOrNull() as? String)?.let { language ->
+        // Android AssistantSpeaker speaks in the app language (ImageQuestionPreferences.appLanguageTag), not the
+        // phone's: the in-app choice, else the iPhone's preferred language (platformLanguageTag).
+        platformLanguageTag().let { language ->
             utterance.voice = AVSpeechSynthesisVoice.voiceWithLanguage(language)
                 ?: AVSpeechSynthesisVoice.voiceWithLanguage(language.substringBefore('-'))
         }

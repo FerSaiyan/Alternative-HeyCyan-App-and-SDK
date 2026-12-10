@@ -76,8 +76,14 @@ internal interface IosGlassesHost {
     /** A photo from the glasses: answer it as an image question. */
     fun onGlassesPhoto(bytes: ByteArray)
 
-    /** The glasses' AI button or capture gesture. */
-    fun onGlassesButton()
+    /** The glasses' AI button or capture gesture; [gesture] is the SDK's press type ("short", "long", "double"). */
+    fun onGlassesButton(gesture: String)
+
+    /**
+     * The glasses' own assistant woke up (EyeVue's AI wake word, TuneBuds' AI chat) and the phone answers instead
+     * (Android GlassesQuestions.handleAiWakeWordActivation); [release] ends what the glasses started.
+     */
+    fun onGlassesWake(source: String, release: suspend () -> Unit)
 
     /** An SDK-driven connection (MoYoung, Meta, Mentra) came up or went down. */
     fun onSdkConnectionChanged(connected: Boolean)
@@ -98,7 +104,13 @@ internal class IosOtherGlasses(
     /** Pairing scan, reconnect and BLE disconnect of the app controller. */
     private val bleConnection: GlassesConnectionControl,
 ) {
-    val tuneBuds = IosTuneBudsSession(bleManager, scope, onPhoto = host::onGlassesPhoto)
+    val tuneBuds: IosTuneBudsSession = IosTuneBudsSession(bleManager, scope, onPhoto = host::onGlassesPhoto, onWake = ::onTuneBudsWake)
+
+    /** Android DeviceConnectionCoordinator.onTuneBudsWakeWord: the phone answers and closes the glasses' AI chat. */
+    private fun onTuneBudsWake() {
+        if (deviceClass != DeviceClass.TUNEBUDS) return
+        host.onGlassesWake("tunebuds") { tuneBuds.closeAiChat() }
+    }
 
     var deviceClass: DeviceClass = DeviceClass.UNKNOWN
         private set
@@ -177,11 +189,11 @@ internal class IosOtherGlasses(
         override fun onButton(gesture: String) {
             PlatformLogger.i(TAG, "Glasses button: $gesture")
             val display = (sdkDevices[deviceClass] as? SdkGlasses)?.displayAdapter
-            if (display == null) return host.onGlassesButton()
+            if (display == null) return host.onGlassesButton(gesture)
             // Mentra display glasses: long press asks, tap pages, double tap clears (as on Android).
             val input = MentraDisplayInput.touch(gesture) ?: return
             when (MentraDisplayInput.actionFor(input)) {
-                MentraDisplayInput.Action.VOICE_QUESTION -> host.onGlassesButton()
+                MentraDisplayInput.Action.VOICE_QUESTION -> host.onGlassesButton(gesture)
                 MentraDisplayInput.Action.NEXT_PAGE -> scope.launch { display.showNextPage() }
                 MentraDisplayInput.Action.CLEAR_DISPLAY -> scope.launch { display.clearDisplay() }
                 MentraDisplayInput.Action.NONE -> Unit

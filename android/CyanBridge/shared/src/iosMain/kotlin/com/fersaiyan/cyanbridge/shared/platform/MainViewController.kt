@@ -30,9 +30,13 @@ import com.fersaiyan.cyanbridge.shared.ui.DeviceBindScreen
 import com.fersaiyan.cyanbridge.shared.ui.LocalPlatformBackHandler
 import com.fersaiyan.cyanbridge.shared.ui.PlatformBackHandler
 import com.fersaiyan.cyanbridge.shared.ui.SystemBackHandler
+import com.fersaiyan.cyanbridge.shared.ui.glasses.GlassesControlsGuideScreen
+import com.fersaiyan.cyanbridge.shared.ui.localmodels.LocalModelTestScreen
 import com.fersaiyan.cyanbridge.shared.ui.localmodels.LocalModelsConfigureScreen
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingScreen
 import com.fersaiyan.cyanbridge.shared.ui.theme.CyanBridgeMaterialTheme
+import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogHost
+import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
 import com.fersaiyan.cyanbridge.shared.voiceprofile.IosVoiceEnrollment
 import com.fersaiyan.cyanbridge.shared.voiceprofile.IosVoiceEnrollmentScreen
 import kotlinx.coroutines.delay
@@ -137,6 +141,8 @@ private fun IosCyanBridgeApp(
         if (onboarding.isCompleted) {
             IosLocalModels.resumeInterruptedDownload()
             IosLiveVoiceTip.maybeShow()
+            // Android 2.6.1: a free cloud offer that came while the app was in the background shows now.
+            IosFreeCloudOffer.showPending()
         }
     }
     // Bluetooth starts (and iOS asks for it) from the glasses step on first run; at once afterwards.
@@ -159,6 +165,7 @@ private fun IosCyanBridgeApp(
             Box(modifier = Modifier.fillMaxSize()) {
                 IosOnboardingFlow(onboarding, controller, onPurposeAnswered = { appearanceSettings = appearanceStore.load() })
                 DeviceBindOverlay(controller)
+                AppDialogHost()
             }
             return@CyanBridgeMaterialTheme
         }
@@ -179,7 +186,7 @@ private fun IosCyanBridgeApp(
                 useSharedDestinations = true,
                 // Settings ▸ Subscription: Pro account sign-in, status and models (IosProSubscription.kt).
                 proSubscriptionContent = { onBack -> IosProSubscriptionDestination(onBack, onStartGeminiLive = { controller.startGeminiLive() }) },
-                hiddenDestinations = setOf(AppDestination.PLUGINS),
+                // The Plugins tab with the native plugins iOS runs (Android parity); Tasker-based ones are left out.
                 // Accessible mode's "Repeat answer": through the glasses when connected, else the phone speaker.
                 onSpeakText = controller::speakAloud,
                 // "Hey Cyan, modo live" from a button; the Live card over every screen has Stop.
@@ -197,11 +204,48 @@ private fun IosCyanBridgeApp(
                     onCatalogSearchQueryChange = IosLocalModels::onCatalogSearchQueryChange,
                 )
             }
+            // "Test model now" (Android LocalModelTestDestination): the shared performance test over the screen.
+            IosLocalModels.modelTest?.let { test ->
+                SystemBackHandler { IosLocalModels.closeModelTest() }
+                val testState by test.state.collectAsState()
+                LocalModelTestScreen(state = testState, onBack = IosLocalModels::closeModelTest)
+            }
+            // Settings ▸ Glasses controls, "What does this button do?" and the walkthrough (Android GLASSES_CONTROLS).
+            if (IosGlassesGuide.isOpen) {
+                SystemBackHandler { IosGlassesGuide.close() }
+                GlassesControlsGuideScreen(
+                    media = IosGlassesGuide.media,
+                    loading = IosGlassesGuide.loading,
+                    inTour = IosGlassesGuide.inTour,
+                    tourIndex = IosGlassesGuide.tourIndex,
+                    speakingId = IosGlassesGuide.speakingId,
+                    onTourIndex = IosGlassesGuide::showTourStep,
+                    onRead = IosGlassesGuide::toggleSpeech,
+                    onSeeAll = IosGlassesGuide::seeAll,
+                    onBack = IosGlassesGuide::close,
+                    systemReducedMotion = IosGlassesGuide.systemReducedMotion,
+                    loop = { video, still, play, modifier -> IosGuideLoop(video, still, play, modifier) },
+                )
+            }
             // Android 2.6.0: "no local model downloaded" (download / Gemini Live / later), else the Live voice tip, once.
             IosLiveVoiceTip.Dialog(
-                otherDialogShown = IosLocalModels.isOpen || onboarding.screen is OnboardingScreen.VisionOffer,
+                otherDialogShown = IosLocalModels.isOpen || IosGlassesGuide.isOpen || AppDialogs.isShowing ||
+                    onboarding.screen is OnboardingScreen.VisionOffer,
                 startGeminiLive = { controller.startGeminiLive() },
             )
+            // Android 2.6.1 FreeCloudOffer: download a model or start the trial (with the day's first free cloud question
+            // and at the daily limit).
+            IosFreeCloudOffer.Dialog(
+                otherDialogShown = IosLocalModels.isOpen || IosFreeCloudOffer.subscriptionOpen || IosLiveVoiceTip.isShowing ||
+                    IosGlassesGuide.isOpen || AppDialogs.isShowing || onboarding.screen is OnboardingScreen.VisionOffer,
+            )
+            // The offer's trial choice: Settings ▸ Subscription over the app (Android opens the Pro screen).
+            if (IosFreeCloudOffer.subscriptionOpen) {
+                IosProSubscriptionDestination(
+                    onBack = IosFreeCloudOffer::closeSubscription,
+                    onStartGeminiLive = { controller.startGeminiLive() },
+                )
+            }
             // Settings ▸ Voice profile ▸ Enroll: the enrollment screen over the app.
             if (IosVoiceEnrollment.isOpen) {
                 IosVoiceEnrollmentScreen(
@@ -215,6 +259,9 @@ private fun IosCyanBridgeApp(
             if (onboarding.screen is OnboardingScreen.VisionOffer) {
                 IosOnboardingFlow(onboarding, controller, onPurposeAnswered = { appearanceSettings = appearanceStore.load() })
             }
+            // Material 3 dialogs and notices asked for by Settings, Chats and the platform code (Android:
+            // ExpressiveDialogs and Toasts), over everything else.
+            AppDialogHost()
         }
     }
     }

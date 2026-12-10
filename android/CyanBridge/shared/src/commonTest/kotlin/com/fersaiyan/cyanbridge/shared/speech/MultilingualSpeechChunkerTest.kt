@@ -1,23 +1,26 @@
-package com.fersaiyan.cyanbridge.localmodels.tts
+package com.fersaiyan.cyanbridge.shared.speech
 
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Test
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
+/**
+ * Android's MultilingualSpeechChunkerTest (app/src/test, before the chunker moved to commonMain), ported to kotlin.test:
+ * the same inputs and assertions; the timers run on the test's virtual clock instead of Dispatchers.Default.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
 class MultilingualSpeechChunkerTest {
 
     private val producedChunks = mutableListOf<String>()
-    private lateinit var chunker: MultilingualSpeechChunker
 
-    @Before
-    fun setUp() {
-        producedChunks.clear()
-        val config = SpeechChunkingConfig(
+    /** The Android test's setUp chunker, on [scope]. */
+    private fun chunker(scope: CoroutineScope) = MultilingualSpeechChunker(
+        config = SpeechChunkingConfig(
             firstChunkMinCodePoints = 5,
             normalChunkMinCodePoints = 5,
             firstChunkPreferredMaxCodePoints = 30,
@@ -26,17 +29,16 @@ class MultilingualSpeechChunkerTest {
             candidateBoundaryDelayMs = 0L,
             firstChunkIdleFlushMs = 50L,
             normalChunkIdleFlushMs = 50L,
-        )
-        chunker = MultilingualSpeechChunker(
-            config = config,
-            scope = CoroutineScope(Dispatchers.Default),
-            onChunkReady = { _, chunk -> producedChunks.add(chunk) },
-        )
-        chunker.startSession(1L)
-    }
+        ),
+        scope = scope,
+        onChunkReady = { _, chunk -> producedChunks.add(chunk) },
+    ).also { it.startSession(1L) }
+
+    private fun TestScope.chunker() = chunker(backgroundScope)
 
     @Test
-    fun testAbbreviationsAndSentencesInEachLanguageKeepAllText() = runBlocking {
+    fun testAbbreviationsAndSentencesInEachLanguageKeepAllText() = runTest {
+        val chunker = chunker()
         listOf(
             "Dr. Smith is here. He is waiting." to listOf("Dr. Smith", "Smith is here"),
             "O Dr. Silva chegou. Ele está esperando. Há uma porta à frente." to listOf("Dr. Silva", "esperando"),
@@ -51,22 +53,24 @@ class MultilingualSpeechChunkerTest {
             chunker.finish()
 
             val fullSpoken = producedChunks.joinToString(" ")
-            expected.forEach { assertTrue("'$it' kept in: $fullSpoken", fullSpoken.contains(it)) }
+            expected.forEach { assertTrue(fullSpoken.contains(it), "'$it' kept in: $fullSpoken") }
         }
     }
 
     @Test
-    fun testDecimalAndVersionSplits() = runBlocking {
+    fun testDecimalAndVersionSplits() = runTest {
+        val chunker = chunker()
         chunker.append("The value is 3.14 meters. Use version 2.1.0.")
         chunker.finish()
 
         val fullSpoken = producedChunks.joinToString(" ")
-        assertTrue("Decimal 3.14 preserved", fullSpoken.contains("3.14"))
-        assertTrue("Version 2.1.0 preserved", fullSpoken.contains("2.1.0"))
+        assertTrue(fullSpoken.contains("3.14"), "Decimal 3.14 preserved")
+        assertTrue(fullSpoken.contains("2.1.0"), "Version 2.1.0 preserved")
     }
 
     @Test
-    fun testShortValidAnswers() = runBlocking {
+    fun testShortValidAnswers() = runTest {
+        val chunker = chunker()
         chunker.append("Yes.")
         chunker.finish()
         assertEquals(1, producedChunks.size)
@@ -80,15 +84,16 @@ class MultilingualSpeechChunkerTest {
     }
 
     @Test
-    fun testFirstStableClauseFlushesAtCommaBeforeGenerationFinishes() {
+    fun testFirstStableClauseFlushesAtCommaBeforeGenerationFinishes() = runTest {
+        val chunker = chunker()
         chunker.append("A person is ahead, standing by the doorway")
 
-        assertTrue("First clause should be available immediately", producedChunks.isNotEmpty())
+        assertTrue(producedChunks.isNotEmpty(), "First clause should be available immediately")
         assertEquals("A person is ahead,", producedChunks.first())
     }
 
     @Test
-    fun testTerminalPeriodConfirmsBeforeIdleTimeout() = runBlocking {
+    fun testTerminalPeriodConfirmsBeforeIdleTimeout() = runTest {
         val fastChunks = mutableListOf<String>()
         val fastChunker = MultilingualSpeechChunker(
             config = SpeechChunkingConfig(
@@ -98,7 +103,7 @@ class MultilingualSpeechChunkerTest {
                 firstChunkIdleFlushMs = 1_000L,
                 normalChunkIdleFlushMs = 1_000L,
             ),
-            scope = CoroutineScope(Dispatchers.Default),
+            scope = backgroundScope,
             onChunkReady = { _, chunk -> fastChunks.add(chunk) },
         )
         fastChunker.startSession(90L)
@@ -110,8 +115,22 @@ class MultilingualSpeechChunkerTest {
         fastChunker.reset()
     }
 
+    /** The Android default (100 ms): a final "." is spoken after the confirmation delay, long before the idle flush. */
     @Test
-    fun testChineseStreamingNoWhitespace() = runBlocking {
+    fun aFinalPeriodIsConfirmedAfterTheDefaultCandidateDelay() = runTest {
+        val chunks = mutableListOf<String>()
+        val chunker = MultilingualSpeechChunker(scope = backgroundScope) { _, chunk -> chunks += chunk }
+        chunker.startSession(1L)
+        chunker.append("The door is ahead.")
+        delay(99L)
+        assertTrue(chunks.isEmpty(), chunks.toString())
+        delay(2L)
+        assertEquals(listOf("The door is ahead."), chunks)
+    }
+
+    @Test
+    fun testChineseStreamingNoWhitespace() = runTest {
+        val chunker = chunker()
         chunker.append("前")
         chunker.append("方有")
         chunker.append("一扇门")
@@ -122,12 +141,13 @@ class MultilingualSpeechChunkerTest {
         chunker.finish()
 
         val combined = producedChunks.joinToString("")
-        assertTrue("Chinese text assembled cleanly", combined.contains("前方有一扇门。"))
-        assertTrue("Second sentence assembled cleanly", combined.contains("请向左移动。"))
+        assertTrue(combined.contains("前方有一扇门。"), "Chinese text assembled cleanly")
+        assertTrue(combined.contains("请向左移动。"), "Second sentence assembled cleanly")
     }
 
     @Test
-    fun testAwkwardDecimalStreamFragments() = runBlocking {
+    fun testAwkwardDecimalStreamFragments() = runTest {
+        val chunker = chunker()
         chunker.append("3")
         chunker.append(".")
         chunker.append("14")
@@ -136,11 +156,12 @@ class MultilingualSpeechChunkerTest {
         chunker.finish()
 
         val combined = producedChunks.joinToString(" ")
-        assertTrue("Decimal fragmented chunks combined without wrong split", combined.contains("3.14 meters."))
+        assertTrue(combined.contains("3.14 meters."), "Decimal fragmented chunks combined without wrong split")
     }
 
     @Test
-    fun testAccumulatedCallbacksDoNotDuplicateSpeech() {
+    fun testAccumulatedCallbacksDoNotDuplicateSpeech() = runTest {
+        val chunker = chunker()
         chunker.append("There")
         chunker.append("There is")
         chunker.append("There is a door.")
@@ -150,7 +171,8 @@ class MultilingualSpeechChunkerTest {
     }
 
     @Test
-    fun testUrlsAcronymsFilesAndNumberedListsRemainIntact() {
+    fun testUrlsAcronymsFilesAndNumberedListsRemainIntact() = runTest {
+        val chunker = chunker()
         chunker.append("Visit example.com. Read U.S. policy. Open model.bin. 1. First item.")
         chunker.finish()
 
@@ -162,7 +184,7 @@ class MultilingualSpeechChunkerTest {
     }
 
     @Test
-    fun testSurrogatePairsRemainWholeWhenForcedToSplit() {
+    fun testSurrogatePairsRemainWholeWhenForcedToSplit() = runTest {
         val chunks = mutableListOf<String>()
         val smallChunker = MultilingualSpeechChunker(
             config = SpeechChunkingConfig(
@@ -172,6 +194,7 @@ class MultilingualSpeechChunkerTest {
                 preferredChunkMaxCodePoints = 4,
                 hardChunkMaxCodePoints = 5,
             ),
+            scope = backgroundScope,
             onChunkReady = { _, chunk -> chunks.add(chunk) },
         )
         smallChunker.startSession(1L)
@@ -183,12 +206,13 @@ class MultilingualSpeechChunkerTest {
     }
 
     @Test
-    fun testClosingPunctuationQuotesAndParens() = runBlocking {
+    fun testClosingPunctuationQuotesAndParens() = runTest {
+        val chunker = chunker()
         chunker.append("He said, \"Look out!\" And then he left.")
         chunker.finish()
 
         val combined = producedChunks.joinToString(" ")
-        assertTrue("Quotes after exclamation mark preserved", combined.contains("\"Look out!\""))
+        assertTrue(combined.contains("\"Look out!\""), "Quotes after exclamation mark preserved")
     }
 
     @Test
@@ -196,13 +220,40 @@ class MultilingualSpeechChunkerTest {
         val markdown = "**Warning:** Please visit https://example.com for details.\n- Item 1\n- Item 2"
         val normalized = StreamingTextNormalizer.normalizeForSpeech(markdown, "en")
 
-        assertTrue("Markdown bold stripped", !normalized.contains("**"))
-        assertTrue("Bullet markers stripped", !normalized.contains("- "))
-        assertTrue("URL transformed for speech", normalized.contains("a link is included"))
+        assertTrue(!normalized.contains("**"), "Markdown bold stripped")
+        assertTrue(!normalized.contains("- "), "Bullet markers stripped")
+        assertTrue(normalized.contains("a link is included"), "URL transformed for speech")
     }
 
     @Test
-    fun testSessionIdCancellationProtection() = runBlocking {
+    fun theNormalizerSpeaksCodeEmailsAndListsInTheAppLanguage() {
+        val text = "## Passos\n1. Abra `config.txt`\n2. Escreva para ana@example.com\n```\nval x = 1\n```\nPronto!!"
+        assertEquals(
+            "Passos Abra config.txt Escreva para endereço de e-mail incluído [bloco de código no ecrã] Pronto!",
+            StreamingTextNormalizer.normalizeForSpeech(text, "pt-BR"),
+        )
+        // Android's Locale.forLanguageTag: "pt_BR" is not a language tag, so the texts are English.
+        assertEquals("Visit a link is included", StreamingTextNormalizer.normalizeForSpeech("Visit www.example.com", "pt_BR"))
+        assertEquals("<think>", StreamingTextNormalizer.normalizeForSpeech("<THINK>hidden</think><think>", "en"))
+    }
+
+    @Test
+    fun speechLanguageMatchesJavaLocaleForLanguageTag() {
+        assertEquals("pt", speechLanguage("pt-BR"))
+        assertEquals("pt", speechLanguage("PT"))
+        assertEquals("zh", speechLanguage("zh-Hans-CN"))
+        assertEquals("", speechLanguage("pt_BR"))
+        assertEquals("", speechLanguage("und"))
+        assertEquals("", speechLanguage("x-foo"))
+        assertEquals("", speechLanguage(""))
+        assertEquals("", speechLanguage(null))
+        assertEquals("he", speechLanguage("iw"))
+        assertEquals("", speechLanguage("ab1"))
+    }
+
+    @Test
+    fun testSessionIdCancellationProtection() = runTest {
+        val chunker = chunker()
         chunker.startSession(10L)
         chunker.append("Session 10 text.", 10L)
 
@@ -213,7 +264,7 @@ class MultilingualSpeechChunkerTest {
         chunker.finish(11L)
 
         val fullSpoken = producedChunks.joinToString(" ")
-        assertTrue("Stale session 10 text rejected", !fullSpoken.contains("Session 11 text."))
-        assertTrue("Session 11 text accepted", fullSpoken.contains("Session 11 valid text."))
+        assertTrue(!fullSpoken.contains("Session 11 text."), "Stale session 10 text rejected")
+        assertTrue(fullSpoken.contains("Session 11 valid text."), "Session 11 text accepted")
     }
 }

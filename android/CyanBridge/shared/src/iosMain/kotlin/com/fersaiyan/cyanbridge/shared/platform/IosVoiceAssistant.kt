@@ -1,10 +1,15 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantSpeechStream
+import com.fersaiyan.cyanbridge.ai.speaker.SpeakerCheck
+import com.fersaiyan.cyanbridge.ai.speaker.StreamingSpeakerScorer
+import com.fersaiyan.cyanbridge.shared.assistant.EarlyStartListener
 import com.fersaiyan.cyanbridge.shared.assistant.HeardQuestion
-import com.fersaiyan.cyanbridge.shared.voiceprofile.IosVoiceProfile
+import com.fersaiyan.cyanbridge.shared.assistant.SpokenLatencyFeatures
 import com.fersaiyan.cyanbridge.shared.audio.QuestionEndpoint
-import com.fersaiyan.cyanbridge.shared.speech.StreamingSpeechChunker
+import com.fersaiyan.cyanbridge.shared.speech.MultilingualSpeechChunker
+import com.fersaiyan.cyanbridge.shared.speech.StreamingTextNormalizer
+import com.fersaiyan.cyanbridge.shared.voiceprofile.IosVoiceProfile
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ObjCObjectVar
@@ -17,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -43,7 +49,6 @@ import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
 import platform.Foundation.localeIdentifier
-import platform.Foundation.preferredLanguages
 import platform.Speech.SFSpeechAudioBufferRecognitionRequest
 import platform.Speech.SFSpeechRecognitionTask
 import platform.Speech.SFSpeechRecognizer
@@ -57,7 +62,8 @@ import kotlin.math.sqrt
 /**
  * Spoken questions from the glasses (Android: captureOptionalImageQuestionFromBluetoothMic and QuestionMicrophone).
  * The question's session prefers the glasses' HFP microphone; as soon as that input is up the microphone listens and
- * a short tone marks it ([LISTENING_TONE]; the spoken "Pergunte." when false). One capture serves both paths: [ask]
+ * the beep and the spoken "Pergunte."/"Ask." open it like Android ([SPOKEN_QUESTION_CUE]; a follow-up gets the beep
+ * and "Anything else?", [questionCueFor]). One capture serves both paths: [ask]
  * feeds it live to SFSpeech (the transcript path), [record] keeps it as 16 kHz PCM for a model that hears audio. Both
  * end like Android's question recorder ([QuestionEndpoint] on the audio energy); [ask] also ends
  * [COMPLETE_SILENCE_MS] after the last recognized words. Each capture logs one diagnostics line (session and route,
@@ -96,7 +102,26 @@ object IosVoiceQuestion {
      * "Pergunte." (about 1.5 s more, during which nothing was heard). False restores the spoken cue before listening.
      */
     internal const val LISTENING_TONE = true
+    /**
+     * Android parity (owner, 2026-12-08): a question opens with the beep, then the spoken "Pergunte."/"Ask."
+     * ([IosChatPlatform.questionCue], in the app language), then the microphone, like Android's QuestionMicrophone;
+     * a follow-up with the beep and "Anything else?" (Android's followUpCue). A voice-command setup answer (its prompt
+     * was already spoken) keeps only the tone. False: only the tone when listening starts (iOS until 2.6.0).
+     */
+    internal const val SPOKEN_QUESTION_CUE = true
+
+    /**
+     * What is said after the beep before listening (Android QuestionMicrophone): "Pergunte." for a question, "Mais
+     * alguma coisa?" for a follow-up, nothing for a voice-command setup answer (its prompt was just spoken).
+     */
+    internal fun questionCueFor(followUp: Boolean, dialogue: Boolean = false): String? = when {
+        !SPOKEN_QUESTION_CUE || dialogue -> null
+        followUp -> IosSpokenTexts(platformLanguageTag()).followUpCue
+        else -> IosChatPlatform.questionCue()
+    }
     private const val TONE_MS = 120
+    /** Android waits 300 ms after starting its 240 ms beep before the cue; the same gap after our 120 ms tone. */
+    private const val TONE_TO_CUE_MS = 180L
     private const val TONE_VOLUME = 0.6f
     /** The tone and its echo in the glasses' microphone are kept out of the question (and its endpointing). */
     private const val TONE_SKIP_MS = TONE_MS + 200L
@@ -144,7 +169,8 @@ object IosVoiceQuestion {
             PlatformLogger.w(TAG, "Speech recognition or microphone permission missing")
             return HeardQuestion.Silence
         }
-        val language = (NSLocale.preferredLanguages.firstOrNull() as? String) ?: "en-US"
+        // The app language, as Android's on-device transcriber (QuestionMicrophone languageTag).
+        val language = platformLanguageTag()
         val recognizer = SFSpeechRecognizer(locale = NSLocale(localeIdentifier = language))
         if (!recognizer.isAvailable()) {
             PlatformLogger.w(TAG, "Speech recognition unavailable for $language")
@@ -157,9 +183,11 @@ object IosVoiceQuestion {
         val checkFirst = filter && !(recognizer.supportsOnDeviceRecognition && !onDeviceRecognitionUnavailable)
         // A wake photo with the screen off closed the stream "Hey Cyan" opened: open a new one.
         val freshStream = followUp || dialogue || IosQuestionPhotoPrefetch.takeStreamReleased()
-        val cueEndedAt = openQuestionMicrophone()
+        val cue = questionCueFor(followUp, dialogue)
+        val spokenCue = cue != null
+        val cueEndedAt = openQuestionMicrophone(cue)
             ?: return microphoneUnavailableInBackground("record session", recognizer, freshStream, filter, flow)
-        val attempts = captureQuestion(initialTimeoutMs, maxQuestionMs, recognizer.takeUnless { checkFirst }, cueEndedAt)
+        val attempts = captureQuestion(initialTimeoutMs, maxQuestionMs, recognizer.takeUnless { checkFirst }, cueEndedAt, spokenCue)
         if (attempts.refusedInBackground) {
             return microphoneUnavailableInBackground("audio engine input", recognizer, freshStream, filter, flow)
         }
@@ -183,10 +211,11 @@ object IosVoiceQuestion {
 
     /**
      * The question's audio session (Play-and-record preferring the glasses' HFP microphone) and the route switch,
-     * shared by [ask] and [record]; with [LISTENING_TONE] off also the spoken cue. Returns when the cue ended (the
-     * tone plays when the capture starts), or null when iOS refused the record session in the background.
+     * shared by [ask] and [record]; with a [cue] also the beep and that spoken cue ([questionCueFor]). Returns
+     * when the cue ended (without it the tone plays when the capture starts), or null when iOS refused the record
+     * session in the background.
      */
-    private suspend fun openQuestionMicrophone(): Long? {
+    private suspend fun openQuestionMicrophone(cue: String?): Long? {
         val source = IosChatPlatform.configureRecordingSession()
         if (IosBackgroundExecution.isInBackground) {
             PlatformLogger.i(
@@ -198,7 +227,12 @@ object IosVoiceQuestion {
             if (!IosChatPlatform.isSessionActive) return null
         }
         if (source != "iPhone microphone") IosChatPlatform.awaitBluetoothInput()
-        if (!LISTENING_TONE) IosChatPlatform.speak(IosChatPlatform.questionCue())
+        if (cue != null) {
+            // Android: the beep, then "Ask." (or "Anything else?") on the same (HFP) route, then listening.
+            if (LISTENING_TONE && playListeningTone()) delay(TONE_MS + TONE_TO_CUE_MS)
+            PlatformLogger.i(TAG, "Question cue: beep + \"$cue\"")
+            IosChatPlatform.speak(cue)
+        }
         return platformElapsedRealtimeMillis()
     }
 
@@ -254,30 +288,67 @@ object IosVoiceQuestion {
      * [ask], then 16 kHz mono PCM16 into a WAV file, ended like Android's question recorder ([QuestionEndpoint]:
      * speech must start within [onsetTimeoutMs], 1.8 s of silence ends it, 120 s is an error). In the background,
      * where iOS refuses the microphone, the returned error is [IosChatPlatform.openAppHint] (the flow speaks it).
+     *
+     * Like Android's QuestionMicrophone, "Answer only my voice" checks the recording before it leaves this method (another
+     * voice: the error is "Not your voice.", nothing is kept). With the latency features ([SpokenLatencyFeatures]) the
+     * check scores the question while it is recorded, and [earlyStart] hears its tentative ends (0.5 s pauses) as WAV
+     * snapshots it owns. [flow] names the check in its log ("voice", or "image" for a photo question).
      */
-    internal suspend fun record(onsetTimeoutMs: Long, followUp: Boolean = false): QuestionRecording {
-        if (followUp) PlatformLogger.i(TAG, "Follow-up recording (the listening tone is the cue)")
+    internal suspend fun record(
+        onsetTimeoutMs: Long,
+        followUp: Boolean = false,
+        earlyStart: EarlyStartListener? = null,
+        flow: String = "voice",
+    ): QuestionRecording {
+        val cue = questionCueFor(followUp)
+        if (followUp) PlatformLogger.i(TAG, "Follow-up recording (beep + \"$cue\")")
+        val spokenCue = cue != null
         if (!IosChatPlatform.requestMicrophonePermission()) {
             PlatformLogger.w(TAG, "Microphone permission missing")
             return QuestionRecording(null, heardSpeech = false, error = IosSpokenTexts(platformLanguageTag()).microphonePermission)
         }
-        val cueEndedAt = openQuestionMicrophone() ?: run {
+        val filter = IosVoiceProfile.filterActive()
+        // Loads the speaker model and template while the user speaks, so the check after it only embeds.
+        if (filter) IosVoiceProfile.prewarm()
+        val latency = SpokenLatencyFeatures.enabled()
+        val tap = RecordingTap(earlyStart.takeIf { latency }, scoreWhileRecording = filter && latency)
+        val cueEndedAt = openQuestionMicrophone(cue) ?: run {
             logBackgroundRefusal("record session", "ending the question")
+            tap.cancel()
             return QuestionRecording(null, heardSpeech = false, error = IosChatPlatform.openAppHint())
         }
-        val attempts = captureQuestion(onsetTimeoutMs, MAX_RECORDING_MS, recognizer = null, cueEndedAt = cueEndedAt)
+        val attempts = try {
+            captureQuestion(onsetTimeoutMs, MAX_RECORDING_MS, recognizer = null, cueEndedAt = cueEndedAt, spokenCue = spokenCue, observer = tap)
+        } catch (failure: Throwable) {
+            tap.cancel()
+            throw failure
+        }
         if (attempts.refusedInBackground) {
             logBackgroundRefusal("audio engine input", "ending the question")
+            tap.cancel()
             return QuestionRecording(null, heardSpeech = false, error = IosChatPlatform.openAppHint())
         }
         val texts = IosSpokenTexts(platformLanguageTag())
-        val result = attempts.capture ?: return QuestionRecording(null, heardSpeech = false, error = texts.microphoneFailed)
-        if (result.limitReached) return QuestionRecording(null, heardSpeech = true, error = texts.questionTooLong, summary = result.summary)
-        if (!result.energySpeech || result.pcm.isEmpty()) return QuestionRecording(null, heardSpeech = false, summary = result.summary)
-        // "Answer only my voice": another voice's recording never reaches the model (the flow speaks the error).
-        if (IosVoiceProfile.filterActive() && !IosVoiceProfile.check(result.pcm, "voice").answer) {
-            PlatformLogger.i(TAG, "Recorded question not answered: \"Answer only my voice\" heard another voice")
-            return QuestionRecording(null, heardSpeech = true, error = IosVoiceProfile.notWearerCue(), summary = result.summary)
+        val result = attempts.capture ?: return QuestionRecording(null, heardSpeech = false, error = texts.microphoneFailed).also { tap.cancel() }
+        if (result.limitReached) {
+            tap.cancel()
+            return QuestionRecording(null, heardSpeech = true, error = texts.questionTooLong, summary = result.summary)
+        }
+        if (!result.energySpeech || result.pcm.isEmpty()) {
+            tap.cancel()
+            return QuestionRecording(null, heardSpeech = false, summary = result.summary)
+        }
+        if (filter) {
+            // Another voice: no model, provider or server hears it (Android processRecordedQuestion).
+            val started = platformElapsedRealtimeMillis()
+            val check = tap.finish(result.pcm, flow) ?: IosVoiceProfile.check(result.pcm, flow)
+            IosQuestionLatency.step("voice check ${if (check.answer) "passed" else "blocked"} (${check.reason}, +${platformElapsedRealtimeMillis() - started} ms)")
+            if (!check.answer) {
+                PlatformLogger.i(TAG, "Question not answered: \"Answer only my voice\" heard another voice ($flow)")
+                return QuestionRecording(null, heardSpeech = true, error = IosVoiceProfile.notWearerCue(), summary = result.summary)
+            }
+        } else {
+            tap.cancel()
         }
         val path = "${NSTemporaryDirectory()}cyanbridge-question-${platformCurrentTimeMillis()}.wav"
         if (!IosMediaPlatform.writeFile(path, QuestionAudio.wav(result.pcm))) {
@@ -306,19 +377,24 @@ object IosVoiceQuestion {
     /**
      * [capture] with its retries: a fresh engine when it did not start (the Bluetooth input can still be settling;
      * in the background iOS refuses it for good), and once per question the other HFP input when the chosen one
-     * delivered digital silence (the tone plays again there).
+     * delivered digital silence (the tone plays again there). After a spoken cue ([spokenCue]) the first capture plays
+     * no tone of its own.
      */
     private suspend fun captureQuestion(
         onsetTimeoutMs: Long,
         maxMs: Long,
         recognizer: SFSpeechRecognizer?,
         cueEndedAt: Long,
+        spokenCue: Boolean = false,
+        /** Sees each attempt's question while it records ([record]: early start, the voice check). */
+        observer: QuestionPcmObserver? = null,
     ): CaptureAttempts {
         var switched = false
         var failures = 0
         while (failures < 3) {
             val probe = !switched && IosChatPlatform.hasOtherGlassesInput()
-            val captured = capture(onsetTimeoutMs, maxMs, recognizer, cueEndedAt, probeDeadInput = probe)
+            val toneAtStart = LISTENING_TONE && (!spokenCue || switched)
+            val captured = capture(onsetTimeoutMs, maxMs, recognizer, cueEndedAt, probeDeadInput = probe, toneAtStart = toneAtStart, observer = observer)
             if (captured == null) {
                 failures++
                 PlatformLogger.w(TAG, "Microphone did not start (attempt $failures, ${IosBackgroundExecution.stateName})")
@@ -374,6 +450,9 @@ object IosVoiceQuestion {
         recognizer: SFSpeechRecognizer?,
         cueEndedAt: Long,
         probeDeadInput: Boolean,
+        /** The listening tone marks the microphone ([LISTENING_TONE]); false after the spoken cue. */
+        toneAtStart: Boolean = LISTENING_TONE,
+        observer: QuestionPcmObserver? = null,
     ): Capture? {
         val engine = AVAudioEngine()
         val input = engine.inputNode
@@ -388,7 +467,7 @@ object IosVoiceQuestion {
             )
             return null
         }
-        val skipMs = if (LISTENING_TONE) TONE_SKIP_MS else SPOKEN_CUE_SKIP_MS
+        val skipMs = if (toneAtStart) TONE_SKIP_MS else SPOKEN_CUE_SKIP_MS
         val skipFrames = (format.sampleRate * skipMs / 1000.0).toLong()
         val request = recognizer?.let { r ->
             SFSpeechAudioBufferRecognitionRequest().also {
@@ -432,7 +511,7 @@ object IosVoiceQuestion {
                 "${format.channelCount} ch, ${describeSession()}, recognizer ${describeRecognizer(recognizer, request)}",
         )
         IosQuestionLatency.step("microphone open (${IosChatPlatform.currentInputName() ?: "?"})")
-        val tone = LISTENING_TONE && playListeningTone()
+        val tone = toneAtStart && playListeningTone()
         val observers = observeAudioChanges(engine, startedAt)
 
         // Recognizer results arrive on its queue (the main queue), where this coroutine runs too.
@@ -465,7 +544,8 @@ object IosVoiceQuestion {
             null
         }
 
-        val recorder = QuestionPcmRecorder(format.sampleRate.toInt(), onsetTimeoutMs, VOICED_RMS, skipMs)
+        observer?.onCaptureStarted()
+        val recorder = QuestionPcmRecorder(format.sampleRate.toInt(), onsetTimeoutMs, VOICED_RMS, skipMs, observer)
         // Levels of the tone / cue window (its echo shows the input is live) and of the question after it.
         val cueLevels = Levels()
         val levels = Levels()
@@ -708,18 +788,85 @@ object IosVoiceQuestion {
 }
 
 /**
- * Speaks an LLM reply while it is generated (Android: StreamingSpeechSessionManager): the
- * shared [StreamingSpeechChunker] picks the chunks and AVSpeechSynthesizer queues them.
+ * What [IosVoiceQuestion.record] does while a question records (Android QuestionMicrophone.recordingObserver): tentative
+ * ends go to [earlyStart] as WAV snapshots, and with [scoreWhileRecording] the "Answer only my voice" check scores the
+ * question's windows as they come in ([StreamingSpeakerScorer]). A capture attempt that starts over (another HFP input)
+ * starts the scoring over, so window offsets match the recording that is kept.
+ */
+private class RecordingTap(
+    private val earlyStart: EarlyStartListener?,
+    private val scoreWhileRecording: Boolean,
+) : QuestionPcmObserver {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var scorer: StreamingSpeakerScorer? = null
+
+    override val tentativeSilenceMs: Long? = if (earlyStart != null) SpokenLatencyFeatures.TENTATIVE_SILENCE_MS else null
+
+    override fun onCaptureStarted() {
+        scorer?.cancel()
+        scorer = if (scoreWhileRecording) {
+            runCatching { StreamingSpeakerScorer(IosVoiceProfile.engine, scope, log = { PlatformLogger.i("VoiceProfile", it) }) }.getOrNull()
+        } else {
+            null
+        }
+    }
+
+    override fun onPcm(samples: ShortArray) {
+        scorer?.onPcm(samples)
+    }
+
+    override fun onTentativeEnd(pcm: ShortArray) {
+        val listener = earlyStart ?: return
+        val path = "${NSTemporaryDirectory()}cyanbridge-question-early-${platformCurrentTimeMillis()}-${pcm.size}.wav"
+        if (!IosMediaPlatform.writeFile(path, QuestionAudio.wav(pcm))) {
+            PlatformLogger.w("IosVoiceQuestion", "EARLY_START snapshot not written ($path)")
+            return
+        }
+        PlatformLogger.i("IosVoiceQuestion", "EARLY_START tentative end after ${pcm.size * 1000L / QuestionAudio.SAMPLE_RATE} ms of audio")
+        IosQuestionLatency.step("tentative end (early start)")
+        listener.onTentativeEnd(path)
+    }
+
+    override fun onSpeechResumed() {
+        PlatformLogger.i("IosVoiceQuestion", "EARLY_START speech resumed after a tentative end")
+        earlyStart?.onSpeechResumed()
+    }
+
+    /** The voice check of the kept recording with the windows scored while it recorded; null without scoring. */
+    suspend fun finish(pcm: ShortArray, flow: String): SpeakerCheck? = try {
+        scorer?.finish(pcm, flow)
+    } finally {
+        scope.cancel()
+    }
+
+    fun cancel() {
+        scorer?.cancel()
+        scope.cancel()
+    }
+}
+
+/**
+ * Speaks an LLM reply while it is generated, exactly as Android's StreamingSpeechSessionManager does: the shared
+ * [MultilingualSpeechChunker] (Android's chunker, with its own idle and sentence-end timers) picks the chunks, each
+ * chunk is normalized for speech in the app language ([StreamingTextNormalizer]: code, links, e-mails, lists), and
+ * AVSpeechSynthesizer queues them.
  */
 class IosStreamingSpeech(
     /** Runs once before the first chunk is spoken (e.g. switching the glasses to "speaking"). */
     private val beforeFirstChunk: suspend () -> Unit = {},
+    /** The app language: the chunks' link/code/e-mail placeholders (Android: the session's app language tag). */
+    private val languageTag: String = platformLanguageTag(),
 ) : AssistantSpeechStream {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private var idleJob: Job? = null
     private val pendingChunks = mutableListOf<String>()
     private var gate: Job? = null
-    private val chunker = StreamingSpeechChunker { chunk ->
+    private val chunker = MultilingualSpeechChunker(scope = scope) { _, raw ->
+        // Android SpeechQueueController.enqueueChunk: what the synthesizer says is the normalized chunk.
+        val chunk = StreamingTextNormalizer.normalizeForSpeech(raw, languageTag)
+        if (chunk.isNotBlank()) speakChunk(chunk)
+    }.also { it.startSession(SESSION) }
+
+    private fun speakChunk(chunk: String) {
         // The question's "first spoken chunk" (IosQuestionLatency) is the synthesizer starting this text.
         IosQuestionLatency.answerChunkQueued(chunk)
         // Chunks wait until beforeFirstChunk finished, so glasses state sounds never overlap speech.
@@ -738,32 +885,24 @@ class IosStreamingSpeech(
         }
     }
 
-    /** Appends a token delta from the model. */
-    override fun append(text: String) {
-        chunker.append(text)
-        idleJob?.cancel()
-        idleJob = scope.launch {
-            delay(
-                if (chunker.isFirstChunkPending) StreamingSpeechChunker.FIRST_IDLE_FLUSH_MS
-                else StreamingSpeechChunker.NORMAL_IDLE_FLUSH_MS,
-            )
-            chunker.flushIdle()
-        }
-    }
+    /** Appends a token delta from the model (a cumulative callback is also understood, as on Android). */
+    override fun append(text: String) = chunker.append(text, SESSION)
 
     /** Speaks whatever is left and waits until the glasses finished talking. */
     override suspend fun finish() {
-        idleJob?.cancel()
-        chunker.finish()
+        chunker.finish(SESSION)
         gate?.join()
         IosChatPlatform.awaitSpeechDone()
     }
 
     override fun cancel() {
-        idleJob?.cancel()
+        chunker.reset()
         gate?.cancel()
         pendingChunks.clear()
-        chunker.reset()
         IosChatPlatform.stopSpeaking()
+    }
+
+    private companion object {
+        const val SESSION = 1L
     }
 }

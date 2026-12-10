@@ -73,6 +73,7 @@ the test's intent. The Android test files are unchanged.
 | `ui/chat/ChatThreadScreenTest` | `chat/ChatThreadScreenUiTest` | 2 | Pass | Verbatim (`performTextInput` works on the simulator). |
 | `ui/plugins/PublishPluginScreenTest` | `plugins/PublishPluginScreenUiTest` | 1 | Pass | Verbatim. |
 | `ui/plugins/CommunityPluginsScreenTest` | `plugins/CommunityPluginsScreenUiTest` | 3 | Pass | Verbatim. |
+| none (iOS only) | `plugins/PluginsTabUiTest` | 1 | Pass | The iOS Plugins tab: reachable from the bottom bar, the native plugins iOS runs (no Tasker ones), and a plugin's settings screen opens and closes. |
 | `ui/appearance/AppearanceScreenTest` | `appearance/AppearanceScreenUiTest` | 1 | Pass | Android's `CyanBridgeTheme(settings)` -> `useEnglishUi()` + `CyanBridgeMaterialTheme(settings)`, as the iOS host does. |
 | `ui/glasses/GlassesSyncFlowPickerDialogTest` | `glasses/GlassesSyncFlowPickerDialogUiTest` | 1 | Pass | Verbatim. |
 | `ui/glasses/GlassesDashboardScreenTest` | `glasses/GlassesDashboardScreenUiTest` | 17 | Pass | **iOS difference** in 2 tests: the advanced-controls card is the last `LazyColumn` item, below the 768 dp window, so `keepsCoreGlassesActionsVisibleOutsideAdvancedControls` and `tuneBudsAdvancedShowsOnlyValidatedSharedSections` scroll to it; the wake-word absence check runs while the core controls are composed. The other 15 are verbatim. |

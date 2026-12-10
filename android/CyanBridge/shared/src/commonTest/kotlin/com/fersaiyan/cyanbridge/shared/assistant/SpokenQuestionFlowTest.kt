@@ -265,7 +265,8 @@ class SpokenQuestionFlowTest {
 
         val silent = Fakes(keepsConversation = true)
         with(silent) { flow().run() }
-        assertEquals(listOf("say ${SpokenQuestionFlow.NOT_HEARD}"), silent.log)
+        // The sentence in the platform's language (Android ports and iOS speech pass the app language).
+        assertEquals(listOf("say ${SpokenQuestionTexts.notHeard(com.fersaiyan.cyanbridge.shared.platform.platformLanguageTag())}"), silent.log)
 
         val micError = Fakes(keepsConversation = true).apply { heard += CapturedQuestion(null, false, error = "The microphone is busy") }
         with(micError) { flow().run() }

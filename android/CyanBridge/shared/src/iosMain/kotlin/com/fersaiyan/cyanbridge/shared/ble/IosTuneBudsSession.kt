@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.ble
 
 import com.fersaiyan.cyanbridge.shared.devices.BleDeviceClassifier
+import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsProtocol
 import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsSession
 import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsSessionState
 import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsTransport
@@ -18,6 +19,8 @@ class IosTuneBudsSession(
     private val bleManager: IosBleManager,
     scope: CoroutineScope,
     private val onPhoto: (ByteArray) -> Unit,
+    /** The glasses opened an AI chat on their own: their wake word or AI gesture (Android: TuneBudsManager.wakeWordEvents). */
+    private val onWake: () -> Unit = {},
 ) {
     private val notifyUuid = BleDeviceClassifier.normalizeUuid(NOTIFY_UUID)
 
@@ -42,6 +45,20 @@ class IosTuneBudsSession(
         })
         // Photos from the glasses' own AI button arrive without a request.
         scope.launch { session.aiPhotos.collect(onPhoto) }
+        scope.launch {
+            session.wakeEvents.collect { mode ->
+                PlatformLogger.i(TAG, "TuneBuds wake (AI chat mode $mode)")
+                onWake()
+            }
+        }
+    }
+
+    /** Closes an AI chat the glasses opened (request 0xB0 [00]; Android TuneBudsManager.closeAiChat). */
+    suspend fun closeAiChat() {
+        if (!bleManager.isConnected()) return
+        runCatching {
+            session.sendWithoutResponse(TuneBudsProtocol.CMD_AI_CHAT_STATE, byteArrayOf(TuneBudsProtocol.AI_CHAT_CLOSE.toByte()))
+        }.onFailure { PlatformLogger.w(TAG, "Could not close the TuneBuds AI chat: ${it.message}") }
     }
 
     suspend fun onConnected(): Boolean {

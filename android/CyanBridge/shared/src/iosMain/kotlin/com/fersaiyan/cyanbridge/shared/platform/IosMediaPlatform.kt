@@ -1,5 +1,8 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import platform.UIKit.UIPasteboard
+import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
+import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogAction
 import kotlinx.cinterop.useContents
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -38,16 +41,9 @@ import platform.QuickLook.QLPreviewController
 import platform.QuickLook.QLPreviewControllerDataSourceProtocol
 import platform.QuickLook.QLPreviewItemProtocol
 import platform.UIKit.UIActivityViewController
-import platform.UIKit.UIAlertAction
-import platform.UIKit.UIAlertActionStyleCancel
-import platform.UIKit.UIAlertActionStyleDefault
-import platform.UIKit.UIAlertActionStyleDestructive
-import platform.UIKit.UIAlertController
-import platform.UIKit.UIAlertControllerStyleAlert
 import platform.UIKit.UIApplication
 import platform.UIKit.UIImage
 import platform.UIKit.UIImageJPEGRepresentation
-import platform.UIKit.UIPasteboard
 import platform.UIKit.UIViewController
 import platform.UIKit.popoverPresentationController
 import platform.darwin.NSInteger
@@ -129,46 +125,24 @@ object IosMediaPlatform {
         }
     }
 
-    /** Native confirmation dialog; returns true when the destructive action is chosen. */
+    /** The app's Material 3 confirmation dialog ([AppDialogs]); true when [confirmTitle] is chosen. */
     suspend fun confirm(title: String, message: String, confirmTitle: String, cancelTitle: String): Boolean =
-        suspendCancellableCoroutine { continuation ->
-            val presenter = topViewController()
-            if (presenter == null) {
-                continuation.resume(false)
-                return@suspendCancellableCoroutine
-            }
-            val alert = UIAlertController.alertControllerWithTitle(title, message, UIAlertControllerStyleAlert)
-            alert.addAction(
-                UIAlertAction.actionWithTitle(cancelTitle, UIAlertActionStyleCancel) { _ ->
-                    if (continuation.isActive) continuation.resume(false)
-                },
-            )
-            alert.addAction(
-                UIAlertAction.actionWithTitle(confirmTitle, UIAlertActionStyleDestructive) { _ ->
-                    if (continuation.isActive) continuation.resume(true)
-                },
-            )
-            presenter.presentViewController(alert, animated = true, completion = null)
-        }
+        AppDialogs.confirm(title = title, message = message, confirmLabel = confirmTitle, cancelLabel = cancelTitle)
 
-    /** Main-thread scope for alerts that first load their button titles in the app language. */
+    /** Main-thread scope for dialogs that first load their button titles in the app language. */
     private val alertScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /** Shows a message with a button that copies [copyValue] (for example a hotspot password). */
     fun showCopyAlert(title: String, message: String, copyTitle: String, copyValue: String) {
-        alertScope.launch { presentCopyAlert(title, message, copyTitle, copyValue, getString(Res.string.i18n_ios_media_ok)) }
-    }
-
-    private fun presentCopyAlert(title: String, message: String, copyTitle: String, copyValue: String, okTitle: String) {
-        val presenter = topViewController() ?: return
-        val alert = UIAlertController.alertControllerWithTitle(title, message, UIAlertControllerStyleAlert)
-        alert.addAction(UIAlertAction.actionWithTitle(okTitle, UIAlertActionStyleCancel, handler = null))
-        alert.addAction(
-            UIAlertAction.actionWithTitle(copyTitle, UIAlertActionStyleDefault) { _ ->
-                UIPasteboard.generalPasteboard.string = copyValue
-            },
-        )
-        presenter.presentViewController(alert, animated = true, completion = null)
+        alertScope.launch {
+            val ok = getString(Res.string.i18n_ios_media_ok)
+            AppDialogs.alert(
+                title = title,
+                message = message,
+                confirm = AppDialogAction(copyTitle) { UIPasteboard.generalPasteboard.string = copyValue },
+                dismiss = AppDialogAction(ok),
+            )
+        }
     }
 
     /** "WIDTHxHEIGHT" of an encoded image, for logs. */

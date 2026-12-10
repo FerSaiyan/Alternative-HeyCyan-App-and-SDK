@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogRepository
+import com.fersaiyan.cyanbridge.localmodels.residency.ResidencyEvent
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelReadiness
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelReadinessInputs
 import com.fersaiyan.cyanbridge.shared.localmodels.ModelServicePhase
@@ -66,6 +67,9 @@ internal object IosLocalModelReadiness {
     /** A model is installed: the "no local model" dialog may show again if every model is deleted later (Android). */
     fun modelInstalled() {
         AppPrefs.Main.noLocalModelDialogShown.set(false)
+        // iOS has no preparation step: an installed model is prepared, so Keep AI ready loads and primes it now when
+        // glasses are connected or the app is in front (Android: ResidencyEvent.PreparationFinished).
+        IosModelResidency.post(ResidencyEvent.PreparationFinished)
     }
 
     /**

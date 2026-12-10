@@ -996,7 +996,9 @@ private fun GlassesAssistantControls(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         SectionTitle(stringResource(Res.string.dashboard_ai_assistant), accented = true)
-        ConnectedChoiceRow {
+        // The phone-assistant hand-off goes through Tasker: without it (iOS) questions always use the custom AI
+        // provider, so there is nothing to choose.
+        if (platformSupportsTasker) ConnectedChoiceRow {
             AssistantModeChip(
                 label = stringResource(Res.string.dashboard_phone_assistant),
                 mode = GlassesAssistantMode.PHONE_ASSISTANT,

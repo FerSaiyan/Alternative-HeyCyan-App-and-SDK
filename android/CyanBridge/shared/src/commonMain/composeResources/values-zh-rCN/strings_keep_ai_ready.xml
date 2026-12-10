@@ -2,4 +2,6 @@
 <resources>
     <string name="settings_keep_ai_ready">眼镜连接时让 AI 保持就绪</string>
     <string name="settings_keep_ai_ready_desc">眼镜连接时保持本地模型已加载并显示通知，让回答更快开始。会占用更多内存。</string>
+    <!-- iOS: no notification goes with it (Android keeps a connected-device service with one). -->
+    <string name="settings_keep_ai_ready_desc_no_notification">眼镜连接时保持本地模型已加载，让回答更快开始。会占用更多内存。</string>
 </resources>

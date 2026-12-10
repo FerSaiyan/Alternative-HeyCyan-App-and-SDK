@@ -83,6 +83,9 @@ internal class IosDashboardHost(
         pluginsRuntime.runShortcut(action)
     }
 
+    /** "What does this button do?" (Android DashboardController.openControlsGuide). */
+    override fun openControlsGuide() = IosGlassesGuide.open(tour = false)
+
     override fun selectAssistantMode(mode: GlassesAssistantMode) {
         AgentPrefs.LocalAgent.glassesAssistantMode.set(mode.name)
         updateDashboard { it.copy(assistantMode = mode) }

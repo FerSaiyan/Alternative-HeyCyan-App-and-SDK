@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
+import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogAction
 import com.fersaiyan.cyanbridge.shared.settings.LocalizedPromptDefaults
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -9,6 +11,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogEntry
+import com.fersaiyan.cyanbridge.localmodels.device.LocalBackendRamDefault
+import com.fersaiyan.cyanbridge.localmodels.session.LocalModelLoadAnnouncer
 import com.fersaiyan.cyanbridge.shared.ai.ChatMessage
 import com.fersaiyan.cyanbridge.shared.ai.RelayChatAiService
 import com.fersaiyan.cyanbridge.shared.ai.RelayImageAiService
@@ -29,6 +33,13 @@ import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelsConfigureUiState
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelsSection
 import com.fersaiyan.cyanbridge.shared.localmodels.RemoteInferenceUiState
 import com.fersaiyan.cyanbridge.shared.localmodels.withDraftEdit
+import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelBaseline
+import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelTestRunner
+import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelTestTarget
+import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelTestViewModel
+import com.fersaiyan.cyanbridge.localmodels.benchmark.LocalModelBenchmarkProgress
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.cancel
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -56,6 +67,7 @@ import platform.Foundation.NSNumber
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
+import platform.Foundation.NSURLErrorCancelled
 import platform.Foundation.NSURLIsExcludedFromBackupKey
 import platform.Foundation.NSURLSession
 import platform.Foundation.NSURLSessionDownloadTask
@@ -65,11 +77,6 @@ import platform.Foundation.NSOperationQueue
 import platform.Foundation.setValue
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.downloadTaskWithRequest
-import platform.UIKit.UIAlertAction
-import platform.UIKit.UIAlertActionStyleCancel
-import platform.UIKit.UIAlertActionStyleDestructive
-import platform.UIKit.UIAlertController
-import platform.UIKit.UIAlertControllerStyleAlert
 import platform.UIKit.UIApplicationDidEnterBackgroundNotification
 import platform.UIKit.UIDevice
 import platform.UIKit.UIDocumentPickerDelegateProtocol
@@ -169,8 +176,19 @@ object IosLocalModels {
     private val selectedName: String?
         get() = preferences.getString(KEY_SELECTED, "").takeIf { it.isNotBlank() && it in installedFiles() }
 
+    /**
+     * The processor models run on: the user's pick (Settings ▸ Local ▸ Advanced, stored only when chosen), else the
+     * shared RAM rule ([LocalBackendRamDefault], Android LocalBackendDefaults): the CPU below the 8 GB tier, the GPU from
+     * it. A CPU model also answers with the iPhone locked, where iOS refuses GPU (Metal) work.
+     */
     private val useGpu: Boolean
-        get() = (benchUseGpu ?: preferences.getBoolean(KEY_USE_GPU, true)) && bridge?.gpuAvailable() == true
+        get() = (benchUseGpu ?: preferences.getBoolean(KEY_USE_GPU, gpuByDefault)) && bridge?.gpuAvailable() == true
+
+    /** No backend picked: the GPU from the 8 GB tier ([IosDeviceCapability.ramGb], the simulator counts as 8 GB). */
+    internal val gpuByDefault: Boolean get() = LocalBackendRamDefault.gpuByDefault(IosDeviceCapability.ramGb)
+
+    /** The loaded (or, before a load, the chosen) model runs on the GPU. */
+    internal val runsOnGpu: Boolean get() = if (loadedPath != null) bridge?.loadedModelOnGpu() ?: loadedOnGpu else useGpu
 
     /** `-pipelineBench -forceGpu` / `-forceCpu` ([IosPromptCacheBench]) override the saved backend; null: the setting. */
     internal var benchUseGpu: Boolean? = null
@@ -200,6 +218,14 @@ object IosLocalModels {
 
     /** True when chats should run on the selected on-device model. */
     val isActive: Boolean get() = bridge != null && selectedName != null
+
+    /** Installed models as (file name, label), for the chat's "Change local model" (Android: listInstalled). */
+    internal fun installedModelChoices(): List<Pair<String, String>> = installedFiles().map { name ->
+        name to (IosModelCatalog.curated.firstOrNull { it.expectedFilename == name }?.displayName ?: name)
+    }
+
+    /** File name of the selected installed model, or null. */
+    internal val selectedModelFile: String? get() = selectedName
 
     // ── Readiness (Android LocalModelReadinessMonitor, IosLocalModelReadiness) ──
 
@@ -405,7 +431,9 @@ object IosLocalModels {
      * - a CPU model (Settings ▸ Local ▸ CPU) runs on the iPhone as usual;
      * - a GPU run that is in flight when the app leaves the foreground is stopped at once and
      *   the relay answers instead, so a turn never waits on the GPU;
-     * - an on-device failure in the background also falls back to the relay.
+     * - a GPU model's failure in the background also falls back to the relay. A CPU model's failure is reported like
+     *   in the foreground: the relay stands in only for the GPU, which iOS refuses there (Android 2.6.1: CPU questions
+     *   are answered on the phone).
      * Each decision is logged under [IosBackgroundExecution.TAG].
      */
     suspend fun chat(
@@ -435,7 +463,7 @@ object IosLocalModels {
             PlatformLogger.w(BACKGROUND_TAG, "On-device GPU run stopped because the app left the foreground; the relay answers this turn")
             relayFallback(messages, image, onToken)
         } catch (error: Throwable) {
-            if (!IosBackgroundExecution.isInBackground) throw error
+            if (!IosBackgroundExecution.isInBackground || !useGpu) throw error
             PlatformLogger.w(
                 BACKGROUND_TAG,
                 "On-device model failed in the background (${error.message}); the relay answers this turn (${IosBackgroundExecution.describe()})",
@@ -477,7 +505,12 @@ object IosLocalModels {
         val settings = generationSettings
         // Chats with earlier turns run fresh on the Swift side; a first message with a long chat prompt can be cached.
         val cache = cachePlan(systemPrompt, settings, PromptCacheRequest(systemPrompt, hasAudio = false, imageCount = if (imagePath.isEmpty()) 0 else 1))
-        val reply = runtime.awaitGenerate(messagesJson, systemPrompt, settings, imagePath, cache, onToken).getOrThrow()
+        val reply = try {
+            runtime.awaitGenerate(messagesJson, systemPrompt, settings, imagePath, cache, onToken).getOrThrow()
+        } finally {
+            // Earlier chat turns make the Swift side start a fresh conversation, whatever the plan said.
+            afterRequest(if (messages.count { !it.role.equals("system", ignoreCase = true) } > 1) PromptCachePlan.FRESH else cache)
+        }
         logCache(runtime, cache)
         refreshUi()
         stripReasoning(reply).ifBlank { error("The model returned an empty reply") }
@@ -489,6 +522,121 @@ object IosLocalModels {
         if (backgroundGpuBlocked("preload")) return
         runCatching { runMutex.withLock { ensureLoaded() } }
             .onFailure { PlatformLogger.w(TAG, "Preload failed: ${it.message}") }
+    }
+
+    // ── Keep AI ready (IosModelResidency) ──
+
+    /** A model is loaded (the selected one or one loaded before the selection changed). */
+    internal val hasLoadedModel: Boolean get() = loadedPath != null
+
+    /** A load or a generation is running. */
+    internal val isBusy: Boolean get() = runMutex.isLocked
+
+    /** When the last request or load ended (platformElapsedRealtimeMillis); 0 before the first. */
+    internal var lastUseElapsedMs = 0L
+        private set
+
+    /** The system turn the next glasses question starts with is primed ([warmForQuestions]) and still held. */
+    internal var questionsTurnPrimed = false
+        private set
+
+    /** The cache key that turn was primed with. */
+    private var primedKey: String? = null
+
+    /**
+     * The turn the next glasses question starts with ([questionTurnPlan]) is primed and still held; also true when that
+     * request has no system-prompt cache (nothing to prime).
+     */
+    internal fun questionTurnHeld(decisionSystemPrompt: String): Boolean {
+        val plan = questionTurnPlan(decisionSystemPrompt) ?: return false
+        if (plan.second.mode == PromptCacheMode.FRESH) return true
+        return questionsTurnPrimed && primedKey == plan.second.key
+    }
+
+    /**
+     * The system turn the next glasses question starts with, and its cache plan: the spoken decision for a model that
+     * hears audio with the app in front; in the background iOS does not let a question start the microphone, so it is
+     * transcribed and asked with the chat prompt (SpokenQuestionSelection). Null without a loaded model.
+     */
+    private fun questionTurnPlan(decisionSystemPrompt: String): Pair<String, PromptCachePlan>? {
+        val runtime = bridge ?: return null
+        if (loadedPath == null) return null
+        val audio = runtime.loadedModelHearsAudio() && !IosBackgroundExecution.isInBackground
+        val system = if (audio) decisionSystemPrompt else systemPrompt
+        return system to cachePlan(system, generationSettings, PromptCacheRequest(system, hasAudio = audio, imageCount = 0))
+    }
+
+    /**
+     * Keep AI ready: loads the selected model, then primes the system turn the next glasses question uses: the spoken
+     * decision ([decisionSystemPrompt]) for a model that hears audio with the app in front, else the chat prompt the
+     * transcript path sends. A question waiting meanwhile runs before the prime (the lock is fair), as on Android.
+     */
+    internal suspend fun warmForQuestions(decisionSystemPrompt: String) {
+        if (!isActive) return
+        if (backgroundGpuBlocked("preload")) return
+        runMutex.withLock { ensureLoaded() }
+        runMutex.withLock { primeQuestionTurn(decisionSystemPrompt) }
+    }
+
+    /**
+     * The runtime primes a system turn on its own only after a request with a cache plan (a spare after a GPU turn, the
+     * root before a CPU clone), so one short request with that plan does it: one token, its reply dropped.
+     */
+    private suspend fun primeQuestionTurn(decisionSystemPrompt: String) {
+        val runtime = bridge ?: return
+        if (backgroundGpuBlocked("preload")) return
+        val (system, plan) = questionTurnPlan(decisionSystemPrompt) ?: return
+        val audio = system == decisionSystemPrompt
+        val settings = generationSettings
+        if (plan.mode == PromptCacheMode.FRESH) {
+            PlatformLogger.i(TAG, "Nothing to prime for $selectedName (no system-prompt cache for this request)")
+            return
+        }
+        if (questionsTurnPrimed && primedKey == plan.key) return
+        val started = TimeSource.Monotonic.markNow()
+        val primer = buildJsonArray {
+            addJsonObject {
+                put("role", "user")
+                put("content", ".")
+            }
+        }.toString()
+        primedKey = plan.key
+        val primed = runtime.awaitGenerate(primer, system, settings.copy(maxTokens = 1), "", plan) {}
+        afterRequest(plan)
+        primed.getOrElse { failure ->
+            questionsTurnPrimed = false
+            throw failure
+        }
+        logCache(runtime, plan)
+        PlatformLogger.i(
+            TAG,
+            "Primed the ${if (audio) "spoken decision" else "chat"} system turn (${plan.mode}, ${system.length} chars) " +
+                "in ${started.elapsedNow().inWholeMilliseconds} ms",
+        )
+    }
+
+    /**
+     * After every request: whether the primed question turn is still held. The GPU keeps one spare, primed again after
+     * a spoken turn with its key (only in the foreground) and dropped by any other request; the CPU keeps the root of
+     * the last cached key.
+     */
+    private fun afterRequest(plan: PromptCachePlan) {
+        lastUseElapsedMs = platformElapsedRealtimeMillis()
+        val key = primedKey ?: return
+        questionsTurnPrimed = when (plan.mode) {
+            PromptCacheMode.FRESH -> questionsTurnPrimed && !runsOnGpu
+            PromptCacheMode.CLONE_ROOT -> plan.key == key
+            PromptCacheMode.SPARE -> plan.key == key && !IosBackgroundExecution.isInBackground
+        }
+    }
+
+    /** Keep AI ready's unload; false while the model is in use (a question or a chat reply). */
+    internal fun unloadForResidency(): Boolean {
+        if (runMutex.isLocked || loadedPath == null) return false
+        bridge?.unload()
+        forgetLoadedModel()
+        refreshUi()
+        return true
     }
 
     // ── Spoken questions straight to the model (IosSpokenQuestions) ──
@@ -550,10 +698,11 @@ object IosLocalModels {
             val reply = try {
                 coroutineScope {
                     val run = async {
-                        if (audioPath != null) {
-                            runtime.awaitGenerateWithAudio(messagesJson, systemPrompt, settings, imagePath.orEmpty(), imageNote.orEmpty(), audioPath, cache, onToken)
-                        } else {
-                            runtime.awaitGenerate(messagesJson, systemPrompt, settings, imagePath.orEmpty(), cache, onToken)
+                        // The primed question turn: still held after this request? (Keep AI ready)
+                        try {
+                            runRequest(runtime, messagesJson, systemPrompt, settings, imagePath, imageNote, audioPath, cache, onToken)
+                        } finally {
+                            afterRequest(cache)
                         }
                     }
                     if (useGpu) {
@@ -577,6 +726,23 @@ object IosLocalModels {
             stripReasoning(reply)
         }
     }
+
+    private suspend fun runRequest(
+        runtime: LocalModelBridge,
+        messagesJson: String,
+        systemPrompt: String,
+        settings: LocalGenerationSettings,
+        imagePath: String?,
+        imageNote: String?,
+        audioPath: String?,
+        cache: PromptCachePlan,
+        onToken: (String) -> Unit,
+    ): Result<String> =
+        if (audioPath != null) {
+            runtime.awaitGenerateWithAudio(messagesJson, systemPrompt, settings, imagePath.orEmpty(), imageNote.orEmpty(), audioPath, cache, onToken)
+        } else {
+            runtime.awaitGenerate(messagesJson, systemPrompt, settings, imagePath.orEmpty(), cache, onToken)
+        }
 
     /**
      * The shared system-prompt cache rules ([LocalPromptCache], as on Android) for the loaded model: a clone of the
@@ -664,6 +830,8 @@ object IosLocalModels {
                 (if (failed) ": $reply" else " (${reply.length} chars)") + " (${IosBackgroundExecution.describe()})",
         )
         if (!failed) onToken(reply)
+        // Without Pro the turn was a free cloud question: the daily limit is said, not dropped as an error.
+        if (failed) IosFreeCloud.limitSentence(reply)?.let { sentence -> return sentence.also(onToken) }
         return reply
     }
 
@@ -674,17 +842,33 @@ object IosLocalModels {
         val contextSize = generationSettings.contextSize
         if (loadedPath != path || loadedOnGpu != useGpu || loadedContextSize != contextSize) {
             refreshUi(getString(Res.string.i18n_ios_models_loading, name))
-            runtime.awaitLoad(path, useGpu, contextSize).getOrElse {
-                loadedPath = null
-                refreshUi()
-                throw it
+            // A new engine holds no primed turn.
+            forgetPrimedTurn()
+            // A glasses question waiting for this load says "Initializing local model" (IosLocalModelLoadCue).
+            LocalModelLoadAnnouncer.shared.onColdLoadStarted(name)
+            try {
+                runtime.awaitLoad(path, useGpu, contextSize).getOrElse {
+                    loadedPath = null
+                    refreshUi()
+                    throw it
+                }
+            } finally {
+                LocalModelLoadAnnouncer.shared.onColdLoadFinished()
             }
             loadedPath = path
             loadedOnGpu = useGpu
             loadedContextSize = contextSize
+            lastUseElapsedMs = platformElapsedRealtimeMillis()
             PlatformLogger.i(TAG, "Loaded $name (gpu=${runtime.loadedModelOnGpu()}, asked gpu=$useGpu, context=$contextSize, audio input=${runtime.loadedModelHearsAudio()}): ${runtime.loadedModelNote()}")
+            // Keep AI ready: the idle and memory checks start with any load.
+            IosModelResidency.onModelLoaded()
         }
         return runtime
+    }
+
+    private fun forgetPrimedTurn() {
+        questionsTurnPrimed = false
+        primedKey = null
     }
 
     /** Qwen3-style models think inside <think> tags before answering. */
@@ -780,7 +964,8 @@ object IosLocalModels {
 
     fun handle(action: LocalModelsAction) {
         when (action) {
-            LocalModelsAction.Back, LocalModelsAction.DiscardChangesAndBack -> isOpen = false
+            LocalModelsAction.Back -> requestClose()
+            LocalModelsAction.DiscardChangesAndBack -> discardChangesAndClose()
             LocalModelsAction.Refresh -> refreshUi()
             LocalModelsAction.ImportModel -> importModel()
             is LocalModelsAction.SelectInstalledModel -> {
@@ -793,7 +978,7 @@ object IosLocalModels {
             is LocalModelsAction.DownloadCatalogModel -> download(action.id)
             is LocalModelsAction.ShowCatalogModelInfo -> findEntry(action.id)?.let(::showCatalogInfo)
             LocalModelsAction.CancelDownload -> cancelDownload()
-            LocalModelsAction.RunWarmup -> runWarmup()
+            LocalModelsAction.RunWarmup -> openModelTest()
             LocalModelsAction.SaveGenerationSettings -> saveGenerationSettings()
             is LocalModelsAction.ToggleSection -> uiState = when (action.section) {
                 LocalModelsSection.CATALOG -> uiState.copy(catalogExpanded = !uiState.catalogExpanded)
@@ -874,7 +1059,8 @@ object IosLocalModels {
     }
 
     private fun backendOptions(): List<String> =
-        if (bridge?.gpuAvailable() == true) listOf("GPU (Metal)", "CPU") else listOf("CPU")
+        // Android's processor labels (LocalComputeBackend); the NPU does not exist on iPhones.
+        if (bridge?.gpuAvailable() == true) listOf("GPU", "CPU") else listOf("CPU")
 
     private suspend fun backendNote(): String = getString(
         if (bridge?.gpuAvailable() == true) Res.string.i18n_ios_models_backend_gpu_note else Res.string.i18n_ios_models_backend_cpu_note,
@@ -927,7 +1113,7 @@ object IosLocalModels {
     }
 
     /** Validates the Assistant behavior + Advanced options drafts like Android's saveGenerationSettings. */
-    private fun saveGenerationSettings() {
+    private fun saveGenerationSettings(announce: Boolean = true) {
         val draft = uiState.generation
         val defaults = LocalGenerationSettings()
         val parsed = LocalGenerationSettings(
@@ -946,12 +1132,90 @@ object IosLocalModels {
             hasUnsavedChanges = false,
             generation = draft.withSettings(parsed),
         )
-        scope.launch {
-            val saved = getString(Res.string.i18n_ios_models_settings_saved)
-            uiState = uiState.copy(warmupResult = saved)
+        if (announce) {
+            scope.launch {
+                val saved = getString(Res.string.i18n_ios_models_settings_saved)
+                uiState = uiState.copy(warmupResult = saved)
+            }
         }
         PlatformLogger.i(TAG, "Generation settings saved: $parsed")
     }
+
+    // ── Model performance test (Android LocalModelTestDestination) ──
+
+    /** The performance test over the local models screen while it runs; null when closed. */
+    var modelTest by mutableStateOf<LocalModelTestViewModel?>(null)
+        private set
+
+    /** "Test model now": saves the settings (as Android does) and opens the shared performance test. */
+    private fun openModelTest() {
+        if (selectedName == null) {
+            refreshUi { getString(Res.string.i18n_localmodels_select_first) }
+            return
+        }
+        saveGenerationSettings(announce = false)
+        modelTest = LocalModelTestViewModel(IosLocalModelTestRunner).also { it.start() }
+    }
+
+    fun closeModelTest() {
+        val test = modelTest ?: return
+        modelTest = null
+        test.viewModelScope.cancel()
+        refreshUi()
+    }
+
+    /** The test target: the selected file on its runtime and backend. iPhones have no MTP, so it is a baseline run. */
+    internal fun testTarget(): LocalModelTestTarget? {
+        val name = selectedName ?: return null
+        return LocalModelTestTarget(
+            modelName = name,
+            runtime = if (name.endsWith(".gguf", ignoreCase = true)) "llama.cpp" else "LiteRT",
+            backend = if (useGpu) "GPU" else "CPU",
+            liteRt = false,
+        )
+    }
+
+    /** Android LocalChatSessionManager.runWarmupProbe: loads the model, then times one short generation. */
+    internal suspend fun runBaselineProbe(): LocalModelBaseline = runMutex.withLock {
+        check(!backgroundGpuBlocked("performance test")) { "The on-device GPU model cannot run while CyanBridge is in the background" }
+        val runtime = ensureLoaded()
+        val messagesJson = buildJsonArray {
+            addJsonObject {
+                put("role", "user")
+                put("content", BENCHMARK_PROMPT)
+            }
+        }.toString()
+        val settings = generationSettings.copy(maxTokens = BENCHMARK_MAX_TOKENS)
+        val started = TimeSource.Monotonic.markNow()
+        var firstTokenMs: Long? = null
+        var pieces = 0
+        val result = try {
+            runtime.awaitGenerate(messagesJson, systemPrompt, settings) { piece ->
+                if (piece.isNotEmpty()) {
+                    if (firstTokenMs == null) firstTokenMs = started.elapsedNow().inWholeMilliseconds
+                    pieces++
+                }
+            }
+        } finally {
+            // Keep AI ready: an uncached request (a GPU model's primed spare is gone after it).
+            afterRequest(PromptCachePlan.FRESH)
+        }
+        val elapsed = started.elapsedNow().inWholeMilliseconds
+        result.getOrThrow()
+        PlatformLogger.i(TAG, "Performance test: $pieces pieces in $elapsed ms (first after ${firstTokenMs ?: -1} ms)")
+        LocalModelBaseline(
+            generatedTokens = pieces,
+            elapsedMs = elapsed,
+            fallbackReason = null,
+            // The iOS runtimes do not report the prompt's token count: prompt speed is left unmeasured.
+            promptTokens = 0,
+            firstTokenMs = firstTokenMs,
+        )
+    }
+
+    /** Android LocalChatSessionManager's probe prompt for the CPU and GPU. */
+    private const val BENCHMARK_PROMPT = "Count numbers from 1 to 20 separated by spaces on one line."
+    private const val BENCHMARK_MAX_TOKENS = 128
 
     private fun LocalModelGenerationUiState.withSettings(settings: LocalGenerationSettings) = copy(
         temperature = settings.temperature.toString(),
@@ -1035,40 +1299,13 @@ object IosLocalModels {
     /** The bench unloaded the model: the next question loads it again. */
     internal fun forgetLoadedModel() {
         loadedPath = null
+        forgetPrimedTurn()
     }
 
     private fun unload(message: suspend () -> String?) {
         bridge?.unload()
-        loadedPath = null
+        forgetLoadedModel()
         refreshUi(message)
-    }
-
-    private fun runWarmup() {
-        if (selectedName == null) return
-        scope.launch {
-            val running = getString(Res.string.i18n_ios_models_running_test)
-            uiState = uiState.copy(warmupResult = running)
-            val started = TimeSource.Monotonic.markNow()
-            var pieces = 0
-            val result = runCatching {
-                chat(listOf(ChatMessage("user", "Say hello and tell me what you are in one short sentence."))) { pieces++ }
-            }
-            val seconds = started.elapsedNow().inWholeMilliseconds / 1000.0
-            val message = result.fold(
-                onSuccess = {
-                    getString(
-                        Res.string.i18n_ios_models_test_reply,
-                        (seconds * 10).toInt() / 10.0,
-                        if (seconds > 0) (pieces / seconds).toInt() else 0,
-                        it,
-                    )
-                },
-                onFailure = { getString(Res.string.i18n_ios_models_test_failed, it.message.toString()) },
-            )
-            PlatformLogger.i(TAG, message.lineSequence().first())
-            uiState = uiState.copy(warmupResult = message)
-            refreshUi()
-        }
     }
 
     private fun showSelectedModelInfo() {
@@ -1083,12 +1320,36 @@ object IosLocalModels {
             )
             val deleteTitle = getString(Res.string.i18n_ios_models_delete_model)
             val okTitle = getString(Res.string.i18n_ios_app_ok)
-            val presenter = IosMediaPlatform.topViewController() ?: return@launch
-            val alert = UIAlertController.alertControllerWithTitle(name, message, UIAlertControllerStyleAlert)
-            alert.addAction(UIAlertAction.actionWithTitle(deleteTitle, UIAlertActionStyleDestructive) { _ -> confirmDelete(name) })
-            alert.addAction(UIAlertAction.actionWithTitle(okTitle, UIAlertActionStyleCancel, handler = null))
-            presenter.presentViewController(alert, animated = true, completion = null)
+            AppDialogs.alert(
+                title = name,
+                message = message,
+                neutral = AppDialogAction(deleteTitle) { confirmDelete(name) },
+                dismiss = AppDialogAction(okTitle),
+            )
         }
+    }
+
+    /** Back: with unsaved edits, the same prompt as the screen's back arrow (Android LocalModelsConfigureViewModel). */
+    private fun requestClose() {
+        if (!uiState.hasUnsavedChanges) {
+            isOpen = false
+            return
+        }
+        scope.launch {
+            val discard = AppDialogs.confirm(
+                title = getString(Res.string.i18n_localmodels_unsaved_title),
+                message = getString(Res.string.i18n_localmodels_unsaved_message),
+                confirmLabel = getString(Res.string.i18n_localmodels_discard),
+                cancelLabel = getString(Res.string.i18n_localmodels_keep_editing),
+            )
+            if (discard) discardChangesAndClose()
+        }
+    }
+
+    /** Leaves without saving: the next opening shows the saved settings again. */
+    private fun discardChangesAndClose() {
+        uiState = uiState.copy(hasUnsavedChanges = false)
+        isOpen = false
     }
 
     private fun confirmDelete(name: String) {
@@ -1378,4 +1639,19 @@ private data class StoredGenerationSettings(
             s.maxTokens, s.contextSize, s.temperature, s.topK, s.topP, s.repetitionPenalty, s.seed,
         )
     }
+}
+
+/** The shared performance test on the iOS runtimes (Android AndroidLocalModelTestRunner). */
+private object IosLocalModelTestRunner : LocalModelTestRunner {
+    override fun target(): LocalModelTestTarget? = IosLocalModels.testTarget()
+
+    override suspend fun releaseActiveModel() = Unit
+
+    /** Never called: iPhone targets are baseline runs (no MTP packages on iOS). */
+    override suspend fun runComparison(onProgress: (LocalModelBenchmarkProgress) -> Unit) =
+        error("The MTP comparison needs Android's LiteRT-LM runtime")
+
+    override suspend fun runBaseline(): LocalModelBaseline = IosLocalModels.runBaselineProbe()
+
+    override fun saveSummary(summary: String) = Unit
 }

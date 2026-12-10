@@ -1,5 +1,7 @@
-package com.fersaiyan.cyanbridge.localmodels.tts
+package com.fersaiyan.cyanbridge.shared.speech
 
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -9,9 +11,13 @@ import kotlinx.coroutines.launch
 /**
  * Incrementally turns model output into speech-sized phrases. It is deliberately locale-neutral:
  * boundaries come from Unicode punctuation and surrounding text rather than an abbreviation list.
+ *
+ * Both apps speak answers through it (Android: StreamingSpeechSessionManager; iOS: IosStreamingSpeech), with
+ * [StreamingTextNormalizer] applied to every chunk. Lengths are counted in code points.
  */
 class MultilingualSpeechChunker(
     private val config: SpeechChunkingConfig = SpeechChunkingConfig(),
+    /** Runs the idle flush and the sentence-end confirmation timers. */
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default),
     private val onChunkReady: (sessionId: Long, text: String) -> Unit,
 ) {
@@ -27,6 +33,7 @@ class MultilingualSpeechChunker(
         val punctuation: Char,
     )
 
+    private val lock = SynchronizedObject()
     private val buffer = StringBuilder()
     private val accumulatedCallbackText = StringBuilder()
     val metrics = Metrics()
@@ -38,48 +45,52 @@ class MultilingualSpeechChunker(
     private var candidateEndIndex = -1
     private var idleJob: Job? = null
 
-    @Synchronized
     fun startSession(sessionId: Long) {
-        resetInternal()
-        activeSessionId = sessionId
+        synchronized(lock) {
+            resetInternal()
+            activeSessionId = sessionId
+        }
     }
 
     /**
      * Accepts either a delta or a cumulative callback. LiteRT and remote backends have historically
      * differed here, so only a previously unseen suffix is appended when possible.
      */
-    @Synchronized
     fun append(rawInput: String, sessionId: Long = activeSessionId) {
-        if (sessionId != activeSessionId || rawInput.isEmpty()) return
-        val delta = extractNewTextDelta(rawInput)
-        if (delta.isEmpty()) return
+        synchronized(lock) {
+            if (sessionId != activeSessionId || rawInput.isEmpty()) return
+            val delta = extractNewTextDelta(rawInput)
+            if (delta.isEmpty()) return
 
-        buffer.append(delta)
-        bufferVersion++
-        ensureIdleTimer()
-        evaluateBuffer(forceFlush = false)
+            buffer.append(delta)
+            bufferVersion++
+            ensureIdleTimer()
+            evaluateBuffer(forceFlush = false)
+        }
     }
 
-    @Synchronized
     fun finish(sessionId: Long = activeSessionId) {
-        if (sessionId != activeSessionId) return
-        cancelTimers()
-        flushRemaining()
+        synchronized(lock) {
+            if (sessionId != activeSessionId) return
+            cancelTimers()
+            flushRemaining()
+        }
     }
 
-    @Synchronized
     fun reset() {
-        resetInternal()
-        activeSessionId = 0L
+        synchronized(lock) {
+            resetInternal()
+            activeSessionId = 0L
+        }
     }
 
     private fun extractNewTextDelta(input: String): String {
         val previous = accumulatedCallbackText.toString()
         return when {
-            previous.isEmpty() -> input.also(accumulatedCallbackText::append)
+            previous.isEmpty() -> input.also { accumulatedCallbackText.append(it) }
             input == previous || previous.startsWith(input) -> ""
-            input.startsWith(previous) -> input.substring(previous.length).also(accumulatedCallbackText::append)
-            else -> input.also(accumulatedCallbackText::append)
+            input.startsWith(previous) -> input.substring(previous.length).also { accumulatedCallbackText.append(it) }
+            else -> input.also { accumulatedCallbackText.append(it) }
         }
     }
 
@@ -110,7 +121,7 @@ class MultilingualSpeechChunker(
         idleJob = scope.launch {
             while (true) {
                 delay(if (firstChunk) config.firstChunkIdleFlushMs else config.normalChunkIdleFlushMs)
-                synchronized(this@MultilingualSpeechChunker) {
+                synchronized(lock) {
                     if (sessionId != activeSessionId) return@launch
                     if (observedVersion == bufferVersion) {
                         if (buffer.isNotEmpty()) {
@@ -217,7 +228,7 @@ class MultilingualSpeechChunker(
         val sessionId = activeSessionId
         candidateJob = scope.launch {
             delay(config.candidateBoundaryDelayMs)
-            synchronized(this@MultilingualSpeechChunker) {
+            synchronized(lock) {
                 if (sessionId != activeSessionId || buffer.length < boundary.endIndex) return@synchronized
                 candidateJob = null
                 candidateEndIndex = -1
@@ -262,7 +273,7 @@ class MultilingualSpeechChunker(
     private fun flushAt(index: Int) {
         if (index <= 0) return
         emitChunk(buffer.substring(0, index))
-        buffer.delete(0, index)
+        buffer.deleteRange(0, index)
         bufferVersion++
         candidateJob?.cancel()
         candidateJob = null
@@ -284,7 +295,7 @@ class MultilingualSpeechChunker(
     }
 
     private fun findBestSplitIndex(text: String, preferredCodePoints: Int): Int {
-        val limit = text.offsetByCodePoints(0, preferredCodePoints.coerceAtMost(codePointCount(text)))
+        val limit = offsetOfCodePoints(text, preferredCodePoints.coerceAtMost(codePointCount(text)))
         for (index in limit - 1 downTo 0) {
             if (isStrongPunctuation(text[index]) || isSoftPunctuation(text[index])) return index + 1
         }
@@ -320,8 +331,13 @@ class MultilingualSpeechChunker(
         return null
     }
 
-    private fun isStrongPunctuation(c: Char) = c in charArrayOf('.', '!', '?', '。', '！', '？', '\n', '\r')
-    private fun isSoftPunctuation(c: Char) = c in charArrayOf(',', ';', ':', '，', '；', '：', '—', '–')
-    private fun isClosingPunctuation(c: Char) = c in charArrayOf('"', '\'', ')', ']', '}', '》', '」', '』', '”', '’')
-    private fun codePointCount(text: String) = text.codePointCount(0, text.length)
+    private fun isStrongPunctuation(c: Char) = c in STRONG_PUNCTUATION
+    private fun isSoftPunctuation(c: Char) = c in SOFT_PUNCTUATION
+    private fun isClosingPunctuation(c: Char) = c in CLOSING_PUNCTUATION
+
+    private companion object {
+        val STRONG_PUNCTUATION = charArrayOf('.', '!', '?', '。', '！', '？', '\n', '\r')
+        val SOFT_PUNCTUATION = charArrayOf(',', ';', ':', '，', '；', '：', '—', '–')
+        val CLOSING_PUNCTUATION = charArrayOf('"', '\'', ')', ']', '}', '》', '」', '』', '”', '’')
+    }
 }

@@ -36,6 +36,7 @@
 		CB2000192F00000100CB0001 /* CyanLocalModels in Frameworks */ = {isa = PBXBuildFile; productRef = CB2000182F00000100CB0001 /* CyanLocalModels */; };
 		CB6000012F00000100CB0001 /* LiteRtModelBridgeImpl.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB6000022F00000100CB0001 /* LiteRtModelBridgeImpl.swift */; };
 		CB6000032F00000100CB0001 /* CyanLiteRtModels in Frameworks */ = {isa = PBXBuildFile; productRef = CB6000042F00000100CB0001 /* CyanLiteRtModels */; };
+		CB6000072F00000100CB0001 /* CyanLiteRtModels in Embed Frameworks */ = {isa = PBXBuildFile; productRef = CB6000042F00000100CB0001 /* CyanLiteRtModels */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		CB4000022F00000100CB0001 /* MoyoungGlassesBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB4000012F00000100CB0001 /* MoyoungGlassesBridge.swift */; };
 		CB4000042F00000100CB0001 /* MetaGlassesBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB4000032F00000100CB0001 /* MetaGlassesBridge.swift */; };
 		CB4000062F00000100CB0001 /* MentraGlassesBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB4000052F00000100CB0001 /* MentraGlassesBridge.swift */; };
@@ -81,6 +82,17 @@
 				CB7000172F00000100CB0001 /* CyanStatusWidgetExtension.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CB6000082F00000100CB0001 /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				CB6000072F00000100CB0001 /* CyanLiteRtModels in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -374,6 +386,7 @@
 				CB7000202F00000100CB0001 /* Embed Foundation Extensions */,
 				CB4000202F00000100CB0001 /* Embed MoYoung frameworks */,
 				CB4000302F00000100CB0001 /* Embed Google LiteRT-LM */,
+				CB6000082F00000100CB0001 /* Embed Frameworks */,
 			);
 			buildRules = (
 			);
