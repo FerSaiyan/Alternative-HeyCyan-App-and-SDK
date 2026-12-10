@@ -80,6 +80,10 @@ import org.jetbrains.compose.resources.getString
 private const val IOS_TRANSFER_IP_TIMEOUT_MS = 15_000L
 private const val IOS_HOST_CREDENTIAL_TIMEOUT_MS = 10_000L
 private const val IOS_MANUAL_JOIN_TIMEOUT_MS = 180_000L
+
+/** How long a successful sync's result stays on its card before the card goes away. */
+private const val SYNC_RESULT_VISIBLE_MS = 4_000L
+
 private const val HEYCYAN_DEFAULT_HOTSPOT_PASSWORD = "123456789"
 private val AUDIO_DURATION_OPTIONS_SECONDS = listOf(1_800, 3_600, 7_200)
 // Android MainActivity meetingTimerOptions: none, 15 min, 1 h, 3 h.
@@ -223,6 +227,9 @@ internal class IosHeyCyanGlasses(
     /** The QCSDK bridge while it drives the connected glasses. */
     val vendor: VendorGlassesBridge? get() = vendorBridge?.takeIf { bleManager.isVendorAttached.value }
     private var syncJob: Job? = null
+
+    /** Hides a successful sync's result card after [SYNC_RESULT_VISIBLE_MS] (Android hides it when the sync ends). */
+    private var syncCardDismissJob: Job? = null
 
     /** The camera button's question while it fetches the photo (over Wi-Fi) or takes the AI photo. */
     private var cameraButtonJob: Job? = null
@@ -1145,6 +1152,8 @@ internal class IosHeyCyanGlasses(
     private fun startVendorSync() {
         val bridge = vendor ?: return
         syncJob?.cancel()
+        syncCardDismissJob?.cancel()
+        var synced = false
         // The camera button's own Wi-Fi fetch releases transfer mode and the hotspot before the sync takes them.
         val cameraButtonFetch = cameraButtonJob?.takeIf { it.isActive }?.also { job ->
             PlatformLogger.i(TAG, "Media sync started; cancelling the camera button's Wi-Fi photo fetch")
@@ -1155,7 +1164,9 @@ internal class IosHeyCyanGlasses(
             fun detail(text: String, progress: Float? = null) = host.updateDashboard {
                 it.copy(transfer = it.transfer.copy(isVisible = true, detail = text, progress = progress))
             }
-            host.updateDashboard { it.copy(agentLastError = "", transfer = GlassesTransferUiState(isVisible = true)) }
+            // iOS has no Wi-Fi Direct for apps: the phone joins the glasses' own hotspot (Android's Hotspot flow).
+            val flow = getString(Res.string.i18n_ios_glasses_sync_flow_hotspot)
+            host.updateDashboard { it.copy(agentLastError = "", transfer = GlassesTransferUiState(isVisible = true, flowLabel = flow)) }
 
             // Transfer mode is always left again (Android: HeyCyanHotspotSync's finally), also after a failure or Stop.
             var inTransferMode = false
@@ -1265,10 +1276,35 @@ internal class IosHeyCyanGlasses(
                     detail(getString(Res.string.i18n_ios_glasses_sync_complete_deleted, deleted, newRecords.size), 1f)
                     bridge.awaitMediaCounts()?.let { counts -> showMediaCounts(counts.photos, counts.videos, counts.audio) }
                 }
+                synced = true
             } finally {
                 leaveTransferMode()
             }
-        }.also { job -> job.invokeOnCompletion { settlePhotoCountAfterTransfer() } }
+        }.also { job ->
+            job.invokeOnCompletion { cause ->
+                settlePhotoCountAfterTransfer()
+                onSyncEnded(cause, synced)
+            }
+        }
+    }
+
+    /**
+     * A sync that ended by itself (not by Stop): its card keeps the result with Close in place of Stop sync, and a
+     * successful one goes away after [SYNC_RESULT_VISIBLE_MS]; a failure stays until closed, so its reason can be read.
+     */
+    private fun onSyncEnded(cause: Throwable?, succeeded: Boolean) {
+        if (cause != null) return
+        host.updateDashboard { state ->
+            if (state.transfer.isVisible) state.copy(transfer = state.transfer.copy(isFinished = true)) else state
+        }
+        if (!succeeded) return
+        syncCardDismissJob?.cancel()
+        syncCardDismissJob = scope.launch {
+            delay(SYNC_RESULT_VISIBLE_MS)
+            host.updateDashboard { state ->
+                if (state.transfer.isFinished) state.copy(transfer = GlassesTransferUiState()) else state
+            }
+        }
     }
 
     // ── Wi-Fi transfer steps shared by the media sync and the camera button's photo ──
@@ -1528,12 +1564,16 @@ internal class IosHeyCyanGlasses(
 
     private fun startHotspotSync() {
         syncJob?.cancel()
+        syncCardDismissJob?.cancel()
+        var synced = false
         syncJob = scope.launch {
             val preparing = getString(Res.string.i18n_ios_glasses_sync_preparing)
+            val flow = getString(Res.string.i18n_ios_glasses_sync_flow_hotspot)
             host.updateDashboard {
                 it.copy(
                     transfer = GlassesTransferUiState(
                         isVisible = true,
+                        flowLabel = flow,
                         detail = preparing,
                     ),
                     agentLastError = "",
@@ -1628,11 +1668,12 @@ internal class IosHeyCyanGlasses(
                     }
                 }
             }.onSuccess {
+                synced = true
                 host.updateDashboard { it.copy(transfer = it.transfer.copy(detail = completeText, progress = 1f)) }
             }.onFailure { error ->
                 host.updateDashboard { it.copy(transfer = it.transfer.copy(detail = error.message ?: failedText)) }
             }
-        }
+        }.also { job -> job.invokeOnCompletion { cause -> onSyncEnded(cause, synced) } }
     }
 
     private suspend fun awaitGlassesIp(existingIp: String?): String? {
@@ -1643,6 +1684,14 @@ internal class IosHeyCyanGlasses(
     }
 
     private fun stopMediaSync() {
+        syncCardDismissJob?.cancel()
+        syncCardDismissJob = null
+        if (syncJob?.isActive != true) {
+            // Close on a finished sync's card: transfer mode and the hotspot were already left.
+            syncJob = null
+            host.updateDashboard { it.copy(transfer = GlassesTransferUiState()) }
+            return
+        }
         syncJob?.cancel()
         syncJob = null
         vendor?.let { bridge -> scope.launch { exitTransferMode(bridge) } }

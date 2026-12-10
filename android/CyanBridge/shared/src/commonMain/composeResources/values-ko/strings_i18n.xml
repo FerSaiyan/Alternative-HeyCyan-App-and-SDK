@@ -610,6 +610,7 @@
     <string name="i18n_ios_glasses_sync_reading_list">안경의 미디어 목록을 읽는 중</string>
     <string name="i18n_ios_glasses_sync_downloaded">파일 %2$s개 중 %1$s개 다운로드됨</string>
     <string name="i18n_ios_glasses_sync_failed">동기화 실패</string>
+    <string name="i18n_ios_glasses_sync_flow_hotspot">안경 Wi-Fi (핫스팟)</string>
     <string name="i18n_ios_glasses_sync_complete_saved">동기화 완료: 새 파일 %1$s개, 사진 앱에 %2$s개 저장됨</string>
     <string name="i18n_ios_glasses_delete_title">안경에서 삭제할까요?</string>
     <string name="i18n_ios_glasses_delete_message">이제 파일 %1$s개가 이 iPhone에 있어요. 공간을 확보하려면 안경에서 삭제할까요?</string>

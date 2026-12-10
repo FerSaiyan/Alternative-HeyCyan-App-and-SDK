@@ -94,6 +94,7 @@ import com.fersaiyan.cyanbridge.shared.prefs.set
 import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.PluginShortcutSlot
 import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.PluginVoicesUi
 import com.fersaiyan.cyanbridge.shared.voiceprofile.IosVoiceProfile
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -106,6 +107,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.jetbrains.compose.resources.StringResource
@@ -598,6 +600,9 @@ class IosPluginsRuntime(
     )
     private var walkingJob: Job? = null
 
+    /** The walking aid's photo on its way from the glasses; completed by [onGlassesImage]. */
+    private var walkingPhoto: CompletableDeferred<Unit>? = null
+
     val isWalkingAidActive: Boolean get() = walkingJob?.isActive == true
 
     override fun startWalkingAid() {
@@ -605,9 +610,21 @@ class IosPluginsRuntime(
         PluginPrefs.WalkingAid.enabled.set(true)
         walkingAid.start()
         walkingJob = scope.launch {
+            // Android WalkingAidService: each photo is waited for, then only the rest of the interval (start to start).
+            // Asking for the next photo while one is still coming over Bluetooth (about 3 s for 25-35 KB) made the
+            // glasses drop it, so after the first few photos none arrived.
             while (isActive) {
-                if (!requestGlassesPhoto()) PlatformLogger.w(TAG, "Walking Aid: the glasses did not take a photo")
-                delay(PluginPrefs.WalkingAid.captureIntervalSeconds.get() * 1000L)
+                val startedAt = platformElapsedRealtimeMillis()
+                val arrived = CompletableDeferred<Unit>().also { walkingPhoto = it }
+                if (!requestGlassesPhoto()) {
+                    PlatformLogger.w(TAG, "Walking Aid: the glasses did not take a photo")
+                } else if (withTimeoutOrNull(WALKING_PHOTO_TIMEOUT_MS) { arrived.await() } == null) {
+                    PlatformLogger.w(TAG, "Walking Aid: no photo within $WALKING_PHOTO_TIMEOUT_MS ms; asking again")
+                }
+                walkingPhoto = null
+                val elapsed = platformElapsedRealtimeMillis() - startedAt
+                val remaining = PluginPrefs.WalkingAid.captureIntervalSeconds.get() * 1000L - elapsed
+                if (remaining > 0) delay(remaining)
             }
         }
         beginSession(NativePluginIds.WALKING_AID)
@@ -618,6 +635,7 @@ class IosPluginsRuntime(
         PluginPrefs.WalkingAid.enabled.set(false)
         walkingJob?.cancel()
         walkingJob = null
+        walkingPhoto = null
         walkingAid.stop()
         endSession(NativePluginIds.WALKING_AID)
         refreshShortcut()
@@ -625,7 +643,9 @@ class IosPluginsRuntime(
 
     /** Walking Aid takes the glasses photos while it runs. */
     fun onGlassesImage(image: ByteArray) {
-        if (isWalkingAidActive) walkingAid.onFrame(image)
+        if (!isWalkingAidActive) return
+        walkingPhoto?.complete(Unit)
+        walkingAid.onFrame(image)
     }
 
     override fun walkingAidSettings(): WalkingAidSettingsPlatform = object : WalkingAidSettingsPlatform {
@@ -888,6 +908,8 @@ class IosPluginsRuntime(
         const val PARTIAL_MARK = "\u0000"
         const val ECHO_TAIL_MS = 600L
         const val QUESTION_POLL_MS = 100L
+        /** A walking aid photo normally arrives 4-6 s after the request (shutter, then the Bluetooth transfer). */
+        const val WALKING_PHOTO_TIMEOUT_MS = 15_000L
     }
 }
 

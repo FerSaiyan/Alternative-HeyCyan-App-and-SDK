@@ -610,6 +610,7 @@
     <string name="i18n_ios_glasses_sync_reading_list">Leyendo la lista de archivos de las gafas</string>
     <string name="i18n_ios_glasses_sync_downloaded">Descargados %1$s de %2$s archivos</string>
     <string name="i18n_ios_glasses_sync_failed">Error de sincronización</string>
+    <string name="i18n_ios_glasses_sync_flow_hotspot">Wi-Fi de las gafas (hotspot)</string>
     <string name="i18n_ios_glasses_sync_complete_saved">Sincronización completada: %1$s archivos nuevos, %2$s guardados en Fotos</string>
     <string name="i18n_ios_glasses_delete_title">¿Borrar de las gafas?</string>
     <string name="i18n_ios_glasses_delete_message">%1$s archivos ya están en este iPhone. ¿Quieres borrarlos de las gafas para liberar espacio?</string>

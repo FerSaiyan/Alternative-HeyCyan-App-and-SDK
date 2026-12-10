@@ -488,7 +488,7 @@ internal class IosAppController {
                 )
             }
         }
-        // The controls guide of the HeyCyan glasses (Settings ▸ Glasses controls, "What does this button do?").
+        // The controls guide of the HeyCyan glasses (Settings ▸ Glasses controls, "Tutorial: glasses features").
         IosGlassesGuide.currentIdentifier = { bleManager.connectedDeviceMac.value ?: lastDiscoveredIdentifier }
         IosGlassesGuide.isConnected = { isBleConnected && selectedDeviceClass == DeviceClass.HEY_CYAN }
         IosGlassesGuide.bleVersions = { heyCyan.bleVersions }

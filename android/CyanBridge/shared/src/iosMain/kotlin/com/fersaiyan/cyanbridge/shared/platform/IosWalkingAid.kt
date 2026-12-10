@@ -67,7 +67,9 @@ internal class IosWalkingAid(
     private val imageAiService: ImageAiService,
     private val speak: suspend (String) -> Unit,
 ) {
-    private val warnings = WalkingAidWarnings()
+    // Glasses photos come over Bluetooth about every 5 s here (Android's frames are much closer): an object counts as
+    // approaching against a frame up to [FRAME_GAP_MS] old.
+    private val warnings = WalkingAidWarnings(maxFrameGapMs = FRAME_GAP_MS)
     private var detector: LiteRtSession? = null
     private var opening: Job? = null
     private var processing = false
@@ -118,12 +120,27 @@ internal class IosWalkingAid(
     }
 
     private suspend fun detect(session: LiteRtSession, jpeg: ByteArray) {
+        val started = platformElapsedRealtimeMillis()
         val warning = withContext(Dispatchers.Default) {
-            val frame = decodeArgb(jpeg) ?: return@withContext null
+            val frame = decodeArgb(jpeg) ?: run {
+                PlatformLogger.w(TAG, "Walking Aid frame: the photo (${jpeg.size} bytes) did not decode")
+                return@withContext null
+            }
             val box = YoloLetterbox.of(frame.width, frame.height)
             val detections = Yolo11Decoder.decodeOutputs(session.run(box.input(frame.pixels))).map(box::toSource)
             val now = platformElapsedRealtimeMillis()
-            warnings.evaluate(warnings.objects(detections, frame.width, frame.height, now), now)
+            val objects = warnings.objects(detections, frame.width, frame.height, now)
+            warnings.evaluate(objects, now).also { warning ->
+                // One line per photo, so a quiet walk shows whether the detector saw nothing or nothing was close.
+                val seen = objects.take(MAX_LOGGED_OBJECTS).joinToString { o ->
+                    "${o.label} ${o.position} ${(o.width * 100).toInt()}x${(o.height * 100).toInt()}%" + if (o.approaching) " approaching" else ""
+                }
+                PlatformLogger.i(
+                    TAG,
+                    "Walking Aid frame ${frame.width}x${frame.height}: ${objects.size} object(s) [$seen] -> " +
+                        "${warning?.let { "${it.kind} ${it.label}" } ?: "no warning"} in ${platformElapsedRealtimeMillis() - started} ms",
+                )
+            }
         } ?: return
         if (warning.kind == "approaching" && PluginPrefs.WalkingAid.phoneVibration.get()) AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
         say(sentence(warning))
@@ -138,6 +155,7 @@ internal class IosWalkingAid(
                     "${platformLanguageTag()}, warn about obstacles, steps, vehicles or hazards ahead. Reply with only OK if the path is clear.",
             )
         }.getOrNull()?.trim() ?: return
+        PlatformLogger.i(TAG, "Walking Aid frame described by the AI provider: ${reply.take(80)}")
         if (reply.isBlank() || reply.startsWith("OK", ignoreCase = true)) return
         say(reply)
     }
@@ -224,5 +242,7 @@ internal class IosWalkingAid(
 
     private companion object {
         const val TAG = "IosWalkingAid"
+        const val FRAME_GAP_MS = 12_000L
+        const val MAX_LOGGED_OBJECTS = 6
     }
 }

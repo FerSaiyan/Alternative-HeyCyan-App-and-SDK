@@ -486,9 +486,9 @@
     <string name="voice_enroll_skip">跳过</string>
     <string name="voice_enroll_continue">继续</string>
     <string name="voice_enroll_close">关闭</string>
-    <string name="voice_enroll_phrase_1">嘿 CyanBridge，我现在看到的是什么？</string>
+    <string name="voice_enroll_phrase_1">Hey Cyan，我现在看到的是什么？</string>
     <string name="voice_enroll_phrase_2">读一下我面前的牌子，告诉我上面写了什么。</string>
-    <string name="voice_enroll_phrase_3">提醒我回家路上买新鲜面包和咖啡。</string>
+    <string name="voice_enroll_phrase_3">Hey Cyan，开启 Live 模式。</string>
     <string name="pro_memory_for_cloud">让云端模型使用我的记忆</string>
     <string name="pro_memory_for_cloud_note">关闭：你的个人信息、今天的笔记和记忆搜索结果都保留在这部手机上。开启：它们会随你的提问和聊天发送给云端模型（Pro 和 Tasker 的 Gemini），让回答可以用到。本地模型始终会使用它们。</string>
     <string name="notes_and_chats">笔记和聊天</string>

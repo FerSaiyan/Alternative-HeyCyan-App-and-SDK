@@ -44,7 +44,7 @@ data class GlassesDashboardUiState(
     val showHeyCyanControls: Boolean = false,
     val showEyevueControls: Boolean = false,
     val showTuneBudsControls: Boolean = false,
-    /** The "What does this button do?" entry to the controls guide (HeyCyan glasses, Android host). */
+    /** The "Tutorial: glasses features" entry to the controls guide (HeyCyan glasses, Android host). */
     val controlsGuideAvailable: Boolean = false,
     val isVideoRecording: Boolean = false,
     val isAudioRecording: Boolean = false,
@@ -93,6 +93,8 @@ data class GlassesTransferUiState(
     val detail: String = "Idle",
     /** Null represents indeterminate progress. */
     val progress: Float? = null,
+    /** The sync ended and the card only shows its result: its button closes it instead of stopping a sync. */
+    val isFinished: Boolean = false,
 )
 
 /**
