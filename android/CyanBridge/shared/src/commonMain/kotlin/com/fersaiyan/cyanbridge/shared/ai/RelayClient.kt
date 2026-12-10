@@ -9,10 +9,14 @@ import com.fersaiyan.cyanbridge.shared.json.optString
 import com.fersaiyan.cyanbridge.shared.json.parseJsonObject
 import com.fersaiyan.cyanbridge.shared.platform.HttpRequest
 import com.fersaiyan.cyanbridge.shared.platform.HttpTransport
+import com.fersaiyan.cyanbridge.shared.platform.PlatformLogger
 import com.fersaiyan.cyanbridge.shared.platform.platformCurrentTimeMillis
+import com.fersaiyan.cyanbridge.shared.platform.platformElapsedRealtimeMillis
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -438,12 +442,18 @@ class RelayClient(
         continued: Boolean = false,
     ): JsonObject {
         val followUp = settings.followUpHeaders(continued)
+        val startedAt = platformElapsedRealtimeMillis()
         if (!settings.streamReplies) {
             return postJson(url, payload, followUp).also { reply ->
                 RelayEventStream.freeCloudFollowup(reply)?.let(settings::offerFollowUpToken)
+                logServedModel(url, payload, reply, firstTextMs = null, doneMs = platformElapsedRealtimeMillis() - startedAt)
             }
         }
-        val stream = RelayEventStream(onDelta)
+        var firstTextMs: Long? = null
+        val stream = RelayEventStream { chunk ->
+            if (firstTextMs == null) firstTextMs = platformElapsedRealtimeMillis() - startedAt
+            onDelta?.invoke(chunk)
+        }
         var streamed = false
         val response = try {
             transport.executeStreaming(
@@ -476,7 +486,16 @@ class RelayClient(
         val reply = if (!streamed && !RelayEventStream.isEventStream(response)) parseJsonObject(response.body) else stream.result()
         RelayEventStream.nextTicket(reply)?.let(settings::offerReplyTicket)
         RelayEventStream.freeCloudFollowup(reply)?.let(settings::offerFollowUpToken)
+        logServedModel(url, payload, reply, firstTextMs, doneMs = platformElapsedRealtimeMillis() - startedAt)
         return reply
+    }
+
+    /** Which model the relay says answered (the `auto` router may fall back), with the request's timings. */
+    private fun logServedModel(url: String, payload: JsonObject, reply: JsonObject, firstTextMs: Long?, doneMs: Long) {
+        val endpoint = url.substringAfter("://").substringAfter('/', "").substringBefore('?')
+        val asked = payload.optString("model").ifBlank { "(relay default)" }
+        val first = firstTextMs?.let { "first text $it ms, " }.orEmpty()
+        PlatformLogger.i(TAG, "Relay reply /$endpoint asked=$asked served: ${servedModelSummary(reply)} | ${first}done $doneMs ms")
     }
 
     private suspend fun postJson(url: String, payload: JsonObject, extraHeaders: Map<String, String> = emptyMap()): JsonObject {
@@ -497,6 +516,35 @@ class RelayClient(
     }
 
     companion object {
+        private const val TAG = "RelayClient"
+        private const val SUMMARY_VALUE_CHARS = 80
+        private val SUMMARY_SKIPPED_FIELDS = setOf("reply", "text", "heard", "message")
+        private val SUMMARY_SECRET_PARTS = listOf("ticket", "followup", "secret", "key", "auth")
+
+        /**
+         * The short fields of a reply's `done` object (`model`, `provider`, `fallback`, `usage.*`, ...) as
+         * `key=value`, model first; the answer text, tickets and follow-up tokens are left out. The relay's
+         * field names are not fixed by this app, so every short field is shown.
+         */
+        fun servedModelSummary(reply: JsonObject): String {
+            val fields = mutableListOf<Pair<String, String>>()
+            fun add(key: String, element: JsonElement) {
+                val name = key.substringAfterLast('.').lowercase()
+                if (name in SUMMARY_SKIPPED_FIELDS || SUMMARY_SECRET_PARTS.any { it in name }) return
+                // Token counts are fine to show; any other token is not.
+                if ("token" in name && !key.startsWith("usage.")) return
+                when (element) {
+                    is JsonPrimitive -> fields += key to element.content.take(SUMMARY_VALUE_CHARS)
+                    is JsonObject -> if ('.' !in key) element.forEach { (child, value) -> add("$key.$child", value) }
+                    else -> Unit
+                }
+            }
+            reply.forEach { (key, value) -> add(key, value) }
+            if (fields.isEmpty()) return "(no model fields)"
+            return fields.sortedBy { (key, _) -> if (key == "model") 0 else 1 }
+                .joinToString(" ") { (key, value) -> "$key=$value" }
+        }
+
         private const val CONNECT_TIMEOUT_MS = 7000
         private const val READ_TIMEOUT_MS = 120000
         /** The relay's transcription timeout is 240 s (TRANSCRIBE_TIMEOUT_MS); wait a little longer. */

@@ -267,4 +267,43 @@ class MultilingualSpeechChunkerTest {
         assertTrue(!fullSpoken.contains("Session 11 text."), "Stale session 10 text rejected")
         assertTrue(fullSpoken.contains("Session 11 valid text."), "Session 11 text accepted")
     }
+
+    /** The real defaults, with only the first-chunk policy changed. */
+    private fun TestScope.policyChunker(policy: FirstChunkPolicy) = MultilingualSpeechChunker(
+        config = SpeechChunkingConfig(firstChunk = policy),
+        scope = backgroundScope,
+        onChunkReady = { _, chunk -> producedChunks.add(chunk) },
+    ).also { it.startSession(1L) }
+
+    @Test
+    fun wordsPolicySpeaksTheFirstWholeWordsBeforeAnyPunctuation() = runTest {
+        val chunker = policyChunker(FirstChunkPolicy.WORDS)
+        chunker.append("Isso é um note")
+        assertEquals(emptyList(), producedChunks, "9 code points of whole words: still waiting")
+        chunker.append("book da Dell, com")
+        assertEquals(listOf("Isso é um notebook da Dell,"), producedChunks)
+        chunker.append(" tela de 14 polegadas. Ele está ligado.")
+        chunker.finish()
+        assertEquals("Isso é um notebook da Dell, com tela de 14 polegadas. Ele está ligado.", producedChunks.joinToString(" "))
+    }
+
+    @Test
+    fun wholeSentencePolicyWaitsThroughCommasAndPausesForTheSentenceEnd() = runTest {
+        val chunker = policyChunker(FirstChunkPolicy.WHOLE_SENTENCE)
+        chunker.append("Isso é um notebook da Dell, com tela de 14 polegadas")
+        delay(2_000)
+        assertEquals(emptyList(), producedChunks, "no cut at the comma, the preferred length or a pause")
+        chunker.append(". Ele está ligado")
+        delay(200)
+        assertEquals(listOf("Isso é um notebook da Dell, com tela de 14 polegadas."), producedChunks)
+        chunker.finish()
+        assertEquals(listOf("Isso é um notebook da Dell, com tela de 14 polegadas.", "Ele está ligado"), producedChunks)
+    }
+
+    @Test
+    fun clausePolicyStillStartsAtTheFirstComma() = runTest {
+        val chunker = policyChunker(FirstChunkPolicy.CLAUSE)
+        chunker.append("Isso é um notebook da Dell, com")
+        assertEquals(listOf("Isso é um notebook da Dell,"), producedChunks)
+    }
 }
