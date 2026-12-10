@@ -70,9 +70,12 @@ actual object PlatformLogger {
     /**
      * Mirrors logs to Documents/cyanbridge-debug.log so hardware test sessions can be
      * pulled with `xcrun devicectl device copy from` without a debugger attached.
+     * Debug builds only: the file holds what the user asked, and a TestFlight or App Store build
+     * cannot be read that way anyway (Settings' debug report still sends [recentLogs]).
      */
-    @OptIn(BetaInteropApi::class)
+    @OptIn(BetaInteropApi::class, kotlin.experimental.ExperimentalNativeApi::class)
     private fun appendToFile(text: String) {
+        if (!Platform.isDebugBinary) return
         if (!logFileOpened) {
             logFileOpened = true
             logFile = runCatching { openLogFile() }.getOrNull()
