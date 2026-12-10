@@ -5,6 +5,7 @@ import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogAction
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -504,11 +505,14 @@ internal fun IosGuideLoop(video: String?, still: String?, play: Boolean, modifie
 @OptIn(ExperimentalForeignApi::class)
 @Composable
 private fun LoopingVideo(path: String, modifier: Modifier) {
-    UIKitView(
-        factory = { GuideLoopView(path) },
-        modifier = modifier,
-        onRelease = { it.release() },
-    )
+    // A new player view per file: the factory runs once, so the tour's next card would keep playing the first loop.
+    key(path) {
+        UIKitView(
+            factory = { GuideLoopView(path) },
+            modifier = modifier,
+            onRelease = { it.release() },
+        )
+    }
 }
 
 /** AVPlayerLayer in a plain view; silent (muted) and looping. */

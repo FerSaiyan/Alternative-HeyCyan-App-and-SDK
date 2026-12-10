@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -75,14 +76,18 @@ private fun StillImage(file: File, modifier: Modifier) {
 /** MediaPlayer on a TextureView (scrolls cleanly in lists); silent, never takes audio focus. */
 @Composable
 private fun LoopingVideo(file: File, modifier: Modifier) {
-    val holder = remember(file) { LoopPlayer(file) }
-    DisposableEffect(holder) {
-        onDispose { holder.release() }
+    // A new TextureView per file: the factory runs once, so the tour's next card would keep the old view and its
+    // listener (the first loop frozen on every card).
+    key(file) {
+        val holder = remember { LoopPlayer(file) }
+        DisposableEffect(holder) {
+            onDispose { holder.release() }
+        }
+        AndroidView(
+            factory = { context -> TextureView(context).apply { surfaceTextureListener = holder } },
+            modifier = modifier,
+        )
     }
-    AndroidView(
-        factory = { context -> TextureView(context).apply { surfaceTextureListener = holder } },
-        modifier = modifier,
-    )
 }
 
 private class LoopPlayer(private val file: File) : TextureView.SurfaceTextureListener {
