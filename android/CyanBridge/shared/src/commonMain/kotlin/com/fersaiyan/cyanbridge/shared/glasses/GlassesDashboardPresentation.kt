@@ -25,7 +25,7 @@ data class GlassesDashboardUiState(
     val meeting: GlassesMeetingUiState = GlassesMeetingUiState(),
     val nativePluginShortcut: NativePluginShortcutUiState? = null,
     val assistantMode: GlassesAssistantMode = GlassesAssistantMode.PHONE_ASSISTANT,
-    val aiWakeWordRoute: AiWakeWordRoute = AiWakeWordRoute.VOICE_QUESTION,
+    val aiWakeWordRoute: AiWakeWordRoute = AiWakeWordRoute.DEFAULT,
     val imageQueryEnabled: Boolean = true,
     val imageQueryLabel: String = "Test image AI description",
     val imageThumbnailQualitySdkValue: Int = 4,
@@ -163,8 +163,11 @@ enum class AiWakeWordRoute {
     IMAGE_QUESTION;
 
     companion object {
+        /** The default (nothing chosen yet) is the photo question: the photo first, then the spoken question. */
+        val DEFAULT: AiWakeWordRoute = IMAGE_QUESTION
+
         fun fromRaw(raw: String?): AiWakeWordRoute =
-            entries.firstOrNull { it.name == raw?.trim()?.uppercase() } ?: VOICE_QUESTION
+            entries.firstOrNull { it.name == raw?.trim()?.uppercase() } ?: DEFAULT
     }
 }
 
