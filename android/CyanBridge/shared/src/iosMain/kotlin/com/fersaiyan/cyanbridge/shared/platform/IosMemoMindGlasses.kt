@@ -22,6 +22,7 @@ import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardAction
 import com.fersaiyan.cyanbridge.shared.glasses.MemoMindPanelCommand
 import com.fersaiyan.cyanbridge.shared.glasses.MemoMindPanelLabels
 import com.fersaiyan.cyanbridge.shared.glasses.MemoMindUiState
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -33,6 +34,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 
 /**
  * MemoMind glasses on iOS (Android: MemoMindGlasses over the SPP MemoMindManager). The shared
@@ -62,6 +65,12 @@ internal class IosMemoMindGlasses(
     private var pollJob: Job? = null
     private var microphoneLabel: String? = null
     private var lastError: String? = null
+
+    /** Panel texts in the app language. [render] runs synchronously, so they are loaded beside it ([refreshTexts]). */
+    private data class PanelTexts(val labels: MemoMindPanelLabels, val detailTemplate: String)
+
+    private var texts: PanelTexts? = null
+    private var textsJob: Job? = null
     private val bridgeState = MutableStateFlow<GlassesBridgeState>(GlassesBridgeState.Disconnected)
 
     /** True while MemoMind is the selected class; only then the glasses drive the dashboard. */
@@ -87,7 +96,19 @@ internal class IosMemoMindGlasses(
     private val accessory = IosMemoMindAccessoryTransport(
         onCommandBytes = session::onCommandBytes,
         onRecordingBytes = session::onRecordingBytes,
-        onClosed = { if (route === accessoryRoute) linkLost("MemoMind iAP2 session ended") },
+        onClosed = {
+            if (route === accessoryRoute) {
+                linkLost(null)
+                scope.launch {
+                    val message = getString(Res.string.i18n_ios_memomind_session_ended)
+                    // Unless a new connection started meanwhile.
+                    if (route == null && link == Link.DISCONNECTED) {
+                        lastError = message
+                        render()
+                    }
+                }
+            }
+        },
     )
     private val accessoryRoute: MemoMindTransport get() = accessory
 
@@ -145,7 +166,8 @@ internal class IosMemoMindGlasses(
     override val battery = object : BatteryReporting {
         override val pollsPeriodically: Boolean = false
 
-        override fun requestBattery() = launchCommand("refresh battery") { session.refreshStatus() }
+        override fun requestBattery() =
+            launchCommand("refresh battery", Res.string.i18n_ios_memomind_needs_link_battery) { session.refreshStatus() }
 
         override fun refreshAfterSelection() {
             if (isLinked) requestBattery()
@@ -211,7 +233,7 @@ internal class IosMemoMindGlasses(
             } catch (error: Throwable) {
                 PlatformLogger.w(TAG, "Bring-up failed: ${error.message}")
                 if (target === accessoryRoute) accessory.close() else runCatching { bleManager.disconnect() }
-                linkLost(error.message ?: "MemoMind did not answer")
+                linkLost(error.message ?: getString(Res.string.i18n_ios_memomind_no_answer))
             }
         }
     }
@@ -243,12 +265,23 @@ internal class IosMemoMindGlasses(
         when (command) {
             MemoMindPanelCommand.CONNECT -> connection.reconnect()
             MemoMindPanelCommand.DISCONNECT -> connection.disconnect()
-            MemoMindPanelCommand.SEND_TEST_NOTIFICATION -> launchCommand("send a notification") {
-                hud.showNotification(MemoMindHud.DEFAULT_APP_NAME, MemoMindHud.DEFAULT_APP_NAME, TEST_NOTIFICATION, MemoMindHud.DEFAULT_PACKAGE)
+            MemoMindPanelCommand.SEND_TEST_NOTIFICATION ->
+                launchCommand("send a notification", Res.string.i18n_ios_memomind_needs_link_notification) {
+                    hud.showNotification(
+                        MemoMindHud.DEFAULT_APP_NAME,
+                        MemoMindHud.DEFAULT_APP_NAME,
+                        getString(Res.string.i18n_ios_memomind_test_notification),
+                        MemoMindHud.DEFAULT_PACKAGE,
+                    )
+                }
+            MemoMindPanelCommand.SHOW_TEST_TEXT -> launchCommand("show text", Res.string.i18n_ios_memomind_needs_link_text) {
+                hud.showText(getString(Res.string.i18n_ios_memomind_test_text))
             }
-            MemoMindPanelCommand.SHOW_TEST_TEXT -> launchCommand("show text") { hud.showText(TEST_TEXT) }
-            MemoMindPanelCommand.CLEAR_DISPLAY -> launchCommand("clear the display") { hud.clear() }
-            MemoMindPanelCommand.COMFORT_BRIGHTNESS -> launchCommand("set brightness") { session.setBrightness(COMFORT_BRIGHTNESS) }
+            MemoMindPanelCommand.CLEAR_DISPLAY ->
+                launchCommand("clear the display", Res.string.i18n_ios_memomind_needs_link_clear) { hud.clear() }
+            MemoMindPanelCommand.COMFORT_BRIGHTNESS -> launchCommand("set brightness", Res.string.i18n_ios_memomind_needs_link_brightness) {
+                session.setBrightness(COMFORT_BRIGHTNESS)
+            }
             MemoMindPanelCommand.TEST_MICROPHONE -> testMicrophone()
             MemoMindPanelCommand.TOGGLE_NOTIFICATION_FORWARDING -> host.updateDashboard { it.copy(agentLastError = NOTIFICATIONS_UNAVAILABLE) }
             // No Web plugin host on iOS yet; the panel hides the entry without its label.
@@ -262,26 +295,28 @@ internal class IosMemoMindGlasses(
      * firmware has no recording channel, so the test asks a voice question through HFP instead.
      */
     private fun testMicrophone() {
-        if (!isLinked) return showError("MemoMind must be connected to test the microphone")
+        if (!isLinked) return showError(Res.string.i18n_ios_memomind_needs_link_microphone)
         if (transport.recordingLink == null) {
-            microphoneLabel = "Microphone: Bluetooth LE has no recording stream; asking through the HFP microphone"
-            render()
+            scope.launch {
+                microphoneLabel = getString(Res.string.i18n_ios_memomind_mic_ble_hfp)
+                render()
+            }
             onVoiceQuestion()
             return
         }
         scope.launch {
             var frames = 0
-            microphoneLabel = "Microphone: listening for 3 seconds…"
+            microphoneLabel = getString(Res.string.i18n_ios_memomind_mic_listening)
             render()
             val user = Any()
             microphoneLabel = try {
                 session.joinMicrophone(user, { frames += it.size })
                 delay(MIC_TEST_MS)
-                "Microphone: $frames Opus frames in 3 s (iAP2)"
+                getString(Res.string.i18n_ios_memomind_mic_frames, frames)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
-                "Microphone test failed: ${error.message}"
+                getString(Res.string.i18n_ios_memomind_mic_failed, "${error.message}")
             } finally {
                 withContext(NonCancellable) { session.leaveMicrophone(user) }
             }
@@ -289,8 +324,9 @@ internal class IosMemoMindGlasses(
         }
     }
 
-    private fun launchCommand(operation: String, block: suspend () -> Unit) {
-        if (!isLinked) return showError("MemoMind must be connected to $operation")
+    /** [operation] names the command in the log; [notLinked] is shown when MemoMind is not connected. */
+    private fun launchCommand(operation: String, notLinked: StringResource, block: suspend () -> Unit) {
+        if (!isLinked) return showError(notLinked)
         scope.launch {
             lastError = try {
                 block()
@@ -305,9 +341,33 @@ internal class IosMemoMindGlasses(
         }
     }
 
-    private fun showError(message: String) {
-        lastError = message
-        render()
+    private fun showError(message: StringResource) {
+        scope.launch {
+            lastError = getString(message)
+            render()
+        }
+    }
+
+    /** Loads the panel texts in the app language and renders again when they changed (first load, language change). */
+    private fun refreshTexts() {
+        if (textsJob?.isActive == true) return
+        textsJob = scope.launch {
+            val notificationsLabel = getString(Res.string.i18n_ios_memomind_notifications_not_ios)
+            val fresh = PanelTexts(
+                labels = MemoMindPanelLabels(
+                    description = getString(Res.string.i18n_ios_memomind_description),
+                    clearDisplay = getString(Res.string.i18n_ios_memomind_clear_display),
+                    testMicrophone = getString(Res.string.i18n_ios_memomind_test_microphone),
+                    forwardNotificationsOn = notificationsLabel,
+                    forwardNotificationsOff = notificationsLabel,
+                ),
+                detailTemplate = getString(Res.string.i18n_ios_memomind_detail),
+            )
+            if (fresh != texts) {
+                texts = fresh
+                render()
+            }
+        }
     }
 
     /** The MemoMind panel, battery and connection label. */
@@ -320,6 +380,7 @@ internal class IosMemoMindGlasses(
             Link.CONNECTING -> "Connecting"
             Link.DISCONNECTED -> "Disconnected"
         }
+        val panelTexts = texts
         host.updateDashboard { state ->
             state.copy(
                 // While a MemoMind link exists (or none at all), its state is the connection; the BLE
@@ -329,7 +390,7 @@ internal class IosMemoMindGlasses(
                 memoMind = MemoMindUiState(
                     connectionLabel = label,
                     deviceName = info?.name,
-                    detail = info?.let { "Model ${it.model ?: "-"}  Firmware ${it.firmwareVersion ?: "-"}" },
+                    detail = info?.let { panelTexts?.detailTemplate?.fillResourceArgs(it.model ?: "-", it.firmwareVersion ?: "-") },
                     batteryPercent = device.batteryPercent,
                     microphoneLabel = microphoneLabel,
                     lastError = lastError ?: device.lastError,
@@ -337,10 +398,11 @@ internal class IosMemoMindGlasses(
                     canDisconnect = link != Link.DISCONNECTED || host.isBleConnected,
                     canSend = link == Link.CONNECTED,
                     forwardingNotifications = false,
-                    labels = PANEL_LABELS,
+                    labels = panelTexts?.labels ?: LOADING_LABELS,
                 ),
             )
         }
+        refreshTexts()
     }
 
     private fun localEpochSeconds(): Long {
@@ -353,19 +415,16 @@ internal class IosMemoMindGlasses(
         const val BATTERY_POLL_MS = 5 * 60_000L
         const val MIC_TEST_MS = 3_000L
         const val COMFORT_BRIGHTNESS = 7
-        const val TEST_NOTIFICATION = "MemoMind connection is working."
-        const val TEST_TEXT = "CyanBridge is connected to MemoMind.\nAssistant answers and plugin text appear here."
         const val NOTIFICATIONS_UNAVAILABLE =
             "iOS does not let apps read other apps' notifications (ANCS is offered to the glasses, not to apps), " +
                 "so CyanBridge cannot forward them. Its own cards and assistant text still reach the HUD."
-        val PANEL_LABELS = MemoMindPanelLabels(
-            description = "On iPhone, MemoMind connects over Bluetooth LE (or iAP2 in builds that declare the " +
-                "MemoMind accessory protocols). Close the official MemoMind app first: the glasses accept one app " +
-                "connection. Voice questions use the glasses' Bluetooth microphone; button questions need the " +
-                "Web Bridge plugin running on the glasses.",
-            testMicrophone = "Test microphone",
-            forwardNotificationsOn = "Notifications (not on iOS)",
-            forwardNotificationsOff = "Notifications (not on iOS)",
+        /** Until [refreshTexts] loaded the texts in the app language (a moment): blank rather than another language. */
+        val LOADING_LABELS = MemoMindPanelLabels(
+            description = "",
+            clearDisplay = "",
+            testMicrophone = "",
+            forwardNotificationsOn = "",
+            forwardNotificationsOff = "",
         )
     }
 }

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_sync_starting">Начинаю загрузку галереи Mentra Live…</string>
+    <string name="mentra_sync_needs_android_10">Для загрузки галереи Mentra Live нужен Android 10 или новее.</string>
+    <string name="mentra_sync_stop_recording">Остановите запись видео на Mentra Live перед синхронизацией.</string>
+    <string name="mentra_sync_session_busy">Остановите %1$s перед синхронизацией галереи Mentra Live.</string>
+    <string name="mentra_sync_permission_required">Для подключения к точке доступа Mentra Live нужно разрешение «Устройства поблизости» или «Местоположение».</string>
+    <string name="mentra_sync_complete">Синхронизация Mentra Live завершена: новых — %1$d, уже на телефоне — %2$d.</string>
+    <string name="mentra_sync_complete_with_failures">Синхронизация Mentra Live: новых — %1$d, уже на телефоне — %2$d, с ошибкой — %3$d.</string>
+    <string name="mentra_sync_deleted">Удалено с очков файлов: %1$d из %2$d.</string>
+    <string name="mentra_sync_failed">Синхронизация Mentra Live не удалась: %1$s</string>
+    <string name="mentra_sync_delete_title">Удалить с очков?</string>
+    <string name="mentra_sync_delete_message">Файлов на этом телефоне: %1$d. Удалить их с очков, чтобы освободить место?</string>
+    <string name="mentra_sync_delete_confirm">Удалить</string>
+    <string name="mentra_sync_delete_keep">Оставить</string>
+</resources>

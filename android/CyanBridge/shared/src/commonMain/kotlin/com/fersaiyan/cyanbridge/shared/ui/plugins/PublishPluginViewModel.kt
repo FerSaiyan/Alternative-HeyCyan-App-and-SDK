@@ -5,10 +5,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import com.fersaiyan.cyanbridge.shared.plugins.CommunityPluginCatalog
 import com.fersaiyan.cyanbridge.shared.plugins.PublishPluginUiState
 import com.fersaiyan.cyanbridge.shared.ui.UiMessage
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
 
 /** Sends a plugin to the relay's review queue. */
 fun interface PublishPluginPlatform {
@@ -70,7 +72,7 @@ class PublishPluginViewModel(
                 submitted = true
             } else {
                 state = state.copy(isSubmitting = false)
-                showMessage(UiMessage("Server unavailable. Please try again later.", long = true))
+                showMessage(UiMessage(getString(Res.string.i18n_plugins_server_unavailable_retry), long = true))
             }
         }
     }

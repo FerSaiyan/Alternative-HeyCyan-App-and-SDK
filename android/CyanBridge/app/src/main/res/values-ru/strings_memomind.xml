@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="memomind_panel_description">MemoMind подключается по Classic Bluetooth. Сначала сопрягите очки в настройках Bluetooth Android и принудительно остановите официальное приложение MemoMind: очки принимают только одно подключение приложения за раз. Для вопросов по кнопке на очках должен работать плагин Web Bridge.</string>
+    <string name="memomind_clear_display">Очистить дисплей</string>
+    <string name="memomind_test_microphone">Проверить микрофон</string>
+    <string name="memomind_forward_notifications_on">Уведомления пересылаются</string>
+    <string name="memomind_forward_notifications_off">Пересылать уведомления</string>
+    <string name="memomind_detail">Модель %1$s  Прошивка %2$s</string>
+    <string name="memomind_test_notification_title">CyanBridge</string>
+    <string name="memomind_test_notification_body">Подключение к MemoMind работает.</string>
+    <string name="memomind_test_text">CyanBridge подключён к MemoMind.\nЗдесь появляются ответы ассистента и текст плагинов.</string>
+    <string name="memomind_microphone_listening">Микрофон: слушаю 3 секунды…</string>
+    <string name="memomind_microphone_result">Микрофон: кадров Opus — %1$d, пиковый уровень — %2$d%%</string>
+    <string name="memomind_microphone_failed">Проверка микрофона не удалась: %1$s</string>
+    <string name="memomind_microphone_busy">Микрофон используется: %1$s</string>
+    <string name="memomind_select_first">Сначала выберите очки MemoMind в списке поиска</string>
+    <string name="memomind_connecting_toast">Подключение к MemoMind. Принудительно остановите официальное приложение MemoMind, пока используете CyanBridge.</string>
+    <string name="memomind_pair_first_title">Сначала сопрягите MemoMind в Android</string>
+    <string name="memomind_pair_first_message">MemoMind работает по Classic Bluetooth (SPP). Сопрягите очки в настройках Bluetooth Android, затем принудительно остановите официальное приложение MemoMind, которое занимает единственное подключение.</string>
+    <string name="memomind_bluetooth_settings">Настройки Bluetooth</string>
+    <string name="memomind_connect_anyway">Всё равно подключить</string>
+    <string name="memomind_notification_access_needed">Разрешите CyanBridge доступ к уведомлениям, чтобы пересылать уведомления телефона на MemoMind.</string>
+    <string name="memomind_no_camera">Недоступно для MemoMind: у устройства нет камеры.</string>
+    <string name="memomind_no_onboard_audio">Недоступно для MemoMind: у устройства нет встроенной памяти для аудиофайлов.</string>
+    <string name="memomind_live_caption_description">Превращает живую речь в субтитры и показывает текст на проекционном дисплее MemoMind.</string>
+    <string name="memomind_translator_description">Непрерывно переводит живую речь и показывает переведённые субтитры на дисплее MemoMind.</string>
+</resources>

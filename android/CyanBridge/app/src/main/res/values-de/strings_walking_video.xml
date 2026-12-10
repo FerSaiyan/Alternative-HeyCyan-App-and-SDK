@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="walking_aid_periodic_photos">Regelmäßige Fotos</string>
+    <string name="walking_aid_heycyan_video">HeyCyan-Dauervideo</string>
+    <string name="walking_aid_eyevue_video">EyeVue-Dauervideo</string>
+    <string name="walking_aid_meta_video">Meta-Ray-Ban-Dauervideo</string>
+    <string name="walking_aid_mentra_video">Mentra-Live-Dauervideo</string>
+    <string name="walking_aid_tunebuds_video">TuneBuds-Dauervideo</string>
+    <string name="walking_aid_video_source_help">Wählen Sie eine Kameraquelle und aktivieren Sie dann Walking Aid. Beenden Sie Walking Aid, bevor Sie die Quelle wechseln. Live-Video führt YOLO lokal auf dem neuesten Frame aus; das Fotointervall gilt nur für regelmäßige Fotos.</string>
+    <string name="walking_aid_meta_setup_title">Meta-Brillenkamera einrichten</string>
+    <string name="walking_aid_meta_setup_message">Verbinden Sie Ihre Brille, registrieren Sie CyanBridge und autorisieren Sie die Kamera in der Meta-Einrichtung. Kehren Sie dann hierher zurück und aktivieren Sie Walking Aid.</string>
+    <string name="walking_aid_open_meta_setup">Meta-Einrichtung öffnen</string>
+    <string name="walking_aid_wifi_permission_title">WLAN-Video der Brille erlauben</string>
+    <string name="walking_aid_wifi_permission_message">„WLAN-Geräte in der Nähe“ (bei älteren Android-Versionen „Standort“) ist erforderlich, um Dauervideo von EyeVue-, HeyCyan-, Mentra-Live- oder TuneBuds-Brillen zu empfangen.</string>
+    <string name="walking_aid_bluetooth_permission_title">Bluetooth der Brille erlauben</string>
+    <string name="walking_aid_bluetooth_permission_message">Die Berechtigung „Geräte in der Nähe“ ist erforderlich, um sich mit der Brillenkamera zu verbinden.</string>
+    <string name="walking_aid_grant_permission">Berechtigung erteilen</string>
+    <string name="walking_aid_permission_required">Berechtigung erforderlich</string>
+    <string name="walking_aid_permission_required_message">Erteilen Sie die angeforderte Berechtigung, um Walking Aid mit Ihrer Brille zu verwenden.</string>
+    <string name="walking_aid_open_app_settings">App-Einstellungen öffnen</string>
+    <string name="walking_aid_try_again">Erneut versuchen</string>
+    <string name="walking_aid_stopped">Walking Aid beendet</string>
+</resources>

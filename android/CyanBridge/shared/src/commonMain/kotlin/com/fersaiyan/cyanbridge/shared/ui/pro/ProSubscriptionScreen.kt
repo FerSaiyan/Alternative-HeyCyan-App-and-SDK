@@ -176,7 +176,7 @@ fun ProSubscriptionScreen(
                         .testTag("check_payment_again"),
                     shapes = ButtonDefaults.shapes(),
                 ) {
-                    Text("I already paid — check again")
+                    Text(stringResource(Res.string.i18n_pro_check_payment_again))
                 }
             }
             if (showDonation) item {

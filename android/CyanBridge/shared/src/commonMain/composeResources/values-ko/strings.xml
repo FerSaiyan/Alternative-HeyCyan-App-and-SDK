@@ -69,4 +69,13 @@
     <string name="meta_setup_path_label">Meta AI 연결: %1$s</string>
     <string name="meta_setup_path_developer_mode">개발자 모드</string>
     <string name="meta_setup_path_release_channel">초대된 테스터(릴리스 채널)</string>
+    <string name="device_bind_pair_meta">Meta 안경 페어링</string>
+    <string name="onboarding_language_selector_label">언어</string>
+    <string name="onboarding_benefit_bridge_title">하나의 브리지</string>
+    <string name="onboarding_benefit_bridge_body">지원되는 스마트 안경을 한곳에서 연결하세요.</string>
+    <string name="onboarding_benefit_ai_title">가까이 있는 AI</string>
+    <string name="onboarding_benefit_ai_body">로컬 인텔리전스를 사용하고 내 데이터를 직접 관리하세요.</string>
+    <string name="onboarding_benefit_capture_title">순간을 담으세요</string>
+    <string name="onboarding_benefit_capture_body">사진, 오디오, 아이디어를 유용한 기억으로 만드세요.</string>
+    <string name="onboarding_duration_note">약 2분 · 내가 직접 제어합니다</string>
 </resources>

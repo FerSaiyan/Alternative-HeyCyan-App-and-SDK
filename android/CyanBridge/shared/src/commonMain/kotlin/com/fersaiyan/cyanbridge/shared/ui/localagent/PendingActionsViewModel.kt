@@ -10,6 +10,8 @@ import com.fersaiyan.cyanbridge.localagent.LocalAgentAction
 import com.fersaiyan.cyanbridge.localagent.LocalAgentActionParser
 import com.fersaiyan.cyanbridge.shared.ui.UiMessage
 import kotlinx.coroutines.launch
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import org.jetbrains.compose.resources.getString
 
 /** What the platform did with an approval reply: the oldest pending action, and whether it ran. */
 data class PendingActionReply(val actionId: Long?, val executed: Boolean)
@@ -30,7 +32,7 @@ interface PendingActionsPlatform {
 class PendingActionsViewModel(private val platform: PendingActionsPlatform) : ViewModel() {
     var pendingCount by mutableStateOf(0)
         private set
-    var renderedAction by mutableStateOf(NO_PENDING_ACTIONS)
+    var renderedAction by mutableStateOf("")
         private set
     var hasPendingAction by mutableStateOf(false)
         private set
@@ -42,20 +44,22 @@ class PendingActionsViewModel(private val platform: PendingActionsPlatform) : Vi
     fun refresh() {
         viewModelScope.launch {
             val pending = platform.pendingActions()
-            pendingCount = pending.size
             val current = pending.firstOrNull()
+            val rendered = if (current != null) render(current) else getString(Res.string.i18n_agent_no_pending_actions)
+            pendingCount = pending.size
             hasPendingAction = current != null
-            renderedAction = current?.let(::render) ?: NO_PENDING_ACTIONS
+            renderedAction = rendered
         }
     }
 
     fun approve() {
         viewModelScope.launch {
             val reply = platform.reply(approve = true)
+            val actionId = reply.actionId
             val message = when {
-                reply.actionId == null -> "No pending action"
-                reply.executed -> "Executed action #${reply.actionId}"
-                else -> "Tasker failed action #${reply.actionId}"
+                actionId == null -> getString(Res.string.i18n_agent_no_pending_action)
+                reply.executed -> getString(Res.string.i18n_agent_executed, actionId)
+                else -> getString(Res.string.i18n_agent_tasker_failed, actionId)
             }
             platform.showMessage(UiMessage(message))
             refresh()
@@ -65,14 +69,20 @@ class PendingActionsViewModel(private val platform: PendingActionsPlatform) : Vi
     fun reject() {
         viewModelScope.launch {
             val reply = platform.reply(approve = false)
-            platform.showMessage(UiMessage(if (reply.actionId != null) "Rejected action #${reply.actionId}" else "No pending action"))
+            val actionId = reply.actionId
+            val message = if (actionId != null) {
+                getString(Res.string.i18n_agent_rejected, actionId)
+            } else {
+                getString(Res.string.i18n_agent_no_pending_action)
+            }
+            platform.showMessage(UiMessage(message))
             refresh()
         }
     }
 
-    private fun render(action: PendingAction): String {
+    private suspend fun render(action: PendingAction): String {
         val tsText = if (action.ts > 0L) platform.formatTimestamp(action.ts) else "(no-ts)"
-        val humanSummary = LocalAgentActionParser.parseList(action.actionJson).joinToString("\n", transform = ::describe)
+        val humanSummary = LocalAgentActionParser.parseList(action.actionJson).map { describe(it) }.joinToString("\n")
         val prettyJson = runCatching {
             val trimmed = action.actionJson.trim()
             if (trimmed.startsWith("{")) platform.prettyJson(trimmed) else trimmed
@@ -93,33 +103,29 @@ class PendingActionsViewModel(private val platform: PendingActionsPlatform) : Vi
         }.trimEnd()
     }
 
-    private fun describe(action: LocalAgentAction): String = when (action) {
-        is LocalAgentAction.OpenApp -> "Open ${action.appName}."
-        is LocalAgentAction.ClickText -> "Click ${action.text}."
-        is LocalAgentAction.ClickCoord -> "Tap the highlighted control."
-        is LocalAgentAction.TypeText -> "Type ${action.text}."
-        is LocalAgentAction.PressEnter -> "Press enter."
-        is LocalAgentAction.Scroll -> "Scroll the screen."
-        is LocalAgentAction.Swipe -> "Swipe the screen."
-        is LocalAgentAction.LongPress -> "Long press the selected control."
-        is LocalAgentAction.GlobalBack -> "Press back."
-        is LocalAgentAction.GlobalHome -> "Go home."
-        is LocalAgentAction.OpenNotifications -> "Open notifications."
-        is LocalAgentAction.OpenRecents -> "Open recent apps."
-        is LocalAgentAction.OpenContacts -> "Open contacts."
-        is LocalAgentAction.MakeCall -> "Call ${action.number}."
-        is LocalAgentAction.SendSms -> "Send a message to ${action.number}."
-        is LocalAgentAction.SendEmail -> "Send an email to ${action.to}."
-        is LocalAgentAction.SetAlarm -> "Set an alarm."
-        is LocalAgentAction.ReadScreenAloud -> "Read the screen aloud."
-        is LocalAgentAction.ToggleWifi -> "Open Wi-Fi settings."
-        is LocalAgentAction.ToggleBluetooth -> "Open Bluetooth settings."
-        is LocalAgentAction.ToggleFlashlight -> "Open flashlight settings."
-        is LocalAgentAction.Wait -> "Wait briefly."
-        is LocalAgentAction.Finish -> "Finish the task."
-    }
-
-    private companion object {
-        const val NO_PENDING_ACTIONS = "(no pending actions)"
+    private suspend fun describe(action: LocalAgentAction): String = when (action) {
+        is LocalAgentAction.OpenApp -> getString(Res.string.i18n_agent_describe_open_app, action.appName)
+        is LocalAgentAction.ClickText -> getString(Res.string.i18n_agent_describe_click, action.text)
+        is LocalAgentAction.ClickCoord -> getString(Res.string.i18n_agent_describe_tap_control)
+        is LocalAgentAction.TypeText -> getString(Res.string.i18n_agent_describe_type, action.text)
+        is LocalAgentAction.PressEnter -> getString(Res.string.i18n_agent_describe_press_enter)
+        is LocalAgentAction.Scroll -> getString(Res.string.i18n_agent_describe_scroll)
+        is LocalAgentAction.Swipe -> getString(Res.string.i18n_agent_describe_swipe)
+        is LocalAgentAction.LongPress -> getString(Res.string.i18n_agent_describe_long_press)
+        is LocalAgentAction.GlobalBack -> getString(Res.string.i18n_agent_describe_press_back)
+        is LocalAgentAction.GlobalHome -> getString(Res.string.i18n_agent_describe_go_home)
+        is LocalAgentAction.OpenNotifications -> getString(Res.string.i18n_agent_describe_open_notifications)
+        is LocalAgentAction.OpenRecents -> getString(Res.string.i18n_agent_describe_open_recents)
+        is LocalAgentAction.OpenContacts -> getString(Res.string.i18n_agent_describe_open_contacts)
+        is LocalAgentAction.MakeCall -> getString(Res.string.i18n_agent_describe_call, action.number)
+        is LocalAgentAction.SendSms -> getString(Res.string.i18n_agent_describe_send_sms, action.number)
+        is LocalAgentAction.SendEmail -> getString(Res.string.i18n_agent_describe_send_email, action.to)
+        is LocalAgentAction.SetAlarm -> getString(Res.string.i18n_agent_describe_set_alarm)
+        is LocalAgentAction.ReadScreenAloud -> getString(Res.string.i18n_agent_describe_read_screen)
+        is LocalAgentAction.ToggleWifi -> getString(Res.string.i18n_agent_describe_wifi)
+        is LocalAgentAction.ToggleBluetooth -> getString(Res.string.i18n_agent_describe_bluetooth)
+        is LocalAgentAction.ToggleFlashlight -> getString(Res.string.i18n_agent_describe_flashlight)
+        is LocalAgentAction.Wait -> getString(Res.string.i18n_agent_describe_wait)
+        is LocalAgentAction.Finish -> getString(Res.string.i18n_agent_describe_finish)
     }
 }

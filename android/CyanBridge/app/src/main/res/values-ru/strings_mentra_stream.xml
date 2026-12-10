@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_live_preview_title">Камера Mentra Live</string>
+    <string name="mentra_live_preview_description">Передаёт изображение с камеры очков на этот телефон. Mentra Live включают свою точку доступа, и телефон подключается к ней, если оба устройства не в одной сети Wi-Fi. Без звука.</string>
+    <string name="mentra_live_preview_needs_android_10">Для просмотра Mentra Live нужен Android 10 или новее.</string>
+    <string name="mentra_live_preview_busy">Mentra Live заняты: %1$s. Сначала остановите это.</string>
+    <string name="mentra_live_preview_broadcasting">Остановите трансляцию перед запуском просмотра.</string>
+    <string name="mentra_broadcast_open">Трансляция на мой сервер</string>
+    <string name="mentra_broadcast_dashboard_status">Трансляция на %1$s</string>
+    <string name="mentra_broadcast_title">Трансляция Mentra Live</string>
+    <string name="mentra_broadcast_intro">Mentra Live передают изображение камеры и звук микрофона прямо на ваш сервер RTMP или SRT через Wi-Fi очков. Очкам нужна сеть Wi-Fi с доступом в интернет; телефон только запускает, отслеживает и останавливает трансляцию.</string>
+    <string name="mentra_broadcast_url_label">URL сервера</string>
+    <string name="mentra_broadcast_url_hint">rtmp://server/app/stream-key или srt://server:port</string>
+    <string name="mentra_broadcast_start">Начать трансляцию</string>
+    <string name="mentra_broadcast_stop">Остановить трансляцию</string>
+    <string name="mentra_broadcast_close">Закрыть</string>
+    <string name="mentra_broadcast_wifi">Wi-Fi очков: %1$s</string>
+    <string name="mentra_broadcast_wifi_none">Wi-Fi очков: нет подключения</string>
+    <string name="mentra_broadcast_wifi_setup">Настроить Wi-Fi очков</string>
+    <string name="mentra_broadcast_destination">Адрес назначения: %1$s</string>
+    <string name="mentra_broadcast_video">Видео: %1$s</string>
+    <string name="mentra_broadcast_stats">Сейчас: %1$s</string>
+    <string name="mentra_broadcast_audio_on">Звук: микрофон очков</string>
+    <string name="mentra_broadcast_audio_off">Звук: выключен (микрофон занят другой записью)</string>
+    <string name="mentra_broadcast_phase_idle">Трансляции нет</string>
+    <string name="mentra_broadcast_phase_starting">Запуск…</string>
+    <string name="mentra_broadcast_phase_live">В эфире</string>
+    <string name="mentra_broadcast_phase_reconnecting">Переподключение…</string>
+    <string name="mentra_broadcast_phase_stopping">Остановка…</string>
+    <string name="mentra_broadcast_phase_stopped">Остановлено</string>
+    <string name="mentra_broadcast_phase_failed">Сбой</string>
+    <string name="mentra_broadcast_status">Состояние: %1$s</string>
+    <string name="mentra_broadcast_url_empty">Введите URL вашего сервера.</string>
+    <string name="mentra_broadcast_url_scheme">Используйте URL вида rtmp://, rtmps:// или srt://.</string>
+    <string name="mentra_broadcast_url_host">В URL нет имени сервера.</string>
+    <string name="mentra_broadcast_url_local">Очки не могут обратиться к localhost. Используйте сетевой адрес вашего сервера.</string>
+    <string name="mentra_broadcast_url_path">В URL RTMP нужны приложение и ключ потока, например rtmp://server/live/key.</string>
+    <string name="mentra_broadcast_url_port">В URL SRT нужен порт, например srt://server:8890.</string>
+    <string name="mentra_broadcast_not_ready">Сначала подключите Mentra Live.</string>
+    <string name="mentra_broadcast_no_wifi">Сначала подключите Mentra Live к сети Wi-Fi с доступом в интернет.</string>
+    <string name="mentra_broadcast_firmware_update">Mentra Live обновляют прошивку.</string>
+    <string name="mentra_broadcast_busy">Очки заняты: %1$s. Сначала остановите это.</string>
+    <string name="mentra_broadcast_already_active">Трансляция уже идёт.</string>
+</resources>

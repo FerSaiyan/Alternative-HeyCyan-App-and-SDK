@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_live_preview_title">Câmera do Mentra Live</string>
+    <string name="mentra_live_preview_description">Transmite a câmera dos óculos para este celular. O Mentra Live liga o hotspot dele e o celular se conecta a ele, a menos que ambos já estejam no mesmo Wi-Fi. Sem som.</string>
+    <string name="mentra_live_preview_needs_android_10">A prévia do Mentra Live exige Android 10 ou mais recente.</string>
+    <string name="mentra_live_preview_busy">O Mentra Live está ocupado com %1$s. Pare-o primeiro.</string>
+    <string name="mentra_live_preview_broadcasting">Pare a transmissão antes de iniciar a prévia.</string>
+    <string name="mentra_broadcast_open">Transmitir para o meu servidor</string>
+    <string name="mentra_broadcast_dashboard_status">Transmitindo para %1$s</string>
+    <string name="mentra_broadcast_title">Transmissão do Mentra Live</string>
+    <string name="mentra_broadcast_intro">O Mentra Live transmite a câmera e o microfone direto para o seu próprio servidor RTMP ou SRT pelo Wi-Fi dos óculos. Os óculos precisam de uma rede Wi-Fi com internet; este celular apenas inicia, acompanha e para a transmissão.</string>
+    <string name="mentra_broadcast_url_label">URL do servidor</string>
+    <string name="mentra_broadcast_url_hint">rtmp://server/app/stream-key or srt://server:port</string>
+    <string name="mentra_broadcast_start">Iniciar transmissão</string>
+    <string name="mentra_broadcast_stop">Parar transmissão</string>
+    <string name="mentra_broadcast_close">Fechar</string>
+    <string name="mentra_broadcast_wifi">Wi-Fi dos óculos: %1$s</string>
+    <string name="mentra_broadcast_wifi_none">Wi-Fi dos óculos: não conectado</string>
+    <string name="mentra_broadcast_wifi_setup">Configurar o Wi-Fi dos óculos</string>
+    <string name="mentra_broadcast_destination">Destino: %1$s</string>
+    <string name="mentra_broadcast_video">Vídeo: %1$s</string>
+    <string name="mentra_broadcast_stats">Agora: %1$s</string>
+    <string name="mentra_broadcast_audio_on">Som: microfone dos óculos</string>
+    <string name="mentra_broadcast_audio_off">Som: desligado (outra gravação está usando o microfone)</string>
+    <string name="mentra_broadcast_phase_idle">Sem transmitir</string>
+    <string name="mentra_broadcast_phase_starting">Iniciando…</string>
+    <string name="mentra_broadcast_phase_live">Ao vivo</string>
+    <string name="mentra_broadcast_phase_reconnecting">Reconectando…</string>
+    <string name="mentra_broadcast_phase_stopping">Parando…</string>
+    <string name="mentra_broadcast_phase_stopped">Parada</string>
+    <string name="mentra_broadcast_phase_failed">Falhou</string>
+    <string name="mentra_broadcast_status">Status: %1$s</string>
+    <string name="mentra_broadcast_url_empty">Digite a URL do seu servidor.</string>
+    <string name="mentra_broadcast_url_scheme">Use uma URL rtmp://, rtmps:// ou srt://.</string>
+    <string name="mentra_broadcast_url_host">A URL não tem nome de servidor.</string>
+    <string name="mentra_broadcast_url_local">Os óculos não alcançam o localhost. Use o endereço de rede do seu servidor.</string>
+    <string name="mentra_broadcast_url_path">URLs RTMP precisam de um app e uma chave de transmissão, por exemplo rtmp://server/live/key.</string>
+    <string name="mentra_broadcast_url_port">URLs SRT precisam de uma porta, por exemplo srt://server:8890.</string>
+    <string name="mentra_broadcast_not_ready">Conecte o Mentra Live primeiro.</string>
+    <string name="mentra_broadcast_no_wifi">Conecte primeiro o Mentra Live a uma rede Wi-Fi com internet.</string>
+    <string name="mentra_broadcast_firmware_update">O Mentra Live está atualizando o firmware.</string>
+    <string name="mentra_broadcast_busy">Os óculos estão ocupados com %1$s. Pare-o primeiro.</string>
+    <string name="mentra_broadcast_already_active">Já há uma transmissão em andamento.</string>
+</resources>

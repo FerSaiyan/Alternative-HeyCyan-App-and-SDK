@@ -215,7 +215,7 @@ private fun SharedMediaDestination(onDestinationSelected: (AppDestination) -> Un
                     }.onFailure { error ->
                         transcriptDialog = TranscriptDialogUiState(
                             title = item.title,
-                            text = error.message ?: "Transcription failed",
+                            text = error.message ?: getString(Res.string.i18n_app_transcription_failed),
                         )
                     }
                     transcriptionProgress = null
@@ -370,6 +370,9 @@ private fun SharedPublishPluginDestination(
 ) {
     val scope = rememberCoroutineScope()
     val categories = listOf("Productivity", "Accessibility", "Memory", "Media", "Other")
+    val requiredError = stringResource(Res.string.i18n_app_field_required)
+    val httpsLinkError = stringResource(Res.string.i18n_app_use_https_link)
+    val serverUnavailableError = stringResource(Res.string.i18n_app_server_unavailable)
     PublishPluginScreen(
         state = state,
         categories = categories,
@@ -380,10 +383,10 @@ private fun SharedPublishPluginDestination(
         onTaskerNetLinkChanged = { onStateChange(state.copy(taskerNetLink = it, taskerNetLinkError = null)) },
         onSubmit = {
             val checked = state.copy(
-                titleError = "Required".takeIf { state.title.isBlank() },
-                authorError = "Required".takeIf { state.author.isBlank() },
-                descriptionError = "Required".takeIf { state.description.isBlank() },
-                taskerNetLinkError = "Use an https:// link".takeIf { !state.taskerNetLink.trim().startsWith("https://") },
+                titleError = requiredError.takeIf { state.title.isBlank() },
+                authorError = requiredError.takeIf { state.author.isBlank() },
+                descriptionError = requiredError.takeIf { state.description.isBlank() },
+                taskerNetLinkError = httpsLinkError.takeIf { !state.taskerNetLink.trim().startsWith("https://") },
             )
             if (listOf(checked.titleError, checked.authorError, checked.descriptionError, checked.taskerNetLinkError).any { it != null }) {
                 onStateChange(checked)
@@ -399,7 +402,7 @@ private fun SharedPublishPluginDestination(
                     category = state.category.ifBlank { categories.last() },
                     link = state.taskerNetLink.trim(),
                 )
-                if (sent) onClose() else onStateChange(checked.copy(isSubmitting = false, taskerNetLinkError = "Server unavailable. Try again later."))
+                if (sent) onClose() else onStateChange(checked.copy(isSubmitting = false, taskerNetLinkError = serverUnavailableError))
             }
         },
         onNavigateBack = onClose,

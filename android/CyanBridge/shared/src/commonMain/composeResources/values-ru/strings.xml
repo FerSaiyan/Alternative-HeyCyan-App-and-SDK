@@ -69,4 +69,13 @@
     <string name="meta_setup_path_label">Подключение к Meta AI: %1$s</string>
     <string name="meta_setup_path_developer_mode">режим разработчика</string>
     <string name="meta_setup_path_release_channel">приглашённый тестировщик (релизный канал)</string>
+    <string name="device_bind_pair_meta">Сопрячь очки Meta</string>
+    <string name="onboarding_language_selector_label">Язык</string>
+    <string name="onboarding_benefit_bridge_title">Единый мост</string>
+    <string name="onboarding_benefit_bridge_body">Подключайте поддерживаемые умные очки в одном месте.</string>
+    <string name="onboarding_benefit_ai_title">ИИ рядом с вами</string>
+    <string name="onboarding_benefit_ai_body">Используйте локальный интеллект и сохраняйте контроль над своими данными.</string>
+    <string name="onboarding_benefit_capture_title">Запечатлейте момент</string>
+    <string name="onboarding_benefit_capture_body">Превращайте фото, аудио и идеи в полезные воспоминания.</string>
+    <string name="onboarding_duration_note">Около 2 минут · Вы сами всё контролируете</string>
 </resources>

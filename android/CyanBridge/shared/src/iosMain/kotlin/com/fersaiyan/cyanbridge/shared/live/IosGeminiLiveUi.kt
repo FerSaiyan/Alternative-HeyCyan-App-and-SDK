@@ -40,8 +40,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import com.fersaiyan.cyanbridge.shared.platform.platformCurrentTimeMillis
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * The Live status card over the app while a session runs, and for [ENDED_VISIBLE_MS] after it
@@ -127,21 +129,31 @@ fun GeminiLiveStatusCard(
                 Spacer(Modifier.weight(1f))
                 if (state.listeningSinceMs > 0L && state.active) ElapsedText(state.listeningSinceMs)
             }
-            if (state.detail.isNotBlank() && state.detail != phaseLabel(state)) {
+            val phase = phaseLabel(state)
+            // The engine's detail may repeat the phase (in English, or already in the app language).
+            if (state.detail.isNotBlank() && state.detail != phase && state.detail != englishPhaseLabel(state)) {
                 Text(state.detail, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
-            if (state.userText.isNotBlank()) TranscriptLine("You", state.userText, colors.onSurface)
+            if (state.userText.isNotBlank()) TranscriptLine(stringResource(Res.string.i18n_ios_live_you), state.userText, colors.onSurface)
             if (state.modelText.isNotBlank()) TranscriptLine("Gemini", state.modelText, colors.onSurface)
             val facts = buildList {
                 if (state.vision.isNotBlank()) add(state.vision.removePrefix("Glasses vision: ").replaceFirstChar(Char::uppercase))
-                if (state.imagesSent > 0) add("${state.imagesSent} photo${if (state.imagesSent == 1) "" else "s"} sent")
+                if (state.imagesSent > 0) {
+                    add(
+                        if (state.imagesSent == 1) {
+                            stringResource(Res.string.i18n_ios_live_photo_sent_one)
+                        } else {
+                            stringResource(Res.string.i18n_ios_live_photos_sent, state.imagesSent)
+                        },
+                    )
+                }
             }
             if (facts.isNotEmpty()) {
                 Text(facts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
             if (state.audioRoute.isNotBlank()) {
                 Text(
-                    "Audio ${state.audioRoute}",
+                    stringResource(Res.string.i18n_ios_live_audio_route, state.audioRoute),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                     maxLines = 2,
@@ -154,9 +166,9 @@ fun GeminiLiveStatusCard(
                     onClick = onStop,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
-                ) { Text("Stop Live") }
+                ) { Text(stringResource(Res.string.i18n_ios_live_stop)) }
             } else {
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Close") }
+                OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(Res.string.action_close)) }
             }
         }
     }
@@ -190,7 +202,23 @@ private fun ElapsedText(sinceMs: Long) {
     )
 }
 
-private fun phaseLabel(state: LiveUiState): String = when (state.phase) {
+@Composable
+private fun phaseLabel(state: LiveUiState): String = stringResource(
+    when (state.phase) {
+        LivePhase.IDLE -> Res.string.i18n_ios_live_phase_off
+        LivePhase.CONNECTING -> if (state.state == GeminiLiveState.RECONNECTING) {
+            Res.string.i18n_ios_live_phase_reconnecting
+        } else {
+            Res.string.i18n_ios_live_phase_connecting
+        }
+        LivePhase.LISTENING -> Res.string.i18n_ios_live_phase_listening
+        LivePhase.SPEAKING -> Res.string.i18n_ios_live_phase_speaking
+        LivePhase.ENDED -> if (state.state == GeminiLiveState.ERROR) Res.string.i18n_ios_live_phase_failed else Res.string.i18n_ios_live_phase_ended
+    },
+)
+
+/** The phase as the engine words it in English, only to avoid repeating it as the detail line (never shown). */
+private fun englishPhaseLabel(state: LiveUiState): String = when (state.phase) {
     LivePhase.IDLE -> "Off"
     LivePhase.CONNECTING -> if (state.state == GeminiLiveState.RECONNECTING) "Reconnecting…" else "Connecting…"
     LivePhase.LISTENING -> "Listening"
@@ -198,10 +226,13 @@ private fun phaseLabel(state: LiveUiState): String = when (state.phase) {
     LivePhase.ENDED -> if (state.state == GeminiLiveState.ERROR) "Live failed" else "Ended"
 }
 
-private fun routeLabel(route: LiveConnectionRoute): String = when (route) {
-    LiveConnectionRoute.FREE -> "Free"
-    LiveConnectionRoute.ECONOMY -> "Economy"
-    LiveConnectionRoute.PRIVATE -> "Private"
-}
+@Composable
+private fun routeLabel(route: LiveConnectionRoute): String = stringResource(
+    when (route) {
+        LiveConnectionRoute.FREE -> Res.string.i18n_ios_live_route_free
+        LiveConnectionRoute.ECONOMY -> Res.string.i18n_ios_live_route_economy
+        LiveConnectionRoute.PRIVATE -> Res.string.i18n_ios_live_route_private
+    },
+)
 
 private const val ENDED_VISIBLE_MS = 8_000L

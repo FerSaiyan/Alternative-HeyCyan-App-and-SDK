@@ -69,4 +69,13 @@
     <string name="meta_setup_path_label">Meta AI 连接：%1$s</string>
     <string name="meta_setup_path_developer_mode">开发者模式</string>
     <string name="meta_setup_path_release_channel">受邀测试人员（发布渠道）</string>
+    <string name="device_bind_pair_meta">配对 Meta 眼镜</string>
+    <string name="onboarding_language_selector_label">语言</string>
+    <string name="onboarding_benefit_bridge_title">一座桥梁</string>
+    <string name="onboarding_benefit_bridge_body">在一处连接受支持的智能眼镜。</string>
+    <string name="onboarding_benefit_ai_title">贴身的 AI</string>
+    <string name="onboarding_benefit_ai_body">使用本地智能，并掌控你的数据。</string>
+    <string name="onboarding_benefit_capture_title">捕捉当下</string>
+    <string name="onboarding_benefit_capture_body">将照片、音频和想法转化为有用的记忆。</string>
+    <string name="onboarding_duration_note">约 2 分钟 · 一切由你掌控</string>
 </resources>

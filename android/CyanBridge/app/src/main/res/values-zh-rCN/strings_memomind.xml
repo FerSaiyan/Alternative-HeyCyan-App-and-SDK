@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="memomind_panel_description">MemoMind 通过经典蓝牙连接。请先在 Android 蓝牙设置中配对眼镜，并强行停止官方 MemoMind 应用：眼镜同一时间只接受一个应用的连接。按键提问需要眼镜上运行 Web Bridge 插件。</string>
+    <string name="memomind_clear_display">清除显示</string>
+    <string name="memomind_test_microphone">测试麦克风</string>
+    <string name="memomind_forward_notifications_on">正在转发通知</string>
+    <string name="memomind_forward_notifications_off">转发通知</string>
+    <string name="memomind_detail">型号 %1$s  固件 %2$s</string>
+    <string name="memomind_test_notification_title">CyanBridge</string>
+    <string name="memomind_test_notification_body">MemoMind 连接正常。</string>
+    <string name="memomind_test_text">CyanBridge 已连接到 MemoMind。\n助手回答和插件文字会显示在这里。</string>
+    <string name="memomind_microphone_listening">麦克风：正在收音 3 秒…</string>
+    <string name="memomind_microphone_result">麦克风：%1$d 个 Opus 帧，峰值电平 %2$d%%</string>
+    <string name="memomind_microphone_failed">麦克风测试失败：%1$s</string>
+    <string name="memomind_microphone_busy">麦克风正被 %1$s 使用</string>
+    <string name="memomind_select_first">请先在“扫描”中选择 MemoMind 眼镜</string>
+    <string name="memomind_connecting_toast">正在连接 MemoMind。使用 CyanBridge 时，请强行停止官方 MemoMind 应用。</string>
+    <string name="memomind_pair_first_title">请先在 Android 中配对 MemoMind</string>
+    <string name="memomind_pair_first_message">MemoMind 通过经典蓝牙（SPP）通信。请先在 Android 蓝牙设置中配对眼镜，然后强行停止官方 MemoMind 应用，因为它占用了唯一的应用连接。</string>
+    <string name="memomind_bluetooth_settings">蓝牙设置</string>
+    <string name="memomind_connect_anyway">仍然连接</string>
+    <string name="memomind_notification_access_needed">请允许 CyanBridge 访问通知，以便将手机通知转发到 MemoMind。</string>
+    <string name="memomind_no_camera">MemoMind 不可用：设备没有摄像头。</string>
+    <string name="memomind_no_onboard_audio">MemoMind 不可用：设备没有板载音频文件存储。</string>
+    <string name="memomind_live_caption_description">为实时语音生成字幕，并将文字显示在你的 MemoMind 抬头显示器上。</string>
+    <string name="memomind_translator_description">持续翻译实时语音，并在你的 MemoMind HUD 上显示翻译字幕。</string>
+</resources>

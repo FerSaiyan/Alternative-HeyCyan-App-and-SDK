@@ -13,10 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import com.fersaiyan.cyanbridge.shared.generated.resources.Res
-import com.fersaiyan.cyanbridge.shared.generated.resources.action_cancel
-import com.fersaiyan.cyanbridge.shared.generated.resources.language_system_default
-import com.fersaiyan.cyanbridge.shared.generated.resources.settings_language
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import com.fersaiyan.cyanbridge.shared.ui.SYSTEM_DEFAULT_LANGUAGE_LABEL
 import org.jetbrains.compose.resources.getString
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -126,7 +123,7 @@ class IosSettingsPlatform(
             if (IosMediaPlatform.writeFile(path, json.encodeToString(backup).encodeToByteArray())) {
                 IosMediaPlatform.shareMedia(listOf(path))
             } else {
-                showMessage("Export failed", "Could not write the backup file.")
+                showMessage(getString(Res.string.i18n_ios_settings_export_failed_title), getString(Res.string.i18n_ios_settings_export_failed_message))
             }
         }
     }
@@ -136,7 +133,7 @@ class IosSettingsPlatform(
             val text = pickJsonFile() ?: return@launch
             val backup = runCatching { json.decodeFromString<Backup>(text) }.getOrNull()
             if (backup == null || backup.format != BACKUP_FORMAT) {
-                showMessage("Import failed", "This file is not a CyanBridge backup.")
+                showMessage(getString(Res.string.i18n_ios_settings_import_failed_title), getString(Res.string.i18n_ios_settings_import_not_backup))
                 return@launch
             }
             val existingChats = chatRepository.getAllChats().map { it.id }.toSet()
@@ -155,7 +152,10 @@ class IosSettingsPlatform(
             newNotes.forEach { note ->
                 notesRepository.insertNote(NoteEntity(note.id, note.title, note.content, note.createdAt, note.updatedAt, note.source))
             }
-            showMessage("Import complete", "$importedChats chats and ${newNotes.size} notes imported.")
+            showMessage(
+                getString(Res.string.i18n_ios_settings_import_complete_title),
+                getString(Res.string.i18n_ios_settings_import_backup_done, importedChats, newNotes.size),
+            )
         }
     }
 
@@ -167,7 +167,10 @@ class IosSettingsPlatform(
         scope.launch {
             val text = pickJsonFile() ?: return@launch
             val conversations = runCatching { ExternalChatExportParser.parse(text, provider) }.getOrElse {
-                showMessage("Import failed", "Choose the conversations.json file from your ${provider.label} export.")
+                showMessage(
+                    getString(Res.string.i18n_ios_settings_import_failed_title),
+                    getString(Res.string.i18n_ios_settings_import_choose_export, provider.label),
+                )
                 return@launch
             }
             val existing = chatRepository.getAllChats().map { it.id }.toSet()
@@ -192,17 +195,20 @@ class IosSettingsPlatform(
                 }
                 imported++
             }
-            showMessage("Import complete", "$imported ${provider.label} conversations imported.")
+            showMessage(
+                getString(Res.string.i18n_ios_settings_import_complete_title),
+                getString(Res.string.i18n_ios_settings_import_external_done, imported, provider.label),
+            )
         }
     }
 
     override fun clearLocalData() {
         scope.launch {
             val confirmed = IosMediaPlatform.confirm(
-                title = "Clear all local data?",
-                message = "Chats, notes, synced media and meeting recordings on this iPhone will be deleted.",
-                confirmTitle = "Delete",
-                cancelTitle = "Cancel",
+                title = getString(Res.string.i18n_ios_settings_clear_title),
+                message = getString(Res.string.i18n_ios_settings_clear_message),
+                confirmTitle = getString(Res.string.action_delete),
+                cancelTitle = getString(Res.string.action_cancel),
             )
             if (!confirmed) return@launch
             chatRepository.getAllChats().forEach { chat ->
@@ -213,16 +219,16 @@ class IosSettingsPlatform(
             mediaRecordRepository.getAll().forEach { IosMediaPlatform.deleteFile(it.filePath) }
             mediaRecordRepository.deleteAll()
             meetingRecorder.deleteAll()
-            showMessage("Local data cleared", "All local chats, notes, media and recordings were deleted.")
+            showMessage(getString(Res.string.i18n_ios_settings_cleared_title), getString(Res.string.i18n_ios_settings_cleared_message))
         }
     }
 
     override fun sendDebugLogs() {
         scope.launch {
             val description = promptText(
-                title = "Send debug logs",
-                message = "Describe the problem (Bluetooth, sync, voice, app).",
-                placeholder = "What happened?",
+                title = getString(Res.string.i18n_ios_settings_logs_title),
+                message = getString(Res.string.i18n_ios_settings_logs_message),
+                placeholder = getString(Res.string.i18n_ios_settings_logs_placeholder),
                 secure = false,
             ) ?: return@launch
             val device = UIDevice.currentDevice
@@ -241,8 +247,8 @@ class IosSettingsPlatform(
                 ).isSuccessful
             }.getOrDefault(false)
             showMessage(
-                if (sent) "Logs sent" else "Could not send logs",
-                if (sent) "Thanks! The developer received your report." else "Check your internet connection and try again.",
+                getString(if (sent) Res.string.i18n_ios_settings_logs_sent_title else Res.string.i18n_ios_settings_logs_failed_title),
+                getString(if (sent) Res.string.i18n_ios_settings_logs_sent_message else Res.string.i18n_ios_settings_logs_failed_message),
             )
         }
     }
@@ -254,15 +260,17 @@ class IosSettingsPlatform(
     override fun vaultHasPassphrase(): Boolean = IosSecurityRegistry.bridge?.keychainGet(KEY_VERIFIER) != null
 
     override suspend fun setVaultPassphrase(): Boolean {
-        val first = promptText("Set vault passphrase", "Use at least 8 characters.", "Passphrase", secure = true)
+        val passphrase = getString(Res.string.i18n_ios_vault_passphrase)
+        val minLength = getString(Res.string.i18n_ios_vault_min_length)
+        val first = promptText(getString(Res.string.i18n_ios_vault_set_title), minLength, passphrase, secure = true)
             ?: return false
         if (first.length < 8) {
-            showMessage("Passphrase too short", "Use at least 8 characters.")
+            showMessage(getString(Res.string.i18n_ios_vault_too_short), minLength)
             return false
         }
-        val second = promptText("Confirm passphrase", null, "Passphrase", secure = true) ?: return false
+        val second = promptText(getString(Res.string.i18n_ios_vault_confirm_title), null, passphrase, secure = true) ?: return false
         if (first != second) {
-            showMessage("Passphrases do not match", "Try again.")
+            showMessage(getString(Res.string.i18n_ios_vault_mismatch), getString(Res.string.i18n_ios_vault_try_again))
             return false
         }
         val bridge = IosSecurityRegistry.bridge ?: return false
@@ -272,7 +280,7 @@ class IosSettingsPlatform(
     }
 
     override suspend fun clearVaultPassphrase(): Boolean {
-        if (!verifyPassphrase("Remove vault passphrase")) return false
+        if (!verifyPassphrase(getString(Res.string.i18n_ios_vault_remove_title))) return false
         IosSecurityRegistry.bridge?.let {
             it.keychainDelete(KEY_SALT)
             it.keychainDelete(KEY_VERIFIER)
@@ -280,15 +288,20 @@ class IosSettingsPlatform(
         return true
     }
 
-    override suspend fun unlockVault(): Boolean = !vaultHasPassphrase() || verifyPassphrase("Unlock vault")
+    override suspend fun unlockVault(): Boolean = !vaultHasPassphrase() || verifyPassphrase(getString(Res.string.i18n_ios_vault_unlock_title))
 
     private suspend fun verifyPassphrase(title: String): Boolean {
         val bridge = IosSecurityRegistry.bridge ?: return false
         val salt = bridge.keychainGet(KEY_SALT)?.toKotlinBytes() ?: return true
         val expected = bridge.keychainGet(KEY_VERIFIER)?.toKotlinBytes() ?: return true
-        val entered = promptText(title, "Enter the vault passphrase.", "Passphrase", secure = true) ?: return false
+        val entered = promptText(
+            title,
+            getString(Res.string.i18n_ios_vault_enter),
+            getString(Res.string.i18n_ios_vault_passphrase),
+            secure = true,
+        ) ?: return false
         val matches = VaultCrypto.derivePassphraseKey(entered.toCharArray(), salt).contentEquals(expected)
-        if (!matches) showMessage("Wrong passphrase", "The vault stays locked.")
+        if (!matches) showMessage(getString(Res.string.i18n_ios_vault_wrong), getString(Res.string.i18n_ios_vault_stays_locked))
         return matches
     }
 
@@ -311,8 +324,10 @@ class IosSettingsPlatform(
         presenter.presentViewController(picker, animated = true, completion = null)
     }
 
-    private suspend fun promptText(title: String, message: String?, placeholder: String, secure: Boolean): String? =
-        suspendCancellableCoroutine { continuation ->
+    private suspend fun promptText(title: String, message: String?, placeholder: String, secure: Boolean): String? {
+        val cancelTitle = getString(Res.string.action_cancel)
+        val okTitle = getString(Res.string.i18n_ios_app_ok)
+        return suspendCancellableCoroutine { continuation ->
             val presenter = IosMediaPlatform.topViewController()
             if (presenter == null) {
                 continuation.resume(null)
@@ -324,23 +339,25 @@ class IosSettingsPlatform(
                 field?.secureTextEntry = secure
             }
             alert.addAction(
-                UIAlertAction.actionWithTitle("Cancel", UIAlertActionStyleCancel) { _ ->
+                UIAlertAction.actionWithTitle(cancelTitle, UIAlertActionStyleCancel) { _ ->
                     if (continuation.isActive) continuation.resume(null)
                 },
             )
             alert.addAction(
-                UIAlertAction.actionWithTitle("OK", UIAlertActionStyleDefault) { _ ->
+                UIAlertAction.actionWithTitle(okTitle, UIAlertActionStyleDefault) { _ ->
                     val text = (alert.textFields?.firstOrNull() as? UITextField)?.text?.trim()
                     if (continuation.isActive) continuation.resume(text?.takeIf { it.isNotEmpty() })
                 },
             )
             presenter.presentViewController(alert, animated = true, completion = null)
         }
+    }
 
-    private fun showMessage(title: String, message: String) {
+    private suspend fun showMessage(title: String, message: String) {
+        val okTitle = getString(Res.string.i18n_ios_app_ok)
         val presenter = IosMediaPlatform.topViewController() ?: return
         val alert = UIAlertController.alertControllerWithTitle(title, message, UIAlertControllerStyleAlert)
-        alert.addAction(UIAlertAction.actionWithTitle("OK", UIAlertActionStyleDefault, handler = null))
+        alert.addAction(UIAlertAction.actionWithTitle(okTitle, UIAlertActionStyleDefault, handler = null))
         presenter.presentViewController(alert, animated = true, completion = null)
     }
 

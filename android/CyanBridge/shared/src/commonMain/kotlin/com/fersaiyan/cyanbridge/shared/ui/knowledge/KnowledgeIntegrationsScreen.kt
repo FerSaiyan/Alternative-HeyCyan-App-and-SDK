@@ -27,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 /** Obsidian vault connection and sync settings; the host opens the folder pickers. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -41,9 +43,9 @@ fun KnowledgeIntegrationsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Obsidian sync") },
+                title = { Text(stringResource(Res.string.i18n_knowledge_title)) },
                 navigationIcon = {
-                    TextButton(onClick = onBack, shapes = ButtonDefaults.shapes()) { Text("Back") }
+                    TextButton(onClick = onBack, shapes = ButtonDefaults.shapes()) { Text(stringResource(Res.string.action_back)) }
                 },
             )
         },
@@ -69,8 +71,8 @@ fun KnowledgeIntegrationsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Periodic Obsidian sync", fontWeight = FontWeight.SemiBold)
-                            Text("Refresh the connected vault every 12 hours.", style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(Res.string.i18n_knowledge_periodic_sync), fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(Res.string.i18n_knowledge_periodic_sync_desc), style = MaterialTheme.typography.bodySmall)
                         }
                         Switch(checked = viewModel.autoSync, onCheckedChange = viewModel::updateAutoSync)
                     }
@@ -80,9 +82,9 @@ fun KnowledgeIntegrationsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Allow cloud note enrichment", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(Res.string.i18n_knowledge_cloud_enrichment), fontWeight = FontWeight.SemiBold)
                             Text(
-                                "When the selected provider is Pro, note text may be sent to the relay overnight to generate tags. Off keeps unattended enrichment local.",
+                                stringResource(Res.string.i18n_knowledge_cloud_enrichment_desc),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
@@ -93,17 +95,17 @@ fun KnowledgeIntegrationsScreen(
                         enabled = !busy && viewModel.vault?.writable == true,
                         modifier = Modifier.fillMaxWidth(),
                         shapes = ButtonDefaults.shapes(),
-                    ) { Text(if (busy) "Working…" else "Sync now") }
+                    ) { Text(if (busy) stringResource(Res.string.i18n_knowledge_working) else stringResource(Res.string.i18n_knowledge_sync_now)) }
                 }
             }
 
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Status", fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(Res.string.i18n_knowledge_status), fontWeight = FontWeight.SemiBold)
                     Text(viewModel.status)
                     val lastSummary = viewModel.lastSummary
                     if (lastSummary.isNotBlank() && lastSummary != viewModel.status) {
-                        Text("Last sync: $lastSummary", style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(Res.string.i18n_knowledge_last_sync, lastSummary), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -123,24 +125,24 @@ private fun ObsidianVaultCard(
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Obsidian / Markdown vault", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(Res.string.i18n_knowledge_vault_card_title), fontWeight = FontWeight.SemiBold)
                 Text(
                     when {
-                        vault == null -> "Not connected"
-                        vault.writable -> "Read + write"
-                        else -> "Permission needed"
+                        vault == null -> stringResource(Res.string.i18n_knowledge_not_connected)
+                        vault.writable -> stringResource(Res.string.i18n_knowledge_read_write)
+                        else -> stringResource(Res.string.i18n_knowledge_permission_needed)
                     },
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
             if (vault?.displayName != null) {
-                Text("Vault: ${vault.displayName}", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(Res.string.i18n_knowledge_vault_name, vault.displayName), style = MaterialTheme.typography.bodySmall)
             }
             Text(
                 if (vault != null && !vault.writable) {
-                    "CyanBridge no longer has retained read/write access to this location. Reconnect it before notes can be indexed or edited."
+                    stringResource(Res.string.i18n_knowledge_access_lost)
                 } else {
-                    "Choose an existing Obsidian vault, or create a normal Markdown vault if you do not have one yet. Android will ask you to grant CyanBridge access to that folder; no broad storage permission is requested."
+                    stringResource(Res.string.i18n_knowledge_choose_vault_help)
                 },
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -149,14 +151,14 @@ private fun ObsidianVaultCard(
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
                 shapes = ButtonDefaults.shapes(),
-            ) { Text(if (vault == null) "Connect existing vault" else "Reconnect / change vault") }
+            ) { Text(if (vault == null) stringResource(Res.string.i18n_knowledge_connect_existing) else stringResource(Res.string.i18n_knowledge_reconnect)) }
 
-            Text("Create a new vault", fontWeight = FontWeight.Medium)
+            Text(stringResource(Res.string.i18n_knowledge_create_new_title), fontWeight = FontWeight.Medium)
             OutlinedTextField(
                 value = viewModel.newVaultName,
                 onValueChange = { viewModel.newVaultName = it },
-                label = { Text("Vault folder name") },
-                supportingText = { Text("You will choose the parent location next.") },
+                label = { Text(stringResource(Res.string.i18n_knowledge_folder_name)) },
+                supportingText = { Text(stringResource(Res.string.i18n_knowledge_parent_next)) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
@@ -165,14 +167,14 @@ private fun ObsidianVaultCard(
                 enabled = !busy && viewModel.newVaultName.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),
                 shapes = ButtonDefaults.shapes(),
-            ) { Text("Create new Markdown vault") }
+            ) { Text(stringResource(Res.string.i18n_knowledge_create_button)) }
 
             Text(
-                "Storage note: files in an Obsidian vault are ordinary plaintext .md files so Obsidian and other Markdown apps can read them. CyanBridge Memory Vault encryption does not encrypt these external source files. Protect them with device/storage encryption or an encrypted sync/storage provider if needed.",
+                stringResource(Res.string.i18n_knowledge_storage_note),
                 style = MaterialTheme.typography.bodySmall,
             )
             if (vault != null) {
-                TextButton(onClick = viewModel::disconnect, enabled = !busy, shapes = ButtonDefaults.shapes()) { Text("Disconnect vault") }
+                TextButton(onClick = viewModel::disconnect, enabled = !busy, shapes = ButtonDefaults.shapes()) { Text(stringResource(Res.string.i18n_knowledge_disconnect)) }
             }
         }
     }

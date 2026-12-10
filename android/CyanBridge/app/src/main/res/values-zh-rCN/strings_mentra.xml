@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_status_connected">已连接 - %1$s</string>
+    <string name="mentra_status_connecting">正在连接 Mentra Live…</string>
+    <string name="mentra_status_disconnected">Mentra Live 已断开连接</string>
+    <string name="mentra_connecting">正在连接 Mentra Live。</string>
+    <string name="mentra_connect_failed">无法连接 Mentra Live：%1$s</string>
+    <string name="mentra_reconnect_busy">Mentra Live 已连接或正在连接。</string>
+    <string name="mentra_not_ready">请先连接 Mentra Live。</string>
+    <string name="mentra_photo_saved">照片已保存到 Mentra Live 眼镜。</string>
+    <string name="mentra_photo_failed">Mentra Live 拍照失败：%1$s</string>
+    <string name="mentra_video_started">Mentra Live 正在录制视频。</string>
+    <string name="mentra_video_stopped">Mentra Live 视频已保存到眼镜。</string>
+    <string name="mentra_video_failed">Mentra Live 视频失败：%1$s</string>
+    <string name="mentra_no_audio_recording">Mentra Live 没有板载录音功能。请改用会议录音。</string>
+    <string name="mentra_media_count">Mentra Live 相册：%1$d 张照片，%2$d 个视频</string>
+    <string name="mentra_battery">Mentra Live 电量：%1$d%%</string>
+    <string name="mentra_battery_charging">Mentra Live 电量：%1$d%%（充电中）</string>
+    <string name="mentra_battery_unknown">Mentra Live 尚未报告电量。</string>
+    <string name="mentra_version">Mentra Live 固件 %1$s</string>
+    <string name="mentra_time_synced">Mentra Live 时钟已同步。</string>
+    <string name="mentra_volume">Mentra Live 音量：%1$d / 15</string>
+    <string name="mentra_request_failed">Mentra Live 没有响应：%1$s</string>
+</resources>

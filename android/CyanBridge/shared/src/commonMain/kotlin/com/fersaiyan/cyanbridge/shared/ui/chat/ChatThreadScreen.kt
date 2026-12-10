@@ -96,6 +96,7 @@ import com.fersaiyan.cyanbridge.shared.generated.resources.chat_stop_audio_recor
 import com.fersaiyan.cyanbridge.shared.generated.resources.chat_stop_generation
 import com.fersaiyan.cyanbridge.shared.generated.resources.chat_thinking
 import com.fersaiyan.cyanbridge.shared.generated.resources.action_send
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_chat_hint_install_model
 import com.fersaiyan.cyanbridge.shared.ui.components.CyanBridgeBottomBar
 import com.fersaiyan.cyanbridge.shared.ui.localizedDestinationLabel
 import org.jetbrains.compose.resources.ExperimentalResourceApi
@@ -528,7 +529,12 @@ private fun ChatComposer(
                 } else {
                     {
                         Text(
-                            text = composer.hint,
+                            // The view model's only other hint: the "no local model" one, translated here.
+                            text = if (composer.primaryAction == ChatComposerPrimaryAction.CONFIGURE_LOCAL_MODEL) {
+                                stringResource(Res.string.i18n_chat_hint_install_model)
+                            } else {
+                                composer.hint
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

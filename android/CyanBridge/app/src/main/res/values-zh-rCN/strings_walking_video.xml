@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="walking_aid_periodic_photos">定时拍照</string>
+    <string name="walking_aid_heycyan_video">HeyCyan 连续视频</string>
+    <string name="walking_aid_eyevue_video">EyeVue 连续视频</string>
+    <string name="walking_aid_meta_video">Meta Ray-Ban 连续视频</string>
+    <string name="walking_aid_mentra_video">Mentra Live 连续视频</string>
+    <string name="walking_aid_tunebuds_video">TuneBuds 连续视频</string>
+    <string name="walking_aid_video_source_help">选择摄像头来源，然后启用 Walking Aid。更换来源前请先停止 Walking Aid。实时视频会在本地对最新画面运行 YOLO；拍照间隔仅适用于定时拍照。</string>
+    <string name="walking_aid_meta_setup_title">设置 Meta 眼镜摄像头</string>
+    <string name="walking_aid_meta_setup_message">请连接眼镜，注册 CyanBridge，并在 Meta 设置中授权摄像头。然后返回这里并启用 Walking Aid。</string>
+    <string name="walking_aid_open_meta_setup">打开 Meta 设置</string>
+    <string name="walking_aid_wifi_permission_title">允许眼镜 Wi-Fi 视频</string>
+    <string name="walking_aid_wifi_permission_message">接收 EyeVue、HeyCyan、Mentra Live 或 TuneBuds 眼镜的连续视频，需要“附近 Wi-Fi 设备”权限（旧版 Android 需要“位置”权限）。</string>
+    <string name="walking_aid_bluetooth_permission_title">允许眼镜蓝牙</string>
+    <string name="walking_aid_bluetooth_permission_message">连接眼镜摄像头需要“附近设备”权限。</string>
+    <string name="walking_aid_grant_permission">授予权限</string>
+    <string name="walking_aid_permission_required">需要权限</string>
+    <string name="walking_aid_permission_required_message">请允许所请求的权限，以便将 Walking Aid 与你的眼镜配合使用。</string>
+    <string name="walking_aid_open_app_settings">打开应用设置</string>
+    <string name="walking_aid_try_again">重试</string>
+    <string name="walking_aid_stopped">Walking Aid 已停止</string>
+</resources>

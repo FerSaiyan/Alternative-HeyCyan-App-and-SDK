@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_sync_starting">Download der Mentra-Live-Galerie wird gestartet…</string>
+    <string name="mentra_sync_needs_android_10">Der Download der Mentra-Live-Galerie erfordert Android 10 oder neuer.</string>
+    <string name="mentra_sync_stop_recording">Beenden Sie die Mentra-Live-Videoaufnahme vor dem Synchronisieren.</string>
+    <string name="mentra_sync_session_busy">Beenden Sie %1$s, bevor Sie die Mentra-Live-Galerie synchronisieren.</string>
+    <string name="mentra_sync_permission_required">Die Berechtigung „Geräte in der Nähe“ oder „Standort“ ist erforderlich, um dem Mentra-Live-Hotspot beizutreten.</string>
+    <string name="mentra_sync_complete">Mentra-Live-Synchronisierung abgeschlossen: %1$d neu, %2$d bereits auf diesem Handy.</string>
+    <string name="mentra_sync_complete_with_failures">Mentra-Live-Synchronisierung: %1$d neu, %2$d bereits auf diesem Handy, %3$d fehlgeschlagen.</string>
+    <string name="mentra_sync_deleted">%1$d von %2$d Dateien von der Brille gelöscht.</string>
+    <string name="mentra_sync_failed">Mentra-Live-Synchronisierung fehlgeschlagen: %1$s</string>
+    <string name="mentra_sync_delete_title">Von der Brille löschen?</string>
+    <string name="mentra_sync_delete_message">%1$d Dateien befinden sich jetzt auf diesem Handy. Von der Brille löschen, um Speicher freizugeben?</string>
+    <string name="mentra_sync_delete_confirm">Löschen</string>
+    <string name="mentra_sync_delete_keep">Behalten</string>
+</resources>

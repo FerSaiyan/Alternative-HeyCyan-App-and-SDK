@@ -632,7 +632,7 @@ private fun AiAutomationContent(state: SettingsUiState, actions: SettingsScreenA
                     .testTag("settings_tasker_integrations"),
                 shapes = ButtonDefaults.shapes(),
             ) {
-                Text("Tasker integrations")
+                Text(stringResource(Res.string.i18n_settings_tasker_integrations))
             }
         }
     } else {
@@ -872,9 +872,9 @@ private fun DataContent(actions: SettingsScreenActions) {
     ActionButton(stringResource(Res.string.settings_export_local_data), actions::exportLocalData)
     ActionButton(stringResource(Res.string.settings_import_local_data), actions::importLocalData)
     HorizontalDivider()
-    Text("Import AI conversation history", style = MaterialTheme.typography.titleSmall)
-    ActionButton("Import ChatGPT data", actions::importChatGptData)
-    ActionButton("Import Claude data", actions::importClaudeData)
+    Text(stringResource(Res.string.i18n_settings_import_ai_history), style = MaterialTheme.typography.titleSmall)
+    ActionButton(stringResource(Res.string.i18n_settings_import_chatgpt), actions::importChatGptData)
+    ActionButton(stringResource(Res.string.i18n_settings_import_claude), actions::importClaudeData)
     ActionButton(stringResource(Res.string.settings_clear_local_data), actions::clearLocalData, destructive = true)
 }
 

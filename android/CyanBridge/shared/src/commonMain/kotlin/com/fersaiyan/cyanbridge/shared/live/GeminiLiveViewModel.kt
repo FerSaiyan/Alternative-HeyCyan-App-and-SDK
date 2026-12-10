@@ -2,6 +2,7 @@ package com.fersaiyan.cyanbridge.shared.live
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import com.fersaiyan.cyanbridge.shared.platform.PlatformLogger
 import com.fersaiyan.cyanbridge.shared.platform.platformCurrentTimeMillis
 import com.fersaiyan.cyanbridge.shared.viewmodel.DialogButton
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
 
 /** States surfaced by the preview UI; no audio payload is retained in these states. */
 enum class GeminiLiveState {
@@ -103,7 +105,11 @@ class GeminiLiveViewModel(
     }
 
     fun onMicrophoneResult(granted: Boolean) {
-        if (granted) startLive() else effects.toast("Microphone permission is required for Gemini Live", long = true)
+        if (granted) {
+            startLive()
+        } else {
+            viewModelScope.launch { effects.toast(getString(Res.string.i18n_live_microphone_required), long = true) }
+        }
     }
 
     /** Start: explains the Pro direct or Free relay route, then asks for the microphone. */
@@ -112,24 +118,18 @@ class GeminiLiveViewModel(
         // CyanBridge WebSocket proxy, which retains both Google credentials on Vercel.
         val isPro = hasPaidPlan()
         useRelayForFreeTier = !isPro
-        val message = if (isPro) {
-            "Gemini Live (Pro) uses an ephemeral token + GCP Vertex paid route. Your microphone streams " +
-                "directly to Google with a short-lived token (no API key on device). Glasses vision is streamed live."
-        } else {
-            "Gemini Live (Free) routes continuously through the CyanBridge server. Vercel holds the " +
-                "Google API key and ephemeral token while proxying selected speech and images. " +
-                "No Google credential is stored on this device."
+        viewModelScope.launch {
+            effects.send(
+                ScreenDialog(
+                    title = getString(if (isPro) Res.string.i18n_live_dialog_title_pro else Res.string.i18n_live_dialog_title_free),
+                    message = getString(if (isPro) Res.string.i18n_live_dialog_message_pro else Res.string.i18n_live_dialog_message_free),
+                    positive = DialogButton(getString(Res.string.i18n_live_continue)) {
+                        if (session.microphoneGranted()) startLive() else effects.send(RequestMicrophone)
+                    },
+                    negative = DialogButton(getString(Res.string.action_cancel)),
+                ),
+            )
         }
-        effects.send(
-            ScreenDialog(
-                title = if (isPro) "Gemini Live — Pro (direct)" else "Gemini Live — Free (relay)",
-                message = message + " Compatible streaming glasses contribute visual context. Other Pro models are unaffected.",
-                positive = DialogButton("Continue") {
-                    if (session.microphoneGranted()) startLive() else effects.send(RequestMicrophone)
-                },
-                negative = DialogButton("Cancel"),
-            ),
-        )
     }
 
     fun stop() {
@@ -266,7 +266,7 @@ class GeminiLiveViewModel(
                         }
                         renderIndicators()
                     }
-                    .onFailure { effects.toast(it.message ?: "Glasses image capture failed", long = true) }
+                    .onFailure { effects.toast(it.message ?: getString(Res.string.i18n_live_image_capture_failed), long = true) }
             } finally {
                 request.finish()
                 imageCaptureInProgress = false

@@ -11,6 +11,8 @@ import com.fersaiyan.cyanbridge.shared.ui.UiMessage
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import org.jetbrains.compose.resources.getString
 
 data class NoteDraft(val title: String, val tags: String, val body: String, val source: NoteSource = NoteSource.APP)
 
@@ -65,7 +67,7 @@ class NoteEditorViewModel(private val store: NoteEditorStore) : ViewModel() {
                         }
                     }
                     .onFailure {
-                        notify("Could not open note: ${it.message}", long = true)
+                        notify(getString(Res.string.i18n_notes_open_failed, it.message.toString()), long = true)
                         eventChannel.send(NoteEditorEvent.Close)
                     }
             }
@@ -85,7 +87,10 @@ class NoteEditorViewModel(private val store: NoteEditorStore) : ViewModel() {
                     eventChannel.send(NoteEditorEvent.Saved)
                 }
                 .onFailure {
-                    notify(if (it is NoteStoreUnavailable) it.message.orEmpty() else "Could not save note: ${it.message}", long = true)
+                    notify(
+                        if (it is NoteStoreUnavailable) it.message.orEmpty() else getString(Res.string.i18n_notes_save_failed, it.message.toString()),
+                        long = true,
+                    )
                 }
             isSaving = false
         }

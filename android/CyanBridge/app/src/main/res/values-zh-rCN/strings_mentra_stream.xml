@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_live_preview_title">Mentra Live 摄像头</string>
+    <string name="mentra_live_preview_description">将眼镜摄像头画面传输到此手机。Mentra Live 会开启热点并由手机加入，除非两者已连接同一 Wi-Fi。无声音。</string>
+    <string name="mentra_live_preview_needs_android_10">Mentra Live 预览需要 Android 10 或更高版本。</string>
+    <string name="mentra_live_preview_busy">Mentra Live 正忙于 %1$s。请先停止。</string>
+    <string name="mentra_live_preview_broadcasting">开始预览前请先停止直播。</string>
+    <string name="mentra_broadcast_open">直播到我的服务器</string>
+    <string name="mentra_broadcast_dashboard_status">正在直播到 %1$s</string>
+    <string name="mentra_broadcast_title">Mentra Live 直播</string>
+    <string name="mentra_broadcast_intro">Mentra Live 通过眼镜的 Wi-Fi，将其摄像头和麦克风直接推流到你自己的 RTMP 或 SRT 服务器。眼镜需要连接可上网的 Wi-Fi 网络；此手机仅负责启动、监控和停止推流。</string>
+    <string name="mentra_broadcast_url_label">服务器网址</string>
+    <string name="mentra_broadcast_url_hint">rtmp://server/app/stream-key 或 srt://server:port</string>
+    <string name="mentra_broadcast_start">开始直播</string>
+    <string name="mentra_broadcast_stop">停止直播</string>
+    <string name="mentra_broadcast_close">关闭</string>
+    <string name="mentra_broadcast_wifi">眼镜 Wi-Fi：%1$s</string>
+    <string name="mentra_broadcast_wifi_none">眼镜 Wi-Fi：未连接</string>
+    <string name="mentra_broadcast_wifi_setup">设置眼镜 Wi-Fi</string>
+    <string name="mentra_broadcast_destination">目标：%1$s</string>
+    <string name="mentra_broadcast_video">视频：%1$s</string>
+    <string name="mentra_broadcast_stats">当前：%1$s</string>
+    <string name="mentra_broadcast_audio_on">声音：眼镜麦克风</string>
+    <string name="mentra_broadcast_audio_off">声音：已关闭（其他录音正在使用麦克风）</string>
+    <string name="mentra_broadcast_phase_idle">未在直播</string>
+    <string name="mentra_broadcast_phase_starting">正在启动…</string>
+    <string name="mentra_broadcast_phase_live">直播中</string>
+    <string name="mentra_broadcast_phase_reconnecting">正在重新连接…</string>
+    <string name="mentra_broadcast_phase_stopping">正在停止…</string>
+    <string name="mentra_broadcast_phase_stopped">已停止</string>
+    <string name="mentra_broadcast_phase_failed">失败</string>
+    <string name="mentra_broadcast_status">状态：%1$s</string>
+    <string name="mentra_broadcast_url_empty">请输入你的服务器网址。</string>
+    <string name="mentra_broadcast_url_scheme">请使用 rtmp://、rtmps:// 或 srt:// 网址。</string>
+    <string name="mentra_broadcast_url_host">该网址没有服务器名称。</string>
+    <string name="mentra_broadcast_url_local">眼镜无法访问 localhost。请使用你服务器的网络地址。</string>
+    <string name="mentra_broadcast_url_path">RTMP 网址需要应用名和推流密钥，例如 rtmp://server/live/key。</string>
+    <string name="mentra_broadcast_url_port">SRT 网址需要端口，例如 srt://server:8890。</string>
+    <string name="mentra_broadcast_not_ready">请先连接 Mentra Live。</string>
+    <string name="mentra_broadcast_no_wifi">请先将 Mentra Live 连接到可上网的 Wi-Fi 网络。</string>
+    <string name="mentra_broadcast_firmware_update">Mentra Live 正在更新固件。</string>
+    <string name="mentra_broadcast_busy">眼镜正忙于 %1$s。请先停止。</string>
+    <string name="mentra_broadcast_already_active">直播已在进行中。</string>
+</resources>

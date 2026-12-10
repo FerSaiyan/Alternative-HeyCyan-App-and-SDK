@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import com.fersaiyan.cyanbridge.shared.platform.PlatformPreferences
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
 import com.fersaiyan.cyanbridge.shared.prefs.PluginPrefs
@@ -17,6 +18,7 @@ import com.fersaiyan.cyanbridge.shared.prefs.set
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
 
 /** A cloud model the relay offers for scene descriptions or depth. */
 data class WalkingAidModelOption(val id: String, val label: String)
@@ -332,7 +334,7 @@ class WalkingAidSettingsViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
-                focusTranslationError = error.message ?: "Translation failed"
+                focusTranslationError = error.message ?: getString(Res.string.i18n_walking_translation_failed)
             }
             isTranslatingFocus = false
         }
@@ -386,7 +388,7 @@ class WalkingAidSettingsViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
-                WalkingAidModelDownload.Failed(error.message ?: "unknown error")
+                WalkingAidModelDownload.Failed(error.message ?: getString(Res.string.i18n_walking_unknown_error))
             }
             downloadingModelId = null
         }

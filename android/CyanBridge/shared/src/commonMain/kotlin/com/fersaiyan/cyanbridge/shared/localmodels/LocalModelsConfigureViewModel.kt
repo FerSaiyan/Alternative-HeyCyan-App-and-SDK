@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import org.jetbrains.compose.resources.getString
 
 /** The top of the local models screen: runtimes, device and the installed models. */
 data class LocalModelsOverview(
@@ -185,29 +187,37 @@ class LocalModelsConfigureViewModel(
                 publish()
             }
             LocalModelsAction.ShowSelectedModelInfo -> platform.selectedModelInfo(generation.runtimeIndex)?.let { info ->
-                effects.send(ScreenDialog(info.title, info.message, positive = DialogButton("Close")))
+                viewModelScope.launch {
+                    effects.send(ScreenDialog(info.title, info.message, positive = DialogButton(getString(Res.string.action_close))))
+                }
             }
             LocalModelsAction.UnloadSelectedModel -> viewModelScope.launch {
                 platform.unloadModel()
-                effects.toast("Local model unloaded")
+                effects.toast(getString(Res.string.i18n_localmodels_unloaded))
                 publish()
             }
             LocalModelsAction.RemoveSelectedModel -> confirmRemoveSelectedModel()
             is LocalModelsAction.DownloadCatalogModel -> requestDownload(action.id)
             is LocalModelsAction.ShowCatalogModelInfo -> platform.catalogInfo(action.id)?.let { info ->
-                effects.send(
-                    ScreenDialog(
-                        title = info.title,
-                        message = info.message,
-                        negative = DialogButton("Close"),
-                        positive = DialogButton("Open source") { info.sourceUrl?.let { effects.send(OpenModelSource(it)) } },
-                    ),
-                )
+                viewModelScope.launch {
+                    effects.send(
+                        ScreenDialog(
+                            title = info.title,
+                            message = info.message,
+                            negative = DialogButton(getString(Res.string.action_close)),
+                            positive = DialogButton(getString(Res.string.i18n_localmodels_open_source)) {
+                                info.sourceUrl?.let { effects.send(OpenModelSource(it)) }
+                            },
+                        ),
+                    )
+                }
             }
             LocalModelsAction.CancelDownload -> {
                 platform.cancelDownload()
-                download = LocalModelDownloadUiState(message = "Download cancelled")
-                publish()
+                viewModelScope.launch {
+                    download = LocalModelDownloadUiState(message = getString(Res.string.i18n_localmodels_download_cancelled))
+                    publish()
+                }
             }
             LocalModelsAction.RunWarmup -> launchModelTest()
             LocalModelsAction.SaveGenerationSettings -> saveGenerationSettings(showToast = true)
@@ -224,15 +234,16 @@ class LocalModelsConfigureViewModel(
                     publish()
                 }
             LocalModelsAction.TestRemoteServer -> testRemoteServer()
-            LocalModelsAction.SaveRemoteServer -> saveRemoteServer(showToast = true)
-            LocalModelsAction.ShowStudioBridgeApiKeyHelp -> effects.send(
-                ScreenDialog(
-                    title = "CyanBridge Model Studio API key",
-                    message = "Open CyanBridge Model Studio on your other device, go to Settings → API Keys, " +
-                        "create a key, and paste it here. The Remote model server URL/model above are used by Studio Bridge.",
-                    positive = DialogButton("Got it"),
-                ),
-            )
+            LocalModelsAction.SaveRemoteServer -> viewModelScope.launch { saveRemoteServer(showToast = true) }
+            LocalModelsAction.ShowStudioBridgeApiKeyHelp -> viewModelScope.launch {
+                effects.send(
+                    ScreenDialog(
+                        title = getString(Res.string.i18n_localmodels_studio_key_title),
+                        message = getString(Res.string.i18n_localmodels_studio_key_help),
+                        positive = DialogButton(getString(Res.string.i18n_localmodels_got_it)),
+                    ),
+                )
+            }
             LocalModelsAction.SaveStudioBridge -> saveStudioBridge()
             is LocalModelsAction.SetWeakPhoneCloud -> {
                 platform.setWeakPhoneCloud(action.enabled)
@@ -244,7 +255,7 @@ class LocalModelsConfigureViewModel(
     /** The picked file from [PickModelFile]. */
     fun importModel(source: Any) {
         viewModelScope.launch {
-            download = LocalModelDownloadUiState(isInFlight = true, message = "Importing model…")
+            download = LocalModelDownloadUiState(isInFlight = true, message = getString(Res.string.i18n_localmodels_importing))
             publish()
             withContext(io) { runCatching { platform.importModel(source) } }.fold(
                 onSuccess = {
@@ -252,7 +263,7 @@ class LocalModelsConfigureViewModel(
                     refreshAll(loadDrafts = true)
                 },
                 onFailure = {
-                    download = LocalModelDownloadUiState(message = "Import failed: ${it.message}")
+                    download = LocalModelDownloadUiState(message = getString(Res.string.i18n_localmodels_import_failed, it.message.toString()))
                     publish()
                 },
             )
@@ -321,13 +332,13 @@ class LocalModelsConfigureViewModel(
         generation = platform.loadGeneration()
         hasUnsavedChanges = false
         effects.send(ReportSettingsSaved)
-        if (showToast) effects.toast("Local model settings saved")
         publish()
+        if (showToast) viewModelScope.launch { effects.toast(getString(Res.string.i18n_localmodels_settings_saved)) }
     }
 
     private fun launchModelTest() {
         val modelId = platform.overview().selectedModelId ?: run {
-            effects.toast("Install or select a model first")
+            viewModelScope.launch { effects.toast(getString(Res.string.i18n_localmodels_select_first)) }
             return
         }
         saveGenerationSettings(showToast = false)
@@ -380,57 +391,70 @@ class LocalModelsConfigureViewModel(
         if (warnings.isEmpty()) {
             start()
         } else {
-            effects.send(
-                ScreenDialog(
-                    title = "Device warning",
-                    message = warnings.joinToString("\n"),
-                    negative = DialogButton("Cancel"),
-                    positive = DialogButton("Continue") { start() },
-                ),
-            )
+            viewModelScope.launch {
+                effects.send(
+                    ScreenDialog(
+                        title = getString(Res.string.i18n_localmodels_device_warning),
+                        message = warnings.joinToString("\n"),
+                        negative = DialogButton(getString(Res.string.action_cancel)),
+                        positive = DialogButton(getString(Res.string.i18n_localmodels_continue)) { start() },
+                    ),
+                )
+            }
         }
     }
 
     private fun confirmRemoveSelectedModel() {
         val overview = platform.overview()
         val id = overview.selectedModelId ?: return
-        effects.send(
-            ScreenDialog(
-                title = "Remove model?",
-                message = "Delete ${overview.selectedModelName} from local storage?",
-                negative = DialogButton("Cancel"),
-                positive = DialogButton("Remove") {
-                    viewModelScope.launch { runCatching { platform.unloadModel() } }
-                    platform.removeModel(id)
-                    refreshAll(loadDrafts = true)
-                },
-            ),
-        )
+        viewModelScope.launch {
+            effects.send(
+                ScreenDialog(
+                    title = getString(Res.string.i18n_localmodels_remove_title),
+                    message = getString(Res.string.i18n_localmodels_remove_message, overview.selectedModelName.toString()),
+                    negative = DialogButton(getString(Res.string.action_cancel)),
+                    positive = DialogButton(getString(Res.string.i18n_localmodels_remove)) {
+                        viewModelScope.launch { runCatching { platform.unloadModel() } }
+                        platform.removeModel(id)
+                        refreshAll(loadDrafts = true)
+                    },
+                ),
+            )
+        }
     }
 
-    private fun saveRemoteServer(showToast: Boolean): Boolean {
+    private suspend fun saveRemoteServer(showToast: Boolean): Boolean {
         platform.saveRemote(remote)?.let { refusal ->
             effects.toast(refusal.message, refusal.long)
             return false
         }
         val url = remote.baseUrl.trim()
         val model = remote.modelName.trim()
-        remote = remote.copy(status = if (remote.enabled) "Active: $model @ $url" else "Saved (disabled)")
+        remote = remote.copy(
+            status = if (remote.enabled) {
+                getString(Res.string.i18n_localmodels_remote_active, model, url)
+            } else {
+                getString(Res.string.i18n_localmodels_remote_saved_disabled)
+            },
+        )
         studio = studio.copy(apiKey = remote.apiKey.trim())
         hasUnsavedChanges = false
-        if (showToast) effects.toast("Remote server settings saved")
+        if (showToast) effects.toast(getString(Res.string.i18n_localmodels_remote_saved))
         publish()
         return true
     }
 
     private fun testRemoteServer() {
-        if (!saveRemoteServer(showToast = false)) return
-        remote = remote.copy(status = "Testing connection…")
-        publish()
         viewModelScope.launch {
+            if (!saveRemoteServer(showToast = false)) return@launch
+            remote = remote.copy(status = getString(Res.string.i18n_localmodels_testing_connection))
+            publish()
             val result = withContext(io) { runCatching { platform.checkRemoteHealth() } }
             remote = remote.copy(
-                status = result.fold(onSuccess = { "Connection: $it" }, onFailure = { "Connection failed: ${it.message}" }),
+                status = result.fold(
+                    onSuccess = { getString(Res.string.i18n_localmodels_connection_ok, it) },
+                    onFailure = { getString(Res.string.i18n_localmodels_connection_failed, it.message.toString()) },
+                ),
             )
             publish()
         }
@@ -452,13 +476,15 @@ class LocalModelsConfigureViewModel(
             remote = remote.copy(apiKey = key)
         }
         val started = platform.applyStudio(enabled, key)
-        studio = when {
-            !enabled -> studio.copy(status = "")
-            started -> studio.copy(status = "Bridge connecting…")
-            else -> studio.copy(status = "Bridge could not start. Check server/model settings.")
+        viewModelScope.launch {
+            studio = when {
+                !enabled -> studio.copy(status = "")
+                started -> studio.copy(status = getString(Res.string.i18n_localmodels_bridge_connecting))
+                else -> studio.copy(status = getString(Res.string.i18n_localmodels_bridge_failed))
+            }
+            hasUnsavedChanges = false
+            publish()
         }
-        hasUnsavedChanges = false
-        publish()
     }
 
     private fun requestClose() {

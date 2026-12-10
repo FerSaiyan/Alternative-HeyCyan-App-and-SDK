@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_sync_starting">正在开始下载 Mentra Live 相册…</string>
+    <string name="mentra_sync_needs_android_10">下载 Mentra Live 相册需要 Android 10 或更高版本。</string>
+    <string name="mentra_sync_stop_recording">同步前请先停止 Mentra Live 视频录制。</string>
+    <string name="mentra_sync_session_busy">同步 Mentra Live 相册前，请先停止 %1$s。</string>
+    <string name="mentra_sync_permission_required">加入 Mentra Live 热点需要“附近设备”或“位置”权限。</string>
+    <string name="mentra_sync_complete">Mentra Live 同步完成：新增 %1$d 个，%2$d 个已在此手机上。</string>
+    <string name="mentra_sync_complete_with_failures">Mentra Live 同步：新增 %1$d 个，%2$d 个已在此手机上，%3$d 个失败。</string>
+    <string name="mentra_sync_deleted">已从眼镜删除 %2$d 个文件中的 %1$d 个。</string>
+    <string name="mentra_sync_failed">Mentra Live 同步失败：%1$s</string>
+    <string name="mentra_sync_delete_title">从眼镜中删除？</string>
+    <string name="mentra_sync_delete_message">%1$d 个文件现已保存在此手机上。要从眼镜中删除以释放空间吗？</string>
+    <string name="mentra_sync_delete_confirm">删除</string>
+    <string name="mentra_sync_delete_keep">保留</string>
+</resources>

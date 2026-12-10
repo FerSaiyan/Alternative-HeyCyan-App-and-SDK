@@ -151,7 +151,7 @@ fun ProSubscriptionSettingsScreen(
                      OutlinedButton(onClick = onRefreshAccount, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text(stringResource(Res.string.pro_refresh_account)) }
                     if (onSignOut != null) {
                         TextButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth().testTag("pro_sign_out"), shapes = ButtonDefaults.shapes()) {
-                            Text("Sign out on this device")
+                            Text(stringResource(Res.string.i18n_pro_sign_out_device))
                         }
                     }
                 }

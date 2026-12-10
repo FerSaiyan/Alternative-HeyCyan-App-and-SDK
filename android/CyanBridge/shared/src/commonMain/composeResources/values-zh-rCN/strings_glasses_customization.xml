@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="customization_title">眼镜自定义</string>
+    <string name="customization_subtitle">自定义提示音、LED、快门声和唤醒词</string>
+    <string name="customization_upgrade">查看标准版和旗舰版</string>
+    <string name="customization_refresh">重新检查眼镜</string>
+    <string name="customization_tones">提示音</string>
+    <string name="customization_tones_hint">为想替换的任意声音选择音频文件，其余保持不变。眼镜只能存储较短的声音，因此较长的声音会被截短。</string>
+    <string name="customization_choose_file">选择文件</string>
+    <string name="customization_remove">移除</string>
+    <string name="customization_options">选项</string>
+    <string name="customization_disable_led">关闭录制 LED</string>
+    <string name="customization_mute_shutter">关闭快门声</string>
+    <string name="customization_wake_word">唤醒词</string>
+    <string name="customization_wake_phrase">唤醒短语（可选）</string>
+    <string name="customization_wake_language">语言</string>
+    <string name="customization_wake_guidance">请佩戴眼镜。每个样本通过眼镜麦克风录制约 3 秒。请在安静的房间里，按你日后使用的方式，每个样本说一遍这句话。</string>
+    <string name="customization_record">录制样本</string>
+    <string name="customization_stop">停止</string>
+    <string name="customization_samples">样本：%1$d（需要 %2$d 至 %3$d 个）</string>
+    <string name="customization_sample_row">样本 %1$d · %2$s 秒 · 峰值 %3$d dBFS</string>
+    <string name="customization_delete">删除</string>
+    <string name="customization_consent">我同意上传我的录音和文件以构建此固件，并在构建结果通过电子邮件发送或请求被拒绝后删除。如果 CyanBridge 尚未掌握我的眼镜的固件版本，我同意其审核请求，并可基于我的型号的相同或更新的官方固件版本进行构建；安装自定义固件后，我的眼镜将更新到该版本。在版本审核期间，我的录音最多保留 30 天（同意书版本 %1$s）。我自行承担安装固件的风险。</string>
+    <string name="customization_submit">发送自定义请求</string>
+    <string name="customization_builds">你的构建</string>
+    <string name="customization_no_builds">暂无构建。</string>
+    <string name="customization_cancel_build">取消</string>
+    <string name="customization_install">安装自定义固件</string>
+    <string name="customization_install_hint">收到邮件后，请保存附件并在此安装。</string>
+    <string name="customization_request_code">请求代码：%1$s</string>
+    <string name="customization_mic_level">麦克风电平</string>
+</resources>

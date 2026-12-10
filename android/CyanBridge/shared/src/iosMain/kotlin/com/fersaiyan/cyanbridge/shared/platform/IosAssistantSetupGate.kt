@@ -2,18 +2,23 @@ package com.fersaiyan.cyanbridge.shared.platform
 
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelReadiness
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelReadinessCues
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 
 /** What a glasses question asks for (Android: AssistantTestKind). */
 internal enum class IosQuestionKind { VOICE, IMAGE }
 
-/** Android's AssistantSetupIssue: the dialog text, and what the glasses say instead of answering. */
+/** Android's AssistantSetupIssue: the dialog text (app-language resources), and what the glasses say instead of answering. */
 internal data class IosAssistantSetupIssue(
-    val title: String,
-    val message: String,
+    val title: StringResource,
+    val message: StringResource,
     /** The dialog's action, which opens Local Models; null when there is nothing to open on iOS (only OK). */
-    val actionLabel: String?,
+    val actionLabel: StringResource?,
     /** The local model is not ready; null for other setup problems. */
     val readiness: LocalModelReadiness? = null,
+    /** Values for the placeholders in [message]. */
+    val messageArgs: List<Any> = emptyList(),
     /** The installed local model cannot answer photo questions. */
     val noPhotoModel: Boolean = false,
 ) {
@@ -44,9 +49,9 @@ internal object IosAssistantSetupGate {
         if (!IosLocalModels.isActive) return readinessIssue(LocalModelReadiness.NotSelected)
         if (kind == IosQuestionKind.VOICE || IosLocalModels.selectedSeesPhotos) return null
         return IosAssistantSetupIssue(
-            title = "Select an image-capable model",
-            message = "Choose a Gemma LiteRT model for local AI image questions. Other local models can still answer voice questions.",
-            actionLabel = "Open Local Models",
+            title = Res.string.i18n_ios_setup_image_model_title,
+            message = Res.string.i18n_ios_setup_image_model_message,
+            actionLabel = Res.string.i18n_ios_setup_open_local_models,
             noPhotoModel = true,
         )
     }
@@ -70,11 +75,14 @@ internal object IosAssistantSetupGate {
         launch {
             announce(issue, kind, "test button")
             val action = issue.actionLabel
+            val title = getString(issue.title)
+            val message = getString(issue.message, *issue.messageArgs.toTypedArray())
+            val notNow = getString(Res.string.i18n_ios_setup_not_now)
             val open = if (action == null) {
-                IosMediaPlatform.confirm(title = issue.title, message = issue.message, confirmTitle = "OK", cancelTitle = "Not now")
+                IosMediaPlatform.confirm(title = title, message = message, confirmTitle = getString(Res.string.i18n_ios_app_ok), cancelTitle = notNow)
                 false
             } else {
-                IosMediaPlatform.confirm(title = issue.title, message = issue.message, confirmTitle = action, cancelTitle = "Not now")
+                IosMediaPlatform.confirm(title = title, message = message, confirmTitle = getString(action), cancelTitle = notNow)
             }
             if (open) IosLocalModels.open()
         }
@@ -82,7 +90,7 @@ internal object IosAssistantSetupGate {
     }
 
     private suspend fun announce(issue: IosAssistantSetupIssue, kind: IosQuestionKind, source: String) {
-        PlatformLogger.i(TAG, "Question blocked ($source, $kind): ${issue.readiness ?: issue.title}; telling the glasses")
+        PlatformLogger.i(TAG, "Question blocked ($source, $kind): ${issue.readiness ?: issue.title.key}; telling the glasses")
         val cue = issue.spokenCue(platformLanguageTag()) ?: return
         PlatformLogger.i(TAG, "Setup cue: $cue")
         IosChatPlatform.useSpeechPlaybackRoute()
@@ -93,35 +101,39 @@ internal object IosAssistantSetupGate {
     private fun readinessIssue(readiness: LocalModelReadiness): IosAssistantSetupIssue? = when (readiness) {
         LocalModelReadiness.Ready -> null
         LocalModelReadiness.NotSelected -> IosAssistantSetupIssue(
-            title = "Set up Local Models",
-            message = "Download or import a local model and select it before testing AI questions. The model is loaded only when you start a question, not during this check.",
-            actionLabel = "Open Local Models",
+            title = Res.string.i18n_ios_setup_local_models_title,
+            message = Res.string.i18n_ios_setup_local_models_message,
+            actionLabel = Res.string.i18n_ios_setup_open_local_models,
             readiness = readiness,
         )
         is LocalModelReadiness.Downloading -> IosAssistantSetupIssue(
-            title = "Local model downloading",
-            message = "Your local AI model is still downloading" +
-                (readiness.percent?.let { " ($it%)" } ?: "") + ". Questions work once it is ready; try again in a few minutes.",
-            actionLabel = "Open Local Models",
+            title = Res.string.i18n_ios_setup_downloading_title,
+            message = if (readiness.percent != null) {
+                Res.string.i18n_ios_setup_downloading_percent_message
+            } else {
+                Res.string.i18n_ios_setup_downloading_message
+            },
+            actionLabel = Res.string.i18n_ios_setup_open_local_models,
             readiness = readiness,
+            messageArgs = listOfNotNull(readiness.percent),
         )
         LocalModelReadiness.Verifying, LocalModelReadiness.Preparing -> IosAssistantSetupIssue(
-            title = "Local model almost ready",
-            message = "Your local AI model is being checked and prepared for this phone. Try again in a minute or two.",
-            actionLabel = "Open Local Models",
+            title = Res.string.i18n_ios_setup_almost_ready_title,
+            message = Res.string.i18n_ios_setup_almost_ready_message,
+            actionLabel = Res.string.i18n_ios_setup_open_local_models,
             readiness = readiness,
         )
         is LocalModelReadiness.Failed -> IosAssistantSetupIssue(
-            title = "Local model download didn't finish",
-            message = "The local AI model download didn't finish (${readiness.reason}). Open Local Models to download it again.",
-            actionLabel = "Open Local Models",
+            title = Res.string.i18n_ios_setup_download_failed_title,
+            message = Res.string.i18n_ios_setup_download_failed_message,
+            actionLabel = Res.string.i18n_ios_setup_open_local_models,
             readiness = readiness,
+            messageArgs = listOf(readiness.reason),
         )
         // Android's action opens the Pro plans; iOS shows them in Settings ▸ Subscription.
         LocalModelReadiness.Unsupported -> IosAssistantSetupIssue(
-            title = "On-device AI not available",
-            message = "This phone can't run on-device AI models. Cloud answers need CyanBridge Pro (Settings ▸ Subscription). " +
-                "You can still start Gemini Live from the Glasses screen.",
+            title = Res.string.i18n_ios_setup_unsupported_title,
+            message = Res.string.i18n_ios_setup_unsupported_message,
             actionLabel = null,
             readiness = readiness,
         )

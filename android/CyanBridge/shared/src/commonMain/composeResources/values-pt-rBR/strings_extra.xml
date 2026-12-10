@@ -555,4 +555,8 @@
     <string name="dashboard_live_image_periodic">Foto a cada 30 s</string>
     <string name="settings_follow_ups">Continuar conversa</string>
     <string name="settings_follow_ups_description">Depois de cada resposta, um bipe e 5 segundos para perguntar de novo sem dizer Hey Cyan. Por voz: Hey Cyan, ligar continuação / desligar continuação.</string>
+    <string name="dashboard_tunebuds_live_preview">Prévia ao vivo do TuneBuds</string>
+    <string name="dashboard_tunebuds_live_description">Conecta os óculos a um hotspot do celular, reproduz a câmera com o LibVLC e compartilha um feed RTSP local.</string>
+    <string name="dashboard_heycyan_live_preview">Prévia ao vivo do HeyCyan</string>
+    <string name="dashboard_heycyan_live_description">Inicia a prévia em tempo real do HeyCyan por Wi-Fi Direct e reproduz a câmera dos óculos com o LibVLC.</string>
 </resources>

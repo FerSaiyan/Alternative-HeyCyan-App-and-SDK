@@ -38,7 +38,7 @@ fun BatteryOptimizationGuideScreen(
                     Text("CYANBRIDGE", style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.weight(1f))
-                    Text("Setup", style = MaterialTheme.typography.labelMedium,
+                    Text(stringResource(Res.string.i18n_onboarding_setup_label), style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Spacer(Modifier.height(12.dp))

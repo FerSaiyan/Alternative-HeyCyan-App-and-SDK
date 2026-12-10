@@ -25,6 +25,8 @@ import platform.Speech.SFSpeechURLRecognitionRequest
 import kotlin.coroutines.resume
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import org.jetbrains.compose.resources.getString
 
 /**
  * Remote OpenAI-compatible server behind the "Local" AI provider (Android:
@@ -53,9 +55,9 @@ object IosRemoteModelSettings {
     )
 
     /** Saves the draft and returns the status line to show. */
-    fun save(draft: RemoteInferenceUiState): String {
+    suspend fun save(draft: RemoteInferenceUiState): String {
         val problem = IosRemoteOpenAiClient.validate(draft.baseUrl, draft.apiKey)
-            ?: if (draft.enabled && draft.modelName.isBlank()) "Enter the model name (for example llama3.2)." else null
+            ?: if (draft.enabled && draft.modelName.isBlank()) getString(Res.string.i18n_ios_models_remote_model_missing) else null
         if (problem != null && (draft.enabled || draft.baseUrl.isNotBlank())) return problem
         RemoteOpenAi.enabled.set(draft.enabled)
         RemoteOpenAi.baseUrl.set(draft.baseUrl.trim())
@@ -68,7 +70,7 @@ object IosRemoteModelSettings {
             }
         }
         PlatformLogger.i(TAG, "Remote model server saved (enabled=${draft.enabled}, model=${draft.modelName.trim()})")
-        return if (draft.enabled) "Saved. Chats, image questions and plugins now use this server." else "Saved (disabled)."
+        return getString(if (draft.enabled) Res.string.i18n_ios_models_remote_saved else Res.string.i18n_ios_models_remote_saved_disabled)
     }
 
     private const val TAG = "IosRemoteModel"
@@ -79,16 +81,16 @@ internal object IosRemoteOpenAiClient {
     private val httpClient = PlatformHttpClient()
 
     /** Returns a user-facing problem with the URL/key pair, or null when it is usable. */
-    fun validate(baseUrl: String, apiKey: String): String? {
+    suspend fun validate(baseUrl: String, apiKey: String): String? {
         val clean = baseUrl.trim().trimEnd('/')
-        if (clean.isEmpty()) return "Enter the server base URL (for example http://192.168.1.20:11434)."
+        if (clean.isEmpty()) return getString(Res.string.i18n_ios_models_remote_url_missing)
         val scheme = clean.substringBefore("://", "").lowercase()
-        if (scheme != "http" && scheme != "https") return "The base URL must start with http:// or https://"
+        if (scheme != "http" && scheme != "https") return getString(Res.string.i18n_ios_models_remote_url_scheme)
         val host = clean.substringAfter("://").substringBefore('/').substringBefore(':')
-        if (host.isBlank()) return "The base URL must include a host."
-        if ('?' in clean || '#' in clean) return "The base URL must not include a query string or fragment."
+        if (host.isBlank()) return getString(Res.string.i18n_ios_models_remote_url_host)
+        if ('?' in clean || '#' in clean) return getString(Res.string.i18n_ios_models_remote_url_query)
         if (apiKey.isNotBlank() && scheme == "http" && !isPrivateHost(host)) {
-            return "Refusing to send an API key over plain http to a public server. Use https://"
+            return getString(Res.string.i18n_ios_models_remote_plain_http)
         }
         return null
     }
@@ -98,7 +100,7 @@ internal object IosRemoteOpenAiClient {
         return runCatching {
             val response = httpClient.get(OpenAiCompatible.modelsUrl(baseUrl), authHeaders(apiKey))
             OpenAiCompatible.healthSummary(response.statusCode, response.body)
-        }.getOrElse { "Unreachable: ${it.message}" }
+        }.getOrElse { getString(Res.string.i18n_ios_models_remote_unreachable, it.message.toString()) }
     }
 
     /** Same request and reply handling as Android's RemoteOpenAiClient (see [OpenAiCompatible]). */
@@ -190,7 +192,7 @@ internal object IosOnDeviceTranscriber {
 }
 
 /** Android LocalModelsProvider's message when the Local provider has no model (the chat shows it as a setup step). */
-internal const val NO_LOCAL_MODEL = "No local model is installed. Open Configure Local Models to download or import a model first."
+private suspend fun noLocalModel(): String = getString(Res.string.i18n_ios_models_no_local_model)
 
 /**
  * Routing order (Android 2.6.0: GlassesAssistantRoutingPolicy + AiProviderRouter): Pro (Settings ▸ AI provider is Pro
@@ -207,7 +209,7 @@ internal class IosRoutedChatAiService(private val relay: ChatAiService) : ChatAi
             IosLocalModels.isActive -> runCatching { IosLocalModels.chat(messages) }
                 .getOrElse { "Error: ${it.message ?: "on-device model failed"}" }
             // Android 2.6.0 (LocalModelsProvider): without Pro the Local provider answers, never the free relay.
-            else -> throw LocalModelUnavailableException(NO_LOCAL_MODEL)
+            else -> throw LocalModelUnavailableException(noLocalModel())
         }
         return ChatResponse(ChatMessage("assistant", reply))
     }
@@ -221,7 +223,7 @@ internal class IosRoutedImageAiService(private val relay: ImageAiService) : Imag
                 return runCatching { IosLocalModels.describeImage(imageData, prompt) }
                     .getOrElse { "Error: ${it.message ?: "on-device model failed"}" }
             }
-            throw LocalModelUnavailableException(NO_LOCAL_MODEL)
+            throw LocalModelUnavailableException(noLocalModel())
         }
         return runCatching { IosRemoteOpenAiClient.chat(listOf(ChatMessage("user", prompt)), imageData, mimeType) }
             .getOrElse { "Error: ${it.message ?: "remote server failed"}" }

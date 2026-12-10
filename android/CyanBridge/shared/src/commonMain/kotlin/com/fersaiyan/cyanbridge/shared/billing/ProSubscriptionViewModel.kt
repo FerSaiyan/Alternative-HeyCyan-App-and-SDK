@@ -2,12 +2,14 @@ package com.fersaiyan.cyanbridge.shared.billing
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import com.fersaiyan.cyanbridge.shared.platform.platformCurrentTimeMillis
 import com.fersaiyan.cyanbridge.shared.viewmodel.DialogButton
 import com.fersaiyan.cyanbridge.shared.viewmodel.ScreenDialog
 import com.fersaiyan.cyanbridge.shared.viewmodel.ScreenEffect
 import com.fersaiyan.cyanbridge.shared.viewmodel.ScreenEffects
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,6 +17,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 
 data class ProSubscriptionScreenState(
     val ui: ProSubscriptionUiState = ProSubscriptionUiState(),
@@ -95,6 +99,16 @@ class ProSubscriptionViewModel(
         set(value) = _state.update { it.copy(ui = value) }
 
     private fun toast(text: String, long: Boolean = false) = effects.toast(text, long)
+
+    /** A toast from a string resource; resolved right away unless reading the resource suspends. */
+    private fun toast(text: StringResource, vararg args: Any, long: Boolean = false) {
+        localized { toast(getString(text, *args), long) }
+    }
+
+    /** Runs [block] (which reads string resources) now, up to its first suspension. */
+    private fun localized(block: suspend () -> Unit) {
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { block() }
+    }
 
     /** Runs on every screen creation; returns false when the screen redirects to Pro settings instead. */
     fun onCreate(launch: ProSubscriptionLaunch): Boolean {
@@ -197,7 +211,7 @@ class ProSubscriptionViewModel(
     }
 
     fun showCheckoutUnavailable() {
-        toast(withBillingError("No checkout is available for this plan right now."), long = true)
+        localized { toast(withBillingError(getString(Res.string.i18n_pro_no_checkout_available)), long = true) }
     }
 
     /**
@@ -207,19 +221,23 @@ class ProSubscriptionViewModel(
     fun verifyCheckoutReturn() {
         if (checkoutReturnInFlight) return
         checkoutReturnInFlight = true
-        toast("Checking your payment...")
+        toast(Res.string.i18n_pro_checking_payment)
         viewModelScope.launch {
             val outcome = withContext(io) { platform.verifySubscriptionReturn() }
+            // verifySubscriptionReturn's two fixed messages, in the app language.
+            val outcomeMessage = getString(
+                if (outcome.success) Res.string.i18n_pro_subscription_verified else Res.string.i18n_pro_payment_returned_not_active,
+            )
             checkoutReturnInFlight = false
             updateStatusDisplay()
             if (outcome.success) {
                 effects.send(ReportActivated)
-                toast(outcome.message, long = true)
+                toast(outcomeMessage, long = true)
                 openSettingsAfterSubscribe()
             } else {
-                statusText = outcome.message
+                statusText = outcomeMessage
                 refreshComposeState()
-                toast(outcome.message, long = true)
+                toast(outcomeMessage, long = true)
             }
         }
     }
@@ -246,21 +264,23 @@ class ProSubscriptionViewModel(
                 _state.update { it.copy(restoreNotFoundEmail = null) }
                 toast("Logs sent to the developer. Reference: $logId", long = true)
             }.onFailure { error ->
-                toast(platform.relayUnavailableHint(error) ?: error.message ?: "Unable to send logs.", long = true)
+                toast(platform.relayUnavailableHint(error) ?: error.message ?: getString(Res.string.i18n_pro_unable_send_logs), long = true)
             }
         }
     }
 
     fun donate() {
         val amounts = listOf("$3", "$5", "$10")
-        effects.send(
-            ScreenDialog(
-                title = "Select Donation Amount",
-                items = amounts,
-                onItem = { which -> promptForDonationEmail(amounts[which].removePrefix("$")) },
-                negative = DialogButton("Cancel"),
-            ),
-        )
+        localized {
+            effects.send(
+                ScreenDialog(
+                    title = getString(Res.string.i18n_pro_select_donation_amount),
+                    items = amounts,
+                    onItem = { which -> promptForDonationEmail(amounts[which].removePrefix("$")) },
+                    negative = DialogButton(getString(Res.string.action_cancel)),
+                ),
+            )
+        }
     }
 
     fun cancelSubscription() {
@@ -268,14 +288,16 @@ class ProSubscriptionViewModel(
             effects.send(OpenStoreSubscriptions)
             return
         }
-        effects.send(
-            ScreenDialog(
-                title = "Cancel Subscription?",
-                message = "Are you sure you want to cancel your subscription? You'll keep access until the end of your current billing period.",
-                positive = DialogButton("Yes, Cancel") { performUnsubscribe() },
-                negative = DialogButton("No, Keep It"),
-            ),
-        )
+        localized {
+            effects.send(
+                ScreenDialog(
+                    title = getString(Res.string.i18n_pro_cancel_subscription_title),
+                    message = getString(Res.string.i18n_pro_cancel_subscription_message),
+                    positive = DialogButton(getString(Res.string.i18n_pro_cancel_subscription_confirm)) { performUnsubscribe() },
+                    negative = DialogButton(getString(Res.string.i18n_pro_cancel_subscription_keep)),
+                ),
+            )
+        }
     }
 
     // ── Email code dialog ──
@@ -286,7 +308,7 @@ class ProSubscriptionViewModel(
         val request = _state.value.emailCode ?: return
         if (request.verifying) return
         updateEmailCode { it.copy(verifying = true, error = null) }
-        toast("Verifying code...")
+        toast(Res.string.i18n_pro_verifying_code)
         val onVerified = onEmailCodeVerified
         viewModelScope.launch {
             val result = withContext(io) { platform.verifyEmailCode(code) }
@@ -297,15 +319,15 @@ class ProSubscriptionViewModel(
                 // If verification also synced an active subscription, send to settings.
                 val serverState = withContext(io) { platform.verifyNow(strict = platform.forceStrictVerification()) }
                 if (serverState.active || entitlement.isActiveLocally()) {
-                    toast("Email verified. Your ${serverState.plan} plan is already active.", long = true)
+                    toast(getString(Res.string.i18n_pro_email_verified_plan_active, serverState.plan), long = true)
                     redirectToSettingsIfActive(showToast = false)
                     if (!entitlement.isActiveLocally() || changePlanRequested) onVerified()
                 } else {
-                    toast("Email verified. Choose your plan to continue.", long = true)
+                    toast(getString(Res.string.i18n_pro_email_verified_choose_plan), long = true)
                     onVerified()
                 }
             }.onFailure { error ->
-                val message = platform.relayUnavailableHint(error) ?: error.message ?: "Invalid code"
+                val message = platform.relayUnavailableHint(error) ?: error.message ?: getString(Res.string.i18n_pro_invalid_code)
                 updateEmailCode { it.copy(verifying = false, error = message) }
                 toast(message, long = true)
             }
@@ -373,7 +395,7 @@ class ProSubscriptionViewModel(
     private fun redirectToSettingsIfActive(showToast: Boolean): Boolean {
         if (changePlanRequested) return false
         if (!entitlement.isActiveLocally()) return false
-        if (showToast) toast("You already have an active ${entitlement.plan} plan. Opening settings.")
+        if (showToast) toast(Res.string.i18n_pro_already_active_opening_settings, entitlement.plan)
         effects.send(OpenProSettings(deferred = true))
         return true
     }
@@ -389,11 +411,17 @@ class ProSubscriptionViewModel(
 
     private fun promptForSubscriptionEmail(plan: String, onConfirmed: (String) -> Unit) {
         val message = if (plan == "free_trial") {
-            "Use a valid email so your free trial can be restored later on another device."
+            Res.string.i18n_pro_email_hint_free_trial
         } else {
-            "Use the same email as your previous purchase so we can restore an active subscription instead of charging again."
+            Res.string.i18n_pro_email_hint_same_as_purchase
         }
-        promptForAccountEmail(title = "Account email", message = message, onConfirmed = onConfirmed)
+        localized {
+            promptForAccountEmail(
+                title = getString(Res.string.i18n_pro_account_email),
+                message = getString(message),
+                onConfirmed = onConfirmed,
+            )
+        }
     }
 
     private fun acceptAccountEmail(raw: String): String? {
@@ -419,16 +447,16 @@ class ProSubscriptionViewModel(
             onConfirmed()
             return
         }
-        toast("Checking account verification...")
+        toast(Res.string.i18n_pro_checking_account_verification)
         viewModelScope.launch {
             val accountResult = withContext(io) { platform.fetchAccount() }
             if (platform.isAccountEmailVerified(email)) {
                 pendingEmailVerification = ""
                 onConfirmed()
             } else if (accountResult.isFailure) {
-                toast("Unable to check verification. Check your connection and try again.", long = true)
+                toast(getString(Res.string.i18n_pro_unable_check_verification), long = true)
             } else if (pendingEmailVerification.equals(email, ignoreCase = true)) {
-                toast("Verification is still being confirmed. Wait a moment, then try again.", long = true)
+                toast(getString(Res.string.i18n_pro_verification_still_confirming), long = true)
             } else {
                 requestAccountEmailVerification(email, onConfirmed)
             }
@@ -439,7 +467,7 @@ class ProSubscriptionViewModel(
         if (entitlement.isActiveLocally() && !changePlanRequested) {
             if (redirectToSettingsIfActive(showToast = true)) return
         }
-        toast("Sending verification email...")
+        toast(Res.string.i18n_pro_sending_verification_email)
         viewModelScope.launch {
             val result = withContext(io) { platform.requestEmailVerification(email) }
             result.onSuccess { verification ->
@@ -460,7 +488,7 @@ class ProSubscriptionViewModel(
                     }
                 }
             }.onFailure { error ->
-                toast("Unable to verify email: ${error.message}", long = true)
+                toast(getString(Res.string.i18n_pro_unable_verify_email, error.message.toString()), long = true)
             }
         }
     }
@@ -490,12 +518,12 @@ class ProSubscriptionViewModel(
                 if (restoreExistingSubscriptionPending) {
                     verifyRestoredProAccount(email)
                 } else {
-                    toast("Email verified. Choose your plan to continue.", long = true)
+                    toast(getString(Res.string.i18n_pro_email_verified_choose_plan), long = true)
                 }
             } else if (lastResult?.isFailure == true) {
-                toast("Unable to confirm verification. Check your connection and try again.", long = true)
+                toast(getString(Res.string.i18n_pro_unable_confirm_verification), long = true)
             } else {
-                toast("Verification is not confirmed yet. Wait a moment, then try again.", long = true)
+                toast(getString(Res.string.i18n_pro_verification_not_confirmed), long = true)
             }
         }
     }
@@ -505,10 +533,12 @@ class ProSubscriptionViewModel(
     private fun activateFreeTrial(emailHint: String = "") {
         val finalEmail = platform.normalizeAccountEmail(emailHint.ifBlank { platform.accountEmail() })
         if (!platform.isValidAccountEmail(finalEmail)) {
-            promptForAccountEmail(
-                title = "Account email",
-                message = "Use a valid email so your free trial can be restored later on another device.",
-            ) { confirmedEmail -> activateFreeTrial(confirmedEmail) }
+            localized {
+                promptForAccountEmail(
+                    title = getString(Res.string.i18n_pro_account_email),
+                    message = getString(Res.string.i18n_pro_email_hint_free_trial),
+                ) { confirmedEmail -> activateFreeTrial(confirmedEmail) }
+            }
             return
         }
 
@@ -518,10 +548,10 @@ class ProSubscriptionViewModel(
             return
         }
         if (!platform.relayConfigured()) {
-            toast("Server not configured.")
+            toast(Res.string.i18n_pro_server_not_configured)
             return
         }
-        toast("Activating free trial...")
+        toast(Res.string.i18n_pro_activating_free_trial)
 
         viewModelScope.launch {
             val result = withContext(io) { runCatching { platform.activateTrial(finalEmail) } }
@@ -535,7 +565,7 @@ class ProSubscriptionViewModel(
                     entitlement.lastVerifiedAt = platformCurrentTimeMillis()
                     val routeNote = platform.applyActivationRouting()
                     val displayPlan = when (trial.plan) {
-                        "free_trial" -> "Free Trial (30 days)"
+                        "free_trial" -> getString(Res.string.i18n_pro_plan_free_trial_30_days)
                         "cheap" -> "Cheap"
                         "standard" -> "Standard"
                         "max" -> "Max"
@@ -550,7 +580,7 @@ class ProSubscriptionViewModel(
                     toast(trial.message, long = true)
                 }
             }.onFailure { error ->
-                toast("Free trial failed: ${error.message}", long = true)
+                toast(getString(Res.string.i18n_pro_free_trial_failed, error.message.toString()), long = true)
             }
         }
     }
@@ -561,8 +591,8 @@ class ProSubscriptionViewModel(
             val result = withContext(io) {
                 runCatching {
                     val account = platform.fetchAccount().getOrThrow()
-                    check(account.emailVerified && account.email.equals(email, ignoreCase = true)) {
-                        "The verified relay account does not match that email."
+                    if (!(account.emailVerified && account.email.equals(email, ignoreCase = true))) {
+                        throw IllegalStateException(getString(Res.string.i18n_pro_relay_account_email_mismatch))
                     }
                     platform.verifyNow(strict = platform.forceStrictVerification(), applyActivationRouting = true)
                 }
@@ -572,7 +602,7 @@ class ProSubscriptionViewModel(
                 updateStatusDisplay()
                 if (verified.active) {
                     effects.send(ReportActivated)
-                    toast("Pro restored. Your ${verified.plan} plan is active.", long = true)
+                    toast(getString(Res.string.i18n_pro_restored_plan_active, verified.plan), long = true)
                     openSettingsAfterSubscribe()
                 } else {
                     statusText = "Email verified, but no active Pro subscription was found for this account."
@@ -580,7 +610,7 @@ class ProSubscriptionViewModel(
                     _state.update { it.copy(restoreNotFoundEmail = email) }
                 }
             }.onFailure { error ->
-                val message = platform.relayUnavailableHint(error) ?: error.message ?: "Unable to restore Pro access."
+                val message = platform.relayUnavailableHint(error) ?: error.message ?: getString(Res.string.i18n_pro_unable_restore_access)
                 statusText = message
                 refreshComposeState()
                 toast(message, long = true)
@@ -592,14 +622,14 @@ class ProSubscriptionViewModel(
 
     private fun startStoreSubscriptionFlow(plan: String) {
         if (!isGooglePlayCheckoutAllowed()) {
-            toast("Change this web subscription through website checkout to avoid overlapping subscriptions.", long = true)
+            toast(Res.string.i18n_pro_change_web_subscription_on_website, long = true)
             return
         }
         if (billing?.canPurchase(plan) == true) {
             effects.send(LaunchStorePurchase(plan))
             return
         }
-        toast(withBillingError("Google Play checkout is unavailable for this plan. Choose website checkout instead."), long = true)
+        localized { toast(withBillingError(getString(Res.string.i18n_pro_play_checkout_unavailable)), long = true) }
     }
 
     private fun launchWebCheckoutWithEmail(plan: String, provider: BillingProvider, changePlan: Boolean) {
@@ -607,20 +637,20 @@ class ProSubscriptionViewModel(
             BillingProvider.ASAAS -> "Asaas"
             BillingProvider.PADDLE -> "Paddle"
             BillingProvider.GOOGLE_PLAY -> {
-                toast("Google Play is not a website checkout provider.", long = true)
+                toast(Res.string.i18n_pro_play_not_web_provider, long = true)
                 return
             }
         }
-        toast("Preparing $providerName checkout...")
+        toast(Res.string.i18n_pro_preparing_checkout, providerName)
         viewModelScope.launch {
             withContext(io) { platform.createWebCheckout(plan, provider, changePlan) }
                 .onSuccess { checkoutUrl -> effects.send(OpenCheckoutUrl(checkoutUrl)) }
-                .onFailure { error -> toast("Unable to prepare checkout: ${error.message}", long = true) }
+                .onFailure { error -> toast(getString(Res.string.i18n_pro_unable_prepare_checkout, error.message.toString()), long = true) }
         }
     }
 
     private fun performUnsubscribe() {
-        toast("Cancelling subscription...")
+        toast(Res.string.i18n_pro_cancelling_subscription)
         viewModelScope.launch {
             withContext(io) { platform.cancelSubscription() }
                 .onSuccess { cancel ->
@@ -628,7 +658,7 @@ class ProSubscriptionViewModel(
                     updateStatusDisplay()
                     toast(cancel.message, long = true)
                 }
-                .onFailure { toast("Unable to cancel subscription: ${it.message}", long = true) }
+                .onFailure { toast(getString(Res.string.i18n_pro_unable_cancel_subscription, it.message.toString()), long = true) }
         }
     }
 
@@ -653,7 +683,7 @@ class ProSubscriptionViewModel(
             override fun onError(message: String) {
                 viewModelScope.launch {
                     lastBillingError = message
-                    toast("Billing: $message")
+                    toast(getString(Res.string.i18n_pro_billing_error, message))
                 }
             }
         })
@@ -736,23 +766,25 @@ class ProSubscriptionViewModel(
     // ── Donations ──
 
     private fun promptForDonationEmail(amount: String) {
-        effects.send(
-            PromptAccountEmail(
-                title = "Donate \$$amount via Asaas",
-                message = "Enter your email to receive the receipt. We use Asaas (secure Brazilian processor) for one-time credit card payments.",
-                initialEmail = platform.accountEmail(),
-                accept = ::acceptAccountEmail,
-                onAccepted = { email -> startDonation(amount, email) },
-            ),
-        )
+        localized {
+            effects.send(
+                PromptAccountEmail(
+                    title = getString(Res.string.i18n_pro_donate_via_asaas, amount),
+                    message = getString(Res.string.i18n_pro_donate_email_message),
+                    initialEmail = platform.accountEmail(),
+                    accept = ::acceptAccountEmail,
+                    onAccepted = { email -> startDonation(amount, email) },
+                ),
+            )
+        }
     }
 
     private fun startDonation(amount: String, email: String) {
         if (!platform.relayConfigured()) {
-            toast("Server not configured.")
+            toast(Res.string.i18n_pro_server_not_configured)
             return
         }
-        toast("Preparing donation checkout...")
+        toast(Res.string.i18n_pro_preparing_donation_checkout)
         viewModelScope.launch {
             withContext(io) { runCatching { platform.createDonation(amount, email) } }
                 .onSuccess { pending ->
@@ -766,7 +798,7 @@ class ProSubscriptionViewModel(
                         ),
                     )
                 }
-                .onFailure { error -> toast("Donation setup failed: ${error.message}", long = true) }
+                .onFailure { error -> toast(getString(Res.string.i18n_pro_donation_setup_failed, error.message.toString()), long = true) }
         }
     }
 
@@ -777,22 +809,24 @@ class ProSubscriptionViewModel(
             return
         }
         platform.setAwaitingDonationReturn(false)
-        effects.send(
-            ScreenDialog(
-                title = "Donation Return",
-                message = "Did you complete the donation of \$${pending.amount} in the Asaas card form?",
-                positive = DialogButton("Yes, Check Status") { verifyPendingDonation(pending) },
-                neutral = DialogButton("Open Card Form Again") {
-                    platform.setAwaitingDonationReturn(true)
-                    effects.send(OpenCheckoutUrl(pending.invoiceUrl))
-                },
-                negative = DialogButton("Cancel") { platform.clearDonation() },
-            ),
-        )
+        localized {
+            effects.send(
+                ScreenDialog(
+                    title = getString(Res.string.i18n_pro_donation_return_title),
+                    message = getString(Res.string.i18n_pro_donation_return_message, pending.amount),
+                    positive = DialogButton(getString(Res.string.i18n_pro_donation_check_status)) { verifyPendingDonation(pending) },
+                    neutral = DialogButton(getString(Res.string.i18n_pro_donation_open_form_again)) {
+                        platform.setAwaitingDonationReturn(true)
+                        effects.send(OpenCheckoutUrl(pending.invoiceUrl))
+                    },
+                    negative = DialogButton(getString(Res.string.action_cancel)) { platform.clearDonation() },
+                ),
+            )
+        }
     }
 
     private fun verifyPendingDonation(pending: ProDonation) {
-        toast("Checking donation confirmation...")
+        toast(Res.string.i18n_pro_checking_donation)
         viewModelScope.launch {
             val result = withContext(io) {
                 runCatching { platform.checkDonation(pending) }.also { checked ->
@@ -804,16 +838,16 @@ class ProSubscriptionViewModel(
                 if (status.confirmed) {
                     effects.send(
                         ScreenDialog(
-                            title = "Thank You!",
-                            message = "Your donation of \$${pending.amount} has been confirmed. Thank you for supporting CyanBridge!",
-                            positive = DialogButton("Great!"),
+                            title = getString(Res.string.i18n_pro_donation_thanks_title),
+                            message = getString(Res.string.i18n_pro_donation_thanks_message, pending.amount),
+                            positive = DialogButton(getString(Res.string.i18n_pro_donation_thanks_ok)),
                         ),
                     )
                 } else {
                     toast(status.message, long = true)
                 }
             }.onFailure { error ->
-                toast("Unable to verify donation: ${error.message}", long = true)
+                toast(getString(Res.string.i18n_pro_unable_verify_donation, error.message.toString()), long = true)
             }
         }
     }

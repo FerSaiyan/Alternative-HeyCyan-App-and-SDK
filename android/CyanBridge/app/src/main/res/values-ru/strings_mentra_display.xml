@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_display_status_connected">Подключено — %1$s</string>
+    <string name="mentra_display_status_connecting">Подключение к %1$s…</string>
+    <string name="mentra_display_status_disconnected">%1$s отключены</string>
+    <string name="mentra_display_connecting">Ищу ваши %1$s для подключения.</string>
+    <string name="mentra_display_connect_failed">Не удалось подключиться к %1$s: %2$s</string>
+    <string name="mentra_display_not_found">%1$s не найдены. Включите очки, закройте другие приложения, которые их используют, и повторите попытку.</string>
+    <string name="mentra_display_several_found">Рядом несколько устройств %1$s. Выключите остальные и повторите попытку.</string>
+    <string name="mentra_display_reconnect_busy">%1$s уже подключены или подключаются.</string>
+    <string name="mentra_display_battery">Заряд %1$s: %2$d%%</string>
+    <string name="mentra_display_battery_unknown">%1$s ещё не сообщили заряд батареи.</string>
+    <string name="mentra_display_panel_description">Ответы ассистента, плагины и пересылаемые уведомления телефона появляются на очках.</string>
+    <string name="mentra_display_show_test_text">Показать тестовый текст</string>
+    <string name="mentra_display_clear_display">Очистить дисплей</string>
+    <string name="mentra_display_forward_notifications_on">Уведомления пересылаются</string>
+    <string name="mentra_display_forward_notifications_off">Пересылать уведомления</string>
+    <string name="mentra_display_test_text">CyanBridge подключён к %1$s.\nЗдесь появляются ответы ассистента и уведомления.</string>
+    <string name="mentra_display_notification_access_needed">Разрешите CyanBridge доступ к уведомлениям, чтобы пересылать уведомления телефона на %1$s.</string>
+</resources>

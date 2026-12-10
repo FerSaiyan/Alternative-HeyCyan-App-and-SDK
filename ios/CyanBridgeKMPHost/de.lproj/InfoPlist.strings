@@ -1,0 +1,8 @@
+/* Permission texts shown by iOS (Info.plist usage descriptions). */
+"NSBluetoothAlwaysUsageDescription" = "CyanBridge verwendet Bluetooth, um Ihre Brille zu finden und mit ihr zu kommunizieren.";
+"NSLocalNetworkUsageDescription" = "CyanBridge verbindet sich über das lokale WLAN-Übertragungsnetz Ihrer Brille mit ihr.";
+"NSLocationWhenInUseUsageDescription" = "CyanBridge verwendet Ihren Standort, um Ihnen auf Nachfrage das Wetter zu sagen und die WLAN-Verbindung der Brille zu prüfen.";
+"NSMicrophoneUsageDescription" = "CyanBridge verwendet das Mikrofon für Sprachfragen und Live-Gespräche, die Sie über Ihre Brille oder Ihr iPhone starten.";
+"NSSpeechRecognitionUsageDescription" = "CyanBridge wandelt Ihre gesprochenen Fragen sowie das, was das Brillenmikrofon für Untertitel und Notizen hört, in Text um.";
+"NSPhotoLibraryUsageDescription" = "Mit CyanBridge können Sie Fotos an Chats anhängen.";
+"NSPhotoLibraryAddUsageDescription" = "CyanBridge speichert von Ihrer Brille importierte Fotos und Videos in Ihrer Fotomediathek.";

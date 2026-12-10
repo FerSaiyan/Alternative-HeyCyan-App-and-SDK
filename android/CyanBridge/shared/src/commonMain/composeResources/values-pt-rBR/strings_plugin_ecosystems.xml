@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugins_ecosystem_memomind_title">Plugins Web do MemoMind</string>
+    <string name="plugins_ecosystem_memomind_body">Plugins Web criados com o MemoMind PhoneSDK (.mmpkg). O CyanBridge os executa em um sandbox, somente com as permissões que você permitir.</string>
+    <string name="plugins_ecosystem_mentra_title">Miniapps da Mentra</string>
+    <string name="plugins_ecosystem_mentra_body">Miniapps da Mentra Miniapp Store ou da URL de miniapp de um desenvolvedor, exibidos no display dos seus óculos. Legendas e Teleprompter funcionam; recursos que exigem a nuvem da Mentra não estão disponíveis.</string>
+    <string name="plugins_ecosystem_experimental">Experimental</string>
+    <string name="plugins_ecosystem_open">Abrir</string>
+    <string name="plugins_ecosystem_enable">Ativar miniapps da Mentra</string>
+    <string name="plugins_ecosystem_installed">%1$d instalados</string>
+</resources>

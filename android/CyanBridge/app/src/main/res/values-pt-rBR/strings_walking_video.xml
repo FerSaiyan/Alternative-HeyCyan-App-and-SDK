@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="walking_aid_periodic_photos">Fotos periódicas</string>
+    <string name="walking_aid_heycyan_video">Vídeo contínuo do HeyCyan</string>
+    <string name="walking_aid_eyevue_video">Vídeo contínuo do EyeVue</string>
+    <string name="walking_aid_meta_video">Vídeo contínuo do Meta Ray-Ban</string>
+    <string name="walking_aid_mentra_video">Vídeo contínuo do Mentra Live</string>
+    <string name="walking_aid_tunebuds_video">Vídeo contínuo do TuneBuds</string>
+    <string name="walking_aid_video_source_help">Selecione uma fonte de câmera e depois ative o Auxílio para caminhar. Pare o Auxílio para caminhar antes de trocar de fonte. O vídeo ao vivo executa o YOLO localmente no quadro mais recente; o intervalo de fotos vale apenas para fotos periódicas.</string>
+    <string name="walking_aid_meta_setup_title">Configurar a câmera dos óculos Meta</string>
+    <string name="walking_aid_meta_setup_message">Conecte seus óculos, registre o CyanBridge e autorize a câmera na configuração da Meta. Depois volte aqui e ative o Auxílio para caminhar.</string>
+    <string name="walking_aid_open_meta_setup">Abrir configuração da Meta</string>
+    <string name="walking_aid_wifi_permission_title">Permitir vídeo por Wi-Fi dos óculos</string>
+    <string name="walking_aid_wifi_permission_message">A permissão de Dispositivos Wi-Fi próximos (ou de Localização em versões mais antigas do Android) é necessária para receber vídeo contínuo dos óculos EyeVue, HeyCyan, Mentra Live ou TuneBuds.</string>
+    <string name="walking_aid_bluetooth_permission_title">Permitir Bluetooth dos óculos</string>
+    <string name="walking_aid_bluetooth_permission_message">A permissão de Dispositivos próximos é necessária para conectar à câmera dos óculos.</string>
+    <string name="walking_aid_grant_permission">Conceder permissão</string>
+    <string name="walking_aid_permission_required">Permissão necessária</string>
+    <string name="walking_aid_permission_required_message">Permita a permissão solicitada para usar o Auxílio para caminhar com seus óculos.</string>
+    <string name="walking_aid_open_app_settings">Abrir configurações do app</string>
+    <string name="walking_aid_try_again">Tentar de novo</string>
+    <string name="walking_aid_stopped">Auxílio para caminhar parado</string>
+</resources>

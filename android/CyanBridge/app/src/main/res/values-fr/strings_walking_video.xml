@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="walking_aid_periodic_photos">Photos périodiques</string>
+    <string name="walking_aid_heycyan_video">Vidéo continue HeyCyan</string>
+    <string name="walking_aid_eyevue_video">Vidéo continue EyeVue</string>
+    <string name="walking_aid_meta_video">Vidéo continue Meta Ray-Ban</string>
+    <string name="walking_aid_mentra_video">Vidéo continue Mentra Live</string>
+    <string name="walking_aid_tunebuds_video">Vidéo continue TuneBuds</string>
+    <string name="walking_aid_video_source_help">Sélectionnez une source de caméra, puis activez Walking Aid. Arrêtez Walking Aid avant de changer de source. La vidéo en direct exécute YOLO en local sur la dernière image ; l\'intervalle entre les photos ne s\'applique qu\'aux photos périodiques.</string>
+    <string name="walking_aid_meta_setup_title">Configurer la caméra des lunettes Meta</string>
+    <string name="walking_aid_meta_setup_message">Connectez vos lunettes, enregistrez CyanBridge et autorisez la caméra dans la configuration Meta. Revenez ensuite ici et activez Walking Aid.</string>
+    <string name="walking_aid_open_meta_setup">Ouvrir la configuration Meta</string>
+    <string name="walking_aid_wifi_permission_title">Autoriser la vidéo Wi-Fi des lunettes</string>
+    <string name="walking_aid_wifi_permission_message">L\'autorisation Appareils Wi-Fi à proximité (ou Localisation sur les anciennes versions d\'Android) est requise pour recevoir la vidéo continue des lunettes EyeVue, HeyCyan, Mentra Live ou TuneBuds.</string>
+    <string name="walking_aid_bluetooth_permission_title">Autoriser le Bluetooth des lunettes</string>
+    <string name="walking_aid_bluetooth_permission_message">L\'autorisation Appareils à proximité est requise pour se connecter à la caméra des lunettes.</string>
+    <string name="walking_aid_grant_permission">Accorder l\'autorisation</string>
+    <string name="walking_aid_permission_required">Autorisation requise</string>
+    <string name="walking_aid_permission_required_message">Accordez l\'autorisation demandée pour utiliser Walking Aid avec vos lunettes.</string>
+    <string name="walking_aid_open_app_settings">Ouvrir les paramètres de l\'application</string>
+    <string name="walking_aid_try_again">Réessayer</string>
+    <string name="walking_aid_stopped">Walking Aid arrêté</string>
+</resources>

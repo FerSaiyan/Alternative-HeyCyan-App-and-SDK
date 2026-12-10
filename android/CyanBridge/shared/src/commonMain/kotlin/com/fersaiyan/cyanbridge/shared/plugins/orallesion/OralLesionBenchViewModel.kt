@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import com.fersaiyan.cyanbridge.shared.platform.PlatformLogger
 import com.fersaiyan.cyanbridge.shared.platform.PlatformPreferences
 import com.fersaiyan.cyanbridge.shared.platform.platformCurrentTimeMillis
@@ -18,6 +19,7 @@ import com.fersaiyan.cyanbridge.shared.prefs.get
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
 
 /** Where a bench model stands on this phone. */
 sealed interface OralLesionModelState {
@@ -180,7 +182,7 @@ class OralLesionBenchViewModel(
                 if (modelStates[model.id] !is OralLesionModelState.Downloading) {
                     modelStates[model.id] = OralLesionModelState.Checking
                     modelStates[model.id] = runCatching { platform.modelState(model) }
-                        .getOrElse { OralLesionModelState.Failed(it.message ?: "check failed") }
+                        .getOrElse { OralLesionModelState.Failed(it.message ?: getString(Res.string.i18n_oral_check_failed)) }
                 }
             }
         }
@@ -191,7 +193,7 @@ class OralLesionBenchViewModel(
         if (now is OralLesionModelState.Downloading || now is OralLesionModelState.Verifying) return
         viewModelScope.launch {
             runCatching { platform.installModel(model) { modelStates[model.id] = it } }
-                .onFailure { if (it is CancellationException) throw it; modelStates[model.id] = OralLesionModelState.Failed(it.message ?: "download failed") }
+                .onFailure { if (it is CancellationException) throw it; modelStates[model.id] = OralLesionModelState.Failed(it.message ?: getString(Res.string.i18n_oral_download_failed)) }
         }
     }
 
@@ -236,7 +238,7 @@ class OralLesionBenchViewModel(
         viewModelScope.launch {
             runCatching { platform.captureGlassesPhoto() }
                 .onSuccess { setPhoto(it, OralLesionPhotoSource.GLASSES) }
-                .onFailure { if (it is CancellationException) throw it; status = it.message ?: "photo failed" }
+                .onFailure { if (it is CancellationException) throw it; status = it.message ?: getString(Res.string.i18n_oral_photo_failed) }
             busy = false
         }
     }
@@ -539,7 +541,7 @@ class OralLesionBenchViewModel(
                 throw cancelled
             } catch (error: Throwable) {
                 PlatformLogger.w(TAG, "Oral lesion turn failed", error)
-                status = error.message ?: "model error"
+                status = error.message ?: getString(Res.string.i18n_oral_model_error)
                 phase = OralLesionPhase.DONE
             } finally {
                 busy = false

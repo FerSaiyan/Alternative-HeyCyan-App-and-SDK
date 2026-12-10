@@ -5,7 +5,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.fersaiyan.cyanbridge.shared.ui.UiMessage
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
 
 /** A run of the background summary job as the platform's scheduler reports it. */
 data class DailySummaryWork(
@@ -67,7 +71,8 @@ class DailySummaryViewModel(private val platform: DailySummaryPlatform) : ViewMo
     fun regenerate() {
         val cooldown = platform.remainingCooldownMs()
         if (cooldown > 0L) {
-            platform.showMessage(UiMessage("Please wait ${(cooldown / 1000L).coerceAtLeast(1L)}s before regenerating."))
+            val seconds = (cooldown / 1000L).coerceAtLeast(1L)
+            viewModelScope.launch { platform.showMessage(UiMessage(getString(Res.string.i18n_agent_summary_wait, seconds))) }
             return
         }
         isRegenerating = true
@@ -107,8 +112,11 @@ class DailySummaryViewModel(private val platform: DailySummaryPlatform) : ViewMo
             }
             DailySummaryWork.State.FAILED -> {
                 isRegenerating = false
-                status = "Generation failed"
-                platform.showMessage(UiMessage(work.error.trim().ifBlank { "Failed to regenerate summary" }, long = true))
+                viewModelScope.launch {
+                    status = getString(Res.string.i18n_agent_summary_generation_failed)
+                    val error = work.error.trim().ifBlank { getString(Res.string.i18n_agent_summary_regenerate_failed) }
+                    platform.showMessage(UiMessage(error, long = true))
+                }
             }
         }
     }

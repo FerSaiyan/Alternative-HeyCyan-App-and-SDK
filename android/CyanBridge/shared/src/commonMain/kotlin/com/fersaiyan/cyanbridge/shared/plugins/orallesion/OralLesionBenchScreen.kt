@@ -141,7 +141,7 @@ private fun ModelRow(viewModel: OralLesionBenchViewModel, model: OralLesionModel
         RadioButton(selected = selected, onClick = { viewModel.onSelectModel(model.id) })
         Column(Modifier.weight(1f)) {
             Text(model.displayName, fontWeight = FontWeight.SemiBold)
-            Text("${model.description} ${model.sizeBytes / 1_000_000} MB", style = MaterialTheme.typography.bodySmall)
+            Text("${stringResource(model.description)} ${model.sizeBytes / 1_000_000} MB", style = MaterialTheme.typography.bodySmall)
             when (state) {
                 OralLesionModelState.Checking -> Text(stringResource(Res.string.oral_model_checking), style = MaterialTheme.typography.bodySmall)
                 OralLesionModelState.NotInstalled -> TextButton(onClick = { viewModel.onInstall(model) }, shapes = ButtonDefaults.shapes()) {
@@ -374,8 +374,8 @@ private fun CaseRow(viewModel: OralLesionBenchViewModel, case: OralLesionBenchCa
             Text("${case.caseId} · ${case.modelId}", style = MaterialTheme.typography.bodyMedium)
             val timing = case.metrics.firstOrNull()?.let { metricsLine(it) }.orEmpty()
             val guard = when {
-                referral?.urgent == true -> "URGENT"
-                referral?.refer == true -> "REFER"
+                referral?.urgent == true -> stringResource(Res.string.i18n_oral_flag_urgent)
+                referral?.refer == true -> stringResource(Res.string.i18n_oral_flag_refer)
                 else -> ""
             }
             Text(listOf(case.backend, timing, guard, case.dentist.rating).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)

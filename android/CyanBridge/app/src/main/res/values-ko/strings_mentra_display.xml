@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_display_status_connected">연결됨 - %1$s</string>
+    <string name="mentra_display_status_connecting">%1$s에 연결하는 중…</string>
+    <string name="mentra_display_status_disconnected">%1$s 연결 끊김</string>
+    <string name="mentra_display_connecting">연결할 %1$s을(를) 찾는 중입니다.</string>
+    <string name="mentra_display_connect_failed">%1$s에 연결할 수 없습니다: %2$s</string>
+    <string name="mentra_display_not_found">%1$s을(를) 찾을 수 없습니다. 안경을 켜고, 안경을 사용하는 다른 앱을 닫은 후 다시 시도하세요.</string>
+    <string name="mentra_display_several_found">근처에 %1$s이(가) 둘 이상 있습니다. 다른 기기를 끄고 다시 시도하세요.</string>
+    <string name="mentra_display_reconnect_busy">%1$s이(가) 이미 연결되었거나 연결 중입니다.</string>
+    <string name="mentra_display_battery">%1$s 배터리: %2$d%%</string>
+    <string name="mentra_display_battery_unknown">%1$s이(가) 아직 배터리 정보를 보고하지 않았습니다.</string>
+    <string name="mentra_display_panel_description">어시스턴트 답변, 플러그인, 전달된 휴대전화 알림이 안경에 표시됩니다.</string>
+    <string name="mentra_display_show_test_text">테스트 텍스트 표시</string>
+    <string name="mentra_display_clear_display">화면 지우기</string>
+    <string name="mentra_display_forward_notifications_on">알림 전달 중</string>
+    <string name="mentra_display_forward_notifications_off">알림 전달</string>
+    <string name="mentra_display_test_text">CyanBridge가 %1$s에 연결되었습니다.\n어시스턴트 답변과 알림이 여기에 표시됩니다.</string>
+    <string name="mentra_display_notification_access_needed">휴대전화 알림을 %1$s(으)로 전달하려면 CyanBridge의 알림 접근을 허용하세요.</string>
+</resources>

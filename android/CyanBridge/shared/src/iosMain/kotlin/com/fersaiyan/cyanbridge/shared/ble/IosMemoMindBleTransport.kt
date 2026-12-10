@@ -1,6 +1,9 @@
 package com.fersaiyan.cyanbridge.shared.ble
 
 import com.fersaiyan.cyanbridge.shared.devices.BleDeviceClassifier
+import com.fersaiyan.cyanbridge.shared.generated.resources.Res
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_memomind_missing_service
+import org.jetbrains.compose.resources.getString
 import com.fersaiyan.cyanbridge.shared.devices.memomind.GmCodec
 import com.fersaiyan.cyanbridge.shared.devices.memomind.MemoMindRecordingLink
 import com.fersaiyan.cyanbridge.shared.devices.memomind.MemoMindTransport
@@ -54,12 +57,12 @@ class IosMemoMindBleTransport(private val bleManager: IosBleManager) : MemoMindT
      */
     suspend fun awaitReady() {
         if (!bleManager.awaitCommandReady(READY_TIMEOUT_MS)) {
-            throw IllegalStateException(MISSING_SERVICE)
+            throw IllegalStateException(getString(Res.string.i18n_ios_memomind_missing_service))
         }
         withTimeoutOrNull(READY_TIMEOUT_MS) {
             while (!bleManager.isNotifying(NOTIFY_UUID)) delay(POLL_MS)
             true
-        } ?: throw IllegalStateException(MISSING_SERVICE)
+        } ?: throw IllegalStateException(getString(Res.string.i18n_ios_memomind_missing_service))
         PlatformLogger.i(
             TAG,
             "GM GATT ready service=${bleManager.serviceUuidOf(NOTIFY_UUID)} frame=$maxFrameBytes",
@@ -77,8 +80,5 @@ class IosMemoMindBleTransport(private val bleManager: IosBleManager) : MemoMindT
         private const val MIN_FRAME_BYTES = 20
         private const val READY_TIMEOUT_MS = 10_000L
         private const val POLL_MS = 50L
-        const val MISSING_SERVICE =
-            "These MemoMind glasses expose no GM Bluetooth LE service (0x2021/0x2022). Firmware built for " +
-                "MFi offers commands over iAP2 only, which needs an app build declaring the MemoMind accessory protocols."
     }
 }

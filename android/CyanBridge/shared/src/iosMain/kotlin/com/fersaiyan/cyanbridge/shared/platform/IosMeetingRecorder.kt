@@ -29,6 +29,8 @@ import platform.AVFAudio.AVAudioRecorder
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSURL
 import platform.darwin.NSObject
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import org.jetbrains.compose.resources.getString
 
 /**
  * Meeting capture for the iOS host (Android: MeetingCaptureService). Records AAC
@@ -71,7 +73,7 @@ class IosMeetingRecorder(
     /** Starts capture; [durationSec] null means no automatic stop. Returns an error text or null. */
     suspend fun start(durationSec: Long?): String? {
         if (recorder != null) return null
-        if (!IosChatPlatform.requestMicrophonePermission()) return "Microphone access is needed for meeting capture"
+        if (!IosChatPlatform.requestMicrophonePermission()) return getString(Res.string.i18n_ios_meeting_mic_needed)
         val source = IosChatPlatform.configureRecordingSession()
         NSFileManager.defaultManager.createDirectoryAtPath(directory, true, null, null)
         val startedAt = platformCurrentTimeMillis()
@@ -81,11 +83,11 @@ class IosMeetingRecorder(
             settings = IosChatPlatform.aacRecordingSettings(),
             error = null,
         )
-        if (!audioRecorder.record()) return "Could not start the recorder"
+        if (!audioRecorder.record()) return getString(Res.string.i18n_ios_meeting_recorder_failed)
         recorder = audioRecorder
         current = StoredRecording(
             id = startedAt,
-            title = "Meeting ${formatDate(startedAt)}",
+            title = getString(Res.string.i18n_ios_meeting_title, formatDate(startedAt)),
             fileName = fileName,
             startedAt = startedAt,
             durationSec = 0,
@@ -116,20 +118,23 @@ class IosMeetingRecorder(
         _meetingState.value = MeetingRecordingUiState()
     }
 
-    override suspend fun recordings(): List<RecordingItem> = load()
-        .sortedByDescending { it.startedAt }
-        .map { recording ->
-            RecordingItem(
-                id = recording.id,
-                title = recording.title,
-                metadata = "${formatDuration(recording.durationSec)} · ${recording.source}",
-                stopReason = if (recording.transcript != null) "Transcribed" else null,
-                durationSec = recording.durationSec,
-                captureSource = recording.source,
-                deviceClass = "",
-                startedAt = recording.startedAt,
-            )
-        }
+    override suspend fun recordings(): List<RecordingItem> {
+        val transcribed = getString(Res.string.i18n_ios_meeting_transcribed)
+        return load()
+            .sortedByDescending { it.startedAt }
+            .map { recording ->
+                RecordingItem(
+                    id = recording.id,
+                    title = recording.title,
+                    metadata = "${formatDuration(recording.durationSec)} · ${recording.source}",
+                    stopReason = if (recording.transcript != null) transcribed else null,
+                    durationSec = recording.durationSec,
+                    captureSource = recording.source,
+                    deviceClass = "",
+                    startedAt = recording.startedAt,
+                )
+            }
+    }
 
     override fun togglePlayback(id: Long) {
         if (_playingId.value == id) {
@@ -150,13 +155,13 @@ class IosMeetingRecorder(
 
     override suspend fun transcribe(id: Long, onProgress: (String) -> Unit): String {
         val recording = load().firstOrNull { it.id == id } ?: error("Recording not found")
-        onProgress("Uploading audio for transcription…")
+        onProgress(getString(Res.string.i18n_ios_meeting_uploading))
         val audio = IosMediaPlatform.readFile(pathOf(recording)) ?: error("Recording file is missing")
         val transcript = voiceAiService.transcribe(audio, "audio/mp4").trim()
         check(transcript.isNotEmpty()) { "The transcription came back empty" }
         save(load().map { if (it.id == id) it.copy(transcript = transcript) else it })
 
-        onProgress("Summarizing the meeting…")
+        onProgress(getString(Res.string.i18n_ios_meeting_summarizing))
         runCatching { summarize(recording.title, transcript) }.onSuccess { summary ->
             val now = platformCurrentTimeMillis()
             notesRepository.insertNote(

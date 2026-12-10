@@ -10,6 +10,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import org.jetbrains.compose.resources.getString
 
 data class LocalModelTestUiState(
     val modelName: String = "Local model",
@@ -101,6 +105,9 @@ class LocalModelTestViewModel(private val runner: LocalModelTestRunner) : ViewMo
     val state: StateFlow<LocalModelTestUiState> = _state.asStateFlow()
     private var started = false
 
+    /** Applies benchmark progress in arrival order (some phase texts are loaded asynchronously). */
+    private val progressMutex = Mutex()
+
     fun start() {
         if (started) return
         started = true
@@ -122,8 +129,9 @@ class LocalModelTestViewModel(private val runner: LocalModelTestRunner) : ViewMo
             runCatching {
                 if (target.liteRt) runLiteRtTest() else runBaselineTest(target)
             }.onFailure { error ->
+                val failed = getString(Res.string.i18n_modeltest_phase_failed)
                 _state.update {
-                    it.copy(running = false, phase = "Test failed", error = error.message ?: error::class.simpleName.orEmpty())
+                    it.copy(running = false, phase = failed, error = error.message ?: error::class.simpleName.orEmpty())
                 }
             }
         }
@@ -132,17 +140,21 @@ class LocalModelTestViewModel(private val runner: LocalModelTestRunner) : ViewMo
     private suspend fun runLiteRtTest() {
         _state.update { it.copy(phase = "Releasing active model resources") }
         runner.releaseActiveModel()
-        runner.runComparison { progress -> viewModelScope.launch { _state.value = _state.value.apply(progress) } }
+        runner.runComparison { progress ->
+            viewModelScope.launch { progressMutex.withLock { _state.value = _state.value.apply(progress) } }
+        }
     }
 
-    private fun LocalModelTestUiState.apply(progress: LocalModelBenchmarkProgress): LocalModelTestUiState = when (progress) {
-        LocalModelBenchmarkProgress.InspectingModel -> copy(phase = "Inspecting model capabilities")
+    private suspend fun LocalModelTestUiState.apply(progress: LocalModelBenchmarkProgress): LocalModelTestUiState = when (progress) {
+        LocalModelBenchmarkProgress.InspectingModel -> copy(phase = getString(Res.string.i18n_modeltest_phase_inspecting))
         is LocalModelBenchmarkProgress.CapabilityReady -> copy(
             mtpSupported = progress.mtpSupported,
             phase = if (progress.mtpSupported) "MTP supported — preparing comparison" else "MTP not supported — measuring baseline",
         )
-        is LocalModelBenchmarkProgress.WarmingUp -> copy(phase = "Warming up • MTP ${progress.mtpEnabled.onOff()}")
-        is LocalModelBenchmarkProgress.Measuring -> copy(phase = "Measuring • MTP ${progress.mtpEnabled.onOff()}")
+        is LocalModelBenchmarkProgress.WarmingUp ->
+            copy(phase = getString(Res.string.i18n_modeltest_phase_warming_up, progress.mtpEnabled.onOff()))
+        is LocalModelBenchmarkProgress.Measuring ->
+            copy(phase = getString(Res.string.i18n_modeltest_phase_measuring, progress.mtpEnabled.onOff()))
         is LocalModelBenchmarkProgress.MeasurementReady ->
             if (progress.mtpEnabled) copy(mtpOn = progress.measurement) else copy(mtpOff = progress.measurement)
         is LocalModelBenchmarkProgress.Finished -> {
@@ -178,24 +190,26 @@ class LocalModelTestViewModel(private val runner: LocalModelTestRunner) : ViewMo
     }
 
     private suspend fun runBaselineTest(target: LocalModelTestTarget) {
+        val loading = getString(Res.string.i18n_modeltest_phase_loading, target.runtime)
+        val comparisonNote = getString(Res.string.i18n_modeltest_note_comparison_litert_only)
         _state.update {
             it.copy(
                 mtpSupported = false,
-                phase = "Loading ${target.runtime}",
-                note = "MTP comparison is available only for compatible LiteRT-LM packages.",
+                phase = loading,
+                note = comparisonNote,
             )
         }
         val result = runner.runBaseline()
         val prefill = result.prefillTokensPerSecond
         val decode = result.decodeTokensPerSecond
-        val unmeasured = if (prefill == null && decode == null) "Speed was not measured for this run." else null
+        val unmeasured = if (prefill == null && decode == null) getString(Res.string.i18n_modeltest_note_not_measured) else null
+        val complete = getString(Res.string.i18n_modeltest_phase_complete)
+        val timingNote = getString(Res.string.i18n_modeltest_note_timing)
         _state.update {
             it.copy(
                 running = false,
-                phase = "Test complete",
-                note = listOfNotNull(result.fallbackReason, unmeasured).joinToString(" ").ifBlank {
-                    "Prompt speed is timed up to the first token; decode speed covers the tokens after it."
-                },
+                phase = complete,
+                note = listOfNotNull(result.fallbackReason, unmeasured).joinToString(" ").ifBlank { timingNote },
                 baselinePrefillTokensPerSecond = prefill,
                 baselineDecodeTokensPerSecond = decode,
                 baselineFirstTokenMs = result.firstTokenMs?.takeIf { result.generatedTokens > 0 },
@@ -205,5 +219,6 @@ class LocalModelTestViewModel(private val runner: LocalModelTestRunner) : ViewMo
         }
     }
 
-    private fun Boolean.onOff() = if (this) "on" else "off"
+    private suspend fun Boolean.onOff() =
+        if (this) getString(Res.string.i18n_modeltest_on) else getString(Res.string.i18n_modeltest_off)
 }

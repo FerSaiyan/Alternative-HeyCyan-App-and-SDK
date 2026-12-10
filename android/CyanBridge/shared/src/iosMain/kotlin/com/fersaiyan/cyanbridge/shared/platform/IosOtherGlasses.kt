@@ -48,6 +48,16 @@ import com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationPhase
 import com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationTracker
 import com.fersaiyan.cyanbridge.shared.glasses.PrefsMetaRegistrationStore
 import com.fersaiyan.cyanbridge.shared.generated.resources.Res
+import com.fersaiyan.cyanbridge.shared.generated.resources.action_copy
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_glasses_camera_version
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_glasses_firmware
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_glasses_meizu_unsupported
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_glasses_meta_details
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_glasses_model
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_glasses_not_supported_ios
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_glasses_serial
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_glasses_storage_mib
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_glasses_sync_stopped
 import com.fersaiyan.cyanbridge.shared.generated.resources.meta_setup_dev_mode_lost
 import org.jetbrains.compose.resources.getString
 import kotlinx.coroutines.CoroutineScope
@@ -225,21 +235,23 @@ internal class IosOtherGlasses(
         scope.launch {
             tuneBuds.state.collect { tb ->
                 if (deviceClass != DeviceClass.TUNEBUDS) return@collect
+                val storage = tb.storage?.let { getString(Res.string.i18n_ios_glasses_storage_mib, it.usedMiB, it.freeMiB) }
+                val info = listOfNotNull(
+                    tb.model?.let { getString(Res.string.i18n_ios_glasses_model, it) },
+                    tb.firmwareVersion?.let { getString(Res.string.i18n_ios_glasses_firmware, it) },
+                    tb.coprocessorVersion?.let { getString(Res.string.i18n_ios_glasses_camera_version, it) },
+                    tb.serialNumber?.let { getString(Res.string.i18n_ios_glasses_serial, it) },
+                ).joinToString("\n")
                 host.updateDashboard { state ->
                     state.copy(
                         batteryPercent = tb.batteryPercent ?: state.batteryPercent,
-                        storageLabel = tb.storage?.let { "${it.usedMiB} MiB used / ${it.freeMiB} MiB free" } ?: state.storageLabel,
+                        storageLabel = storage ?: state.storageLabel,
                         mediaCounts = tb.mediaCounts?.let {
                             GlassesMediaCounts(it.images.toInt(), it.videos.toInt(), it.audio.toInt())
                         } ?: state.mediaCounts,
                         isVideoRecording = tb.isVideoRecording,
                         isAudioRecording = tb.isAudioRecording,
-                        deviceInfoLabel = listOfNotNull(
-                            tb.model?.let { "Model: $it" },
-                            tb.firmwareVersion?.let { "Firmware: $it" },
-                            tb.coprocessorVersion?.let { "Camera: $it" },
-                            tb.serialNumber?.let { "Serial: $it" },
-                        ).joinToString("\n").ifBlank { state.deviceInfoLabel },
+                        deviceInfoLabel = info.ifBlank { state.deviceInfoLabel },
                         agentLastError = tb.lastError ?: state.agentLastError,
                     )
                 }
@@ -260,17 +272,21 @@ internal class IosOtherGlasses(
         this.deviceClass = deviceClass
         sdkBridge?.setListener(sdkListener)
         if (deviceClass == DeviceClass.MEIZU_MYVU) {
-            host.updateDashboard {
-                it.copy(
-                    meizuMyvu = MeizuMyvuUiState(
-                        connectionLabel = "Not supported on iOS",
-                        protocolState = "UNAVAILABLE",
-                        lastError = MEIZU_UNSUPPORTED,
-                        canConnect = false,
-                        canDisconnect = false,
-                        canSend = false,
-                    ),
-                )
+            scope.launch {
+                val notSupported = getString(Res.string.i18n_ios_glasses_not_supported_ios)
+                val unsupported = getString(Res.string.i18n_ios_glasses_meizu_unsupported)
+                host.updateDashboard {
+                    it.copy(
+                        meizuMyvu = MeizuMyvuUiState(
+                            connectionLabel = notSupported,
+                            protocolState = "UNAVAILABLE",
+                            lastError = unsupported,
+                            canConnect = false,
+                            canDisconnect = false,
+                            canSend = false,
+                        ),
+                    )
+                }
             }
         }
     }
@@ -346,7 +362,7 @@ internal class IosOtherGlasses(
             override fun startSync() =
                 showError("TuneBuds media sync needs the Android app: the glasses join the phone's hotspot")
 
-            override fun stopSync() = host.updateDashboard { it.copy(transfer = GlassesTransferUiState(detail = "Sync stopped")) }
+            override fun stopSync() = showSyncStopped()
         }
 
         override val battery = object : BatteryReporting {
@@ -412,7 +428,12 @@ internal class IosOtherGlasses(
                         if (action == GlassesDashboardAction.RequestVersion) {
                             host.updateDashboard { it.copy(deviceInfoLabel = value, agentLastError = value) }
                         } else if (action == GlassesDashboardAction.MetaSendDiagnostics) {
-                            IosMediaPlatform.showCopyAlert("Meta glasses details", value, "Copy", value)
+                            IosMediaPlatform.showCopyAlert(
+                                getString(Res.string.i18n_ios_glasses_meta_details),
+                                value,
+                                getString(Res.string.action_copy),
+                                value,
+                            )
                         } else {
                             host.updateDashboard { it.copy(agentLastError = value) }
                         }
@@ -444,7 +465,7 @@ internal class IosOtherGlasses(
 
             override fun startSync() = showError(IOS_CONTROL_NOT_IMPLEMENTED)
 
-            override fun stopSync() = host.updateDashboard { it.copy(transfer = GlassesTransferUiState(detail = "Sync stopped")) }
+            override fun stopSync() = showSyncStopped()
         }
 
         /** The photo arrives through [IosGlassesHost.onGlassesPhoto]. */
@@ -536,6 +557,13 @@ internal class IosOtherGlasses(
 
     private fun showError(message: String) {
         host.updateDashboard { it.copy(agentLastError = message) }
+    }
+
+    private fun showSyncStopped() {
+        scope.launch {
+            val stopped = getString(Res.string.i18n_ios_glasses_sync_stopped)
+            host.updateDashboard { it.copy(transfer = GlassesTransferUiState(detail = stopped)) }
+        }
     }
 
     companion object {

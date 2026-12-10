@@ -12,8 +12,12 @@ import com.fersaiyan.cyanbridge.shared.ble.IosBleManager
 import com.fersaiyan.cyanbridge.shared.ble.IosEyevueSession
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfile
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
+import com.fersaiyan.cyanbridge.shared.generated.resources.Res
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_eyevue_wifi
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_glasses_firmware
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
 
 /**
  * Eyevue glasses over BLE GATT ([IosEyevueSession]; Android: EyevueGlasses over EyevueManager).
@@ -33,7 +37,10 @@ internal class IosEyevueGlasses(
             scope.launch { host.updateDashboard { it.copy(batteryPercent = battery.percent) } }
         },
         onWifiSsid = { ssid ->
-            scope.launch { host.updateDashboard { it.copy(transfer = it.transfer.copy(detail = "Eyevue Wi-Fi: $ssid")) } }
+            scope.launch {
+                val detail = getString(Res.string.i18n_ios_eyevue_wifi, ssid)
+                host.updateDashboard { it.copy(transfer = it.transfer.copy(detail = detail)) }
+            }
         },
         onPhoto = { image -> host.onGlassesPhoto(image) },
     )
@@ -75,7 +82,7 @@ internal class IosEyevueGlasses(
     override val deviceInfo = object : DeviceInfoReporting {
         /** The firmware revision from the standard BLE device information service. */
         override fun requestVersion() = launchCommand {
-            val label = runCatching { bleManager.requestFirmwareVersion() }.getOrNull()?.let { "Firmware: $it" }
+            val label = runCatching { bleManager.requestFirmwareVersion() }.getOrNull()?.let { getString(Res.string.i18n_ios_glasses_firmware, it) }
             host.updateDashboard {
                 it.copy(
                     deviceInfoLabel = label ?: it.deviceInfoLabel,

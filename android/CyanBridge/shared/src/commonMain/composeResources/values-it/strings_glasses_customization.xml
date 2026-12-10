@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="customization_title">Personalizzazione degli occhiali</string>
+    <string name="customization_subtitle">Toni personalizzati, LED, suono dello scatto e parola di attivazione</string>
+    <string name="customization_upgrade">Vedi Standard e Max</string>
+    <string name="customization_refresh">Ricontrolla gli occhiali</string>
+    <string name="customization_tones">Toni</string>
+    <string name="customization_tones_hint">Scegli un file audio per ogni suono che vuoi sostituire. Lascia gli altri come sono. Gli occhiali contengono solo suoni brevi, quindi quelli più lunghi vengono accorciati.</string>
+    <string name="customization_choose_file">Scegli file</string>
+    <string name="customization_remove">Rimuovi</string>
+    <string name="customization_options">Opzioni</string>
+    <string name="customization_disable_led">Disattiva LED di registrazione</string>
+    <string name="customization_mute_shutter">Disattiva suono dello scatto</string>
+    <string name="customization_wake_word">Parola di attivazione</string>
+    <string name="customization_wake_phrase">Frase di attivazione (facoltativa)</string>
+    <string name="customization_wake_language">Lingua</string>
+    <string name="customization_wake_guidance">Indossa gli occhiali. Ogni campione registra circa 3 secondi tramite il microfono degli occhiali. Pronuncia la frase una volta per campione, in una stanza silenziosa, come la userai davvero.</string>
+    <string name="customization_record">Registra campione</string>
+    <string name="customization_stop">Ferma</string>
+    <string name="customization_samples">Campioni: %1$d (ne servono da %2$d a %3$d)</string>
+    <string name="customization_sample_row">Campione %1$d · %2$s s · picco %3$d dBFS</string>
+    <string name="customization_delete">Elimina</string>
+    <string name="customization_consent">Accetto che le mie registrazioni e i miei file vengano caricati per creare questo firmware e vengano eliminati dopo l'invio via email della build o il rifiuto della richiesta. Se CyanBridge non dispone ancora della versione firmware dei miei occhiali, accetto che possa esaminare la richiesta e creare la build sulla stessa versione firmware ufficiale o su una più recente per il mio modello; l'installazione del firmware personalizzato aggiorna quindi i miei occhiali a quella versione. Mentre una versione è in esame, le mie registrazioni vengono conservate per al massimo 30 giorni (versione del consenso %1$s). Installo il firmware a mio rischio.</string>
+    <string name="customization_submit">Invia personalizzazione</string>
+    <string name="customization_builds">Le tue build</string>
+    <string name="customization_no_builds">Ancora nessuna build.</string>
+    <string name="customization_cancel_build">Annulla</string>
+    <string name="customization_install">Installa firmware personalizzato</string>
+    <string name="customization_install_hint">Dopo l'arrivo dell'email, salva l'allegato e installalo qui.</string>
+    <string name="customization_request_code">Codice richiesta: %1$s</string>
+    <string name="customization_mic_level">Livello del microfono</string>
+</resources>

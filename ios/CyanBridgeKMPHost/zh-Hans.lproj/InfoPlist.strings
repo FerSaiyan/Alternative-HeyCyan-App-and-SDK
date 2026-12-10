@@ -1,0 +1,8 @@
+/* Permission texts shown by iOS (Info.plist usage descriptions). */
+"NSBluetoothAlwaysUsageDescription" = "CyanBridge 使用蓝牙查找你的眼镜并与其通信。";
+"NSLocalNetworkUsageDescription" = "CyanBridge 通过眼镜的本地 Wi-Fi 传输网络与眼镜连接。";
+"NSLocationWhenInUseUsageDescription" = "CyanBridge 使用你的位置在你询问时告诉你天气，并检查眼镜的 Wi-Fi 连接。";
+"NSMicrophoneUsageDescription" = "CyanBridge 在你通过眼镜或 iPhone 发起语音提问和 Live 对话时使用麦克风。";
+"NSSpeechRecognitionUsageDescription" = "CyanBridge 将你的语音提问以及眼镜麦克风为字幕和笔记听到的内容转换为文字。";
+"NSPhotoLibraryUsageDescription" = "CyanBridge 允许你在聊天中附加照片。";
+"NSPhotoLibraryAddUsageDescription" = "CyanBridge 会将从眼镜导入的照片和视频保存到你的照片图库。";

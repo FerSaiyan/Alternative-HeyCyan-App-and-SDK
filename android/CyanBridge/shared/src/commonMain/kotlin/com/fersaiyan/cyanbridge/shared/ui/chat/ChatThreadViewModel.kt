@@ -31,6 +31,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import org.jetbrains.compose.resources.getString
 
 /** What a chat screen was opened with (Android: the Activity extras). */
 data class ChatThreadArgs(
@@ -214,6 +216,7 @@ class ChatThreadViewModel(
     private var titleInProgress = false
     private val queuedLocalPrompts = ArrayDeque<ChatReplyRequest>()
     private var recordingTimeout: Job? = null
+    private var dailySummaryProgressJob: Job? = null
 
     /** Opens the screen's thread once; later calls (a recreated host) keep the current state. */
     fun openOnce(args: ChatThreadArgs) {
@@ -284,6 +287,7 @@ class ChatThreadViewModel(
 
     /** Shows the daily summary worker's progress; [bulletTotal] 0 hides it. */
     fun showDailySummaryProgress(bulletTotal: Int, bulletDone: Int = 0, stage: String? = null, etaMs: Long = 0L) {
+        dailySummaryProgressJob?.cancel()
         if (bulletTotal <= 0) {
             dailySummaryProgress = null
             return
@@ -292,10 +296,13 @@ class ChatThreadViewModel(
         val etaSeconds = (etaMs.coerceAtLeast(0L) / 1000L).coerceAtLeast(0L)
         val etaText = if (etaSeconds >= 60L) "~${etaSeconds / 60L}m ${etaSeconds % 60L}s" else "~${etaSeconds}s"
         val percent = ((done.toDouble() / bulletTotal.toDouble()) * 100.0).toInt().coerceIn(0, 100)
-        dailySummaryProgress = DailySummaryProgressUiState(
-            label = "Daily summary bullets $done/$bulletTotal · ${stage?.trim().orEmpty().ifBlank { "Queued" }} · ETA $etaText",
-            progress = percent / 100f,
-        )
+        dailySummaryProgressJob = viewModelScope.launch {
+            val stageText = stage?.trim().orEmpty().ifBlank { getString(Res.string.i18n_chat_summary_queued) }
+            dailySummaryProgress = DailySummaryProgressUiState(
+                label = getString(Res.string.i18n_chat_summary_progress, done, bulletTotal, stageText, etaText),
+                progress = percent / 100f,
+            )
+        }
     }
 
     fun onPrimaryAction() {
@@ -335,7 +342,7 @@ class ChatThreadViewModel(
             return
         }
         viewModelScope.launch {
-            if (!recorder.start()) return@launch notify("Unable to start recording")
+            if (!recorder.start()) return@launch notify(getString(Res.string.i18n_chat_unable_start_recording))
             isRecording = true
             notify("Recording... up to 30 seconds")
             recordingTimeout = viewModelScope.launch {
@@ -356,7 +363,7 @@ class ChatThreadViewModel(
             pendingAudio = path
             notify("Voice note attached")
         } else {
-            notify("Unable to attach voice note")
+            notify(getString(Res.string.i18n_chat_unable_attach_voice_note))
         }
     }
 
@@ -378,7 +385,7 @@ class ChatThreadViewModel(
             if (queue) {
                 queuedLocalPrompts.addLast(request)
                 refreshModelBadge("Queued")
-                notify("Queued. Sending right after title update...")
+                notify(getString(Res.string.i18n_chat_queued_sending))
             } else {
                 startGeneration(request, requestTitle = isFirstMessage)
             }
@@ -404,7 +411,7 @@ class ChatThreadViewModel(
                 val stream = if (useLocalStreaming) {
                     tokenStream(onMaxTokens = {
                         maxTokensReached = true
-                        notify("Reply capped at your max output tokens setting.")
+                        viewModelScope.launch { notify(getString(Res.string.i18n_chat_reply_capped)) }
                     })
                 } else {
                     null
@@ -421,11 +428,11 @@ class ChatThreadViewModel(
                         useLocalStreaming && streamed.isNotBlank() -> streamed
                         reply.isNotBlank() -> reply
                         streamed.isNotBlank() -> streamed
-                        useLocalStreaming -> "I couldn't generate a reply yet. Loading the model and retrying can take a moment; please try again."
-                        else -> "I could not generate a reply."
+                        useLocalStreaming -> getString(Res.string.i18n_chat_no_reply_yet)
+                        else -> getString(Res.string.i18n_chat_no_reply)
                     }
                     val stored = if (maxTokensReached && finalReply.isNotBlank()) {
-                        finalReply.trimEnd() + "\n\n[Stopped at max output tokens configured in Local Models.]"
+                        finalReply.trimEnd() + "\n\n" + getString(Res.string.i18n_chat_stopped_max_tokens)
                     } else {
                         finalReply
                     }
@@ -448,14 +455,14 @@ class ChatThreadViewModel(
                 if (unavailable != null) {
                     // A setup step (no model, or none takes this attachment), not a crash: no log-report prompt.
                     PlatformLogger.w(TAG, "Local model unavailable: ${unavailable.message}")
-                    effectChannel.send(ChatThreadEffect.LocalModelNeedsSetup(unavailable.message ?: "Configure Local Models first."))
+                    effectChannel.send(ChatThreadEffect.LocalModelNeedsSetup(unavailable.message ?: getString(Res.string.i18n_chat_configure_local_models_first)))
                 } else {
                     PlatformLogger.e(TAG, "Assistant generation failed", t)
                     if (useLocalStreaming) {
                         effectChannel.send(ChatThreadEffect.LocalGenerationFailed(t, request.imagePaths.size, request.audioPath != null))
                     }
                     showRelayHint(t.message)
-                    notify(t.message ?: "Failed to get response")
+                    notify(t.message ?: getString(Res.string.i18n_chat_failed_response))
                 }
             } finally {
                 endGeneration()
@@ -479,7 +486,7 @@ class ChatThreadViewModel(
                 refreshMessages()
             } catch (t: Throwable) {
                 showRelayHint(t.message)
-                notify(t.message ?: "Failed to start daily facts review")
+                notify(t.message ?: getString(Res.string.i18n_chat_failed_review))
             } finally {
                 endGeneration()
             }

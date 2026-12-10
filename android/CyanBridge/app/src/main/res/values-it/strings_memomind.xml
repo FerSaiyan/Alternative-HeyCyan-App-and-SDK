@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="memomind_panel_description">MemoMind si connette tramite Bluetooth Classic. Associa prima gli occhiali nelle impostazioni Bluetooth di Android e forza l\'arresto dell\'app MemoMind ufficiale: gli occhiali accettano una sola connessione app alla volta. Le domande dai pulsanti richiedono il plugin Web Bridge in esecuzione sugli occhiali.</string>
+    <string name="memomind_clear_display">Cancella display</string>
+    <string name="memomind_test_microphone">Prova microfono</string>
+    <string name="memomind_forward_notifications_on">Inoltro notifiche attivo</string>
+    <string name="memomind_forward_notifications_off">Inoltra notifiche</string>
+    <string name="memomind_detail">Modello %1$s  Firmware %2$s</string>
+    <string name="memomind_test_notification_title">CyanBridge</string>
+    <string name="memomind_test_notification_body">La connessione a MemoMind funziona.</string>
+    <string name="memomind_test_text">CyanBridge è connesso a MemoMind.\nLe risposte dell\'assistente e il testo dei plugin appaiono qui.</string>
+    <string name="memomind_microphone_listening">Microfono: ascolto per 3 secondi…</string>
+    <string name="memomind_microphone_result">Microfono: %1$d frame Opus, livello di picco %2$d%%</string>
+    <string name="memomind_microphone_failed">Prova del microfono non riuscita: %1$s</string>
+    <string name="memomind_microphone_busy">Il microfono è in uso da %1$s</string>
+    <string name="memomind_select_first">Seleziona prima gli occhiali MemoMind da Scansione</string>
+    <string name="memomind_connecting_toast">Connessione a MemoMind in corso. Forza l\'arresto dell\'app MemoMind ufficiale mentre usi CyanBridge.</string>
+    <string name="memomind_pair_first_title">Associa prima MemoMind in Android</string>
+    <string name="memomind_pair_first_message">MemoMind comunica tramite Bluetooth Classic (SPP). Associa gli occhiali nelle impostazioni Bluetooth di Android, poi forza l\'arresto dell\'app MemoMind ufficiale, che occupa l\'unica connessione app.</string>
+    <string name="memomind_bluetooth_settings">Impostazioni Bluetooth</string>
+    <string name="memomind_connect_anyway">Connetti comunque</string>
+    <string name="memomind_notification_access_needed">Consenti a CyanBridge l\'accesso alle notifiche per inoltrare a MemoMind le notifiche del telefono.</string>
+    <string name="memomind_no_camera">Non disponibile per MemoMind: il dispositivo non ha fotocamera.</string>
+    <string name="memomind_no_onboard_audio">Non disponibile per MemoMind: il dispositivo non ha memoria interna per file audio.</string>
+    <string name="memomind_live_caption_description">Sottotitola il parlato dal vivo e mostra il testo sul display head-up di MemoMind.</string>
+    <string name="memomind_translator_description">Traduce di continuo il parlato dal vivo e mostra i sottotitoli tradotti sull\'HUD di MemoMind.</string>
+</resources>

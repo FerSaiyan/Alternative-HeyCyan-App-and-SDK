@@ -15,4 +15,20 @@
     <string name="onboarding_optional_features_desc">AutoDiary, Auto Audio, Local Agent и Pro необязательны. Включите их в разделе «Плагины», когда захотите.</string>
     <string name="onboarding_optional_features_details">Каждый плагин запрашивает только нужные разрешения и только при включении.</string>
     <string name="onboarding_voice_details">Микрофон используется, когда вы задаёте вопрос, произносите слово активации или записываете встречу. Распознавание речи Apple превращает слова в текст. Разрешить можно и позже.</string>
+    <string name="onboarding_device_ram">Это устройство: %1$s ГБ ОЗУ</string>
+    <string name="onboarding_ram_warning_title">Ограниченная память</string>
+    <string name="onboarding_bluetooth_skip_title">Продолжить без Bluetooth?</string>
+    <string name="onboarding_bluetooth_skip_body">Вы можете выдать это разрешение позже. До тех пор CyanBridge не сможет находить очки, сопрягаться с ними и подключаться к ним.</string>
+    <string name="onboarding_bluetooth_skip_confirm">Всё равно продолжить</string>
+    <string name="onboarding_bluetooth_skip_cancel">Назад</string>
+    <string name="onboarding_find_glasses">Найти доступные очки</string>
+    <string name="onboarding_duration_note_short">Около 1 минуты · Вы сами всё контролируете</string>
+    <string name="onboarding_voice_title">Спрашивайте голосом</string>
+    <string name="onboarding_voice_desc">Задавайте вопросы голосом через очки или телефон.</string>
+    <string name="onboarding_voice_allowed">Микрофон и распознавание речи разрешены</string>
+    <string name="onboarding_voice_denied">Микрофон и распознавание речи не разрешены</string>
+    <string name="onboarding_allow_voice">Разрешить микрофон и распознавание речи</string>
+    <string name="onboarding_open_ios_settings">Открыть «Настройки»</string>
+    <string name="onboarding_model_none_title">Пока нет модели на устройстве</string>
+    <string name="onboarding_model_none_desc">Скачайте или импортируйте модель либо подключите собственный сервер позже в настройках.</string>
 </resources>

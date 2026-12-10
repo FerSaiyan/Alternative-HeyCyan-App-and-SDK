@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mentra_live_preview_title">Mentra-Live-Kamera</string>
+    <string name="mentra_live_preview_description">Streamt die Brillenkamera auf dieses Handy. Mentra Live schaltet seinen Hotspot ein und das Handy tritt ihm bei, sofern beide nicht schon im selben WLAN sind. Ohne Ton.</string>
+    <string name="mentra_live_preview_needs_android_10">Die Mentra-Live-Vorschau erfordert Android 10 oder neuer.</string>
+    <string name="mentra_live_preview_busy">Mentra Live ist mit %1$s beschäftigt. Beenden Sie es zuerst.</string>
+    <string name="mentra_live_preview_broadcasting">Beenden Sie die Übertragung, bevor Sie die Vorschau starten.</string>
+    <string name="mentra_broadcast_open">An meinen Server übertragen</string>
+    <string name="mentra_broadcast_dashboard_status">Übertragung an %1$s</string>
+    <string name="mentra_broadcast_title">Mentra-Live-Übertragung</string>
+    <string name="mentra_broadcast_intro">Mentra Live streamt Kamera und Mikrofon über das WLAN der Brille direkt an Ihren eigenen RTMP- oder SRT-Server. Die Brille benötigt ein WLAN mit Internetzugang; dieses Handy startet, überwacht und beendet den Stream nur.</string>
+    <string name="mentra_broadcast_url_label">Server-URL</string>
+    <string name="mentra_broadcast_url_hint">rtmp://server/app/stream-key oder srt://server:port</string>
+    <string name="mentra_broadcast_start">Übertragung starten</string>
+    <string name="mentra_broadcast_stop">Übertragung beenden</string>
+    <string name="mentra_broadcast_close">Schließen</string>
+    <string name="mentra_broadcast_wifi">WLAN der Brille: %1$s</string>
+    <string name="mentra_broadcast_wifi_none">WLAN der Brille: nicht verbunden</string>
+    <string name="mentra_broadcast_wifi_setup">WLAN der Brille einrichten</string>
+    <string name="mentra_broadcast_destination">Ziel: %1$s</string>
+    <string name="mentra_broadcast_video">Video: %1$s</string>
+    <string name="mentra_broadcast_stats">Aktuell: %1$s</string>
+    <string name="mentra_broadcast_audio_on">Ton: Brillenmikrofon</string>
+    <string name="mentra_broadcast_audio_off">Ton: aus (eine andere Aufnahme verwendet das Mikrofon)</string>
+    <string name="mentra_broadcast_phase_idle">Keine Übertragung</string>
+    <string name="mentra_broadcast_phase_starting">Wird gestartet…</string>
+    <string name="mentra_broadcast_phase_live">Live</string>
+    <string name="mentra_broadcast_phase_reconnecting">Verbindung wird neu aufgebaut…</string>
+    <string name="mentra_broadcast_phase_stopping">Wird beendet…</string>
+    <string name="mentra_broadcast_phase_stopped">Beendet</string>
+    <string name="mentra_broadcast_phase_failed">Fehlgeschlagen</string>
+    <string name="mentra_broadcast_status">Status: %1$s</string>
+    <string name="mentra_broadcast_url_empty">Geben Sie Ihre Server-URL ein.</string>
+    <string name="mentra_broadcast_url_scheme">Verwenden Sie eine rtmp://-, rtmps://- oder srt://-URL.</string>
+    <string name="mentra_broadcast_url_host">Die URL enthält keinen Servernamen.</string>
+    <string name="mentra_broadcast_url_local">Die Brille kann localhost nicht erreichen. Verwenden Sie die Netzwerkadresse Ihres Servers.</string>
+    <string name="mentra_broadcast_url_path">RTMP-URLs benötigen eine App und einen Stream-Key, zum Beispiel rtmp://server/live/key.</string>
+    <string name="mentra_broadcast_url_port">SRT-URLs benötigen einen Port, zum Beispiel srt://server:8890.</string>
+    <string name="mentra_broadcast_not_ready">Verbinden Sie zuerst Mentra Live.</string>
+    <string name="mentra_broadcast_no_wifi">Verbinden Sie Mentra Live zuerst mit einem WLAN mit Internetzugang.</string>
+    <string name="mentra_broadcast_firmware_update">Mentra Live aktualisiert seine Firmware.</string>
+    <string name="mentra_broadcast_busy">Die Brille ist mit %1$s beschäftigt. Beenden Sie es zuerst.</string>
+    <string name="mentra_broadcast_already_active">Es läuft bereits eine Übertragung.</string>
+</resources>
