@@ -119,6 +119,9 @@ object IosGeminiLive {
     @Volatile private var sessionOpen = false
     @Volatile private var engine: LiveSessionEngine? = null
     @Volatile private var camera: LiveGlassesPhotoSource? = null
+
+    /** The glasses' own fast still for Live (HeyCyan: the AI thumbnail); null or failing: [camera]'s AI photo. */
+    @Volatile private var liveStill: (suspend () -> ByteArray?)? = null
     private var mirrorJob: Job? = null
     private var statusJob: Job? = null
     private var logJob: Job? = null
@@ -151,6 +154,7 @@ object IosGeminiLive {
         openingPhoto: LivePhoto? = null,
         deviceClass: DeviceClass? = null,
         openingShot: Deferred<ByteArray?>? = null,
+        stillProvider: (suspend () -> ByteArray?)? = null,
     ): Boolean {
         val running = engine
         val handed = openingPhoto?.toOpeningPhoto(openingPrompt) ?: openingShot?.let { shot ->
@@ -188,6 +192,7 @@ object IosGeminiLive {
         val glassesMic = IosBackgroundExecution.isInBackground && IosGlassesVoiceStream.isAvailable
         val glassesAudio = if (glassesMic) IosLiveGlassesAudio() else null
         camera = imageProvider?.let { LiveGlassesPhotoSource(it) }
+        liveStill = stillProvider
         val chosen = if (glassesMic && current.vision.mode != LiveVisionMode.OFF) {
             current.copy(vision = current.vision.copy(mode = LiveVisionMode.WHILE_ANSWERING))
         } else {
@@ -298,7 +303,8 @@ object IosGeminiLive {
             audio = glassesAudio ?: IosLiveAudio(current.audio, restoreRoute = restoreAudioRoute),
             images = LiveImageSource { reason ->
                 val source = camera ?: return@LiveImageSource null
-                glassesAudio?.withMicrophonePaused(reason) { source.capture(reason) } ?: source.capture(reason)
+                val take: suspend () -> ByteArray? = { liveStill?.invoke() ?: source.capture(reason) }
+                if (glassesAudio != null) glassesAudio.withMicrophonePaused(reason) { take() } else take()
             },
             relay = LiveRelayClient(transport, { IosProAccountPlatform.relayBaseUrl }, { IosProAccountPlatform.apiToken() }),
             settings = LiveEngineSettings(
@@ -324,6 +330,7 @@ object IosGeminiLive {
                         PlatformLogger.i(TAG, "Gemini Live ended state=$state detail=$detail app=${appStateName()}")
                         sessionOpen = false
                         camera = null
+                        liveStill = null
                         endBackgroundTask()
                     }
                 }

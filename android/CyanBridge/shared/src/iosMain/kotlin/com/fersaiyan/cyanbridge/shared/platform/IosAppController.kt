@@ -333,6 +333,7 @@ internal class IosAppController {
             openingPhoto = photo,
             deviceClass = selectedDeviceClass.takeIf { it != DeviceClass.UNKNOWN },
             openingShot = wakeShot,
+            stillProvider = selectedDevice.takeIf { it.canTakeAiPhoto }?.let { device -> suspend { device.captureLiveStill() } },
         )
     }
 

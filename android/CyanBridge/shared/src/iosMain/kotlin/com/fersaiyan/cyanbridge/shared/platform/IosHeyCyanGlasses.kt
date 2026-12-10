@@ -1,6 +1,8 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.ai.image.ImageThumbnailQuality
 import com.fersaiyan.cyanbridge.shared.assistant.QuestionPhotoDetail
+import com.fersaiyan.cyanbridge.shared.prefs.AssistantPrefs
 import com.fersaiyan.cyanbridge.shared.assistant.TranscriptVisionIntent
 import com.fersaiyan.cyanbridge.shared.ble.awaitGlassesControl
 import com.fersaiyan.cyanbridge.shared.ble.awaitThumbnailPacketRequest
@@ -472,6 +474,25 @@ internal class IosHeyCyanGlasses(
 
     override val canTakeAiPhoto: Boolean get() = vendor != null
 
+    /**
+     * Live's stills: the AI thumbnail at the chosen thumbnail quality, at most Clearer (Android GeminiLiveVisionController:
+     * "so they land before the turn ends"). QCSDK's 512x384 AI photo took 7-9 s over Bluetooth and missed the turn's
+     * 6.5 s hold 3 times in 5 (2026-12-10 16:57): Gemini answered from the previous photo. Null on failure (Live then
+     * takes the AI photo) or with a low battery (each refused request makes the glasses say "battery low").
+     */
+    override suspend fun captureLiveStill(): ByteArray? {
+        val bridge = vendor ?: return null
+        if (batteryLow || thumbnailFailures >= THUMBNAIL_FAILURES_TO_GIVE_UP) return null
+        val stored = AssistantPrefs.ImageQuestions.thumbnailQuality.get()
+        val chosen = ImageThumbnailQuality.entries.firstOrNull { it.sdkValue == stored } ?: ImageThumbnailQuality.CLEARER
+        val quality = if (chosen.sdkValue > ImageThumbnailQuality.CLEARER.sdkValue) ImageThumbnailQuality.CLEARER else chosen
+        return captureQuestionThumbnail(bridge, quality)?.also { thumbnailFailures = 0 } ?: run {
+            thumbnailFailures++
+            PlatformLogger.w(TAG, "Live still: thumbnail failed ($thumbnailFailures in a row); the AI photo instead")
+            null
+        }
+    }
+
     /** The AI-speak modes, the release of the glasses' AI mode around an answer and SMART question photos. */
     override val assistantHooks: AssistantGlassesHooks
         get() = vendor?.let {
@@ -738,8 +759,10 @@ internal class IosHeyCyanGlasses(
      * glasses' "photo taken" notify 0x02, then the thumbnail packet by packet over big-data 0xFD
      * ([downloadThumbnail]). Null on any failure (the caller takes QCSDK's AI photo).
      */
-    private suspend fun captureQuestionThumbnail(bridge: VendorGlassesBridge): ByteArray? {
-        val quality = QuestionPhotoDetail.FAST_QUALITY
+    private suspend fun captureQuestionThumbnail(
+        bridge: VendorGlassesBridge,
+        quality: ImageThumbnailQuality = QuestionPhotoDetail.FAST_QUALITY,
+    ): ByteArray? {
         val startedAt = platformElapsedRealtimeMillis()
         fun elapsed() = platformElapsedRealtimeMillis() - startedAt
         val taken = CompletableDeferred<Unit>()
