@@ -113,7 +113,11 @@ fun SharedDestinationScreen(
     when (destination) {
         AppDestination.CHATS -> SharedChatsDestination(onDestinationSelected)
         AppDestination.MEDIA -> SharedMediaDestination(onDestinationSelected)
-        AppDestination.PLUGINS -> SharedPluginsDestination(onDestinationSelected)
+        AppDestination.PLUGINS -> if (SharedPluginsHooks.comingSoon) {
+            com.fersaiyan.cyanbridge.shared.ui.plugins.PluginsComingSoonScreen()
+        } else {
+            SharedPluginsDestination(onDestinationSelected)
+        }
         AppDestination.SETTINGS -> when (subscriptionRoute) {
             SharedSubscriptionRoute.SETTINGS -> SharedSettingsDestination(
                 onDestinationSelected = onDestinationSelected,

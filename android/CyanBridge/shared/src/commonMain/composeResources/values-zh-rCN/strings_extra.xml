@@ -536,4 +536,6 @@
     <string name="dashboard_live_image_periodic">每 30 秒拍一张照片</string>
     <string name="settings_follow_ups">继续对话</string>
     <string name="settings_follow_ups_description">每次回答后会有提示音，并有 5 秒时间不说 Hey Cyan 直接再次提问。语音操作：说“Hey Cyan，turn on follow-ups / turn off follow-ups”。</string>
+    <string name="plugins_coming_soon_title">插件即将推出</string>
+    <string name="plugins_coming_soon_body">步行辅助、实时字幕、翻译、会议笔记和提醒将在后续更新中登陆 iPhone。眼镜、语音提问和 Gemini Live 照常可用。</string>
 </resources>

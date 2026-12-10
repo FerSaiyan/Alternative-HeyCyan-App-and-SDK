@@ -536,4 +536,6 @@
     <string name="dashboard_live_image_periodic">Photo toutes les 30 s</string>
     <string name="settings_follow_ups">Continuer la conversation</string>
     <string name="settings_follow_ups_description">Après chaque réponse, un bip et 5 secondes pour poser une nouvelle question sans dire Hey Cyan. À la voix : Hey Cyan, turn on follow-ups / turn off follow-ups.</string>
+    <string name="plugins_coming_soon_title">Plugins bientôt disponibles</string>
+    <string name="plugins_coming_soon_body">L\'aide à la marche, les sous-titres en direct, la traduction, les notes de réunion et les rappels arriveront sur iPhone dans une prochaine mise à jour. Les lunettes, les questions vocales et Gemini Live fonctionnent normalement.</string>
 </resources>

@@ -550,4 +550,6 @@
     <string name="dashboard_live_image_periodic">Photo every 30 s</string>
     <string name="settings_follow_ups">Continue conversation</string>
     <string name="settings_follow_ups_description">After each answer, a beep and 5 seconds to ask again without saying Hey Cyan. By voice: Hey Cyan, turn on follow-ups / turn off follow-ups.</string>
+    <string name="plugins_coming_soon_title">Plugins are coming soon</string>
+    <string name="plugins_coming_soon_body">Walking Aid, live captions, translation, meeting notes and reminders are coming to iPhone in a future update. Your glasses, voice questions and Gemini Live work as usual.</string>
 </resources>

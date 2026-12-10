@@ -543,4 +543,6 @@
     <string name="dashboard_tunebuds_live_description">Conecta os óculos a um hotspot do celular, reproduz a câmera com o LibVLC e compartilha um feed RTSP local.</string>
     <string name="dashboard_heycyan_live_preview">Prévia ao vivo do HeyCyan</string>
     <string name="dashboard_heycyan_live_description">Inicia a prévia em tempo real do HeyCyan por Wi-Fi Direct e reproduz a câmera dos óculos com o LibVLC.</string>
+    <string name="plugins_coming_soon_title">Plugins em breve</string>
+    <string name="plugins_coming_soon_body">Auxílio de caminhada, legendas ao vivo, tradução, notas de reunião e lembretes chegam ao iPhone em uma próxima atualização. Os óculos, as perguntas por voz e o Gemini Live funcionam normalmente.</string>
 </resources>

@@ -135,6 +135,9 @@ import platform.UserNotifications.UNNotificationSound
 import platform.UserNotifications.UNTimeIntervalNotificationTrigger
 import platform.UserNotifications.UNUserNotificationCenter
 
+/** iOS 2.6.1: the Plugins tab says "coming soon" and the plugins stay off until they work on iPhone. */
+internal const val IOS_PLUGINS_COMING_SOON = true
+
 /**
  * iOS runtime of the native plugins, aligned with Android 2.6.1 (LiveCaptionRelayService, HandsFreeTranslatorService
  * with TranslatorTwoWay, MeetingCaptureService + MeetingNotesWorker, RemindMe, WalkingAidService, PluginVoiceCommands,
@@ -324,7 +327,9 @@ class IosPluginsRuntime(
     }
 
     /** The app came to the foreground: reminders that came due meanwhile are spoken now. */
-    fun onAppActive() = speakDueReminders()
+    fun onAppActive() {
+        if (!IOS_PLUGINS_COMING_SOON) speakDueReminders()
+    }
 
     override fun formatTime(ms: Long): String = format(ms, NSDateFormatterNoStyle, NSDateFormatterShortStyle)
 
@@ -606,6 +611,7 @@ class IosPluginsRuntime(
     val isWalkingAidActive: Boolean get() = walkingJob?.isActive == true
 
     override fun startWalkingAid() {
+        if (IOS_PLUGINS_COMING_SOON) return
         if (isWalkingAidActive || !NativePluginSupport.hasPluginCamera(selectedClass())) return
         PluginPrefs.WalkingAid.enabled.set(true)
         walkingAid.start()
@@ -689,6 +695,7 @@ class IosPluginsRuntime(
      * aid" came back as [ignore]).
      */
     fun offeredRoutes(): Set<PluginVoiceRoute> {
+        if (IOS_PLUGINS_COMING_SOON) return emptySet()
         val catalogOffered = PluginVoiceRoutes.offered(::isCatalogEnabled, selectedClass())
         val running = runningRoutes()
         val missing = running - catalogOffered
@@ -752,7 +759,7 @@ class IosPluginsRuntime(
 
     override fun walkingAidReady(): Boolean = NativePluginSupport.hasPluginCamera(selectedClass())
 
-    override suspend fun start(route: PluginVoiceRoute): Boolean = when (route) {
+    override suspend fun start(route: PluginVoiceRoute): Boolean = if (IOS_PLUGINS_COMING_SOON) false else when (route) {
         PluginVoiceRoute.WALK -> {
             startWalkingAid()
             isWalkingAidActive
@@ -788,6 +795,10 @@ class IosPluginsRuntime(
     /** The card's texts come from the app's string resources, so the latest refresh replaces one still loading. */
     private fun refreshShortcut() {
         shortcutJob?.cancel()
+        if (IOS_PLUGINS_COMING_SOON) {
+            onShortcutChanged(null)
+            return
+        }
         shortcutJob = scope.launch {
             val id = PluginShortcutSlot.pluginId()
             onShortcutChanged(id?.let { shortcutState(it) })
@@ -897,8 +908,10 @@ class IosPluginsRuntime(
         ) { _ -> onAppActive() }
         // After the host finished building (its dashboard state receives the shortcut card).
         scope.launch {
-            remindMe.rescheduleAll()
-            speakDueReminders()
+            if (!IOS_PLUGINS_COMING_SOON) {
+                remindMe.rescheduleAll()
+                speakDueReminders()
+            }
             refreshShortcut()
         }
     }

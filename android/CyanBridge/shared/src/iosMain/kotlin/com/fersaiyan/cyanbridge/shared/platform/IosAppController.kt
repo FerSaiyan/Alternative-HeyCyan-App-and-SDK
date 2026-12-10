@@ -473,6 +473,8 @@ internal class IosAppController {
         if (!IosPromptCacheBench.isRequested) IosModelResidency.install { selectedDevice.isLinked }
         IosPromptCacheBench.runIfRequested(scope)
         SharedRecordingsHooks.provider = meetingRecorder
+        // iOS 2.6.1 ships with Plugins as "coming soon": no plugin runs, none is offered by voice, no shortcut card.
+        SharedPluginsHooks.comingSoon = IOS_PLUGINS_COMING_SOON
         SharedPluginsHooks.platform = pluginsRuntime
         // Firmware flashing needs account auth and hardware validation on iOS (plan tasks 5.7-5.9).
         scope.launch {
