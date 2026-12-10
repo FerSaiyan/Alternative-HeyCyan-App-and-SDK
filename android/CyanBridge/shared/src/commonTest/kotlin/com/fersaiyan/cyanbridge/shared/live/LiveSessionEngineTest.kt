@@ -721,6 +721,37 @@ class LiveSessionEngineTest {
     }
 
     @Test
+    fun whileAnsweringModeTakesThePhotoWhenGeminiStartsSpeakingNotWhenTheUserDoes() = runTest {
+        var captures = 0
+        val live = engine(
+            settings = LiveEngineSettings(vision = LiveVisionSettings(LiveVisionMode.WHILE_ANSWERING), idleTimeoutFromSetup = false),
+            images = LiveImageSource {
+                captures++
+                delay(4_000L)
+                byteArrayOf(9)
+            },
+        )
+        live.start(LiveStartRequest("en", "Describe"))
+        runCurrent()
+        openAndSetUp()
+        assertEquals(0, captures, "no opening photo: the wake word's photo opens the session when there is one")
+        speakLoud(4)
+        speak(20)
+        assertEquals(0, captures, "speech is not cut for a photo")
+        assertEquals(24, sockets.socket.audioFrames(), "the turn is not held for a photo")
+        sockets.listener.onMessage(modelAudio)
+        runCurrent()
+        assertEquals(1, captures)
+        sockets.listener.onMessage(modelAudio)
+        runCurrent()
+        assertEquals(1, captures, "one photo per answer")
+        advanceTimeBy(4_100L)
+        runCurrent()
+        assertEquals(1, sockets.socket.videoFrames(), "a realtime frame: it does not interrupt the answer")
+        assertTrue(sockets.socket.stillNotes().isEmpty())
+    }
+
+    @Test
     fun intervalModeTakesPhotosOnlyWhileGeminiIsQuiet() = runTest {
         var captures = 0
         val live = engine(

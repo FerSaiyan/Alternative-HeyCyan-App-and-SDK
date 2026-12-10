@@ -205,6 +205,14 @@ enum class LiveVisionMode {
 
     /** Opening photo plus one photo every interval while listening (replaces Android's live video). */
     INTERVAL,
+
+    /**
+     * iOS with the screen off: the microphone is the glasses' own stream, and the glasses refuse their camera while it
+     * is open. A photo at the start of speech would cut the question, so the photo is taken when Gemini starts to
+     * answer (half duplex: the microphone is muted then anyway) and goes in as a realtime frame for the next question.
+     * The session's opening image is the wake word's photo when there is one.
+     */
+    WHILE_ANSWERING,
 }
 
 data class LiveVisionSettings(

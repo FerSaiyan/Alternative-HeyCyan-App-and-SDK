@@ -17,6 +17,7 @@ import kotlin.concurrent.Volatile
 import kotlin.coroutines.resume
 import kotlinx.cinterop.ObjCSignatureOverride
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -89,6 +90,9 @@ data class IosLiveOptions(
 object IosGeminiLive {
     private const val TAG = "GeminiLiveIos"
 
+    /** The wake word's photo is usually in about 2 s after the question; a later one still goes as context. */
+    private const val WAKE_SHOT_WAIT_MS = 8_000L
+
     /** Confined to one thread at a time, as [LiveSessionEngine] requires. */
     @OptIn(ExperimentalCoroutinesApi::class)
     private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
@@ -134,8 +138,9 @@ object IosGeminiLive {
      * to Live before its photo was in (SpokenQuestionFlow's `[live]` route); Live starts at once and the
      * photo opens it when it comes within [LivePhoto.waitMs] (with [LivePhoto.prompt]), else
      * [openingPrompt] does; while Live runs, the photo is added once it arrives. [deviceClass]: the
-     * selected glasses, for the "Live images" default and the turn hold (null: HeyCyan). Returns false
-     * when Live was already running and nothing was added.
+     * selected glasses, for the "Live images" default and the turn hold (null: HeyCyan). [openingShot]: the photo
+     * the wake word took ("Hey Cyan, Live mode" with photo with every question), the session's opening image when it
+     * comes within [WAKE_SHOT_WAIT_MS]. Returns false when Live was already running and nothing was added.
      */
     fun start(
         scope: CoroutineScope,
@@ -145,9 +150,17 @@ object IosGeminiLive {
         openingImage: ByteArray? = null,
         openingPhoto: LivePhoto? = null,
         deviceClass: DeviceClass? = null,
+        openingShot: Deferred<ByteArray?>? = null,
     ): Boolean {
         val running = engine
-        val handed = openingPhoto?.toOpeningPhoto(openingPrompt)
+        val handed = openingPhoto?.toOpeningPhoto(openingPrompt) ?: openingShot?.let { shot ->
+            LiveOpeningPhoto(
+                waitMs = WAKE_SHOT_WAIT_MS,
+                promptWithPhoto = openingPrompt,
+                promptWithoutPhoto = openingPrompt,
+                photo = { shot.await() },
+            )
+        }
         if (sessionOpen && running != null) {
             if (openingImage == null && handed == null) {
                 PlatformLogger.i(TAG, "Live is already running; start ignored")
@@ -170,13 +183,20 @@ object IosGeminiLive {
         )
         beginBackgroundTask()
         // Screen off: iOS refuses to start the phone's microphone, so Live hears the glasses' own stream over Bluetooth.
-        // The glasses refuse their camera while it is open: no photos in such a session (a handed-over one still goes).
+        // The glasses refuse their camera while it is open: photos are taken while Gemini answers, with the stream
+        // paused (WHILE_ANSWERING); the wake word's photo, when there is one, opens the session.
         val glassesMic = IosBackgroundExecution.isInBackground && IosGlassesVoiceStream.isAvailable
-        if (glassesMic) PlatformLogger.i(TAG, "Gemini Live with the screen off: glasses microphone over Bluetooth, no camera")
-        camera = if (glassesMic) null else imageProvider?.let { LiveGlassesPhotoSource(it) }
-        // No camera: no turn waits for a still that cannot come.
-        val chosen = if (glassesMic) current.copy(vision = current.vision.copy(mode = LiveVisionMode.OFF)) else current
-        val session = buildEngine(chosen, glasses, glassesMic)
+        val glassesAudio = if (glassesMic) IosLiveGlassesAudio() else null
+        camera = imageProvider?.let { LiveGlassesPhotoSource(it) }
+        val chosen = if (glassesMic && current.vision.mode != LiveVisionMode.OFF) {
+            current.copy(vision = current.vision.copy(mode = LiveVisionMode.WHILE_ANSWERING))
+        } else {
+            current
+        }
+        if (glassesMic) {
+            PlatformLogger.i(TAG, "Gemini Live with the screen off: glasses microphone over Bluetooth, vision=${chosen.vision.mode}")
+        }
+        val session = buildEngine(chosen, glasses, glassesAudio)
         engine = session
 
         mirrorJob?.cancel()
@@ -259,7 +279,7 @@ object IosGeminiLive {
         )
     }
 
-    private fun buildEngine(current: IosLiveOptions, glasses: DeviceClass, glassesMic: Boolean = false): LiveSessionEngine {
+    private fun buildEngine(current: IosLiveOptions, glasses: DeviceClass, glassesAudio: IosLiveGlassesAudio? = null): LiveSessionEngine {
         val transport = PlatformHttpTransport()
         return LiveSessionEngine(
             scope = engineScope,
@@ -275,8 +295,11 @@ object IosGeminiLive {
                 languageTag = ::platformLanguageTag,
             ),
             sockets = IosLiveSocketFactory,
-            audio = if (glassesMic) IosLiveGlassesAudio() else IosLiveAudio(current.audio, restoreRoute = restoreAudioRoute),
-            images = LiveImageSource { reason -> camera?.capture(reason) },
+            audio = glassesAudio ?: IosLiveAudio(current.audio, restoreRoute = restoreAudioRoute),
+            images = LiveImageSource { reason ->
+                val source = camera ?: return@LiveImageSource null
+                glassesAudio?.withMicrophonePaused(reason) { source.capture(reason) } ?: source.capture(reason)
+            },
             relay = LiveRelayClient(transport, { IosProAccountPlatform.relayBaseUrl }, { IosProAccountPlatform.apiToken() }),
             settings = LiveEngineSettings(
                 vision = current.vision,

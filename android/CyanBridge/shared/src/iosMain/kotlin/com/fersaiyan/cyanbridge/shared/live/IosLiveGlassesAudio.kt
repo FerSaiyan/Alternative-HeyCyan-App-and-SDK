@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -33,7 +34,8 @@ import platform.AVFAudio.AVAudioPlayerNode
  * ([IosGlassesVoiceStream.openContinuous]: 16 kHz mono PCM16, exactly what Live sends), and the iPhone only plays
  * Gemini's 24 kHz speech on the mixable playback route iOS allows in the background (A2DP to the glasses, as the
  * screen-off answers). Half duplex: [LiveSessionEngine]'s echo gate silences the microphone while [isPlaying].
- * The glasses refuse their camera while this stream is open, so such a session has no photos.
+ * The glasses refuse their camera while this stream is open: [withMicrophonePaused] closes it for a photo and opens it
+ * again afterwards.
  */
 @OptIn(ExperimentalForeignApi::class)
 internal class IosLiveGlassesAudio : LiveAudioPort {
@@ -44,6 +46,8 @@ internal class IosLiveGlassesAudio : LiveAudioPort {
     @Volatile private var playerFormat: AVAudioFormat? = null
     @Volatile private var events: LiveAudioEvents? = null
     @Volatile private var lastAudioAtMs = 0L
+    @Volatile private var micSink: ((ByteArray) -> Unit)? = null
+    @Volatile private var micPaused = false
     private var scope: CoroutineScope? = null
     private var watchdog: Job? = null
 
@@ -87,12 +91,15 @@ internal class IosLiveGlassesAudio : LiveAudioPort {
         player = newPlayer
         playerFormat = format
         lastAudioAtMs = platformElapsedRealtimeMillis()
-        val opened = IosGlassesVoiceStream.openContinuous { pcm ->
+        val sink: (ByteArray) -> Unit = { pcm ->
             lastAudioAtMs = platformElapsedRealtimeMillis()
             count(pcm)
             onPcm16k(pcm)
         }
+        micSink = sink
+        val opened = IosGlassesVoiceStream.openContinuous(sink)
         if (!opened) {
+            micSink = null
             stopEngine()
             return@withContext "the glasses did not open their microphone over Bluetooth"
         }
@@ -102,7 +109,7 @@ internal class IosLiveGlassesAudio : LiveAudioPort {
             while (isActive) {
                 delay(STALL_CHECK_MS)
                 val quiet = platformElapsedRealtimeMillis() - lastAudioAtMs
-                if (quiet > STALL_MS) {
+                if (!micPaused && quiet > STALL_MS) {
                     PlatformLogger.w(TAG, "No audio from the glasses microphone for $quiet ms: ending Live")
                     this@IosLiveGlassesAudio.events?.onCaptureError("the glasses microphone stopped sending audio")
                     break
@@ -111,6 +118,45 @@ internal class IosLiveGlassesAudio : LiveAudioPort {
         }
         PlatformLogger.i(TAG, "Live audio ready: glasses microphone over Bluetooth, playback ${describeRoute()}")
         null
+    }
+
+    /**
+     * Runs [capture] (a glasses photo) with the microphone stream closed, then opens it again; the glasses beep when it
+     * opens, which tells the wearer they can speak. What is said meanwhile is lost: Live takes these photos while
+     * Gemini answers ([LiveVisionMode.WHILE_ANSWERING]), when the half-duplex microphone is muted anyway.
+     */
+    suspend fun <T> withMicrophonePaused(reason: String, capture: suspend () -> T): T {
+        val sink = micSink ?: return capture()
+        micPaused = true
+        withContext(Dispatchers.Main) { IosGlassesVoiceStream.closeContinuous() }
+        val pausedAt = platformElapsedRealtimeMillis()
+        PlatformLogger.i(TAG, "Live $reason photo: glasses microphone paused (the glasses refuse the camera while it streams)")
+        try {
+            return capture()
+        } finally {
+            withContext(NonCancellable + Dispatchers.Main) { reopenMicrophone(sink, reason, pausedAt) }
+        }
+    }
+
+    private suspend fun reopenMicrophone(sink: (ByteArray) -> Unit, reason: String, pausedAt: Long) {
+        if (micSink !== sink) {
+            micPaused = false
+            return // The session ended during the photo.
+        }
+        val reopened = IosGlassesVoiceStream.openContinuous(sink)
+        lastAudioAtMs = platformElapsedRealtimeMillis()
+        micPaused = false
+        if (micSink !== sink) {
+            IosGlassesVoiceStream.closeContinuous()
+            return
+        }
+        val pausedMs = platformElapsedRealtimeMillis() - pausedAt
+        if (reopened) {
+            PlatformLogger.i(TAG, "Live $reason photo: glasses microphone open again after $pausedMs ms")
+        } else {
+            PlatformLogger.w(TAG, "Live $reason photo: the glasses microphone did not open again ($pausedMs ms)")
+            events?.onCaptureError("the glasses microphone did not open again after a photo")
+        }
     }
 
     private fun count(pcm: ByteArray) {
@@ -172,6 +218,7 @@ internal class IosLiveGlassesAudio : LiveAudioPort {
     }
 
     private fun endOnMain() {
+        micSink = null
         watchdog?.cancel()
         watchdog = null
         scope?.cancel()

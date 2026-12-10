@@ -613,6 +613,7 @@ class LiveSessionEngine(
                     when {
                         source == null -> "Glasses vision: no camera source"
                         settings.vision.mode == LiveVisionMode.EVERY_TURN -> "Glasses vision: a fresh photo each time you speak"
+                        settings.vision.mode == LiveVisionMode.WHILE_ANSWERING -> "Glasses vision: a fresh photo while Gemini answers"
                         else -> "Glasses vision: photo button only"
                     },
                 )
@@ -1522,6 +1523,7 @@ class LiveSessionEngine(
             speechActive = false
             detector.reset()
             if (wasUserSpeaking) onUserSpeechActivity(false)
+            if (settings.vision.mode == LiveVisionMode.WHILE_ANSWERING) maybeCaptureWhileAnswering()
         }
         audio.play(pcm)
         val durationMs = LivePcm.durationMs(pcm.size, LiveProtocol.OUTPUT_SAMPLE_RATE_HZ)
@@ -1726,6 +1728,29 @@ class LiveSessionEngine(
                 }
             } finally {
                 if (active) releaseAudioAfterVisualContext() else clearDelayedAudio()
+            }
+        }
+    }
+
+    /**
+     * WHILE_ANSWERING: a fresh photo while Gemini answers, for the next question. The image source pauses the glasses'
+     * microphone around it; a realtime frame does not interrupt the answer being spoken.
+     */
+    private fun maybeCaptureWhileAnswering() {
+        val source = images ?: return
+        val now = clock()
+        if (!automaticImageAllowed(now)) return
+        if (!LiveVisionPolicy.shouldCaptureAutomaticStill(now, lastAutomaticStillMs, captureInProgress, refreshIntervalMs = 0L)) return
+        if (captureLock.isLocked) return
+        lastAutomaticStillMs = now
+        captureInProgress = true
+        stillJob = scope.launch {
+            setVision("Glasses vision: a fresh photo while Gemini answers")
+            val photo = captureForSession(source, "answer")
+            if (active && photo != null) {
+                setVision(if (sendVideoFrame(photo)) "Glasses vision: fresh photo queued for your next question" else "Glasses vision: image was not queued")
+            } else if (active) {
+                setVision("Glasses vision: photo unavailable")
             }
         }
     }
