@@ -5,6 +5,8 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.cinterop.get
@@ -47,6 +49,21 @@ internal object IosGlassesVoiceStream {
     private const val MIN_SPEECH_RMS = 600.0
     /** No new audio for this long after it started: the stream stalled (2026-11-29, after a photo transfer). */
     private const val STALL_MS = 1_500L
+
+    /**
+     * The glasses' shutter (notify 0x02). The camera needs the stream closed only until here: the photo then crosses
+     * Bluetooth while the stream runs again (seen 2026-12-10: a question recorded during the wake photo's transfer).
+     */
+    private val shutter = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    fun onShutter() {
+        shutter.tryEmit(Unit)
+    }
+
+    /** Returns at the next shutter; call before the photo is requested so it is not missed. */
+    suspend fun awaitShutter() {
+        shutter.first()
+    }
 
     /** The attached glasses that stream their microphone (IosHeyCyanGlasses); null: none. */
     var bridge: (() -> VendorGlassesBridge?)? = null
