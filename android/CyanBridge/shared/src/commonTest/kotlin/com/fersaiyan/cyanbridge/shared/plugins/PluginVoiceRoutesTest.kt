@@ -128,4 +128,13 @@ class PluginVoiceRoutesTest {
             PluginVoiceCommands.run(SpokenRoute.CAPTIONS, PluginCommand.Start, FakeHost(starts = false)),
         )
     }
+
+    @Test
+    fun aRunningPluginStopsByVoiceEvenWhenSwitchedOffInPlugins() = runTest {
+        val host = FakeHost(enabled = emptySet(), running = setOf(PluginVoiceRoute.WALK))
+        assertEquals(PluginVoiceReply.Stopped(PluginVoiceRoute.WALK), PluginVoiceCommands.run(SpokenRoute.WALK, PluginCommand.Stop, host))
+        assertEquals(listOf("stop WALK"), host.actions)
+        // Starting it again still needs the Plugins switch.
+        assertEquals(PluginVoiceReply.TurnOnFirst(PluginVoiceRoute.WALK), PluginVoiceCommands.run(SpokenRoute.WALK, PluginCommand.Start, host))
+    }
 }

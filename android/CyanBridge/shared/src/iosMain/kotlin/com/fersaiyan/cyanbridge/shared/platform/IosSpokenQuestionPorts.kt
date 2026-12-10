@@ -87,6 +87,11 @@ internal class IosSpokenPrompts(
 
     fun localAnswer(extra: String?): String = build(null, extra, clockInSystem = false)
 
+    /** For the log: the plugin voice tags the decision offers and those running ("none" without plugins). */
+    fun pluginTags(): String = plugins?.let { hooks ->
+        "offered=${hooks.offered().joinToString(",") { it.name }.ifEmpty { "-" }} running=${hooks.running().joinToString(",") { it.name }.ifEmpty { "-" }}"
+    } ?: "none"
+
     /** The clock line of the user turn, then "Running now: …" while an offered plugin runs (Android: timeInUserTurn). */
     fun clock(): String = listOfNotNull(
         currentContext(),
@@ -326,6 +331,7 @@ internal class IosProSpokenBrain(
             forwarded.append(delta)
             onToken(delta)
         }
+        PlatformLogger.i(TAG, "Pro decision plugin tags: ${prompts.pluginTags()}")
         val outcome = ask("decision", audioPath, images.firstOrNull() ?: resent, prompts.relayDecision(), turnNote, history, spoken::append)
         return when (outcome) {
             is Outcome.Fixed -> "[answer] ${outcome.sentence}"

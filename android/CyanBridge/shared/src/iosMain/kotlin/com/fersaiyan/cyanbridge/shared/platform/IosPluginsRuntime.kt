@@ -614,6 +614,9 @@ class IosPluginsRuntime(
             // Asking for the next photo while one is still coming over Bluetooth (about 3 s for 25-35 KB) made the
             // glasses drop it, so after the first few photos none arrived.
             while (isActive) {
+                // A glasses question owns the camera and their AI voice mode: the end-of-turn release dropped the photo
+                // asked for meanwhile (on 09/12 the first photo after "[walk] start" never arrived). Wait for it to end.
+                waitForQuestionToEnd()
                 val startedAt = platformElapsedRealtimeMillis()
                 val arrived = CompletableDeferred<Unit>().also { walkingPhoto = it }
                 if (!requestGlassesPhoto()) {
@@ -629,6 +632,15 @@ class IosPluginsRuntime(
         }
         beginSession(NativePluginIds.WALKING_AID)
         refreshShortcut()
+    }
+
+    /** Waits while a glasses question runs, then lets the glasses leave their AI voice mode before the next photo. */
+    private suspend fun waitForQuestionToEnd() {
+        if (!questionBusy()) return
+        val waitedFrom = platformElapsedRealtimeMillis()
+        withTimeoutOrNull(WALKING_QUESTION_WAIT_MS) { while (questionBusy()) delay(QUESTION_POLL_MS) }
+        delay(WALKING_AFTER_QUESTION_MS)
+        PlatformLogger.i(TAG, "Walking Aid: photo after the question ended (waited ${platformElapsedRealtimeMillis() - waitedFrom} ms)")
     }
 
     override fun stopWalkingAid() {
@@ -671,11 +683,27 @@ class IosPluginsRuntime(
 
     // ── Voice commands (Android PluginVoiceCommands) ──
 
-    /** The plugin routes the decision turn offers now. */
-    fun offeredRoutes(): Set<PluginVoiceRoute> = PluginVoiceRoutes.offered(::isCatalogEnabled, selectedClass())
+    /**
+     * The plugin routes the decision turn offers now: those on in Plugins, plus any plugin running now, so "stop" always
+     * reaches a running plugin (on 09/12 a running Walking Aid was missing from the decision and "desligar o walking
+     * aid" came back as [ignore]).
+     */
+    fun offeredRoutes(): Set<PluginVoiceRoute> {
+        val catalogOffered = PluginVoiceRoutes.offered(::isCatalogEnabled, selectedClass())
+        val running = runningRoutes()
+        val missing = running - catalogOffered
+        if (missing.isNotEmpty()) {
+            PlatformLogger.w(
+                TAG,
+                "Voice tags: ${missing.joinToString { it.name }} running but not offered by Plugins " +
+                    "(catalog=${missing.joinToString { "${it.name}:${isCatalogEnabled(it.pluginId)}" }} class=${selectedClass()}); offering it to stop",
+            )
+        }
+        return PluginVoiceRoute.entries.filterTo(LinkedHashSet()) { it in catalogOffered || it in running }
+    }
 
-    /** The offered plugins running now (named in the decision's user turn). */
-    fun runningRoutes(): Set<PluginVoiceRoute> = offeredRoutes().filterTo(LinkedHashSet(), ::isRunning)
+    /** The plugins running now (named in the decision's user turn), whether or not Plugins still offers them. */
+    fun runningRoutes(): Set<PluginVoiceRoute> = PluginVoiceRoute.entries.filterTo(LinkedHashSet(), ::isRunning)
 
     /** Runs a plugin tag's command and returns the sentence to say; null for a route that is not a plugin's. */
     suspend fun runVoiceCommand(route: SpokenRoute, command: PluginCommand?): String? {
@@ -910,6 +938,12 @@ class IosPluginsRuntime(
         const val QUESTION_POLL_MS = 100L
         /** A walking aid photo normally arrives 4-6 s after the request (shutter, then the Bluetooth transfer). */
         const val WALKING_PHOTO_TIMEOUT_MS = 15_000L
+
+        /** The longest a Walking Aid photo waits for a running question (its answer included). */
+        const val WALKING_QUESTION_WAIT_MS = 60_000L
+
+        /** After a question: the glasses leave their AI voice mode before they take a photo again. */
+        const val WALKING_AFTER_QUESTION_MS = 700L
     }
 }
 
