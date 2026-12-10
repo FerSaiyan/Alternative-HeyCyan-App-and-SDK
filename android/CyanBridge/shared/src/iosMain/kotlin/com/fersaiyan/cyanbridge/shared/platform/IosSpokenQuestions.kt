@@ -97,9 +97,11 @@ internal data class SpokenPathInputs(
     val photoEveryQuestion: Boolean = false,
     /** Settings ▸ Question routing is Classic (Android: on-device transcript and the transcript router, no decision). */
     val classicRouting: Boolean = false,
+    /** The glasses stream their microphone over Bluetooth, which iOS allows with the screen off (IosGlassesVoiceStream). */
+    val glassesMicInBackground: Boolean = false,
 ) {
     fun describe(): String =
-        "enabled=$enabled classic=$classicRouting background=$inBackground pro=$proRouting proModel=${proQuestionsModel ?: "-"} " +
+        "enabled=$enabled classic=$classicRouting background=$inBackground glassesMic=$glassesMicInBackground pro=$proRouting proModel=${proQuestionsModel ?: "-"} " +
             "proAudio=$proModelHearsAudio remote=$remoteServer local=${if (localModelActive) localModelName ?: "?" else "off"} " +
             "localLoaded=$localModelLoaded localAudio=$localModelHearsAudio"
 }
@@ -118,7 +120,12 @@ internal object SpokenQuestionSelection {
             // Android GlassesQuestions.askVoiceQuestion: Classic never runs the spoken decision.
             inputs.classicRouting -> transcript("Question routing is Classic (Settings)")
             inputs.photoEveryQuestion -> transcript("photo with every question: the transcript goes with the wake's photo")
-            inputs.inBackground -> transcript("app in the background, where iOS does not let it start the microphone")
+            // Screen off: a Pro model that hears audio gets the glasses' Bluetooth recording (the on-device model needs the
+            // GPU, which iOS refuses in the background); anything else takes the transcript.
+            inputs.inBackground && !(inputs.glassesMicInBackground && inputs.proRouting && inputs.proModelHearsAudio) -> transcript(
+                if (inputs.glassesMicInBackground) "app in the background: only a Pro model that hears audio takes the glasses' Bluetooth recording"
+                else "app in the background, where iOS does not let it start the microphone",
+            )
             inputs.proRouting -> if (inputs.proModelHearsAudio) {
                 SpokenPathChoice(SpokenQuestionPath.AUDIO_PRO, "Pro questions model ${inputs.proQuestionsModel} hears audio")
             } else {
@@ -440,6 +447,7 @@ internal object IosSystemSpokenEnvironment : IosSpokenEnvironment {
         localModelLoaded = IosLocalModels.isSelectedModelLoaded,
         localModelHearsAudio = IosLocalModels.hearsAudio,
         photoEveryQuestion = IosQuestionPhotoPrefetch.everyQuestion,
+        glassesMicInBackground = IosGlassesVoiceStream.isAvailable,
     )
 
     override fun refreshProModelsIfStale(scope: CoroutineScope) {

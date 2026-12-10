@@ -430,7 +430,8 @@ class LiveSessionEngine(
         override fun onCaptureError(detail: String) {
             scope.launch {
                 PlatformLogger.e(TAG, "Live capture error: $detail")
-                if (active) teardown(GeminiLiveState.ERROR, detail)
+                // Said aloud: with the screen off the user only hears the glasses (it was silent before).
+                if (active) teardown(GeminiLiveState.ERROR, detail, LiveAnnouncement.GENERIC_FAILURE)
             }
         }
 
@@ -541,7 +542,8 @@ class LiveSessionEngine(
         }
         if (audioError != null) {
             PlatformLogger.e(TAG, "Live audio did not start: $audioError")
-            teardown(GeminiLiveState.ERROR, audioError)
+            // Said aloud: a start from the locked phone otherwise ended with the glasses' beep and nothing else.
+            teardown(GeminiLiveState.ERROR, audioError, LiveAnnouncement.GENERIC_FAILURE)
             return
         }
         val route = audio.describeRoute()

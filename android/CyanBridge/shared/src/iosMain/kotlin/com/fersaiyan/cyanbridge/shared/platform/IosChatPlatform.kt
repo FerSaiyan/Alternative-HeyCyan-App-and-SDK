@@ -362,6 +362,13 @@ object IosChatPlatform {
         PlatformLogger.w(TAG, "Glasses microphone route did not become active (wanted uid=$wanted, route in=${routePorts(inputs = true)})")
     }
 
+    /** The first output of the current route (the glasses' A2DP, HFP or the iPhone speaker), for logs. */
+    internal fun currentOutputName(): String? =
+        AVAudioSession.sharedInstance().currentRoute.outputs
+            .filterIsInstance<AVAudioSessionPortDescription>()
+            .firstOrNull()
+            ?.let { "${it.portName} (${it.portType})" }
+
     internal fun currentInputName(onlyBluetooth: Boolean = false): String? =
         AVAudioSession.sharedInstance().currentRoute.inputs
             .filterIsInstance<AVAudioSessionPortDescription>()

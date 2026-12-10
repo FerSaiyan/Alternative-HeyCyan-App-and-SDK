@@ -3,6 +3,8 @@ package com.fersaiyan.cyanbridge.shared.live
 import com.fersaiyan.cyanbridge.shared.assistant.LivePhoto
 import com.fersaiyan.cyanbridge.shared.billing.isActiveLocally
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
+import com.fersaiyan.cyanbridge.shared.platform.IosBackgroundExecution
+import com.fersaiyan.cyanbridge.shared.platform.IosGlassesVoiceStream
 import com.fersaiyan.cyanbridge.shared.platform.IosMediaPlatform
 import com.fersaiyan.cyanbridge.shared.platform.IosProAccountPlatform
 import com.fersaiyan.cyanbridge.shared.platform.IosProSettingsStore
@@ -167,8 +169,14 @@ object IosGeminiLive {
                 "openingPhoto=${handed != null}",
         )
         beginBackgroundTask()
-        camera = imageProvider?.let { LiveGlassesPhotoSource(it) }
-        val session = buildEngine(current, glasses)
+        // Screen off: iOS refuses to start the phone's microphone, so Live hears the glasses' own stream over Bluetooth.
+        // The glasses refuse their camera while it is open: no photos in such a session (a handed-over one still goes).
+        val glassesMic = IosBackgroundExecution.isInBackground && IosGlassesVoiceStream.isAvailable
+        if (glassesMic) PlatformLogger.i(TAG, "Gemini Live with the screen off: glasses microphone over Bluetooth, no camera")
+        camera = if (glassesMic) null else imageProvider?.let { LiveGlassesPhotoSource(it) }
+        // No camera: no turn waits for a still that cannot come.
+        val chosen = if (glassesMic) current.copy(vision = current.vision.copy(mode = LiveVisionMode.OFF)) else current
+        val session = buildEngine(chosen, glasses, glassesMic)
         engine = session
 
         mirrorJob?.cancel()
@@ -251,7 +259,7 @@ object IosGeminiLive {
         )
     }
 
-    private fun buildEngine(current: IosLiveOptions, glasses: DeviceClass): LiveSessionEngine {
+    private fun buildEngine(current: IosLiveOptions, glasses: DeviceClass, glassesMic: Boolean = false): LiveSessionEngine {
         val transport = PlatformHttpTransport()
         return LiveSessionEngine(
             scope = engineScope,
@@ -267,7 +275,7 @@ object IosGeminiLive {
                 languageTag = ::platformLanguageTag,
             ),
             sockets = IosLiveSocketFactory,
-            audio = IosLiveAudio(current.audio, restoreRoute = restoreAudioRoute),
+            audio = if (glassesMic) IosLiveGlassesAudio() else IosLiveAudio(current.audio, restoreRoute = restoreAudioRoute),
             images = LiveImageSource { reason -> camera?.capture(reason) },
             relay = LiveRelayClient(transport, { IosProAccountPlatform.relayBaseUrl }, { IosProAccountPlatform.apiToken() }),
             settings = LiveEngineSettings(
