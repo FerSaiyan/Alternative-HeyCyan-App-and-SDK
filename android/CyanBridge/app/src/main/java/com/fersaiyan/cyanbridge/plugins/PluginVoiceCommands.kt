@@ -98,7 +98,7 @@ object PluginVoiceCommands {
                 PluginCommand.Stop -> stopped.also { WalkingAidService.stop(context) }
                 else -> when {
                     WalkingAidService.isRunning() -> context.getString(R.string.plugin_voice_already_on, name)
-                    // Permission prompts and the Meta setup need the screen: its settings Start asks for them.
+                    // Permission prompts and the Meta setup need the screen.
                     !walkingAidReady(context) -> context.getString(R.string.plugin_voice_finish_setup, name)
                     else -> started.also { WalkingAidService.start(context) }
                 }
@@ -158,7 +158,7 @@ object PluginVoiceCommands {
             RemindMeSpoken.Outcome.NothingToDo -> context.getString(R.string.plugin_voice_no_task)
         }
 
-    /** What Walking Aid's settings Start asks for before it starts (WalkingAidSettingsDestination), checked without prompts. */
+    /** What Walking Aid needs before it starts, checked without prompts (the glasses shortcut asks for ride access). */
     private fun walkingAidReady(context: Context): Boolean {
         if (!hasBluetooth(context) || !hasNotificationPermission(context)) return false
         val videoModes = setOf(
@@ -168,11 +168,7 @@ object PluginVoiceCommands {
             WalkingAidVideoMode.TUNEBUDS_VIDEO,
         )
         if (WalkingAidPreferences.getVideoMode(context) in videoModes && !hasWifiP2pPermission(context)) return false
-        if (WalkingAidPreferences.isGoalQuestionEnabled(context) && !WalkingAidRideAccess.askedAtStart &&
-            !WalkingAidRideAccess.granted(context)
-        ) {
-            return false
-        }
+        if (WalkingAidRideAccess.shouldAskAtStart(context)) return false
         if (DeviceProfileStore.isMetaSelected(context)) {
             val manager = MetaRaybanManager.getInstance(context)
             if (MetaDatPermissions.missing(context).isNotEmpty() || !manager.isCameraReady() || !manager.cameraPermissionGranted.value) {

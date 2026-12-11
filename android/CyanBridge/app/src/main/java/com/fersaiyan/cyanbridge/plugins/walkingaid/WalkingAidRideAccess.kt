@@ -40,6 +40,10 @@ internal object WalkingAidRideAccess {
 
     fun granted(context: Context): Boolean = NotificationForwarderService.isListenerBound(context)
 
+    /** Whether a start (glasses shortcut or voice) should ask for ride access first: ride help on, not allowed, not yet asked. */
+    fun shouldAskAtStart(context: Context): Boolean =
+        WalkingAidPreferences.isGoalQuestionEnabled(context) && !askedAtStart && !granted(context)
+
     /** Opens the system page for CyanBridge's notification listener (its own toggle on Android 11+). */
     fun open(context: Context) {
         val component = ComponentName(context, NotificationForwarderService::class.java)

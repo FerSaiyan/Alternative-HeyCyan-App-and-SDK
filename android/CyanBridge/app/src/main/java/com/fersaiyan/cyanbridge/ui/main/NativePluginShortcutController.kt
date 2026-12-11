@@ -22,6 +22,7 @@ import com.fersaiyan.cyanbridge.plugins.meetingsparknotes.MeetingNotesWorker
 import com.fersaiyan.cyanbridge.plugins.visualdiary.VisualDiaryPreferences
 import com.fersaiyan.cyanbridge.plugins.visualdiary.VisualDiaryService
 import com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidPreferences
+import com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidRideAccess
 import com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidService
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginShortcutAction
@@ -204,6 +205,12 @@ internal class NativePluginShortcutController(
     private fun startNativePlugin(pluginId: String) {
         glasses.selectedProfile().unsupportedNativePlugins[pluginId]?.let { message ->
             Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (pluginId == NativePluginIds.WALKING_AID && WalkingAidRideAccess.shouldAskAtStart(activity)) {
+            // Ride help reads the Uber/99 notification for the plate, car and colour: ask once per app run, as voice
+            // start does. "Allow" opens the system page; "Not now" starts Walking Aid without ride notifications.
+            WalkingAidRideAccess.askAtStart(activity) { startNativePlugin(pluginId) }
             return
         }
         val start = {
