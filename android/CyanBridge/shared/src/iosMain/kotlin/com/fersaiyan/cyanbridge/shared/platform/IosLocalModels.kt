@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.shared.transcription.IosParakeet
 import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
 import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogAction
 import com.fersaiyan.cyanbridge.shared.settings.LocalizedPromptDefaults
@@ -296,6 +297,8 @@ object IosLocalModels {
 
     private val downloadListener = object : ModelDownloadListener {
         override fun onProgress(modelId: String, received: Long, expected: Long) {
+            // Spark Meetings' transcription model shares the background session.
+            if (IosParakeet.handles(modelId)) return IosParakeet.downloadListener.onProgress(modelId, received, expected)
             if (downloadingId != modelId && !reattach(modelId)) return
             val name = downloadEntry?.displayName ?: modelId
             val percent = if (expected > 0) (received * 100 / expected).toInt().coerceIn(0, 100) else null
@@ -305,6 +308,9 @@ object IosLocalModels {
         }
 
         override fun onFinished(modelId: String, httpStatus: Int, errorMessage: String, saved: Boolean, interrupted: Boolean) {
+            if (IosParakeet.handles(modelId)) {
+                return IosParakeet.downloadListener.onFinished(modelId, httpStatus, errorMessage, saved, interrupted)
+            }
             val entry = downloadEntry?.takeIf { it.id == modelId } ?: findEntry(modelId) ?: storedPendingEntry(modelId)
             if (entry == null) {
                 PlatformLogger.w(TAG, "Background download of $modelId ended (HTTP $httpStatus, saved=$saved) but the model is unknown")

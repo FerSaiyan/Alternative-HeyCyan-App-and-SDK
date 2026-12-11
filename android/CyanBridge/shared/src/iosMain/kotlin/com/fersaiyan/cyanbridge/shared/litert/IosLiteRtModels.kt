@@ -61,6 +61,30 @@ interface LiteRtModelBridge {
 
     /** The last open/run error message of this bridge, or null. */
     fun lastError(): String?
+
+    /**
+     * Opens the .tflite at [path] on the CPU (XNNPACK) with [threads] threads, without [open]'s single-float-input
+     * rule: models with several inputs, int32 inputs or named signatures (Parakeet's split decoder). Run them with
+     * [runSignature] ([run] still works when the model has one float input). Returns a handle > 0, or 0 (see
+     * [lastError]).
+     */
+    fun openCpu(path: String, threads: Int): Long
+
+    /** Index of the signature named [key] in [handle]'s model, or -1 when it has none by that name. */
+    fun signatureIndex(handle: Long, key: String): Int
+
+    /** Names of signature [signature]'s inputs, in the order [runSignature] takes them; null on failure. */
+    fun signatureInputNames(handle: Long, signature: Int): List<String>?
+
+    /** Names of signature [signature]'s outputs, in the order [runSignature] returns them; null on failure. */
+    fun signatureOutputNames(handle: Long, signature: Int): List<String>?
+
+    /**
+     * One inference of signature [signature]: the raw little-endian bytes of each input in [signatureInputNames]'s
+     * order, each in its tensor's own element type (float32, or int32 for token ids) -> the raw bytes of each output.
+     * Null on failure (see [lastError]).
+     */
+    fun runSignature(handle: Long, signature: Int, inputs: List<NSData>): List<NSData>?
 }
 
 object LiteRtModelRegistry {

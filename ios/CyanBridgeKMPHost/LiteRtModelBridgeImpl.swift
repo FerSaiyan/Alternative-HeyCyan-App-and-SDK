@@ -2,7 +2,7 @@ import CyanBridgeShared
 import CyanLiteRtModels
 import Foundation
 
-/// Runs the small LiteRT models (YOLO11n, PP-OCRv6, WeSpeaker) for the shared `LiteRtModelBridge` with LiteRT 2.4.0
+/// Runs the LiteRT models (YOLO11n, PP-OCRv6, WeSpeaker, Parakeet) for the shared `LiteRtModelBridge` with LiteRT 2.4.0
 /// (ios/LiteRtModels). The shared Kotlin code (IosLiteRtModels) picks, downloads and verifies the files.
 final class LiteRtModelBridgeImpl: NSObject, LiteRtModelBridge {
     static let shared = LiteRtModelBridgeImpl()
@@ -54,6 +54,54 @@ final class LiteRtModelBridgeImpl: NSObject, LiteRtModelBridge {
     }
 
     func close(handle: Int64) { runner.close(handle: handle) }
+
+    // Parakeet (Spark Meetings transcription): CPU models with several inputs or named signatures.
+
+    func openCpu(path: String, threads: Int32) -> Int64 {
+        do {
+            setError(nil)
+            return try runner.openCpu(path: path, threads: Int(threads))
+        } catch {
+            setError("\(error)")
+            return 0
+        }
+    }
+
+    func signatureIndex(handle: Int64, key: String) -> Int32 {
+        do {
+            return Int32(try runner.signatureIndex(handle: handle, key: key))
+        } catch {
+            setError("\(error)")
+            return -1
+        }
+    }
+
+    func signatureInputNames(handle: Int64, signature: Int32) -> [String]? {
+        do {
+            return try runner.inputNames(handle: handle, signature: Int(signature))
+        } catch {
+            setError("\(error)")
+            return nil
+        }
+    }
+
+    func signatureOutputNames(handle: Int64, signature: Int32) -> [String]? {
+        do {
+            return try runner.outputNames(handle: handle, signature: Int(signature))
+        } catch {
+            setError("\(error)")
+            return nil
+        }
+    }
+
+    func runSignature(handle: Int64, signature: Int32, inputs: [Data]) -> [Data]? {
+        do {
+            return try runner.runSignature(handle: handle, signature: Int(signature), inputs: inputs)
+        } catch {
+            setError("\(error)")
+            return nil
+        }
+    }
 
     func lastError() -> String? {
         errorLock.lock()

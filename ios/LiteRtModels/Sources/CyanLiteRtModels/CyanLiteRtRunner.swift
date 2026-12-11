@@ -65,6 +65,45 @@ public final class CyanLiteRtRunner {
         return CyanLiteRtOpenResult(handle: handle, accelerator: opened.accelerator, gpuError: gpuError)
     }
 
+    /// Opens [path] on the CPU with [threads] XNNPACK threads, without the single-float-input rule of [open]: models
+    /// with several inputs, int32 inputs or named signatures (Parakeet's split decoder), run with [runSignature].
+    public func openCpu(path: String, threads: Int) throws -> Int64 {
+        let opened = try Session(path: path, gpu: false, gpuPrecision: -1, cacheDir: nil, threads: threads, strict: false)
+        lock.lock()
+        let handle = nextHandle
+        nextHandle += 1
+        sessions[handle] = opened
+        lock.unlock()
+        return handle
+    }
+
+    /// Index of the signature named [key], or -1.
+    public func signatureIndex(handle: Int64, key: String) throws -> Int {
+        return try session(handle).signatureIndex(key)
+    }
+
+    public func inputNames(handle: Int64, signature: Int) throws -> [String] {
+        return try session(handle).inputNames(signature)
+    }
+
+    public func outputNames(handle: Int64, signature: Int) throws -> [String] {
+        return try session(handle).outputNames(signature)
+    }
+
+    /// One inference of [signature]: raw bytes per input (in the signature's input order, each in its tensor's
+    /// element type) -> raw bytes per output.
+    public func runSignature(handle: Int64, signature: Int, inputs: [Data]) throws -> [Data] {
+        return try session(handle).runSignature(signature, inputs)
+    }
+
+    private func session(_ handle: Int64) throws -> Session {
+        lock.lock()
+        let session = sessions[handle]
+        lock.unlock()
+        guard let session else { throw CyanLiteRtError.badHandle(handle) }
+        return session
+    }
+
     public func accelerator(of handle: Int64) -> String? {
         lock.lock()
         defer { lock.unlock() }
@@ -96,8 +135,13 @@ private final class Session {
     private var model: CompiledModel?
     private var inputs: [TensorBuffer] = []
     private var outputs: [TensorBuffer] = []
+    /// One float32 input and float32 outputs on signature 0: what [run] needs. Always true for strict sessions.
+    private var singleFloat = true
+    /// Buffers per signature for [runSignature], created on first use.
+    private var signatureInputs: [Int: [TensorBuffer]] = [:]
+    private var signatureOutputs: [Int: [TensorBuffer]] = [:]
 
-    init(path: String, gpu: Bool, gpuPrecision: Int, cacheDir: String?) throws {
+    init(path: String, gpu: Bool, gpuPrecision: Int, cacheDir: String?, threads: Int = 0, strict: Bool = true) throws {
         let env = try Environment()
         let options = try Options()
         if gpu {
@@ -122,18 +166,28 @@ private final class Session {
             }
         } else {
             try options.setHardwareAccelerators([.cpu])
+            if threads > 0 {
+                let cpu = try CpuOptions()
+                try cpu.setNumThreads(threads)
+                try options.addConcreteOptions(cpu)
+            }
         }
         let compiled = try CompiledModel(filePath: path, environment: env, options: options)
-        guard try compiled.inputCount() == 1 else {
-            throw CyanLiteRtError.unsupported("only single-input models are supported")
-        }
-        guard try compiled.inputTensorType(inputIndex: 0).elementType == .float32 else {
-            throw CyanLiteRtError.unsupported("only float32 inputs are supported")
-        }
-        for o in 0..<(try compiled.outputCount()) {
-            guard try compiled.outputTensorType(outputIndex: o).elementType == .float32 else {
-                throw CyanLiteRtError.unsupported("only float32 outputs are supported")
+        var problem: String?
+        if try compiled.inputCount() != 1 {
+            problem = "only single-input models are supported"
+        } else if try compiled.inputTensorType(inputIndex: 0).elementType != .float32 {
+            problem = "only float32 inputs are supported"
+        } else {
+            for o in 0..<(try compiled.outputCount()) {
+                if try compiled.outputTensorType(outputIndex: o).elementType != .float32 {
+                    problem = "only float32 outputs are supported"
+                }
             }
+        }
+        if let problem {
+            if strict { throw CyanLiteRtError.unsupported(problem) }
+            singleFloat = false
         }
         environment = env
         model = compiled
@@ -142,9 +196,55 @@ private final class Session {
         accelerator = gpu ? "gpu" : "cpu"
     }
 
+    func signatureIndex(_ key: String) throws -> Int {
+        guard let model else { throw CyanLiteRtError.unsupported("model is closed") }
+        return try model.signatureKeys().firstIndex(of: key) ?? -1
+    }
+
+    func inputNames(_ signature: Int) throws -> [String] {
+        guard let model else { throw CyanLiteRtError.unsupported("model is closed") }
+        return try (0..<(try model.inputCount(signatureIndex: signature))).map {
+            try model.inputName(inputIndex: $0, signatureIndex: signature)
+        }
+    }
+
+    func outputNames(_ signature: Int) throws -> [String] {
+        guard let model else { throw CyanLiteRtError.unsupported("model is closed") }
+        return try (0..<(try model.outputCount(signatureIndex: signature))).map {
+            try model.outputName(outputIndex: $0, signatureIndex: signature)
+        }
+    }
+
+    func runSignature(_ signature: Int, _ input: [Data]) throws -> [Data] {
+        runLock.lock()
+        defer { runLock.unlock() }
+        guard let model else { throw CyanLiteRtError.unsupported("model is closed") }
+        if signatureInputs[signature] == nil {
+            signatureInputs[signature] = try model.createInputBuffers(signatureIndex: signature)
+            signatureOutputs[signature] = try model.createOutputBuffers(signatureIndex: signature)
+        }
+        let ins = signatureInputs[signature]!
+        let outs = signatureOutputs[signature]!
+        guard input.count == ins.count else {
+            throw CyanLiteRtError.badInput("signature \(signature) takes \(ins.count) inputs, got \(input.count)")
+        }
+        for (i, data) in input.enumerated() {
+            guard data.count == ins[i].size else {
+                throw CyanLiteRtError.badInput("input \(i) of signature \(signature) has \(data.count) bytes, the model expects \(ins[i].size)")
+            }
+            try ins[i].write(data)
+        }
+        try model.run(inputs: ins, outputs: outs, signatureIndex: signature)
+        return try outs.map { buffer -> Data in
+            let bytes: Data = try buffer.read()
+            return bytes
+        }
+    }
+
     func run(_ input: Data) throws -> [Data] {
         runLock.lock()
         defer { runLock.unlock() }
+        guard singleFloat else { throw CyanLiteRtError.unsupported("this model needs runSignature (several or non-float inputs)") }
         guard let model, let buffer = inputs.first else { throw CyanLiteRtError.unsupported("model is closed") }
         guard input.count == buffer.size else {
             throw CyanLiteRtError.badInput("input has \(input.count) bytes, the model expects \(buffer.size)")
@@ -160,6 +260,8 @@ private final class Session {
     func close() {
         runLock.lock()
         defer { runLock.unlock() }
+        signatureInputs.removeAll()
+        signatureOutputs.removeAll()
         inputs.removeAll()
         outputs.removeAll()
         model = nil
@@ -167,6 +269,8 @@ private final class Session {
     }
 
     deinit {
+        signatureInputs.removeAll()
+        signatureOutputs.removeAll()
         inputs.removeAll()
         outputs.removeAll()
         model = nil
