@@ -532,7 +532,7 @@
     <string name="voice_enroll_start">Tap and say the phrase</string>
     <string name="voice_enroll_listening">Listening… tap to stop</string>
     <string name="voice_enroll_checking">Checking your phrases…</string>
-    <string name="voice_enroll_retry_no_speech">Nothing heard. Try again closer to the phone.</string>
+    <string name="voice_enroll_retry_no_speech">Nothing heard. Try again, speaking a little louder.</string>
     <string name="voice_enroll_retry_short">Too short. Say the whole phrase.</string>
     <string name="voice_enroll_retry_clipped">Too loud. Hold the phone a little further away.</string>
     <string name="voice_enroll_retry_inconsistent">This one sounded different. Say it again somewhere quiet.</string>

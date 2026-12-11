@@ -476,7 +476,7 @@
     <string name="voice_enroll_start">Tocca e pronuncia la frase</string>
     <string name="voice_enroll_listening">In ascolto… tocca per fermare</string>
     <string name="voice_enroll_checking">Controllo delle frasi…</string>
-    <string name="voice_enroll_retry_no_speech">Non ho sentito niente. Riprova più vicino al telefono.</string>
+    <string name="voice_enroll_retry_no_speech">Non ho sentito niente. Riprova parlando un po\' più forte.</string>
     <string name="voice_enroll_retry_short">Troppo breve. Pronuncia tutta la frase.</string>
     <string name="voice_enroll_retry_clipped">Troppo forte. Allontana un po’ il telefono.</string>
     <string name="voice_enroll_retry_inconsistent">Questa suonava diversa. Ripetila in un posto tranquillo.</string>

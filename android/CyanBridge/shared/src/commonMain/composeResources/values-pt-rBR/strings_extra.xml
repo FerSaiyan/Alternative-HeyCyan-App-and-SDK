@@ -521,7 +521,7 @@
     <string name="voice_enroll_start">Toque e diga a frase</string>
     <string name="voice_enroll_listening">Ouvindo… toque para parar</string>
     <string name="voice_enroll_checking">Verificando suas frases…</string>
-    <string name="voice_enroll_retry_no_speech">Nada foi ouvido. Tente de novo mais perto do celular.</string>
+    <string name="voice_enroll_retry_no_speech">Nada foi ouvido. Tente de novo falando um pouco mais alto.</string>
     <string name="voice_enroll_retry_short">Curto demais. Diga a frase inteira.</string>
     <string name="voice_enroll_retry_clipped">Alto demais. Afaste um pouco o celular.</string>
     <string name="voice_enroll_retry_inconsistent">Esta soou diferente. Diga de novo em um lugar silencioso.</string>

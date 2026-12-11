@@ -476,7 +476,7 @@
     <string name="voice_enroll_start">Нажмите и произнесите фразу</string>
     <string name="voice_enroll_listening">Слушаю… нажмите, чтобы остановить</string>
     <string name="voice_enroll_checking">Проверяю фразы…</string>
-    <string name="voice_enroll_retry_no_speech">Ничего не слышно. Попробуйте ближе к телефону.</string>
+    <string name="voice_enroll_retry_no_speech">Ничего не слышно. Попробуйте ещё раз и говорите чуть громче.</string>
     <string name="voice_enroll_retry_short">Слишком коротко. Скажите фразу целиком.</string>
     <string name="voice_enroll_retry_clipped">Слишком громко. Держите телефон чуть дальше.</string>
     <string name="voice_enroll_retry_inconsistent">Эта фраза звучала иначе. Повторите её в тихом месте.</string>
