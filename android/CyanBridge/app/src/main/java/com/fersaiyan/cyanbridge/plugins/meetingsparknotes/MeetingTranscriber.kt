@@ -95,11 +95,12 @@ internal class MeetingTranscriber(private val context: Context) {
         val embeddings = ArrayList<FloatArray>()
         var allTimed = true
         var embedder: LiteRtSpeakerEmbedder? = null
-        val needPcm = parakeet != null || labelSpeakers
         try {
           coroutineScope {
             // The next part decodes while this one is transcribed (AAC decoding took ~27 s per 5 min on a mid-range phone).
-            fun decodeAsync(index: Int) = if (needPcm && index < chunks.size) async(Dispatchers.IO) { decode16k(chunks[index]) } else null
+            fun decodeAsync(index: Int) = if (index < chunks.size) async(Dispatchers.IO) {
+                runCatching { decode16k(chunks[index]) }.onFailure { Log.w(TAG, "Decoding part ${index + 1} failed: ${it.message}") }.getOrNull()
+            } else null
             var nextPcm = decodeAsync(0)
             for ((i, chunk) in chunks.withIndex()) {
                 val offsetSec = i * chunkSec.toDouble()
@@ -109,6 +110,12 @@ internal class MeetingTranscriber(private val context: Context) {
                     val pcm = nextPcm?.await()
                     nextPcm = decodeAsync(i + 1)
                     val t1 = System.nanoTime()
+                    val speech = pcm?.let { SpeakerDiarization.speechPieces(it, offset = (offsetSec * SpeakerDiarization.SAMPLE_RATE).toLong()) }
+                    // Speech-to-text engines can invent words for silence (a cloud one wrote a sentence for a silent recording).
+                    if (speech != null && speech.isEmpty()) {
+                        Log.i(TAG, "Part ${i + 1}: no voice, not transcribed")
+                        continue
+                    }
                     val timed: List<TimedWord>? = when {
                         parakeet != null && pcm != null -> parakeet.transcribeWords(FloatArray(pcm.size) { pcm[it] / 32768f }, null)
                         relay != null && parakeet == null -> runCatching { relay.transcribeWords(chunk, null) }
@@ -122,7 +129,7 @@ internal class MeetingTranscriber(private val context: Context) {
                         if (labelSpeakers && pcm != null) {
                             val model = embedder ?: speakerEmbedder(speakerSpec)?.also { embedder = it }
                             if (model != null) {
-                                val chunkPieces = SpeakerDiarization.speechPieces(pcm, offset = (offsetSec * SpeakerDiarization.SAMPLE_RATE).toLong())
+                                val chunkPieces = speech.orEmpty()
                                 val base = (offsetSec * SpeakerDiarization.SAMPLE_RATE).toLong()
                                 var windows = 0
                                 for (p in chunkPieces) {

@@ -70,7 +70,7 @@ class MeetingNotesWorker(
             ?.takeIf { MyApplication.notesRepository.getNoteById(it) != null }
         if (auto && priorNoteId != null) {
             Log.i(TAG, "Session ${session.id} already has note $priorNoteId")
-            return Result.success(workDataOf(KEY_NOTE_ID to priorNoteId, KEY_CAPTURE_SESSION_ID to session.id))
+            return Result.success(workDataOf(KEY_NOTE_ID to priorNoteId, KEY_DONE_SESSION_ID to session.id))
         }
 
         val labelSpeakers = MeetingSparkNotesPreferences.isLabelSpeakers(context)
@@ -192,7 +192,7 @@ class MeetingNotesWorker(
         return Result.success(
             Data.Builder()
                 .putLong(KEY_NOTE_ID, noteId)
-                .putLong(KEY_CAPTURE_SESSION_ID, session.id)
+                .putLong(KEY_DONE_SESSION_ID, session.id)
                 .putBoolean(KEY_OBSIDIAN_SAVED, obsidian.getOrNull() == true)
                 .putBoolean(KEY_SUMMARIZED, summary != null)
                 .build(),
@@ -285,6 +285,11 @@ class MeetingNotesWorker(
 
         const val KEY_NOTE_ID = "note_id"
         const val KEY_CAPTURE_SESSION_ID = "capture_session_id"
+        /**
+         * The session a job did. Not [KEY_CAPTURE_SESSION_ID]: jobs are appended to one queue, and WorkManager merges a
+         * finished job's output into the next job's input, so the next recording's job would redo this session.
+         */
+        const val KEY_DONE_SESSION_ID = "done_capture_session_id"
         const val KEY_OBSIDIAN_SAVED = "obsidian_saved"
         const val KEY_SUMMARIZED = "summarized"
         const val KEY_AUTO = "auto"

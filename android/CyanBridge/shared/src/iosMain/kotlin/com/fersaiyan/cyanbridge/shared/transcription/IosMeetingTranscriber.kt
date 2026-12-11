@@ -101,6 +101,8 @@ internal class IosMeetingTranscriber {
                 val offsetSec = i * chunkSec.toDouble()
                 val pcm = audio.read16kMono(offsetSec, chunkSec.toDouble())
                 if (pcm.size < SpeakerDiarization.SAMPLE_RATE / 4) continue
+                // No voice: not transcribed, since speech-to-text engines can invent words for silence (as Android).
+                if (SpeakerDiarization.speechPieces(toPcm16(pcm)).isEmpty()) continue
                 val timed: List<SpeakerDiarization.TimedWord>? = when (engine) {
                     Engine.PARAKEET -> parakeet!!.pipeline.transcribeWords(pcm, cancelled = { job?.isActive == false })
                     Engine.CLOUD -> cloudWords(pcm, language, timed = speakers != null)
