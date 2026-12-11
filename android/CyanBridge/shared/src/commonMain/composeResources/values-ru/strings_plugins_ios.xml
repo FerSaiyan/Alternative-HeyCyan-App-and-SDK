@@ -101,7 +101,6 @@
     <string name="plugin_voice_reminder_set">Напоминание создано: %1$s.</string>
     <string name="plugin_voice_reminder_at">Напоминание создано: %1$s, %2$s.</string>
     <string name="plugin_paused_for_question">Приостановлено во время вопроса к очкам</string>
-    <string name="compose_walking_enabled">Walking Aid включен</string>
     <string name="compose_camera_warning">Предупреждение</string>
     <string name="compose_camera_hardware_required">Требуется камера</string>
     <string name="compose_walking_camera_description">Для Walking Aid нужны очки с камерой от первого лица, например HeyCyan или Meta Ray-Ban. %1$s</string>

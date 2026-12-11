@@ -9,7 +9,6 @@
     <string name="walking_aid_detector_needed">Walking Aid braucht seine Objekterkennung (%1$d MB), um zu erkennen, was um dich herum ist. Sie läuft nur auf diesem Telefon.</string>
     <string name="walking_aid_detector_download">Herunterladen</string>
     <string name="walking_aid_detector_ready">Die Objekterkennung ist bereit.</string>
-    <string name="walking_aid_detector_starts_after">Walking Aid startet, sobald der Download fertig ist.</string>
     <string name="walking_aid_detector_ready_notification">Die Objekterkennung ist bereit. Du kannst Walking Aid starten.</string>
     <string name="walking_aid_detector_failed_notification">Die Objekterkennung konnte nicht heruntergeladen werden. Tippe, um es erneut zu versuchen.</string>
     <string name="walking_aid_ready_detector_missing">Die Objekterkennung ist noch nicht heruntergeladen.</string>

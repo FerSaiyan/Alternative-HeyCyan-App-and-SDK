@@ -101,7 +101,6 @@
     <string name="plugin_voice_reminder_set">Lembrete criado: %1$s.</string>
     <string name="plugin_voice_reminder_at">Lembrete criado: %1$s, %2$s.</string>
     <string name="plugin_paused_for_question">Pausado durante uma pergunta aos óculos</string>
-    <string name="compose_walking_enabled">Walking Aid ativado</string>
     <string name="compose_camera_warning">Aviso</string>
     <string name="compose_camera_hardware_required">Hardware de camera necessario</string>
     <string name="compose_walking_camera_description">O Walking Aid requer óculos com câmera em primeira pessoa, como HeyCyan ou Meta Ray-Ban. %1$s</string>

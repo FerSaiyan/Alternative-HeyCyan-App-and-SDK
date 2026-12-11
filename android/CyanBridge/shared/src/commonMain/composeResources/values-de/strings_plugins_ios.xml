@@ -101,7 +101,6 @@
     <string name="plugin_voice_reminder_set">Erinnerung gesetzt: %1$s.</string>
     <string name="plugin_voice_reminder_at">Erinnerung gesetzt: %1$s, %2$s.</string>
     <string name="plugin_paused_for_question">Pausiert während einer Frage an die Brille</string>
-    <string name="compose_walking_enabled">Walking Aid aktiviert</string>
     <string name="compose_camera_warning">Warnung</string>
     <string name="compose_camera_hardware_required">Kamerahardware erforderlich</string>
     <string name="compose_walking_camera_description">Walking Aid benötigt eine Brille mit Point-of-View-Kamera, etwa HeyCyan oder Meta Ray-Ban. %1$s</string>

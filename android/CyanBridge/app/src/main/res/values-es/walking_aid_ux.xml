@@ -9,7 +9,6 @@
     <string name="walking_aid_detector_needed">Walking Aid necesita su detector de objetos (%1$d MB) para reconocer lo que hay a tu alrededor. Funciona solo en este teléfono.</string>
     <string name="walking_aid_detector_download">Descargar</string>
     <string name="walking_aid_detector_ready">El detector de objetos está listo.</string>
-    <string name="walking_aid_detector_starts_after">Walking Aid se iniciará cuando termine la descarga.</string>
     <string name="walking_aid_detector_ready_notification">El detector de objetos está listo. Ya puedes iniciar Walking Aid.</string>
     <string name="walking_aid_detector_failed_notification">No se pudo descargar el detector de objetos. Toca para reintentar.</string>
     <string name="walking_aid_ready_detector_missing">El detector de objetos aún no se ha descargado.</string>

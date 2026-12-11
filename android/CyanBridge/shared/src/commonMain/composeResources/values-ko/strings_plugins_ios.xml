@@ -101,7 +101,6 @@
     <string name="plugin_voice_reminder_set">알림을 설정했어요: %1$s.</string>
     <string name="plugin_voice_reminder_at">알림을 설정했어요: %1$s, %2$s.</string>
     <string name="plugin_paused_for_question">안경 질문 중 일시 정지됨</string>
-    <string name="compose_walking_enabled">Walking Aid 활성화됨</string>
     <string name="compose_camera_warning">경고</string>
     <string name="compose_camera_hardware_required">카메라 하드웨어 필요</string>
     <string name="compose_walking_camera_description">Walking Aid에는 HeyCyan 또는 Meta Ray-Ban과 같은 1인칭 카메라가 있는 안경이 필요합니다. %1$s</string>

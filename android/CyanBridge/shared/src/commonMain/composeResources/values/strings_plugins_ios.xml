@@ -101,7 +101,6 @@
     <string name="plugin_voice_reminder_set">Reminder set: %1$s.</string>
     <string name="plugin_voice_reminder_at">Reminder set: %1$s, %2$s.</string>
     <string name="plugin_paused_for_question">Paused during a glasses question</string>
-    <string name="compose_walking_enabled">Walking Aid enabled</string>
     <string name="compose_camera_warning">Warning</string>
     <string name="compose_camera_hardware_required">Camera Hardware Required</string>
     <string name="compose_walking_camera_description">Walking Aid requires glasses with a point-of-view camera (such as HeyCyan or Meta Ray-Ban). %1$s</string>

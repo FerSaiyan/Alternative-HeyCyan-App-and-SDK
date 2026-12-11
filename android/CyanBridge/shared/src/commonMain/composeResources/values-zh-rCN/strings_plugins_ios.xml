@@ -101,7 +101,6 @@
     <string name="plugin_voice_reminder_set">已设置提醒：%1$s。</string>
     <string name="plugin_voice_reminder_at">已设置提醒：%1$s，%2$s。</string>
     <string name="plugin_paused_for_question">眼镜提问期间已暂停</string>
-    <string name="compose_walking_enabled">Walking Aid 已启用</string>
     <string name="compose_camera_warning">警告</string>
     <string name="compose_camera_hardware_required">需要相机硬件</string>
     <string name="compose_walking_camera_description">Walking Aid 需要带第一视角摄像头的眼镜，例如 HeyCyan 或 Meta Ray-Ban。%1$s</string>

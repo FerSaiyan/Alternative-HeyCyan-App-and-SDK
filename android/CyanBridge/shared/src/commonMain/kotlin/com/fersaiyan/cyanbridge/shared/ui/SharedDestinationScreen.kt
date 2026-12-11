@@ -477,8 +477,6 @@ private fun NativePluginSettingsDestination(
             WalkingAidSettingsScreen(
                 vm = viewModel,
                 onBack = onBack,
-                onStart = platform::startWalkingAid,
-                onStop = platform::stopWalkingAid,
                 onKeepRunningChange = { platform.setKeepRunning(pluginId, it) },
                 onShortcutChanged = platform::shortcutChanged,
             )

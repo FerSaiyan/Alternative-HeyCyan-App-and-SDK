@@ -419,8 +419,6 @@ private fun RemindMeListCard(list: RemindMeList, formatTime: (Long) -> String, v
 fun WalkingAidSettingsScreen(
     vm: WalkingAidSettingsViewModel,
     onBack: () -> Unit,
-    onStart: () -> Unit,
-    onStop: () -> Unit,
     onKeepRunningChange: (Boolean) -> Unit,
     onShortcutChanged: () -> Unit = {},
 ) {
@@ -440,14 +438,9 @@ fun WalkingAidSettingsScreen(
         }
 
         PluginSettingsSectionTitle(stringResource(Res.string.walking_aid_general))
+        // Walking Aid is started from the glasses shortcut or by voice and shows itself on the glasses shortcut while
+        // it runs, so this screen has no on/off switch.
         PluginSettingsCard {
-            PluginSwitchRow(
-                label = stringResource(Res.string.compose_walking_enabled),
-                checked = vm.enabled && hasCamera,
-                enabled = hasCamera,
-                onCheckedChange = { vm.onEnabledChange(it, onStart, onStop) },
-            )
-            Spacer(modifier = Modifier.height(12.dp))
             KeepRunningRow(NativePluginIds.WALKING_AID, onKeepRunningChange)
             Spacer(modifier = Modifier.height(12.dp))
             PluginFieldLabel(stringResource(Res.string.walking_aid_capture_interval))

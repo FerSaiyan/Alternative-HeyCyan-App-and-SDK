@@ -101,7 +101,6 @@
     <string name="plugin_voice_reminder_set">Promemoria impostato: %1$s.</string>
     <string name="plugin_voice_reminder_at">Promemoria impostato: %1$s, %2$s.</string>
     <string name="plugin_paused_for_question">In pausa durante una domanda agli occhiali</string>
-    <string name="compose_walking_enabled">Walking Aid attivo</string>
     <string name="compose_camera_warning">Avviso</string>
     <string name="compose_camera_hardware_required">Hardware fotocamera richiesto</string>
     <string name="compose_walking_camera_description">Walking Aid richiede occhiali con una videocamera in prima persona, come HeyCyan o Meta Ray-Ban. %1$s</string>

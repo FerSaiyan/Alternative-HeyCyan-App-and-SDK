@@ -9,7 +9,6 @@
     <string name="walking_aid_detector_needed">Walking Aid 需要物体检测器（%1$d MB）来识别你周围的事物。它仅在此手机上运行。</string>
     <string name="walking_aid_detector_download">下载</string>
     <string name="walking_aid_detector_ready">物体检测器已就绪。</string>
-    <string name="walking_aid_detector_starts_after">下载完成后 Walking Aid 将启动。</string>
     <string name="walking_aid_detector_ready_notification">物体检测器已就绪。现在可以启动 Walking Aid。</string>
     <string name="walking_aid_detector_failed_notification">无法下载物体检测器。点按重试。</string>
     <string name="walking_aid_ready_detector_missing">物体检测器尚未下载。</string>

@@ -9,7 +9,6 @@
     <string name="walking_aid_detector_needed">Walking Aid needs its object detector (%1$d MB) to recognize what is around you. It runs only on this phone.</string>
     <string name="walking_aid_detector_download">Download</string>
     <string name="walking_aid_detector_ready">The object detector is ready.</string>
-    <string name="walking_aid_detector_starts_after">Walking Aid starts when the download finishes.</string>
     <string name="walking_aid_detector_ready_notification">The object detector is ready. You can start Walking Aid.</string>
     <string name="walking_aid_detector_failed_notification">The object detector could not be downloaded. Tap to try again.</string>
     <string name="walking_aid_ready_detector_missing">The object detector is not downloaded yet.</string>
