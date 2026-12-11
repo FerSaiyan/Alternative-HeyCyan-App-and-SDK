@@ -245,7 +245,9 @@ internal class QcsdkAssistantHooks(
         bridge.awaitAiSpeakMode(mode)
     }
 
-    override suspend fun onNoQuestion() = releaseAiMode()
+    override suspend fun onNoQuestion() {
+        releaseAiMode()
+    }
 
     override fun photoQuestionIs(ask: String) = IosQuestionPhotoPrefetch.hintQuestion(ask)
 
@@ -274,10 +276,11 @@ internal class QcsdkAssistantHooks(
 
     override fun photoProblemCue(): String? = photoProblem()
 
-    /** Leaves the glasses' AI voice mode, or the camera button stops reporting photos. */
-    suspend fun releaseAiMode() {
+    /** Leaves the glasses' AI voice mode, or the camera button stops reporting photos. True when the glasses accepted. */
+    suspend fun releaseAiMode(): Boolean {
         val released = bridge.awaitModeAccepted(VendorGlassesMode.SPEECH_RECOGNITION_STOP)
         PlatformLogger.i("IosGlassesAssistant", "Glasses AI mode released=$released")
+        return released
     }
 }
 

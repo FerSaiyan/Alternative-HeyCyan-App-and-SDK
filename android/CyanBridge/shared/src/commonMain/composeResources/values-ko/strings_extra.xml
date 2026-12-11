@@ -536,4 +536,6 @@
     <string name="dashboard_live_image_periodic">30초마다 사진</string>
     <string name="settings_follow_ups">대화 이어가기</string>
     <string name="settings_follow_ups_description">답변이 끝날 때마다 신호음이 울리고, 5초 안에 Hey Cyan 없이 다시 질문할 수 있습니다. 음성으로: Hey Cyan, turn on follow-ups / turn off follow-ups.</string>
+    <string name="plugins_coming_soon_title">플러그인 출시 예정</string>
+    <string name="plugins_coming_soon_body">보행 보조, 실시간 자막, 번역, 회의 노트, 알림은 향후 업데이트에서 iPhone에 제공됩니다. 안경, 음성 질문, Gemini Live는 평소처럼 작동합니다.</string>
 </resources>

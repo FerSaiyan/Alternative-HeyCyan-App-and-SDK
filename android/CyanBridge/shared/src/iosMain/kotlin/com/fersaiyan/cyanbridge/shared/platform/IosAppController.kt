@@ -276,7 +276,8 @@ internal class IosAppController {
         spokenQuestions = spokenQuestions::flowForTurn,
         runSpokenQuestion = spokenQuestions::runTurn,
         // "Hey Cyan, modo live" on the transcript path; the audio path routes `[live]` through spokenQuestions.startLive.
-        liveCommand = { text -> com.fersaiyan.cyanbridge.shared.live.LiveVoiceCommand.isStartLive(text) && startGeminiLive() },
+        // "Hey Cyan, Live mode": the photo the wake took (photo with every question) opens the session.
+        liveCommand = { text -> com.fersaiyan.cyanbridge.shared.live.LiveVoiceCommand.isStartLive(text) && startGeminiLive(useWakePhoto = true) },
         // SMART pre-checks before any model: voice shortcuts, photo keywords, time / notifications / weather.
         localAnswers = IosLocalAnswers.answers,
         shortcuts = IosLocalAnswers.shortcuts,
@@ -311,12 +312,18 @@ internal class IosAppController {
     }
 
     /** Gemini Live with the selected glasses' AI photo as its camera (HeyCyan: QCSDK AI-photo mode). */
-    fun startGeminiLive(openingPrompt: String? = null, photo: com.fersaiyan.cyanbridge.shared.assistant.LivePhoto? = null): Boolean {
+    fun startGeminiLive(
+        openingPrompt: String? = null,
+        photo: com.fersaiyan.cyanbridge.shared.assistant.LivePhoto? = null,
+        useWakePhoto: Boolean = false,
+    ): Boolean {
         // Android GeminiLiveQuestions: Live stays off while the walking aid runs (both want the camera and the voice).
         if (pluginsRuntime.isWalkingAidActive) {
             PlatformLogger.i(ASSISTANT_TAG, "Gemini Live not started: the walking aid is running")
             return false
         }
+        val wakeShot = if (useWakePhoto && photo == null) IosQuestionPhotoPrefetch.takeEarly() else null
+        if (wakeShot != null) PlatformLogger.i(ASSISTANT_TAG, "Gemini Live opens with the wake word's photo")
         return com.fersaiyan.cyanbridge.shared.live.IosGeminiLive.start(
             scope,
             imageProvider = selectedDevice.takeIf { it.canTakeAiPhoto }?.let { device -> suspend { device.requestAiPhoto() } },
@@ -324,6 +331,8 @@ internal class IosAppController {
             // Android 2.6.0: a photo question routed to Live opens it with that photo when it arrives in time.
             openingPhoto = photo,
             deviceClass = selectedDeviceClass.takeIf { it != DeviceClass.UNKNOWN },
+            openingShot = wakeShot,
+            stillProvider = selectedDevice.takeIf { it.canTakeAiPhoto }?.let { device -> suspend { device.captureLiveStill() } },
         )
     }
 
@@ -472,6 +481,8 @@ internal class IosAppController {
         if (!IosPromptCacheBench.isRequested) IosModelResidency.install { selectedDevice.isLinked }
         IosPromptCacheBench.runIfRequested(scope)
         SharedRecordingsHooks.provider = meetingRecorder
+        // iOS 2.6.1 ships with Plugins as "coming soon": no plugin runs, none is offered by voice, no shortcut card.
+        SharedPluginsHooks.comingSoon = IOS_PLUGINS_COMING_SOON
         SharedPluginsHooks.platform = pluginsRuntime
         // Firmware flashing needs account auth and hardware validation on iOS (plan tasks 5.7-5.9).
         scope.launch {

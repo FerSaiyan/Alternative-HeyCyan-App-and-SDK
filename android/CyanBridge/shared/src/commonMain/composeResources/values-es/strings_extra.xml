@@ -536,4 +536,6 @@
     <string name="dashboard_live_image_periodic">Foto cada 30 s</string>
     <string name="settings_follow_ups">Continuar la conversación</string>
     <string name="settings_follow_ups_description">Tras cada respuesta, un pitido y 5 segundos para preguntar de nuevo sin decir Hey Cyan. Por voz: Hey Cyan, activar continuación / desactivar continuación.</string>
+    <string name="plugins_coming_soon_title">Plugins muy pronto</string>
+    <string name="plugins_coming_soon_body">La ayuda para caminar, los subtítulos en vivo, la traducción, las notas de reuniones y los recordatorios llegarán al iPhone en una próxima actualización. Las gafas, las preguntas por voz y Gemini Live funcionan con normalidad.</string>
 </resources>

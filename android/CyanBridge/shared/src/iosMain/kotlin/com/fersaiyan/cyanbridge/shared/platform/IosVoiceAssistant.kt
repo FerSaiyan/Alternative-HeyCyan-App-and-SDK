@@ -122,6 +122,9 @@ object IosVoiceQuestion {
     private const val TONE_MS = 120
     /** Android waits 300 ms after starting its 240 ms beep before the cue; the same gap after our 120 ms tone. */
     private const val TONE_TO_CUE_MS = 180L
+
+    /** Screen off: after "Ask." the glasses microphone is read this long after the synthesizer's end (its echo). */
+    private const val BACKGROUND_CUE_TAIL_MS = 250L
     private const val TONE_VOLUME = 0.6f
     /** The tone and its echo in the glasses' microphone are kept out of the question (and its endpointing). */
     private const val TONE_SKIP_MS = TONE_MS + 200L
@@ -186,10 +189,10 @@ object IosVoiceQuestion {
         val cue = questionCueFor(followUp, dialogue)
         val spokenCue = cue != null
         val cueEndedAt = openQuestionMicrophone(cue)
-            ?: return microphoneUnavailableInBackground("record session", recognizer, freshStream, filter, flow)
+            ?: return microphoneUnavailableInBackground("record session", recognizer, freshStream, filter, flow, cue)
         val attempts = captureQuestion(initialTimeoutMs, maxQuestionMs, recognizer.takeUnless { checkFirst }, cueEndedAt, spokenCue)
         if (attempts.refusedInBackground) {
-            return microphoneUnavailableInBackground("audio engine input", recognizer, freshStream, filter, flow)
+            return microphoneUnavailableInBackground("audio engine input", recognizer, freshStream, filter, flow, cue)
         }
         val captured = attempts.capture
         val spoke = captured != null && captured.energySpeech && captured.pcm.isNotEmpty()
@@ -247,9 +250,11 @@ object IosVoiceQuestion {
         followUp: Boolean = false,
         filter: Boolean = false,
         flow: String = "voice",
+        cue: String? = null,
     ): HeardQuestion {
         if (IosGlassesVoiceStream.isAvailable) {
             logBackgroundRefusal(step, "listening through the glasses microphone over Bluetooth instead")
+            cue?.let { speakCueInBackground(it) }
             // A follow-up has no wake-word stream to reuse: open the microphone at once (its beep is the follow-up cue).
             val heard = IosGlassesVoiceStream.captureQuestion(recognizer, onDevice = !onDeviceRecognitionUnavailable, useWakeStream = !followUp) ?: run {
                 PlatformLogger.w(TAG, "The glasses microphone over Bluetooth gave no question")
@@ -271,6 +276,54 @@ object IosVoiceQuestion {
         logBackgroundRefusal(step, "continuing without a question")
         IosChatPlatform.speakOpenAppHint()
         return HeardQuestion.Silence
+    }
+
+    /**
+     * Screen off: "Ask." (or "Anything else?") on the speech route iOS allows in the background, before the glasses'
+     * microphone stream is read. The stream keeps only audio that arrives after this, so the cue is not in the question.
+     */
+    private suspend fun speakCueInBackground(cue: String) {
+        PlatformLogger.i(TAG, "Question cue with the screen off: \"$cue\", then the glasses microphone")
+        try {
+            IosChatPlatform.speak(cue)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            PlatformLogger.w(TAG, "Screen-off question cue not spoken: ${failure.message}")
+        }
+        // Its last syllable still plays on the glasses after the synthesizer reports the end.
+        delay(BACKGROUND_CUE_TAIL_MS)
+    }
+
+    /**
+     * Screen off, for a model that hears audio: the question through the glasses' microphone over Bluetooth (iOS refuses
+     * the phone's record session in the background), checked by "Answer only my voice" and written as the same WAV.
+     */
+    private suspend fun recordThroughGlasses(step: String, followUp: Boolean, cue: String?, filter: Boolean, flow: String): QuestionRecording {
+        logBackgroundRefusal(step, "recording through the glasses microphone over Bluetooth instead")
+        cue?.let { speakCueInBackground(it) }
+        // A wake photo (photo questions) or a follow-up has no wake-word stream left to reuse: open a new one at once.
+        val streamReleased = IosQuestionPhotoPrefetch.takeStreamReleased()
+        val freshStream = followUp || flow == "image" || streamReleased
+        val heard = IosGlassesVoiceStream.captureQuestion(recognizer = null, onDevice = false, useWakeStream = !freshStream)
+        val pcm = heard?.speechPcm()
+        if (pcm == null || pcm.isEmpty()) {
+            PlatformLogger.w(TAG, "The glasses microphone over Bluetooth gave no question (audio path)")
+            return QuestionRecording(null, heardSpeech = false, summary = "glasses microphone over Bluetooth: no question")
+        }
+        if (filter && !IosVoiceProfile.check(pcm, flow).answer) {
+            PlatformLogger.i(TAG, "Bluetooth question not answered: \"Answer only my voice\" heard another voice ($flow)")
+            return QuestionRecording(null, heardSpeech = true, error = IosVoiceProfile.notWearerCue())
+        }
+        val path = "${NSTemporaryDirectory()}cyanbridge-question-${platformCurrentTimeMillis()}.wav"
+        if (!IosMediaPlatform.writeFile(path, QuestionAudio.wav(pcm))) {
+            PlatformLogger.w(TAG, "Could not write the Bluetooth question recording to $path")
+            return QuestionRecording(null, heardSpeech = true, error = IosSpokenTexts(platformLanguageTag()).microphoneFailed)
+        }
+        val summary = "glasses microphone over Bluetooth: ${pcm.size * 1000L / QuestionAudio.SAMPLE_RATE} ms"
+        PlatformLogger.i(TAG, "Question recorded via the glasses over Bluetooth: $summary -> $path")
+        IosQuestionLatency.step("Bluetooth question recorded")
+        return QuestionRecording(path, heardSpeech = true, summary = summary)
     }
 
     private fun logBackgroundRefusal(step: String, then: String) {
@@ -313,8 +366,9 @@ object IosVoiceQuestion {
         val latency = SpokenLatencyFeatures.enabled()
         val tap = RecordingTap(earlyStart.takeIf { latency }, scoreWhileRecording = filter && latency)
         val cueEndedAt = openQuestionMicrophone(cue) ?: run {
-            logBackgroundRefusal("record session", "ending the question")
             tap.cancel()
+            if (IosGlassesVoiceStream.isAvailable) return recordThroughGlasses("record session", followUp, cue, filter, flow)
+            logBackgroundRefusal("record session", "ending the question")
             return QuestionRecording(null, heardSpeech = false, error = IosChatPlatform.openAppHint())
         }
         val attempts = try {
@@ -324,8 +378,9 @@ object IosVoiceQuestion {
             throw failure
         }
         if (attempts.refusedInBackground) {
-            logBackgroundRefusal("audio engine input", "ending the question")
             tap.cancel()
+            if (IosGlassesVoiceStream.isAvailable) return recordThroughGlasses("audio engine input", followUp, cue, filter, flow)
+            logBackgroundRefusal("audio engine input", "ending the question")
             return QuestionRecording(null, heardSpeech = false, error = IosChatPlatform.openAppHint())
         }
         val texts = IosSpokenTexts(platformLanguageTag())

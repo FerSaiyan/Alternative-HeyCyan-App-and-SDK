@@ -34,7 +34,7 @@ class TypedPrefsCompatibilityTest {
 
     @Test
     fun `values written by earlier builds read back with their types`() {
-        raw("ai_wake_word").edit().putString("route", "IMAGE_QUESTION").commit()
+        raw("ai_wake_word").edit().putString("route", "VOICE_QUESTION").commit()
         raw("local_agent_prefs").edit()
             .putInt("max_steps", 500)
             .putFloat("embedding_margin_threshold", 0.25f)
@@ -44,7 +44,7 @@ class TypedPrefsCompatibilityTest {
             .commit()
         raw("daily_summary_prefs").edit().putLong("last_generated_ts_2026-10-24", 7L).commit()
 
-        assertEquals(AiWakeWordRoute.IMAGE_QUESTION, AssistantPrefs.WakeWord.route[context])
+        assertEquals(AiWakeWordRoute.VOICE_QUESTION, AssistantPrefs.WakeWord.route[context])
         assertEquals(200, AgentPrefs.LocalAgent.maxSteps[context])
         assertEquals(0.25f, AgentPrefs.LocalAgent.embeddingMarginThreshold[context])
         assertEquals(42L, AgentPrefs.LocalAgent.lastContextInjectionAtMs[context])
@@ -55,7 +55,8 @@ class TypedPrefsCompatibilityTest {
 
     @Test
     fun `unset values read their declared defaults`() {
-        assertEquals(AiWakeWordRoute.VOICE_QUESTION, AssistantPrefs.WakeWord.route[context])
+        // The photo question is the default wake action (2.6.1).
+        assertEquals(AiWakeWordRoute.IMAGE_QUESTION, AssistantPrefs.WakeWord.route[context])
         assertNull(AssistantPrefs.Language.selected[context])
         assertEquals(8, AgentPrefs.LocalAgent.maxSteps[context])
         assertTrue(AssistantPrefs.GeminiLive.proEconomy[context])
