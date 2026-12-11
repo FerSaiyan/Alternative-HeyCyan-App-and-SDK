@@ -117,6 +117,9 @@ private const val QUESTION_PHOTO_BUDGET_MS = 40_000L
 /** Pause after releasing the glasses' AI voice mode before asking for the photo (as onGlassesAiVoice). */
 private const val AI_MODE_RELEASE_SETTLE_MS = 300L
 
+/** Releases asked for before a photo when the glasses refuse (they then keep streaming their microphone). */
+private const val AI_MODE_RELEASE_TRIES = 3
+
 /**
  * The AI thumbnail downloaded by the app ([IosHeyCyanGlasses.captureQuestionThumbnail], Android's way): the pause
  * between the quality command and the shutter (Android: 250 ms), how long the glasses get to report the shot, and
@@ -947,9 +950,18 @@ internal class IosHeyCyanGlasses(
         }
     }
 
+    /**
+     * Leaves the glasses' AI voice mode before a photo. A refusal comes back at once, and the glasses then keep streaming
+     * their microphone, which slows the photo to 11-12 s or stalls it (5 of 14 photo questions, 2026-12-11 17:20-17:29;
+     * all 9 accepted releases gave a 5-7 s photo): asked again up to [AI_MODE_RELEASE_TRIES] times.
+     */
     private suspend fun releaseAiModeForPhoto(bridge: VendorGlassesBridge) {
-        QcsdkAssistantHooks(bridge).releaseAiMode()
-        delay(AI_MODE_RELEASE_SETTLE_MS)
+        for (attempt in 1..AI_MODE_RELEASE_TRIES) {
+            val released = QcsdkAssistantHooks(bridge).releaseAiMode()
+            delay(AI_MODE_RELEASE_SETTLE_MS)
+            if (released) return
+            PlatformLogger.w(ASSISTANT_TAG, "AI-mode release refused before a photo (try $attempt of $AI_MODE_RELEASE_TRIES)")
+        }
     }
 
     /** True when [bytes] is the photo a SMART spoken question waits for, or a late one it gave up on. */
