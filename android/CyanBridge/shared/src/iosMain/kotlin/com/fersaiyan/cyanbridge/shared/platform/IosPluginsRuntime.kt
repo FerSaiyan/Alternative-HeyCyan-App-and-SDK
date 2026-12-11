@@ -523,7 +523,7 @@ class IosPluginsRuntime(
         if (PluginPrefs.LiveCaptionRelay.translationEnabled.get()) {
             val target = PluginLanguages.yours(PluginPrefs.LiveCaptionRelay.targetLanguage.get())
             val translated = session.busy.withLock {
-                ask(PluginTranslation.captionPrompt(text, source, target, PluginPrefs.LiveCaptionRelay.customPrompt.get()))
+                ask(PluginTranslation.captionPrompt(text, source, target, PluginPrefs.LiveCaptionRelay.customPrompt.get()))?.let(PluginTranslation::cleanReply)
             }
             if (translated != null) entry = entry.copy(translatedText = translated, targetLanguage = target)
         }
@@ -540,7 +540,7 @@ class IosPluginsRuntime(
         val target = PluginLanguages.yours(PluginPrefs.HandsFreeTranslator.targetLanguage.get())
         val autoDetect = PluginPrefs.HandsFreeTranslator.autoDetect.get()
         val translated = session.busy.withLock {
-            ask(PluginTranslation.translationPrompt(phrase, source, target, autoDetect, PluginPrefs.HandsFreeTranslator.customPrompt.get()))
+            ask(PluginTranslation.translationPrompt(phrase, source, target, autoDetect, PluginPrefs.HandsFreeTranslator.customPrompt.get()))?.let(PluginTranslation::cleanReply)
         }
         if (translated == null) {
             session.show(getString(Res.string.i18n_ios_plugins_translation_failed))
@@ -575,7 +575,7 @@ class IosPluginsRuntime(
             return
         }
         val translated = session.busy.withLock {
-            ask(PluginTranslation.translationPrompt(text, yourLanguage, theirLanguage, false, PluginPrefs.HandsFreeTranslator.customPrompt.get()))
+            ask(PluginTranslation.translationPrompt(text, yourLanguage, theirLanguage, false, PluginPrefs.HandsFreeTranslator.customPrompt.get()))?.let(PluginTranslation::cleanReply)
         } ?: return
         if (listening !== session) return
         translationHistory.add(

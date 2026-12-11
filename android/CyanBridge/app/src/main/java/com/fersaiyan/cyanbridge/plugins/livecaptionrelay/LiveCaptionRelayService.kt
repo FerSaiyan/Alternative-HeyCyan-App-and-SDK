@@ -12,6 +12,7 @@ import com.fersaiyan.cyanbridge.plugins.speech.PluginSpeechInterpreter
 import com.fersaiyan.cyanbridge.plugins.speech.PluginSpeechMode
 import com.fersaiyan.cyanbridge.plugins.speech.PluginSpeechSource
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
+import com.fersaiyan.cyanbridge.shared.plugins.PluginTranslation
 import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.ai.speaker.SpeakerLabel
@@ -333,7 +334,7 @@ class LiveCaptionRelayService : Service() {
             prompt = prompt,
             cloudModelId = LiveCaptionRelayPreferences.getCloudModelId(this),
         ).fold(
-            onSuccess = { it.trim().takeIf(String::isNotBlank) },
+            onSuccess = { PluginTranslation.cleanReply(it) },
             onFailure = { error ->
                 Log.e(TAG, "Caption translation failed", error)
                 null

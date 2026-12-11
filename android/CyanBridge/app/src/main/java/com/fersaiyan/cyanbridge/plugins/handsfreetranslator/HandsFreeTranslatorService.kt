@@ -19,6 +19,7 @@ import com.fersaiyan.cyanbridge.plugins.speech.PluginSpeechInterpreter
 import com.fersaiyan.cyanbridge.plugins.speech.PluginSpeechMode
 import com.fersaiyan.cyanbridge.plugins.speech.PluginSpeechSource
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
+import com.fersaiyan.cyanbridge.shared.plugins.PluginTranslation
 import com.fersaiyan.cyanbridge.audio.TtsProgressObserver
 import com.fersaiyan.cyanbridge.audio.TtsSpeaker
 import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
@@ -483,10 +484,11 @@ class HandsFreeTranslatorService : Service() {
             cloudModelId = HandsFreeTranslatorPreferences.getCloudModelId(this),
         ).fold(
             onSuccess = { response ->
+                val translated = PluginTranslation.cleanReply(response) ?: return@fold null
                 TranslationEntry(
                     timestampMs = System.currentTimeMillis(),
                     originalText = phrase,
-                    translatedText = response.trim(),
+                    translatedText = translated,
                     sourceLanguage = if (autoDetect) detectLanguage(phrase) else sourceLanguage,
                     targetLanguage = targetLanguage,
                     confidence = 1f,

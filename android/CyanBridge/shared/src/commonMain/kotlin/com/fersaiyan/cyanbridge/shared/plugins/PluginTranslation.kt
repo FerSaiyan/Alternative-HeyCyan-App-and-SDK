@@ -89,6 +89,20 @@ object PluginTranslation {
         if (customPrompt.isNotBlank()) append("Additional instructions: $customPrompt")
     }
 
+    private val QUOTE_PAIRS = listOf('"' to '"', '\u201C' to '\u201D', '\u201E' to '\u201C', '\u00AB' to '\u00BB', '\u300C' to '\u300D', '\'' to '\'')
+
+    /**
+     * The model's translation as shown and spoken: without the quotes, code fence or "Translation:" label models add
+     * around it (Gemini Flash-Lite quotes about half its answers); null when nothing is left.
+     */
+    fun cleanReply(reply: String): String? {
+        var text = reply.trim().removePrefix("```").removeSuffix("```").trim()
+        text = text.replace(Regex("^(translation|translated caption|tradução)\\s*:\\s*", RegexOption.IGNORE_CASE), "").trim()
+        val pair = QUOTE_PAIRS.firstOrNull { (open, close) -> text.length >= 2 && text.first() == open && text.last() == close }
+        if (pair != null && text.count { it == pair.first || it == pair.second } <= 2) text = text.substring(1, text.length - 1).trim()
+        return text.takeIf { it.isNotBlank() }
+    }
+
     /** The source language stored for an auto-detected phrase (Android detectLanguage). */
     fun detectLanguage(text: String): String = when {
         text.any { it in '一'..'鿿' } -> "zh"
