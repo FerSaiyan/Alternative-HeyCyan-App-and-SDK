@@ -2,14 +2,20 @@ package com.fersaiyan.cyanbridge.shared.platform
 
 import com.fersaiyan.cyanbridge.shared.ai.ChatAiService
 import com.fersaiyan.cyanbridge.shared.ai.ChatMessage
-import com.fersaiyan.cyanbridge.shared.ai.VoiceAiService
 import com.fersaiyan.cyanbridge.shared.notes.ChatSummarizationService
 import com.fersaiyan.cyanbridge.shared.notes.SummarizationRequest
 import com.fersaiyan.cyanbridge.shared.notes.SummaryMarkdownFormatter
 import com.fersaiyan.cyanbridge.shared.persistence.NoteEntity
 import com.fersaiyan.cyanbridge.shared.persistence.NotesRepository
 import com.fersaiyan.cyanbridge.shared.recordings.MeetingRecordingUiState
+import com.fersaiyan.cyanbridge.shared.recordings.RecordingDetails
 import com.fersaiyan.cyanbridge.shared.recordings.RecordingItem
+import com.fersaiyan.cyanbridge.shared.prefs.PluginPrefs
+import com.fersaiyan.cyanbridge.shared.transcription.IosMeetingTranscriber
+import com.fersaiyan.cyanbridge.shared.transcription.IosParakeet
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.coroutines.cancellation.CancellationException
 import com.fersaiyan.cyanbridge.shared.prefs.MemoryPrefs
 import com.fersaiyan.cyanbridge.shared.settings.CaptureSource
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -48,7 +54,6 @@ import org.jetbrains.compose.resources.getString
  */
 @OptIn(ExperimentalForeignApi::class)
 class IosMeetingRecorder(
-    private val voiceAiService: VoiceAiService,
     private val chatAiService: ChatAiService,
     private val notesRepository: NotesRepository,
 ) : SharedRecordingsProvider {
@@ -63,6 +68,12 @@ class IosMeetingRecorder(
         val transcript: String? = null,
         /** Transcribed, also when Settings ▸ Transcripts ▸ Store transcripts kept the text from being saved. */
         val transcribed: Boolean = false,
+        /** Why the last transcription or summary failed (shown on the Media card with Retry), or null. */
+        val error: String? = null,
+        /** The note made from this recording (Media's "Open note"). */
+        val noteId: String? = null,
+        /** Set while transcribing; still set when the app is next opened means it was cut off. */
+        val processing: Boolean = false,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -74,6 +85,17 @@ class IosMeetingRecorder(
     override val meetingState: StateFlow<MeetingRecordingUiState> = _meetingState.asStateFlow()
     private val _playingId = MutableStateFlow<Long?>(null)
     override val playingId: StateFlow<Long?> = _playingId.asStateFlow()
+    private val _processingId = MutableStateFlow<Long?>(null)
+    override val processingId: StateFlow<Long?> = _processingId.asStateFlow()
+    private val _revision = MutableStateFlow(0)
+    override val revision: StateFlow<Int> = _revision.asStateFlow()
+    private val transcriber = IosMeetingTranscriber()
+    /** One transcription at a time (meeting notes after a stop, or the Transcribe button). */
+    private val processLock = Mutex()
+
+    init {
+        IosParakeet.checkLastOpen()
+    }
 
     private var recorder: AVAudioRecorder? = null
     private var current: StoredRecording? = null
@@ -134,19 +156,26 @@ class IosMeetingRecorder(
     }
 
     override suspend fun recordings(): List<RecordingItem> {
-        val transcribed = getString(Res.string.i18n_ios_meeting_transcribed)
+        val interrupted = getString(Res.string.meeting_rec_interrupted)
         return load()
             .sortedByDescending { it.startedAt }
             .map { recording ->
                 RecordingItem(
                     id = recording.id,
                     title = recording.title,
-                    metadata = listOf(formatDuration(recording.durationSec), recording.source).filter { it.isNotBlank() }.joinToString(" · "),
-                    stopReason = if (recording.transcript != null || recording.transcribed) transcribed else null,
+                    metadata = "",
+                    stopReason = null,
                     durationSec = recording.durationSec,
+                    // The microphone's name as iOS gives it ("iPhone Microphone", the glasses' name).
                     captureSource = recording.source,
                     deviceClass = "",
                     startedAt = recording.startedAt,
+                    noteId = recording.noteId?.takeIf { notesRepository.getNote(it) != null },
+                    transcriptionError = when {
+                        recording.processing && _processingId.value != recording.id -> interrupted
+                        else -> recording.error
+                    },
+                    transcribed = recording.transcript != null || recording.transcribed,
                 )
             }
     }
@@ -168,38 +197,115 @@ class IosMeetingRecorder(
         }
     }
 
-    override suspend fun transcribe(id: Long, onProgress: (String) -> Unit): String {
+    /**
+     * Transcribes recording [id] ([IosMeetingTranscriber]: Parakeet, Pro's speech-to-text or Apple's, with speaker
+     * labels), summarizes it and saves the meeting note (also when the summary fails: then the note says why, with the
+     * transcript). A failure is kept on the recording, so Media shows it with Retry, and thrown.
+     */
+    override suspend fun transcribe(id: Long, onProgress: (String) -> Unit): String = processLock.withLock {
         val recording = load().firstOrNull { it.id == id } ?: error("Recording not found")
-        onProgress(getString(Res.string.i18n_ios_meeting_uploading))
-        val audio = IosMediaPlatform.readFile(pathOf(recording)) ?: error("Recording file is missing")
-        val transcript = voiceAiService.transcribe(audio, "audio/mp4").trim()
-        check(transcript.isNotEmpty()) { "The transcription came back empty" }
+        val background = IosBackgroundExecution.begin("meeting-notes")
+        _processingId.value = id
+        update(id) { it.copy(processing = true, error = null) }
+        try {
+            process(recording, onProgress)
+        } catch (e: CancellationException) {
+            update(id) { it.copy(processing = false) }
+            throw e
+        } catch (t: Throwable) {
+            val reason = t.message?.takeIf { it.isNotBlank() } ?: t::class.simpleName.orEmpty()
+            PlatformLogger.w(TAG, "Meeting transcription failed: $reason")
+            val failure = getString(Res.string.meeting_rec_transcription_failed, reason)
+            update(id) { it.copy(processing = false, error = failure) }
+            throw t
+        } finally {
+            _processingId.value = null
+            _revision.value++
+            IosBackgroundExecution.end(background, "meeting notes done")
+        }
+    }
+
+    /** Meeting notes for the newest recording (after it stops, or the voice command); failures stay on its card. */
+    suspend fun processLatest() {
+        val latest = load().maxByOrNull { it.startedAt } ?: return
+        transcribe(latest.id) {}
+    }
+
+    private suspend fun process(recording: StoredRecording, onProgress: (String) -> Unit): String {
+        val path = pathOf(recording)
+        check(NSFileManager.defaultManager.fileExistsAtPath(path)) { "Recording file is missing" }
+        val result = transcriber.transcribe(
+            path = path,
+            labelSpeakers = PluginPrefs.MeetingSparkNotes.labelSpeakers.get(),
+            timestamps = PluginPrefs.MeetingSparkNotes.includeTimestamps.get(),
+            onProgress = onProgress,
+        )
         // Android (DefaultTranscriptionService): with transcript storage off only the status is kept, not the text.
         val storeTranscript = MemoryPrefs.Privacy.transcriptStorageEnabled.get()
-        save(load().map { if (it.id == id) it.copy(transcript = transcript.takeIf { storeTranscript }, transcribed = true) else it })
+        update(recording.id) { it.copy(transcript = result.markdown.takeIf { storeTranscript }, transcribed = true) }
 
         // Android (RecordingsListDestination.saveNote): the transcript's candidate facts go to the daily review.
         runCatching {
             com.fersaiyan.cyanbridge.shared.dailyfacts.TranscriptCandidateFacts(IosLocalAgentMemory.memory)
-                .appendFromTranscript(recording.startedAt, transcript)
+                .appendFromTranscript(recording.startedAt, result.plain)
         }
         onProgress(getString(Res.string.i18n_ios_meeting_summarizing))
-        runCatching { summarize(recording.title, transcript) }.onSuccess { summary ->
-            val now = platformCurrentTimeMillis()
+        val summary = runCatching { summarize(recording.title, result.plain) }
+            .onFailure { PlatformLogger.w(TAG, "Meeting summary failed: ${it.message}") }
+        val summaryError = summary.exceptionOrNull()?.let {
+            getString(Res.string.meeting_rec_summary_unavailable, it.message?.takeIf { m -> m.isNotBlank() } ?: it::class.simpleName.orEmpty())
+        }
+        val noteId = "meeting-${recording.id}"
+        val content = noteBody(summary.getOrNull(), summaryError, result.markdown.takeIf { storeTranscript }, result, recording.durationSec)
+        val now = platformCurrentTimeMillis()
+        val existing = notesRepository.getNote(noteId)
+        if (existing != null) {
+            notesRepository.updateNote(existing.copy(content = content, updatedAt = now))
+        } else {
             notesRepository.insertNote(
-                NoteEntity(
-                    id = "meeting-${recording.id}",
-                    title = recording.title,
-                    // Android NotesRepository.createFromTranscript(storeTranscript): the note keeps the transcript only
-                    // while transcripts are stored.
-                    content = if (storeTranscript) summary + "\n\n---\n\n## Transcript\n\n" + transcript else summary,
-                    createdAt = now,
-                    updatedAt = now,
-                    source = "meeting",
-                ),
+                NoteEntity(id = noteId, title = recording.title, content = content, createdAt = now, updatedAt = now, source = "meeting"),
             )
         }
-        return transcript
+        update(recording.id) { it.copy(processing = false, noteId = noteId, error = summaryError) }
+        return result.markdown
+    }
+
+    /** Android MeetingNotesWorker.noteBody, in the app language: summary (or why not), details, transcript. */
+    private suspend fun noteBody(
+        summaryMarkdown: String?,
+        summaryError: String?,
+        transcriptMarkdown: String?,
+        result: IosMeetingTranscriber.Result,
+        durationSec: Long,
+    ): String {
+        val summaryHeading = "## " + getString(Res.string.meeting_rec_summary_heading)
+        val duration = when (val d = RecordingDetails.duration(durationSec)) {
+            is RecordingDetails.Duration.Seconds -> getString(Res.string.meeting_rec_duration_seconds, d.seconds.toInt())
+            is RecordingDetails.Duration.Minutes -> getString(Res.string.meeting_rec_duration_minutes, d.minutes.toInt())
+            is RecordingDetails.Duration.Hours -> getString(Res.string.meeting_rec_duration_hours, d.hours.toInt(), d.minutes.toInt())
+        }
+        val details = listOfNotNull(
+            duration.takeIf { durationSec > 0 },
+            getString(Res.string.meeting_rec_details_speakers, result.speakers).takeIf { result.speakers > 1 },
+            getString(Res.string.meeting_rec_details_engine, result.engine),
+        )
+        return buildString {
+            if (summaryMarkdown != null) {
+                val text = summaryMarkdown.trim()
+                if (!text.startsWith("## ")) append(summaryHeading).append("\n\n")
+                append(text)
+            } else {
+                append(summaryHeading).append("\n\n_").append(summaryError.orEmpty()).append("_")
+            }
+            append("\n\n## ").append(getString(Res.string.meeting_rec_transcript_heading)).append("\n\n")
+            append("_").append(details.joinToString(" · ")).append("_\n\n")
+            append(transcriptMarkdown?.trim() ?: ("_" + getString(Res.string.meeting_rec_transcript_not_saved) + "_"))
+            append("\n")
+        }
+    }
+
+    private fun update(id: Long, change: (StoredRecording) -> StoredRecording) {
+        save(load().map { if (it.id == id) change(it) else it })
     }
 
     override suspend fun transcript(id: Long): String? = load().firstOrNull { it.id == id }?.transcript
@@ -274,9 +380,6 @@ class IosMeetingRecorder(
         preferences.putString(KEY, json.encodeToString(recordings))
     }
 
-    private fun formatDuration(seconds: Long): String =
-        if (seconds >= 3600) "${seconds / 3600}h ${(seconds % 3600) / 60}m" else "${seconds / 60}m ${seconds % 60}s"
-
     private fun formatDate(millis: Long): String {
         val formatter = platform.Foundation.NSDateFormatter()
         formatter.dateStyle = platform.Foundation.NSDateFormatterMediumStyle
@@ -286,6 +389,7 @@ class IosMeetingRecorder(
 
     private companion object {
         const val KEY = "recordings_json"
+        const val TAG = "IosMeetingRecorder"
     }
 }
 

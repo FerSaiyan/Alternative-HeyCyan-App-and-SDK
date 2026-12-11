@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.shared.transcription.IosMeetingTranscriber
+import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
 import com.fersaiyan.cyanbridge.ai.speaker.SpeakerLabel
 import com.fersaiyan.cyanbridge.shared.plugins.PluginLanguages
 import com.fersaiyan.cyanbridge.ai.speaker.SpeakerLabelPolicy
@@ -15,7 +17,7 @@ import com.fersaiyan.cyanbridge.shared.generated.resources.compose_plugin_name_h
 import com.fersaiyan.cyanbridge.shared.generated.resources.compose_plugin_name_live_caption_relay
 import com.fersaiyan.cyanbridge.shared.generated.resources.compose_plugin_name_meeting_spark_notes
 import com.fersaiyan.cyanbridge.shared.generated.resources.compose_meeting_transcriber
-import com.fersaiyan.cyanbridge.shared.generated.resources.compose_meeting_transcriber_cloud
+import com.fersaiyan.cyanbridge.shared.generated.resources.meeting_rec_transcription_failed
 import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_plugins_caption_card
 import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_plugins_caption_status
 import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_plugins_for_them
@@ -249,12 +251,22 @@ class IosPluginsRuntime(
 
     override fun meetingTranscriberLabel(): String = transcriberLabel
 
+    /** The failure is kept on the recording: Media shows it with Retry. Here it is logged and toasted too. */
     override fun summarizeLatestMeeting() {
         scope.launch {
-            val latest = meetingRecorder.recordings().maxByOrNull { it.startedAt } ?: return@launch
-            runCatching { meetingRecorder.transcribe(latest.id) {} }
-                .onFailure { PlatformLogger.w(TAG, "Meeting notes failed: ${it.message}") }
+            runCatching { meetingRecorder.processLatest() }
+                .onFailure { error ->
+                    PlatformLogger.w(TAG, "Meeting notes failed: ${error.message}")
+                    if (error !is kotlinx.coroutines.CancellationException) {
+                        AppDialogs.toast(getString(Res.string.meeting_rec_transcription_failed, error.message.orEmpty()), long = true)
+                    }
+                }
+            refreshTranscriberLabel()
         }
+    }
+
+    private suspend fun refreshTranscriberLabel() {
+        transcriberLabel = getString(Res.string.compose_meeting_transcriber, IosMeetingTranscriber.engineName())
     }
 
     // ── Remind Me ──
@@ -846,7 +858,7 @@ class IosPluginsRuntime(
     }
 
     init {
-        scope.launch { transcriberLabel = getString(Res.string.compose_meeting_transcriber, getString(Res.string.compose_meeting_transcriber_cloud)) }
+        scope.launch { refreshTranscriberLabel() }
         // Android MeetingNotesWorker: a recording that ends is transcribed and summarized when the plugin says so.
         scope.launch {
             var wasRecording = false

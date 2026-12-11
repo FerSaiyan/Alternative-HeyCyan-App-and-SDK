@@ -7,6 +7,7 @@ import com.fersaiyan.cyanbridge.shared.ai.ImageAiService
 import com.fersaiyan.cyanbridge.shared.ai.OpenAiCompatible
 import com.fersaiyan.cyanbridge.shared.ai.RelayClient
 import com.fersaiyan.cyanbridge.shared.ai.RelayMedia
+import com.fersaiyan.cyanbridge.shared.ai.RelayTranscribeUnavailable
 import com.fersaiyan.cyanbridge.shared.ai.VoiceAiService
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelUnavailableException
 import com.fersaiyan.cyanbridge.shared.localmodels.RemoteInferenceUiState
@@ -238,13 +239,50 @@ internal class IosRoutedImageAiService(private val relay: ImageAiService) : Imag
     }
 }
 
-/** Custom provider: transcribe on the iPhone. Relay: fall back to the iPhone when it fails. */
-internal class IosRoutedVoiceAiService(private val relay: VoiceAiService) : VoiceAiService {
+/**
+ * Custom provider and Local: transcribe on the iPhone. Relay (Pro, free cloud): the account's speech-to-text, as
+ * Android's RelayAudioTranscriptionProvider (the authenticated /api/pro/transcribe, then /audio-query with a transcription
+ * prompt); the iPhone when both fail.
+ */
+internal class IosRoutedVoiceAiService : VoiceAiService {
+    private val client = RelayClient(IosRelaySettings, IosHttpTransport)
+
     override suspend fun transcribe(audioData: ByteArray, mimeType: String): String {
         if (IosRemoteModelSettings.isActive || IosLocalModels.isActive) {
             return IosOnDeviceTranscriber.transcribe(audioData, mimeType)
         }
-        return relay.transcribe(audioData, mimeType).ifBlank { IosOnDeviceTranscriber.transcribe(audioData, mimeType) }
+        return runCatching { relayTranscribe(audioData, mimeType) }
+            .onFailure { PlatformLogger.w(TAG, "Relay transcription failed (${it.message}); using the iPhone recognizer") }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?: IosOnDeviceTranscriber.transcribe(audioData, mimeType)
+    }
+
+    private suspend fun relayTranscribe(audioData: ByteArray, mimeType: String): String {
+        val extension = when {
+            mimeType.contains("wav", ignoreCase = true) -> "wav"
+            mimeType.contains("aac", ignoreCase = true) -> "aac"
+            else -> "m4a"
+        }
+        val media = RelayMedia("audio.$extension") { audioData }
+        val language = platformLanguageTag()
+        if (audioData.size <= RelayClient.TRANSCRIBE_MAX_BYTES && !dedicatedUnavailable) {
+            try {
+                return client.transcribe(media, mimeType, language, timestamps = false, fallbackModel = IosProSettingsStore.questionsModel).text.trim()
+            } catch (e: RelayTranscribeUnavailable) {
+                PlatformLogger.i(TAG, "Relay has no dedicated transcription (${e.message}); using audio-query")
+                dedicatedUnavailable = true
+            }
+        }
+        val prompt = "Transcribe this audio accurately. Return only the plain transcript without markdown or commentary. " +
+            "Primary language hint: $language."
+        return client.audioQuery(media, prompt = prompt, modelOverride = IosProSettingsStore.questionsModel).getOrThrow().trim()
+    }
+
+    private companion object {
+        const val TAG = "IosVoiceAi"
+        /** The relay said it has no dedicated transcription; reset when the app restarts (as Android). */
+        var dedicatedUnavailable = false
     }
 }
 

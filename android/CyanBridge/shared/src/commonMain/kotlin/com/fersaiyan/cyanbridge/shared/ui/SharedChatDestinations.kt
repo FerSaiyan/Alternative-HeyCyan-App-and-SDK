@@ -517,7 +517,7 @@ private suspend fun pickRelayModel(models: com.fersaiyan.cyanbridge.shared.platf
 
 @OptIn(ExperimentalResourceApi::class)
 @Composable
-private fun SharedNoteEditorDestination(key: String, createStore: () -> NoteEditorStore, onClose: () -> Unit) {
+internal fun SharedNoteEditorDestination(key: String, createStore: () -> NoteEditorStore, onClose: () -> Unit) {
     val viewModel = rememberScreenViewModel(key) { NoteEditorViewModel(createStore()) }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->

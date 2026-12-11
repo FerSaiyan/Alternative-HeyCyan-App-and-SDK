@@ -26,6 +26,7 @@ import com.fersaiyan.cyanbridge.shared.navigation.closeSubscription
 import com.fersaiyan.cyanbridge.shared.navigation.openSubscription
 import com.fersaiyan.cyanbridge.shared.persistence.ChatEntity
 import com.fersaiyan.cyanbridge.shared.persistence.ChatMessageEntity
+import com.fersaiyan.cyanbridge.shared.persistence.NoteEntity
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.platform.NativePluginSettingsPlatform
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginSupport
@@ -174,13 +175,29 @@ private fun SharedMediaDestination(onDestinationSelected: (AppDestination) -> Un
     val ephemeralTranscripts = remember { mutableMapOf<Long, String>() }
     val meetingState = recordings?.meetingState?.collectAsState()?.value ?: MeetingRecordingUiState()
     val playingId = recordings?.playingId?.collectAsState()?.value
+    // Meeting notes transcribe a recording in the background after it stops; its card shows that, then the result.
+    val processingId = recordings?.processingId?.collectAsState()?.value
+    val revision = recordings?.revision?.collectAsState()?.value ?: 0
+    var openNote by remember { mutableStateOf<NoteEntity?>(null) }
 
     fun refreshRecordings() {
         scope.launch { sessions = recordings?.recordings().orEmpty() }
     }
 
     LaunchedEffect(Unit) { refresh() }
-    LaunchedEffect(meetingState.isRecording) { refreshRecordings() }
+    LaunchedEffect(meetingState.isRecording, processingId, revision) { refreshRecordings() }
+
+    openNote?.let { note ->
+        SharedNoteEditorDestination(
+            key = note.id,
+            createStore = { SharedNoteStore(note, isNew = false) },
+            onClose = {
+                openNote = null
+                refreshRecordings()
+            },
+        )
+        return
+    }
 
     if (showGallery) {
         SyncedMediaGalleryScreen(
@@ -210,7 +227,7 @@ private fun SharedMediaDestination(onDestinationSelected: (AppDestination) -> Un
             isLoading = false,
             recentSyncedMedia = mediaItems.take(4),
             playingSessionId = playingId,
-            transcribingSessionId = transcribingId,
+            transcribingSessionId = transcribingId ?: processingId,
             meetingRecording = meetingState,
             transcriptionProgress = transcriptionProgress,
             transcriptDialog = transcriptDialog,
@@ -221,9 +238,16 @@ private fun SharedMediaDestination(onDestinationSelected: (AppDestination) -> Un
                 SharedMediaHooks.openMedia?.invoke(item.contentUriString) ?: run { showGallery = true }
             },
             onPlay = { item -> recordings?.togglePlayback(item.id) },
+            onOpenNote = { item ->
+                val id = item.noteId ?: return@RecordingsScreen
+                scope.launch {
+                    openNote = CyanBridgeServices.notesRepository.getNote(id)
+                    if (openNote == null) refreshRecordings()
+                }
+            },
             onTranscribe = { item ->
                 val provider = recordings ?: return@RecordingsScreen
-                if (transcribingId != null) return@RecordingsScreen
+                if (transcribingId != null || processingId != null) return@RecordingsScreen
                 transcribingId = item.id
                 scope.launch {
                     runCatching {
