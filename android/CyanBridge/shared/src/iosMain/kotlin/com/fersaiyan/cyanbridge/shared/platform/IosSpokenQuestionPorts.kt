@@ -311,6 +311,20 @@ internal class IosProSpokenBrain(
         routeOnly: Boolean,
         onToken: (String) -> Unit,
     ): String {
+        val heardLocal = CompletableDeferred<LocalAnswer?>().also { turn.heardLocal = it }
+        try {
+            return decideReply(audioPath, images, session, onToken)
+        } finally {
+            heardLocal.complete(null) // No local answer for this turn (kept when [heardOverride] found one).
+        }
+    }
+
+    private suspend fun decideReply(
+        audioPath: String,
+        images: List<String>,
+        session: SpokenSessionTurn?,
+        onToken: (String) -> Unit,
+    ): String {
         val followUp = session?.continueConversation == true
         if (!followUp) conversation.start(images.firstOrNull())
         val resent = conversation.photo?.takeIf { followUp && images.isEmpty() && fileExists(it) }
@@ -693,23 +707,34 @@ internal class IosSpokenActions(
 
     override val webSearchEngine: String get() = IosWebSearchEngine.selected().toString()
 
+    /** The phone's own answer as a search result, read out as is (already in the app language: fromGoogle). */
+    private fun localOutcome(local: LocalAnswer, started: Long): WebSearchOutcome {
+        turn.chatAnswer = local.chatText
+        return WebSearchOutcome(
+            engine = WEATHER_ENGINE,
+            fromGoogle = true,
+            answer = local.spoken,
+            infoBox = null,
+            snippets = emptyList(),
+            failure = null,
+            offline = false,
+            blocked = null,
+            elapsedMs = platformElapsedRealtimeMillis() - started,
+        )
+    }
+
     override suspend fun searchWeb(query: String): WebSearchOutcome {
         val started = platformElapsedRealtimeMillis()
         weather?.invoke(query)?.let { local ->
             PlatformLogger.i(TAG, "[search] \"$query\": answered with the phone's weather (MET Norway)")
-            turn.chatAnswer = local.chatText
-            // Read out as is: the sentence is already in the app language (WebAnswerPolicy: fromGoogle).
-            return WebSearchOutcome(
-                engine = WEATHER_ENGINE,
-                fromGoogle = true,
-                answer = local.spoken,
-                infoBox = null,
-                snippets = emptyList(),
-                failure = null,
-                offline = false,
-                blocked = null,
-                elapsedMs = platformElapsedRealtimeMillis() - started,
-            )
+            return localOutcome(local, started)
+        }
+        // The flow acts on a [search] route from its streamed tag, before the [heard] line: the phone's own answer for
+        // what the user said (the weather here) comes with that line. 2026-12-11: "Qual a previsão do tempo?" became
+        // "[search] weather forecast São Paulo" and was answered "I cannot check the weather" while the phone had it.
+        withTimeoutOrNull(HEARD_LOCAL_WAIT_MS) { turn.heardLocal.await() }?.let { local ->
+            PlatformLogger.i(TAG, "[search] \"$query\": answered with the phone's own answer for what was heard")
+            return localOutcome(local, started)
         }
         // Android 2.6.0 WebSearchAssist: the engine's results page in an invisible browser on this iPhone. iOS pauses
         // web views in the background, so there (or without a window) the model answers from what it knows.
@@ -782,6 +807,9 @@ internal class IosSpokenActions(
 
         /** Marks a `[search]` that ran no search; the speech port turns it into the no-web instruction. */
         const val NO_WEB_INFO_BOX = "\u0000no-web-search"
+
+        /** Longest wait for the decision's `[heard]` line before a `[search]` goes to the web (it follows the tag). */
+        const val HEARD_LOCAL_WAIT_MS = 3_000L
     }
 }
 

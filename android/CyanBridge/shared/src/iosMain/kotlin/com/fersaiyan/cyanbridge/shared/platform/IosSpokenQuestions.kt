@@ -539,6 +539,12 @@ internal object IosSystemSpokenEnvironment : IosSpokenEnvironment {
 internal class IosSpokenTurn(val path: SpokenQuestionPath, val photoQuestion: Boolean = false) {
     /** The question as the Pro model heard it (its `[heard]` line). */
     var heard: String? = null
+
+    /**
+     * The phone's own answer (weather, time) for this decision's `[heard]` line, null when there is none; set when the
+     * decision reply is in. The flow acts on a streamed `[search]` tag before that line, so the search waits for it.
+     */
+    var heardLocal: CompletableDeferred<LocalAnswer?> = CompletableDeferred(null)
     var answer: String? = null
     var photo: ByteArray? = null
     var route: String? = null
@@ -842,6 +848,7 @@ internal class IosSpokenQuestions(
             }
             is SmartPreCheck.Local -> {
                 val local = localAnswers?.answer(check.intent) ?: return null
+                turn.heardLocal.complete(local)
                 if (local.chatText != local.spoken) turn.chatAnswer = local.chatText
                 "[answer] ${local.spoken}"
             }
