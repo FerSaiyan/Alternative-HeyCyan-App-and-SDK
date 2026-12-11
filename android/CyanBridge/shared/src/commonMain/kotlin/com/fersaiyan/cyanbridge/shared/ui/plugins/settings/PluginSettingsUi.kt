@@ -145,7 +145,13 @@ fun PluginFilterChip(selected: Boolean, onClick: () -> Unit, label: String, enab
         onClick = onClick,
         enabled = enabled,
         label = { Text(label) },
-        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary),
+        // The selected label must be readable on the primary fill (it defaulted to dark text on teal).
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
+            selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimary,
+        ),
     )
 }
 

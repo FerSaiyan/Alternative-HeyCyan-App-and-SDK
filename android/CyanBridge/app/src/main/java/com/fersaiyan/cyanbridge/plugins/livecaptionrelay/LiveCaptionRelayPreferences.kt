@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.plugins.livecaptionrelay
 
 import android.content.Context
+import com.fersaiyan.cyanbridge.shared.plugins.PluginLanguages
 import com.fersaiyan.cyanbridge.shared.prefs.PluginPrefs.LiveCaptionRelay
 import com.fersaiyan.cyanbridge.shared.prefs.get
 import com.fersaiyan.cyanbridge.shared.prefs.set
@@ -18,7 +19,7 @@ object LiveCaptionRelayPreferences {
         LiveCaptionRelay.sourceLanguage[context] = language
     }
 
-    fun getTargetLanguage(context: Context): String = LiveCaptionRelay.targetLanguage[context]
+    fun getTargetLanguage(context: Context): String = PluginLanguages.yours(LiveCaptionRelay.targetLanguage[context])
 
     fun setTargetLanguage(context: Context, language: String) {
         LiveCaptionRelay.targetLanguage[context] = language

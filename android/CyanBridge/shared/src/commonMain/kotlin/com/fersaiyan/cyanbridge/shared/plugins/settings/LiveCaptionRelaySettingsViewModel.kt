@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.plugins.settings
 
 import com.fersaiyan.cyanbridge.shared.platform.PlatformPreferences
+import com.fersaiyan.cyanbridge.shared.plugins.PluginLanguages
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
 import com.fersaiyan.cyanbridge.shared.prefs.PluginPrefs.LiveCaptionRelay
 import com.fersaiyan.cyanbridge.shared.prefs.get
@@ -24,7 +25,7 @@ class LiveCaptionRelaySettingsViewModel(
         LiveCaptionRelaySettingsState(
             enabled = this[LiveCaptionRelay.enabled],
             sourceLanguage = this[LiveCaptionRelay.sourceLanguage],
-            targetLanguage = this[LiveCaptionRelay.targetLanguage],
+            targetLanguage = PluginLanguages.yours(this[LiveCaptionRelay.targetLanguage]),
             translationEnabled = this[LiveCaptionRelay.translationEnabled],
             maxHistory = this[LiveCaptionRelay.maxHistory],
             customPrompt = this[LiveCaptionRelay.customPrompt],

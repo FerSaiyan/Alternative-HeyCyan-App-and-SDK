@@ -134,8 +134,11 @@ internal fun PluginFilterChip(
         selected = selected,
         onClick = onClick,
         label = { Text(label) },
+        // The selected label must be readable on the primary fill (it defaulted to dark text on teal).
         colors = FilterChipDefaults.filterChipColors(
             selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
         ),
     )
 }

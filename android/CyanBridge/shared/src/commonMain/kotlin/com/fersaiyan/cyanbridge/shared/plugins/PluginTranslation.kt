@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.plugins
 
 import com.fersaiyan.cyanbridge.shared.platform.PlatformPreferences
+import com.fersaiyan.cyanbridge.shared.platform.platformLanguageTag
 import com.fersaiyan.cyanbridge.shared.prefs.PrefValue
 import com.fersaiyan.cyanbridge.shared.prefs.get
 import com.fersaiyan.cyanbridge.shared.prefs.set
@@ -13,6 +14,38 @@ import kotlinx.serialization.json.Json
  * The model prompts and saved history of Live Caption Relay and Hands-Free Translator outside the Android app module
  * (Android: LiveCaptionRelayService.translateCaption, HandsFreeTranslatorService.generateTranslation, the plugin stores).
  */
+
+/**
+ * The languages Live Caption Relay and Hands-Free Translator offer: Parakeet-TDT v3's 25 European languages (the
+ * on-phone transcription), most-used first, each shown by its own name.
+ */
+object PluginLanguages {
+    val OPTIONS = listOf(
+        "en", "pt", "es", "fr", "de", "it", "nl", "pl", "ru", "uk", "sv", "da", "fi", "cs", "sk", "sl", "hr", "bg",
+        "ro", "hu", "el", "et", "lv", "lt", "mt",
+    )
+
+    private val NAMES = mapOf(
+        "en" to "English", "pt" to "Português", "es" to "Español", "fr" to "Français", "de" to "Deutsch",
+        "it" to "Italiano", "nl" to "Nederlands", "pl" to "Polski", "ru" to "Русский", "uk" to "Українська",
+        "sv" to "Svenska", "da" to "Dansk", "fi" to "Suomi", "cs" to "Čeština", "sk" to "Slovenčina",
+        "sl" to "Slovenščina", "hr" to "Hrvatski", "bg" to "Български", "ro" to "Română", "hu" to "Magyar",
+        "el" to "Ελληνικά", "et" to "Eesti", "lv" to "Latviešu", "lt" to "Lietuvių", "mt" to "Malti",
+        "zh" to "中文", "ja" to "日本語", "ko" to "한국어",
+    )
+
+    fun name(language: String): String = NAMES[language] ?: language.uppercase()
+
+    /** The chips: [OPTIONS], plus a saved choice outside them (an older build's zh/ja/ko) so it stays visible. */
+    fun choices(selected: String): List<String> = if (selected.isBlank() || selected in OPTIONS) OPTIONS else listOf(selected) + OPTIONS
+
+    /**
+     * "Your language" (the translator's and the captions' target): the saved choice, else the app's language — the
+     * wearer hears other people translated into the language they use the app in.
+     */
+    fun yours(saved: String, appLanguageTag: String = platformLanguageTag()): String =
+        saved.ifBlank { appLanguageTag.substringBefore('-').substringBefore('_').lowercase().ifBlank { "en" } }
+}
 
 object PluginTranslation {
     /** The speech locale of one of the translator's language codes (Android TranslatorTwoWay.locale). */

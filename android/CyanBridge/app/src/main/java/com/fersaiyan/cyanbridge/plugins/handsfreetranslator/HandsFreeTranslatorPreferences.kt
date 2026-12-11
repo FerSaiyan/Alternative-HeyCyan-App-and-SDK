@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.plugins.handsfreetranslator
 
 import android.content.Context
+import com.fersaiyan.cyanbridge.shared.plugins.PluginLanguages
 import com.fersaiyan.cyanbridge.shared.prefs.PluginPrefs.HandsFreeTranslator
 import com.fersaiyan.cyanbridge.shared.prefs.get
 import com.fersaiyan.cyanbridge.shared.prefs.set
@@ -18,7 +19,7 @@ object HandsFreeTranslatorPreferences {
         HandsFreeTranslator.sourceLanguage[context] = language
     }
 
-    fun getTargetLanguage(context: Context): String = HandsFreeTranslator.targetLanguage[context]
+    fun getTargetLanguage(context: Context): String = PluginLanguages.yours(HandsFreeTranslator.targetLanguage[context])
 
     fun setTargetLanguage(context: Context, language: String) {
         HandsFreeTranslator.targetLanguage[context] = language

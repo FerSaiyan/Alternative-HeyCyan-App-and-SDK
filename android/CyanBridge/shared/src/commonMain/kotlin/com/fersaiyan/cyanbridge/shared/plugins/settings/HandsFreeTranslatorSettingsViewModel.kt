@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.plugins.settings
 
 import com.fersaiyan.cyanbridge.shared.platform.PlatformPreferences
+import com.fersaiyan.cyanbridge.shared.plugins.PluginLanguages
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
 import com.fersaiyan.cyanbridge.shared.prefs.PluginPrefs.HandsFreeTranslator
 import com.fersaiyan.cyanbridge.shared.prefs.get
@@ -26,7 +27,7 @@ class HandsFreeTranslatorSettingsViewModel(
         HandsFreeTranslatorSettingsState(
             enabled = this[HandsFreeTranslator.enabled],
             sourceLanguage = this[HandsFreeTranslator.sourceLanguage],
-            targetLanguage = this[HandsFreeTranslator.targetLanguage],
+            targetLanguage = PluginLanguages.yours(this[HandsFreeTranslator.targetLanguage]),
             autoDetect = this[HandsFreeTranslator.autoDetect],
             speakTranslation = this[HandsFreeTranslator.speakTranslation],
             maxHistory = this[HandsFreeTranslator.maxHistory],

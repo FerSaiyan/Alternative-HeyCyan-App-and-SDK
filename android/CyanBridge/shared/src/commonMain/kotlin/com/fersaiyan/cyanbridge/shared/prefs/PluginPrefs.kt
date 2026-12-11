@@ -93,7 +93,8 @@ object PluginPrefs {
     object HandsFreeTranslator : PrefsFile("hands_free_translator_prefs") {
         val enabled = boolean("enabled", false)
         val sourceLanguage = string("source_language", "en")
-        val targetLanguage = string("target_language", "es")
+        /** Empty = the app's language (PluginLanguages.yours). */
+        val targetLanguage = string("target_language", "")
         val translationMode = string("translation_mode", "real_time")
         val autoDetect = boolean("auto_detect", true)
         val speakTranslation = boolean("speak_translation", true)
@@ -108,7 +109,8 @@ object PluginPrefs {
     object LiveCaptionRelay : PrefsFile("live_caption_relay_prefs") {
         val enabled = boolean("enabled", false)
         val sourceLanguage = string("source_language", "en")
-        val targetLanguage = string("target_language", "es")
+        /** Empty = the app's language (PluginLanguages.yours). */
+        val targetLanguage = string("target_language", "")
         val translationEnabled = boolean("translation_enabled", false)
         val fontSize = int("font_size", 24).clamped(12, 48)
         val captionPosition = string("caption_position", "bottom")

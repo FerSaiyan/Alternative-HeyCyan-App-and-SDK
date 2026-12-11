@@ -1,5 +1,8 @@
 package com.fersaiyan.cyanbridge.shared.ui.plugins.settings
 
+import com.fersaiyan.cyanbridge.shared.plugins.PluginLanguages
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,7 +48,6 @@ import org.jetbrains.compose.resources.stringResource
  * can run. Same texts, order and defaults.
  */
 
-private val languageOptions = listOf("en", "es", "fr", "de", "it", "pt", "zh", "ja", "ko")
 private val priorityOptions = listOf("low", "medium", "high", "urgent")
 private val categoryOptions = listOf("personal", "work", "shopping", "health", "finance")
 private val summaryStyleOptions = listOf("concise", "detailed", "action_focused")
@@ -57,10 +59,11 @@ private fun PluginNote(text: String) {
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun LanguageChips(selected: String, onSelected: (String) -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        languageOptions.take(5).forEach { lang ->
-            PluginFilterChip(selected = selected == lang, onClick = { onSelected(lang) }, label = lang.uppercase())
+    FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        PluginLanguages.choices(selected).forEach { lang ->
+            PluginFilterChip(selected = selected == lang, onClick = { onSelected(lang) }, label = PluginLanguages.name(lang))
         }
     }
 }

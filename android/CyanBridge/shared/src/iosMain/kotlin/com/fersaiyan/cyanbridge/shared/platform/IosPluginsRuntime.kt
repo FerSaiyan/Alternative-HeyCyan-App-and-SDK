@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
 import com.fersaiyan.cyanbridge.ai.speaker.SpeakerLabel
+import com.fersaiyan.cyanbridge.shared.plugins.PluginLanguages
 import com.fersaiyan.cyanbridge.ai.speaker.SpeakerLabelPolicy
 import com.fersaiyan.cyanbridge.ai.speaker.TranslatorPhrasePolicy
 import com.fersaiyan.cyanbridge.shared.ai.ChatAiService
@@ -240,7 +241,7 @@ class IosPluginsRuntime(
             sdkInt = Int.MAX_VALUE,
             autoDetect = autoDetect,
             theirLanguageRecognizer = checks && IosSpeechEngine.supportsOnDevice(PluginTranslation.localeTag(PluginPrefs.HandsFreeTranslator.sourceLanguage.get())),
-            yourLanguageRecognizer = checks && IosSpeechEngine.supportsOnDevice(PluginTranslation.localeTag(PluginPrefs.HandsFreeTranslator.targetLanguage.get())),
+            yourLanguageRecognizer = checks && IosSpeechEngine.supportsOnDevice(PluginTranslation.localeTag(PluginLanguages.yours(PluginPrefs.HandsFreeTranslator.targetLanguage.get()))),
         )
     }
 
@@ -508,7 +509,7 @@ class IosPluginsRuntime(
         val source = PluginPrefs.LiveCaptionRelay.sourceLanguage.get()
         var entry = CaptionEntry(platformCurrentTimeMillis(), text, null, source, null, 0f, SpeakerLabelPolicy.stored(label))
         if (PluginPrefs.LiveCaptionRelay.translationEnabled.get()) {
-            val target = PluginPrefs.LiveCaptionRelay.targetLanguage.get()
+            val target = PluginLanguages.yours(PluginPrefs.LiveCaptionRelay.targetLanguage.get())
             val translated = session.busy.withLock {
                 ask(PluginTranslation.captionPrompt(text, source, target, PluginPrefs.LiveCaptionRelay.customPrompt.get()))
             }
@@ -524,7 +525,7 @@ class IosPluginsRuntime(
     /** Android HandsFreeTranslatorService.translatePhrase + deliver: stored, spoken (when chosen, always in two-way), shown. */
     private suspend fun translateForWearer(session: Listening, phrase: String, label: SpeakerLabel?) {
         val source = PluginPrefs.HandsFreeTranslator.sourceLanguage.get()
-        val target = PluginPrefs.HandsFreeTranslator.targetLanguage.get()
+        val target = PluginLanguages.yours(PluginPrefs.HandsFreeTranslator.targetLanguage.get())
         val autoDetect = PluginPrefs.HandsFreeTranslator.autoDetect.get()
         val translated = session.busy.withLock {
             ask(PluginTranslation.translationPrompt(phrase, source, target, autoDetect, PluginPrefs.HandsFreeTranslator.customPrompt.get()))
@@ -556,7 +557,7 @@ class IosPluginsRuntime(
      */
     private suspend fun translateForOtherPerson(session: Listening, audio: ShortArray) {
         val theirLanguage = PluginPrefs.HandsFreeTranslator.sourceLanguage.get()
-        val yourLanguage = PluginPrefs.HandsFreeTranslator.targetLanguage.get()
+        val yourLanguage = PluginLanguages.yours(PluginPrefs.HandsFreeTranslator.targetLanguage.get())
         val text = IosSpeechEngine.recognize(audio, PluginTranslation.localeTag(yourLanguage)) ?: run {
             PlatformLogger.i(TAG, "Own phrase not recognized in the wearer's language; not translated")
             return

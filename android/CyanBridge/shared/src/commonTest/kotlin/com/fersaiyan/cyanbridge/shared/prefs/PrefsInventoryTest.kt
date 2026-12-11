@@ -390,7 +390,7 @@ class PrefsInventoryTest {
         errand_brain_prefs/calendar_id LONG null
         hands_free_translator_prefs/enabled BOOLEAN false
         hands_free_translator_prefs/source_language STRING "en"
-        hands_free_translator_prefs/target_language STRING "es"
+        hands_free_translator_prefs/target_language STRING ""
         hands_free_translator_prefs/translation_mode STRING "real_time"
         hands_free_translator_prefs/auto_detect BOOLEAN true
         hands_free_translator_prefs/speak_translation BOOLEAN true
@@ -401,7 +401,7 @@ class PrefsInventoryTest {
         hands_free_translator_prefs/two_way BOOLEAN false
         live_caption_relay_prefs/enabled BOOLEAN false
         live_caption_relay_prefs/source_language STRING "en"
-        live_caption_relay_prefs/target_language STRING "es"
+        live_caption_relay_prefs/target_language STRING ""
         live_caption_relay_prefs/translation_enabled BOOLEAN false
         live_caption_relay_prefs/font_size INT 24
         live_caption_relay_prefs/caption_position STRING "bottom"
