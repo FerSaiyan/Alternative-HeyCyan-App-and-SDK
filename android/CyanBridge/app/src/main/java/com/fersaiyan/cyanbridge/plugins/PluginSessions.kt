@@ -14,6 +14,9 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Running sessions of the live plugins (Walking Aid, Live Caption Relay, Hands-Free Translator): when each started,
@@ -31,6 +34,10 @@ object PluginSessions {
     private val sessions = ConcurrentHashMap<String, Session>()
     private val timeouts = ConcurrentHashMap<String, Runnable>()
     private val main = Handler(Looper.getMainLooper())
+    private val _changes = MutableStateFlow(0L)
+
+    /** Bumps whenever a session begins or ends, so screens showing Running/Stopped can refresh. */
+    val changes: StateFlow<Long> = _changes.asStateFlow()
 
     fun keepRunning(context: Context, pluginId: String): Boolean = PluginPrefs.Community.keepRunning[pluginId][context]
 
@@ -53,6 +60,7 @@ object PluginSessions {
         val stopsAt = if (keepRunning(app, pluginId)) null else startedAtMs + LIMIT_MS
         val session = Session(startedAtMs, stopsAt)
         sessions[pluginId] = session
+        _changes.value += 1
         if (stopsAt != null) {
             val timeout = Runnable {
                 if (sessions[pluginId] !== session) return@Runnable
@@ -69,8 +77,9 @@ object PluginSessions {
 
     /** The session ended (stopped by the user, by voice, by the timer or by a failure). */
     fun end(pluginId: String) {
-        sessions.remove(pluginId)
+        val ended = sessions.remove(pluginId) != null
         timeouts.remove(pluginId)?.let(main::removeCallbacks)
+        if (ended) _changes.value += 1
     }
 
     fun current(pluginId: String): Session? = sessions[pluginId]

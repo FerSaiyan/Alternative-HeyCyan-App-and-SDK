@@ -2,10 +2,14 @@ package com.fersaiyan.cyanbridge.ui.main
 
 import android.util.Log
 import android.widget.Toast
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.fersaiyan.cyanbridge.audio.MeetingCapturePrefs
 import com.fersaiyan.cyanbridge.media.autocapture.AutoAudioCapturePrefs
 import com.fersaiyan.cyanbridge.media.autocapture.AutoAudioCaptureService
 import com.fersaiyan.cyanbridge.ai.questions.SpokenSystemTurnPrimer
+import com.fersaiyan.cyanbridge.plugins.PluginSessions
 import com.fersaiyan.cyanbridge.plugins.PluginVoiceCommands
 import com.fersaiyan.cyanbridge.plugins.PluginVoicePermissions
 import com.fersaiyan.cyanbridge.plugins.autodiary.AutoDiaryService
@@ -25,6 +29,7 @@ import com.fersaiyan.cyanbridge.shared.plugins.NativePluginShortcutButton
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginShortcutUiState
 import com.fersaiyan.cyanbridge.ui.CommunityPluginPrefs
 import com.fersaiyan.cyanbridge.ui.main.glasses.AndroidGlassesDevices
+import kotlinx.coroutines.launch
 
 /** The native plugin shortcut card on the glasses tab and the plugin start/stop it drives. */
 internal class NativePluginShortcutController(
@@ -33,6 +38,16 @@ internal class NativePluginShortcutController(
     private val meetingCaptureUi: MeetingCaptureUiController,
     private val transportPermissions: GlassesTransportPermissions,
 ) : MainScreenController(host) {
+    init {
+        // Services start and stop asynchronously (and by voice or the 15-minute limit): follow their sessions so the
+        // card never says "Stopped" while a plugin runs.
+        activity.lifecycleScope.launch {
+            activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                PluginSessions.changes.collect { refreshNativePluginShortcutState() }
+            }
+        }
+    }
+
     fun refreshNativePluginShortcutState() {
         syncLegacyNativePluginState()
         dashboardState = dashboardState.copy(
