@@ -49,7 +49,10 @@ class RemindMeHandOffTest {
             Thread.sleep(500)
         }
         val at = Instant.ofEpochMilli(next!!.triggerTime).atZone(ZoneId.systemDefault())
-        Log.i(TAG, "next alarm clock $at")
+        val owner = next!!.showIntent?.creatorPackage
+        Log.i(TAG, "next alarm clock $at from $owner")
+        // Another app's earlier alarm clock (Tasker in some images) hides the Clock app's: nothing to compare then.
+        org.junit.Assume.assumeTrue("next alarm clock belongs to $owner", owner == null || "clock" in owner)
         assertEquals(6, at.hour)
         assertEquals(0, at.minute)
     }
