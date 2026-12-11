@@ -3,7 +3,7 @@
     <string name="walking_aid_mode_title">模式</string>
     <string name="walking_aid_mode_walking">步行</string>
     <string name="walking_aid_mode_explore">探索</string>
-    <string name="walking_aid_mode_walking_description">播报选定的障碍物和正在靠近的物体。</string>
+    <string name="walking_aid_mode_walking_description">提醒障碍物和正在靠近的物体，并描述你的周围环境，除非你请求帮助寻找网约车或公交车。</string>
     <string name="walking_aid_mode_explore_description">逐一描述检测到的物体。场景未变化时不播报。</string>
     <string name="walking_aid_speech_rate">语速</string>
     <string name="walking_aid_speech_rate_value">%1$.1f×</string>

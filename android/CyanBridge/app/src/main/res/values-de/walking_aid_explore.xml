@@ -3,7 +3,7 @@
     <string name="walking_aid_mode_title">Modus</string>
     <string name="walking_aid_mode_walking">Gehen</string>
     <string name="walking_aid_mode_explore">Erkunden</string>
-    <string name="walking_aid_mode_walking_description">Ausgewählte Hindernisse und sich nähernde Objekte ansagen.</string>
+    <string name="walking_aid_mode_walking_description">Warnt vor Hindernissen und sich nähernden Objekten und beschreibt deine Umgebung, außer du bittest um Hilfe beim Finden deiner Fahrt oder deines Busses.</string>
     <string name="walking_aid_mode_explore_description">Erkannte Objekte einzeln beschreiben. Bleibt die Szene unverändert, erfolgt keine Ansage.</string>
     <string name="walking_aid_speech_rate">Sprechgeschwindigkeit</string>
     <string name="walking_aid_speech_rate_value">%1$.1f×</string>

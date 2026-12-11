@@ -3,7 +3,7 @@
     <string name="walking_aid_mode_title">Mode</string>
     <string name="walking_aid_mode_walking">Marche</string>
     <string name="walking_aid_mode_explore">Explorer</string>
-    <string name="walking_aid_mode_walking_description">Annoncer les obstacles sélectionnés et les objets qui se rapprochent.</string>
+    <string name="walking_aid_mode_walking_description">Signale les obstacles et les objets qui approchent, et décrit votre environnement, sauf si vous demandez de l\'aide pour trouver votre VTC ou votre bus.</string>
     <string name="walking_aid_mode_explore_description">Décrire les objets détectés un par un. Si la scène ne change pas, aucune annonce n\'est émise.</string>
     <string name="walking_aid_speech_rate">Vitesse de la voix</string>
     <string name="walking_aid_speech_rate_value">%1$.1f×</string>

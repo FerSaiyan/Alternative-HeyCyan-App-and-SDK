@@ -3,7 +3,7 @@
     <string name="walking_aid_mode_title">Режим</string>
     <string name="walking_aid_mode_walking">Ходьба</string>
     <string name="walking_aid_mode_explore">Обзор</string>
-    <string name="walking_aid_mode_walking_description">Сообщать о выбранных препятствиях и приближающихся объектах.</string>
+    <string name="walking_aid_mode_walking_description">Предупреждает о препятствиях и приближающихся объектах и описывает окружение, если вы не попросили помочь найти такси или автобус.</string>
     <string name="walking_aid_mode_explore_description">Описывать обнаруженные объекты по одному. Если сцена не меняется, сообщения не звучат.</string>
     <string name="walking_aid_speech_rate">Скорость речи</string>
     <string name="walking_aid_speech_rate_value">%1$.1f×</string>

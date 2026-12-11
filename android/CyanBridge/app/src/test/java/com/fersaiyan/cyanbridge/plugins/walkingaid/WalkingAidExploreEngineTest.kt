@@ -224,6 +224,40 @@ class WalkingAidExploreEngineTest {
         assertEquals(listOf(ExploreObjectGroup("chair", "center", 1)), engine.nextAnnouncements(1_800, max = 2).map { it.group })
     }
 
+    @Test
+    fun walkingDescribesOneDirectionAtATimeKeepsTheSidesQuietAndAheadIsAlwaysNews() {
+        val engine = WalkingAidExploreEngine().apply { walking = true }
+        // Parked cars on the right and a far-away person on the left (a small box): only the cars are said.
+        val far = DetectedObject("person", 0.9f, RectF(0.1f, 0.4f, 0.15f, 0.55f), "left", trackId = 9)
+        val street = objects(obj("car", 0.75f, 1), obj("car", 0.9f, 2), far)
+        engine.update(street, 1_000, 1_000)
+        engine.update(street, 1_700, 1_700)
+        val cars = requireNotNull(engine.nextAnnouncement(1_700))
+        assertEquals(ExploreObjectGroup("car", "right", 2), cars.group)
+        engine.complete(cars)
+        assertNull("a far person at the side is not said", engine.nextAnnouncement(1_700))
+        // More parked cars on the left while walking on: no running total ("4 cars around you").
+        val more = objects(obj("car", 0.75f, 1), obj("car", 0.9f, 2), obj("car", 0.1f, 3), obj("car", 0.2f, 4))
+        engine.update(more, 3_000, 3_000)
+        engine.update(more, 3_700, 3_700)
+        assertNull("cars were said at the sides moments ago", engine.nextAnnouncement(3_700))
+        // A car ahead is news, even right after other cars were said.
+        val ahead = objects(*more.objects.toTypedArray(), obj("car", 0.5f, 5))
+        engine.update(ahead, 4_000, 4_000)
+        engine.update(ahead, 4_700, 4_700)
+        assertEquals(ExploreObjectGroup("car", "center", 1), engine.nextAnnouncement(4_700)?.group)
+    }
+
+    @Test
+    fun walkingDoesNotDescribeWhatAWarningJustNamed() {
+        val engine = WalkingAidExploreEngine().apply { walking = true }
+        val scene = objects(obj("person", 0.5f, 1))
+        engine.update(scene, 1_000, 1_000)
+        engine.update(scene, 1_700, 1_700)
+        engine.heardInWarning("person", "center")
+        assertNull(engine.nextAnnouncement(1_700))
+    }
+
     private fun confirm(detection: DetectionResult) {
         engine.update(detection, 1_000, 1_000)
         engine.update(detection, 1_700, 1_700)

@@ -37,6 +37,13 @@ data class ExploreAnnouncement(
  * Street furniture the YOLOX walking detector sees everywhere (poles, trees, traffic signs, guard rails, electrical
  * boxes) is only said when it is in the way: ahead and big in the frame (close). Street lights are never said (the
  * detector finds them poorly, AP 0.04). Choices: docs/WalkingAid_mvp.md.
+ *
+ * [walking]: the scene description that runs next to the hazard warnings in Walking mode (owner, 2026-12-11). The
+ * wearer is moving, so the view changes all the time and a full inventory would never stop. Only what helps a walker
+ * is said: anything ahead, steps and landmarks (crosswalk, door, bench, ...), and other things only when close or
+ * approaching. Groups name one direction ("2 cars on your right"), never a running total ("8 cars around you"), and
+ * a kind already said at the sides in the last [WALKING_KIND_REPEAT_MS] is not said again at the sides (parked cars,
+ * passers-by): what is ahead is always news.
  */
 class WalkingAidExploreEngine(
     private val confirmationMs: Long = 600L,
@@ -75,6 +82,11 @@ class WalkingAidExploreEngine(
 
     /** When the previous frame was taken in (update clock), to recognize objects that were just in view. */
     private var lastUpdateAtMs = Long.MIN_VALUE
+    /** Walking profile: when each kind was last said (update clock). */
+    private val lastSaidKind = mutableMapOf<String, Long>()
+
+    /** Walking mode's scene description rules (see the class comment); Explore when false. Set before a session. */
+    @Volatile var walking: Boolean = false
 
     @Synchronized
     fun update(
@@ -172,11 +184,14 @@ class WalkingAidExploreEngine(
                 val described = known.count { it.label == k.label && it.announced && nowMs - it.lastSeenAtMs <= window }
                 (known.count { it.visible && it.label == k.label } <= described).also { quiet -> if (quiet) k.announced = true }
             }
-        if (fresh.isEmpty()) return emptyList()
+        // Walking: far things at the sides stay unsaid (not heard), so they can be said once they come close.
+        val pool = if (walking) fresh.filter(::usefulWhileWalking) else fresh
+        if (pool.isEmpty()) return emptyList()
         recentlySaid.entries.removeAll { nowMs - it.value > REPEAT_MS }
-        val candidates = fresh.groupBy { it.label to it.position }.mapNotNull { (key, unheard) ->
+        val candidates = pool.groupBy { it.label to it.position }.mapNotNull { (key, unheard) ->
             val (label, position) = key
             val inPlace = known.filter { it.visible && it.label == label && it.position == position }
+            if (walking) return@mapNotNull walkingCandidate(label, position, unheard, inPlace, nowMs)
             // More of a kind already described: say the new total ("2 people ahead", "5 cars around you"), not a
             // second "person ahead" that sounds like the same one.
             val sameKind = known.filter { it.visible && it.label == label }
@@ -206,6 +221,47 @@ class WalkingAidExploreEngine(
             .sortedWith(compareByDescending<ExploreAnnouncement> { it.priority }.thenBy { positionOrder(it.group.position) })
     }
 
+    /**
+     * Walking: one direction's group of the useful objects there. A kind said at the sides moments ago is not news at
+     * the sides (its newcomers count as heard); steps and anything ahead always are.
+     */
+    private fun walkingCandidate(
+        label: String,
+        position: String,
+        unheard: List<Known>,
+        inPlace: List<Known>,
+        nowMs: Long,
+    ): ExploreAnnouncement? {
+        val saidAt = lastSaidKind[label]
+        if (position != "center" && label !in STEPS && saidAt != null && nowMs - saidAt < WALKING_KIND_REPEAT_MS) {
+            unheard.forEach { it.announced = true }
+            return null
+        }
+        val described = inPlace.filter(::usefulWhileWalking)
+        return ExploreAnnouncement(
+            group = ExploreObjectGroup(label, position, described.size),
+            sceneRevision = revision,
+            members = described.map { it.key }.toSet(),
+            priority = unheard.maxOf(::priority),
+            centerX = described.map { it.imageX }.average().toFloat(),
+        )
+    }
+
+    /** Walking: what helps someone on the move: anything ahead, steps and landmarks, else close or approaching things. */
+    private fun usefulWhileWalking(k: Known): Boolean =
+        k.position == "center" || k.label in STEPS || k.label in WAYFINDING || k.approaching || k.area >= NEAR_AREA
+
+    /**
+     * A hazard warning just named [label] (at [position], when known): the visible objects it described count as
+     * heard, so the scene description does not say them again right after the warning.
+     */
+    @Synchronized
+    fun heardInWarning(label: String, position: String?) {
+        known.filter { it.visible && it.label == label && (position == null || it.position == position) }
+            .forEach { it.announced = true }
+        lastSaidKind[label] = lastUpdateAtMs
+    }
+
     /** The announcement still describes what is in view: some member is visible (or just flickered) and unheard. */
     @Synchronized
     fun isCurrent(announcement: ExploreAnnouncement, nowMs: Long = System.currentTimeMillis()): Boolean {
@@ -231,6 +287,7 @@ class WalkingAidExploreEngine(
     fun markSaid(announcement: ExploreAnnouncement) {
         recentlySaid[announcement.group] = lastUpdateAtMs
         lastTotal[announcement.group.label] = announcement.group.count to lastUpdateAtMs
+        lastSaidKind[announcement.group.label] = lastUpdateAtMs
     }
 
     @Synchronized
@@ -238,6 +295,7 @@ class WalkingAidExploreEngine(
         known.clear()
         recentlySaid.clear()
         lastTotal.clear()
+        lastSaidKind.clear()
         lastTurnAtMs = Long.MIN_VALUE
         latestFrameAtMs = null
         lastUpdateAtMs = Long.MIN_VALUE
@@ -278,7 +336,8 @@ class WalkingAidExploreEngine(
             in OBSTACLES, in IN_THE_WAY_ONLY -> 1.5f
             else -> 1.0f
         }
-        val centre = if (k.position == "center") 1.2f else 1.0f
+        // Walking: what is in the wearer's path matters most.
+        val centre = if (k.position == "center") (if (walking) 1.6f else 1.2f) else 1.0f
         val approaching = if (k.approaching) 1.5f else 1.0f
         return weight * (0.6f + sqrt(k.area)) * centre * approaching
     }
@@ -319,6 +378,9 @@ class WalkingAidExploreEngine(
         const val AROUND = "around"
 
         const val IN_THE_WAY_SIZE = 0.4f
+        /** Walking: a box this big (fraction of the frame) is close; about a person 5 m away. */
+        const val NEAR_AREA = 0.04f
+        const val WALKING_KIND_REPEAT_MS = 20_000L
 
         val TRAFFIC = setOf("car", "bus", "truck", "motorcycle", "bicycle", "train")
         /** Level changes (YOLOX walking detector): just below people. */

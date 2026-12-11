@@ -3,7 +3,7 @@
     <string name="walking_aid_mode_title">모드</string>
     <string name="walking_aid_mode_walking">걷기</string>
     <string name="walking_aid_mode_explore">탐색</string>
-    <string name="walking_aid_mode_walking_description">선택한 장애물과 다가오는 물체를 알려줍니다.</string>
+    <string name="walking_aid_mode_walking_description">장애물과 다가오는 물체를 경고하고, 차량이나 버스 찾기 도움을 요청하지 않으면 주변을 설명합니다.</string>
     <string name="walking_aid_mode_explore_description">감지한 물체를 하나씩 설명합니다. 장면이 바뀌지 않으면 안내하지 않습니다.</string>
     <string name="walking_aid_speech_rate">말하기 속도</string>
     <string name="walking_aid_speech_rate_value">%1$.1f×</string>

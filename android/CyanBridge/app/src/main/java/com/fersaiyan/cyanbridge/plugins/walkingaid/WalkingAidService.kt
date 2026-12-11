@@ -110,6 +110,8 @@ class WalkingAidService : Service() {
     @Volatile private var lastHistorySavedAtMs = 0L
     @Volatile private var lastNotificationAtMs = 0L
     @Volatile private var lastAssistantBusyAtMs = 0L
+    /** When the last hazard warning was spoken (elapsed realtime): the scene description keeps quiet for a moment after. */
+    @Volatile private var lastWarningAtMs = 0L
     private val pendingSpeech = java.util.concurrent.atomic.AtomicReference<Pair<String, Long>?>(null)
     private var pendingSpeechJob: Job? = null
     private var safetyDisclaimerSpoken = false
@@ -280,6 +282,8 @@ class WalkingAidService : Service() {
         safetyDisclaimerSpoken = false
         hazardTracker.reset()
         exploreEngine.reset()
+        exploreEngine.walking = activeMode == WalkingAidMode.WALKING
+        lastWarningAtMs = 0L
         latestFrameSequence.set(0L)
         lastCaptureStartAtMs.set(0L)
         lastMeasuredCaptureMs.set(0L)
@@ -333,34 +337,40 @@ class WalkingAidService : Service() {
             goalSettled.complete(Unit)
         }
 
-        if (activeMode == WalkingAidMode.EXPLORE) {
-            exploreNarrationJob = scope.launch {
-                // Narration never talks over the goal question (its recording would hear it).
-                goalSettled.await()
-                while (isActive) {
-                    if (!WalkingAidPreferences.isTtsEnabled(this@WalkingAidService) || assistantBusy()) {
-                        delay(100)
-                        continue
-                    }
-                    val fast = WalkingAidPreferences.isFastNarration(this@WalkingAidService)
-                    val groups = WalkingAidPacing.groupsPerUtterance(fast, WalkingAidPreferences.getSpeechRate(this@WalkingAidService))
-                    val announcements = exploreEngine.nextAnnouncements(max = groups)
-                    if (announcements.isEmpty()) {
-                        delay(100)
-                        continue
-                    }
-                    // A group is heard once its words were spoken (all of them when the sentence completes).
-                    val heard = speakExplore(announcements)
-                    heard.forEach(exploreEngine::complete)
-                    val spoken = heard.size == announcements.size
-                    delay(
-                        if (spoken) {
-                            WalkingAidPacing.pauseAfterSpeechMs(WalkingAidPreferences.getAnnouncementPauseMs(this@WalkingAidService), fast)
-                        } else {
-                            WalkingAidPacing.retryDelayMs(fast)
-                        },
-                    )
+        // Explore narrates the scene. Walking does too when the wearer wants their surroundings described (the goal
+        // question's default, owner 2026-12-11), next to the hazard warnings; ride and bus help keep Walking quiet.
+        exploreNarrationJob = scope.launch {
+            // Narration never talks over the goal question (its recording would hear it).
+            goalSettled.await()
+            val walking = activeMode == WalkingAidMode.WALKING
+            if (walking && !describesScene(sessionGoal)) return@launch
+            WalkingAidTestHooks.emit("narration", "mode=$activeMode")
+            while (isActive) {
+                if (!WalkingAidPreferences.isTtsEnabled(this@WalkingAidService) || assistantBusy() ||
+                    warningJustSpoken()) {
+                    delay(100)
+                    continue
                 }
+                val fast = WalkingAidPreferences.isFastNarration(this@WalkingAidService)
+                val groups = WalkingAidPacing.groupsPerUtterance(fast, WalkingAidPreferences.getSpeechRate(this@WalkingAidService))
+                val announcements = exploreEngine.nextAnnouncements(max = groups)
+                if (announcements.isEmpty()) {
+                    delay(100)
+                    continue
+                }
+                // A group is heard once its words were spoken (all of them when the sentence completes).
+                val heard = speakExplore(announcements)
+                heard.forEach(exploreEngine::complete)
+                val spoken = heard.size == announcements.size
+                delay(
+                    if (spoken) {
+                        val pause = WalkingAidPacing.pauseAfterSpeechMs(WalkingAidPreferences.getAnnouncementPauseMs(this@WalkingAidService), fast)
+                        // Someone walking also listens to the street: Walking leaves longer gaps than Explore.
+                        if (walking) maxOf(pause, WALKING_NARRATION_PAUSE_MS) else pause
+                    } else {
+                        WalkingAidPacing.retryDelayMs(fast)
+                    },
+                )
             }
         }
 
@@ -408,9 +418,8 @@ class WalkingAidService : Service() {
                     focusDescription = focusDescription,
                     frameTimestampMs = frame.timestampMs,
                 ) else null
-                if (activeMode == WalkingAidMode.EXPLORE) {
-                    exploreEngine.update(detectionResult, frame.timestampMs, cameraMotion = cameraMotion)
-                }
+                // Scene memory for the narration (Explore, and Walking's scene description; cheap when unused).
+                exploreEngine.update(detectionResult, frame.timestampMs, cameraMotion = cameraMotion)
                 if (WalkingAidTestHooks.events != null) {
                     WalkingAidTestHooks.emit(
                         "frame",
@@ -711,6 +720,10 @@ class WalkingAidService : Service() {
     /** Says a Walking warning; urgent ones (approaching, step or curb) also vibrate the phone. */
     private fun warn(decision: WarningDecision) {
         if (activeMode != WalkingAidMode.WALKING) return
+        // Warnings come first: the scene description stops (the warning flushes it) and waits a moment, and does not
+        // say again what the warning just named.
+        lastWarningAtMs = android.os.SystemClock.elapsedRealtime()
+        decision.label?.let { exploreEngine.heardInWarning(it, decision.position) }
         speakWarning(WalkingAidSceneFormatter.warning(this, decision, clockHour(decision.position, decision.centerX)))
         if (WalkingAidHaptics.vibratesFor(decision.kind)) {
             WalkingAidTestHooks.emit("vibrate", "kind=${decision.kind}")
@@ -729,6 +742,13 @@ class WalkingAidService : Service() {
         if (activeMode != WalkingAidMode.WALKING || message.isBlank() || !WalkingAidPreferences.isTtsEnabled(this)) return
         scope.launch(Dispatchers.Main) { if (RUNNING.get()) speakTts(message, kind = "warning", flush = true) }
     }
+
+    /** A hazard warning was spoken in the last [WARNING_QUIET_MS]. */
+    private fun warningJustSpoken(): Boolean =
+        android.os.SystemClock.elapsedRealtime() - lastWarningAtMs < WARNING_QUIET_MS
+
+    /** Walking mode describes the surroundings unless the wearer asked for ride or bus help (no answer = describe). */
+    private fun describesScene(goal: WalkingAidGoal?): Boolean = goal == null || goal == WalkingAidGoal.Describe
 
     /**
      * The assistant is listening to or answering a question (glasses button, wake word, the goal question): Walking
@@ -774,6 +794,7 @@ class WalkingAidService : Service() {
         val completion = CompletableDeferred<Boolean>()
         val sentences = announcements.map { WalkingAidSceneFormatter.format(this, it.group, clockHour(it.group.position, it.centerX)) }
         val text = WalkingAidSceneFormatter.utterance(this, sentences)
+        val warningsBefore = lastWarningAtMs
         val utteranceId = withContext(Dispatchers.Main) {
             if (!RUNNING.get() || !WalkingAidPreferences.isTtsEnabled(this@WalkingAidService)) return@withContext null
             speakTts(text, completion, kind = "explore")
@@ -784,9 +805,12 @@ class WalkingAidService : Service() {
             withTimeoutOrNull(30_000) {
                 while (!completion.isCompleted) {
                     // Do not finish describing an object after it leaves the newest scene or TTS is muted.
-                    if (!WalkingAidPreferences.isTtsEnabled(this@WalkingAidService) ||
-                        announcements.any { !exploreEngine.isCurrent(it) } || assistantBusy()) {
-                        withContext(Dispatchers.Main) { tts?.stop() }
+                    val current = announcements.all { exploreEngine.isCurrent(it) }
+                    // A hazard warning flushes this sentence itself; stopping the speech here could cut the warning.
+                    if (lastWarningAtMs != warningsBefore) return@withTimeoutOrNull false
+                    if (!WalkingAidPreferences.isTtsEnabled(this@WalkingAidService) || !current || assistantBusy()) {
+                        // Checked again on the main thread, where a warning starts speaking: it is never stopped here.
+                        withContext(Dispatchers.Main) { if (lastWarningAtMs == warningsBefore) tts?.stop() }
                         return@withTimeoutOrNull false
                     }
                     // Wakes as soon as the sentence ends, so the pause after it is not lengthened by polling.
@@ -796,7 +820,9 @@ class WalkingAidService : Service() {
             } ?: false
         } finally {
             tts?.forget(utteranceId)
-            if (!completion.isCompleted) withContext(NonCancellable + Dispatchers.Main) { tts?.stop() }
+            if (!completion.isCompleted) {
+                withContext(NonCancellable + Dispatchers.Main) { if (lastWarningAtMs == warningsBefore) tts?.stop() }
+            }
         }
         if (completed) return announcements
         val heard = WalkingAidPacing.sentencesHeard(
@@ -1059,6 +1085,10 @@ class WalkingAidService : Service() {
         private const val VIDEO_HISTORY_INTERVAL_MS = 1_000L
         private const val ASSISTANT_HOLD_OFF_MS = 1_200L
         private const val HELD_SPEECH_MAX_AGE_MS = 15_000L
+        /** Quiet after a hazard warning before the scene description goes on. */
+        private const val WARNING_QUIET_MS = 3_000L
+        /** Walking mode's minimum gap between scene descriptions. */
+        private const val WALKING_NARRATION_PAUSE_MS = 2_500L
 
         @Volatile private var sessionGoal: WalkingAidGoal? = null
 

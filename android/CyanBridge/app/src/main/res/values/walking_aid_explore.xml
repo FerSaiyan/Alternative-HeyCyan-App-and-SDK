@@ -3,7 +3,7 @@
     <string name="walking_aid_mode_title">Mode</string>
     <string name="walking_aid_mode_walking">Walking</string>
     <string name="walking_aid_mode_explore">Explore</string>
-    <string name="walking_aid_mode_walking_description">Announce selected obstacles and approaching objects.</string>
+    <string name="walking_aid_mode_walking_description">Warns about obstacles and approaching objects, and describes your surroundings unless you ask for help finding your ride or bus.</string>
     <string name="walking_aid_mode_explore_description">Describe detected objects one at a time. Unchanged scenes stay quiet.</string>
     <string name="walking_aid_speech_rate">Speech speed</string>
     <string name="walking_aid_speech_rate_value">%1$.1f×</string>
