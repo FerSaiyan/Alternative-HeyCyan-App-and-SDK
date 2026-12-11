@@ -30,6 +30,7 @@ import com.fersaiyan.cyanbridge.shared.audio.AudioRouteWait
 import com.fersaiyan.cyanbridge.shared.audio.AudioSessionRequest
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.devices.GlassesAudioProfile
+import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
 import com.oudmon.ble.base.bluetooth.DeviceManager
 import kotlinx.coroutines.CancellationException
 import android.os.SystemClock
@@ -390,15 +391,7 @@ internal class QuestionMicrophone(
         return route
     }
 
-    /** The selected glasses' Bluetooth name, to pick their headset when several are offered. */
-    private fun selectedGlassesHeadsetName(): String? {
-        val selected = DeviceProfileStore.loadLastSelected(appContext)
-        return when (selected?.selectedClass) {
-            DeviceClass.TUNEBUDS -> TuneBudsManager.getInstance(appContext).state.value.deviceName ?: selected.advertisedName
-            DeviceClass.EYEVUE -> EyevueManager.instanceOrNull()?.state?.value?.deviceName ?: selected.advertisedName
-            else -> runCatching { DeviceManager.getInstance().deviceName }.getOrNull()
-        }
-    }
+    private fun selectedGlassesHeadsetName(): String? = selectedGlassesHeadsetName(appContext)
 
     /**
      * Everything after capture: load cue, the "Answer only my voice" check, then the on-device
@@ -565,10 +558,38 @@ internal class QuestionMicrophone(
          * The question's own timing: up to 3 s for the glasses' communication device (or a legacy SCO
          * link), then 500 ms so the beep and cue are not clipped.
          */
-        private val ROUTE_WAIT = AudioRouteWait(communicationDeviceTimeoutMs = 3_000, legacyScoTimeoutMs = 3_000, settleMs = 500)
+        internal val ROUTE_WAIT = AudioRouteWait(communicationDeviceTimeoutMs = 3_000, legacyScoTimeoutMs = 3_000, settleMs = 500)
         private const val CUE_BLUETOOTH_TAIL_MS = 50L
 
         /** From the stream start (before the beep) to recording; MemoMind's start gives up after ~4 s. */
-        private const val SDK_STREAM_START_TIMEOUT_MS = 5_000L
+        internal const val SDK_STREAM_START_TIMEOUT_MS = 5_000L
+
+        /**
+         * The selected glasses' audio profile for questions (GlassesQuestions' deviceAudio; voice enrollment records
+         * on the same route). HeyCyan and TuneBuds A/B (debug): questions record from the glasses' own stream.
+         */
+        fun questionAudioProfile(context: Context): GlassesAudioProfile {
+            val profile = GlassesFamilyProfiles.forClass(DeviceProfileStore.selectedClass(context.applicationContext))
+            return if ((profile.deviceClass == DeviceClass.HEY_CYAN &&
+                    com.fersaiyan.cyanbridge.devices.heycyan.HeyCyanLinkTuning.bleMicrophone()) ||
+                (profile.deviceClass == DeviceClass.TUNEBUDS &&
+                    com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsLinkTuning.glassesMicrophone())
+            ) {
+                profile.audio.copy(questionInput = com.fersaiyan.cyanbridge.shared.devices.GlassesAudioInput.VENDOR_PCM_STREAM)
+            } else {
+                profile.audio
+            }
+        }
+
+        /** The selected glasses' Bluetooth name, to pick their headset when several are offered. */
+        fun selectedGlassesHeadsetName(context: Context): String? {
+            val appContext = context.applicationContext
+            val selected = DeviceProfileStore.loadLastSelected(appContext)
+            return when (selected?.selectedClass) {
+                DeviceClass.TUNEBUDS -> TuneBudsManager.getInstance(appContext).state.value.deviceName ?: selected.advertisedName
+                DeviceClass.EYEVUE -> EyevueManager.instanceOrNull()?.state?.value?.deviceName ?: selected.advertisedName
+                else -> runCatching { DeviceManager.getInstance().deviceName }.getOrNull()
+            }
+        }
     }
 }

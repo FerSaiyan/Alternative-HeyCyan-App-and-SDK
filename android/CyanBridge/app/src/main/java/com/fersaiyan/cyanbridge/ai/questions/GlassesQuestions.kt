@@ -103,16 +103,8 @@ internal class GlassesQuestions private constructor(context: Context) : Question
         speaker = speaker,
         scope = { scope },
         languageTag = ::languageTag,
-        deviceAudio = {
-            val profile = selectedProfile()
-            // HeyCyan A/B (debug): questions record from the glasses' own stream, SCO as fallback.
-            if ((profile.deviceClass == com.fersaiyan.cyanbridge.shared.devices.DeviceClass.HEY_CYAN &&
-                    com.fersaiyan.cyanbridge.devices.heycyan.HeyCyanLinkTuning.bleMicrophone()) ||
-                (profile.deviceClass == com.fersaiyan.cyanbridge.shared.devices.DeviceClass.TUNEBUDS &&
-                    com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsLinkTuning.glassesMicrophone())
-            ) profile.audio.copy(questionInput = com.fersaiyan.cyanbridge.shared.devices.GlassesAudioInput.VENDOR_PCM_STREAM)
-            else profile.audio
-        },
+        // HeyCyan A/B (debug): questions record from the glasses' own stream, SCO as fallback.
+        deviceAudio = { QuestionMicrophone.questionAudioProfile(appContext) },
         onQuestionRecorded = ::armLocalModelLoadCue,
         audioGoesToModel = { voice.questionAudioGoesToModel() },
         onCaptureStarted = ::warmRelayForQuestion,

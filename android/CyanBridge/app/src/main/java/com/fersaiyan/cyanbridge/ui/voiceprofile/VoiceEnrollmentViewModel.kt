@@ -46,6 +46,15 @@ class VoiceEnrollmentViewModel(application: Application) : AndroidViewModel(appl
         store.discardPending()
         // The model is not personal data; fetching it now usually finishes before the last phrase.
         SpeakerModelDownloads.start(application)
+        refreshMicrophone()
+    }
+
+    /** Says which microphone the next take records with (the glasses' when connected, as questions use). */
+    fun refreshMicrophone() {
+        viewModelScope.launch {
+            val microphone = withContext(Dispatchers.IO) { runCatching { recorder.microphone() }.getOrNull() } ?: return@launch
+            _state.update { it.copy(microphone = microphone) }
+        }
     }
 
     fun setMicGranted(granted: Boolean) = _state.update { it.copy(micGranted = granted) }
@@ -63,6 +72,8 @@ class VoiceEnrollmentViewModel(application: Application) : AndroidViewModel(appl
             _state.update { it.copy(phase = VoiceEnrollmentPhase.LISTENING, message = null, errorDetail = null) }
             try {
                 val phrase = recorder.record(onLevel = { _level.value = it })
+                // The take says which microphone really recorded (a glasses route that failed falls back to the phone).
+                phrase?.microphone?.let { microphone -> _state.update { it.copy(microphone = microphone) } }
                 if (phrase == null) {
                     fail(VoiceEnrollmentMessage.NO_SPEECH)
                     return@launch

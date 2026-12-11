@@ -15,6 +15,9 @@ import kotlinx.coroutines.launch
 /** Records one enrollment phrase; null when no speech started in time. Throws when the microphone fails. */
 fun interface VoiceEnrollmentRecorderPort {
     suspend fun record(onLevel: (Float) -> Unit): RecordedPhrase?
+
+    /** The microphone the next take would record with (shown on the screen); null when unknown. */
+    fun microphone(): EnrollmentMicrophone? = null
 }
 
 /**
@@ -51,6 +54,13 @@ class VoiceEnrollmentController(
         // A previous, abandoned enrollment never leaks into this one.
         store.discardPending()
         startModelDownload()
+        refreshMicrophone()
+    }
+
+    /** The microphone the next take records with, shown on the screen (glasses connected or not). */
+    fun refreshMicrophone() {
+        val microphone = runCatching { recorder.microphone() }.getOrNull() ?: return
+        _state.update { it.copy(microphone = microphone) }
     }
 
     fun setMicGranted(granted: Boolean) = _state.update { it.copy(micGranted = granted) }
@@ -65,10 +75,13 @@ class VoiceEnrollmentController(
         }
         val index = current.currentIndex
         recordingJob = scope.launch {
+            refreshMicrophone()
             _state.update { it.copy(phase = VoiceEnrollmentPhase.LISTENING, message = null, errorDetail = null) }
             try {
                 val phrase = recorder.record { _level.value = it }
                 _level.value = 0f
+                // The take says which microphone really recorded (a glasses route that failed falls back to the phone).
+                phrase?.microphone?.let { microphone -> _state.update { it.copy(microphone = microphone) } }
                 if (phrase == null) {
                     fail(VoiceEnrollmentMessage.NO_SPEECH)
                     return@launch

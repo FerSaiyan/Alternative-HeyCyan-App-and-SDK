@@ -225,4 +225,28 @@ class VoiceProfileEngineTest {
         assertTrue(engine.check(FakeVoices.speech(FakeVoices.A, 2_000), "voice").answer)
         assertFalse(engine.check(FakeVoices.speech(FakeVoices.B, 2_000), "voice").answer)
     }
+
+    @Test fun theScreenSaysWhichMicrophoneRecords() = runTest {
+        val engine = engine(FakeModelHost())
+        var glassesConnected = false
+        val recorder = object : VoiceEnrollmentRecorderPort {
+            override suspend fun record(onLevel: (Float) -> Unit) =
+                RecordedPhrase(FakeVoices.speech(FakeVoices.A, 2_600), if (glassesConnected) "phone_mic" else "bluetooth_hfp")
+
+            override fun microphone() = if (glassesConnected) EnrollmentMicrophone.GLASSES else EnrollmentMicrophone.PHONE
+        }
+        val controller = VoiceEnrollmentController(this, engine, recorder, { "en" }, { 1L }, {})
+        assertEquals(EnrollmentMicrophone.PHONE, controller.state.value.microphone)
+        glassesConnected = true
+        controller.refreshMicrophone()
+        assertEquals(EnrollmentMicrophone.GLASSES, controller.state.value.microphone)
+        // The take reports the input it really used (here the glasses route fell back to the phone).
+        controller.setMicGranted(true)
+        controller.recordCurrentPhrase()
+        advanceUntilIdle()
+        assertEquals(EnrollmentMicrophone.PHONE, controller.state.value.microphone)
+        assertEquals(EnrollmentMicrophone.GLASSES, EnrollmentMicrophone.of("bluetooth_sco"))
+        assertEquals(EnrollmentMicrophone.GLASSES, EnrollmentMicrophone.of("glasses_sdk"))
+        assertNull(EnrollmentMicrophone.of("wired_headset"))
+    }
 }

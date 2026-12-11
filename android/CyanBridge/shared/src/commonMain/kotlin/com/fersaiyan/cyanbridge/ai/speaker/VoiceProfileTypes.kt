@@ -45,4 +45,28 @@ data class SpeakerTemplate(
 )
 
 /** One enrollment take: 16 kHz mono PCM16 and the input it came from ("phone_mic", "bluetooth_hfp", ...). */
-data class RecordedPhrase(val pcm: ShortArray, val inputRoute: String)
+data class RecordedPhrase(val pcm: ShortArray, val inputRoute: String) {
+    /** The microphone [inputRoute] names, as the enrollment screen tells it. */
+    val microphone: EnrollmentMicrophone? get() = EnrollmentMicrophone.of(inputRoute)
+}
+
+/**
+ * The microphone an enrollment take records with. Enrollment records where questions do (the channel is what the
+ * score depends on: host 2026-12-11, questions over 8 kHz HFP scored 0.56-0.64 against a phone-mic template and
+ * 0.72-0.79 against an HFP one): the glasses' microphone when they are connected, else the phone's.
+ */
+enum class EnrollmentMicrophone {
+    /** The glasses' Bluetooth headset (HFP/SCO) microphone or their own audio stream. */
+    GLASSES,
+    PHONE,
+    ;
+
+    companion object {
+        /** Android "bluetooth_sco", "ble_headset", "glasses_sdk"; iOS "bluetooth_hfp"; both "phone_mic". */
+        fun of(inputRoute: String): EnrollmentMicrophone? = when (inputRoute) {
+            "phone_mic" -> PHONE
+            "bluetooth_sco", "bluetooth_hfp", "ble_headset", "glasses_sdk" -> GLASSES
+            else -> null
+        }
+    }
+}

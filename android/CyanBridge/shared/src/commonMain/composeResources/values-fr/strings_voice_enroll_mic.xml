@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_enroll_mic_glasses">Enregistrement avec le micro de vos lunettes, celui de vos questions. Portez les lunettes pendant que vous parlez.</string>
+    <string name="voice_enroll_mic_phone">Enregistrement avec le micro du téléphone : aucun micro de lunettes n'est connecté. Pour une meilleure reconnaissance, connectez et portez d'abord vos lunettes, car vos questions passent par elles.</string>
+</resources>

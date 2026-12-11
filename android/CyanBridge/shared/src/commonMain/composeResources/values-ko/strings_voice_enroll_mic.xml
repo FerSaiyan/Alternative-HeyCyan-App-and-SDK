@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_enroll_mic_glasses">질문할 때와 같은 안경 마이크로 녹음합니다. 말하는 동안 안경을 착용하세요.</string>
+    <string name="voice_enroll_mic_phone">연결된 안경 마이크가 없어 휴대폰 마이크로 녹음합니다. 질문은 안경으로 들으므로, 더 정확하게 인식하려면 먼저 안경을 연결하고 착용하세요.</string>
+</resources>

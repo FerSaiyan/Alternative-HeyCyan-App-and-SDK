@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_enroll_mic_glasses">Gravando com o microfone dos óculos, o mesmo das suas perguntas. Use os óculos enquanto fala.</string>
+    <string name="voice_enroll_mic_phone">Gravando com o microfone do celular: nenhum microfone de óculos está conectado. Para um reconhecimento melhor, conecte e use seus óculos antes, pois suas perguntas são ouvidas por eles.</string>
+</resources>

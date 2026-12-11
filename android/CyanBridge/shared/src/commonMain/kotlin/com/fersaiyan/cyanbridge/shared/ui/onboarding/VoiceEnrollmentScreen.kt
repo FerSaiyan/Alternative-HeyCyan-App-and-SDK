@@ -77,6 +77,8 @@ data class VoiceEnrollmentUiState(
     val errorDetail: String? = null,
     /** Android: questions sent to Tasker or the phone assistant are not checked; said under the description. */
     val unfilteredRoutesNote: Boolean = false,
+    /** The microphone the takes record with (the questions' one: the glasses' when connected); null: not said. */
+    val microphone: com.fersaiyan.cyanbridge.ai.speaker.EnrollmentMicrophone? = null,
 )
 
 const val VOICE_ENROLLMENT_PHRASE_COUNT = 3
@@ -161,6 +163,21 @@ fun VoiceEnrollmentScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 }
                 if (!done) {
+                    state.microphone?.let { microphone ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            stringResource(
+                                when (microphone) {
+                                    com.fersaiyan.cyanbridge.ai.speaker.EnrollmentMicrophone.GLASSES -> Res.string.voice_enroll_mic_glasses
+                                    com.fersaiyan.cyanbridge.ai.speaker.EnrollmentMicrophone.PHONE -> Res.string.voice_enroll_mic_phone
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.testTag("voice_enroll_microphone"),
+                        )
+                    }
                     Spacer(Modifier.height(16.dp))
                     PhraseIndicators(state, onSelectPhrase)
                     Spacer(Modifier.height(8.dp))

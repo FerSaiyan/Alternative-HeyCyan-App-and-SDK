@@ -64,6 +64,8 @@ class VoiceEnrollmentDestination : NavScreen() {
     override fun onResume() {
         super.onResume()
         viewModel.setMicGranted(hasMicPermission())
+        // The glasses may have been connected meanwhile.
+        viewModel.refreshMicrophone()
     }
 
     override fun onPause() {

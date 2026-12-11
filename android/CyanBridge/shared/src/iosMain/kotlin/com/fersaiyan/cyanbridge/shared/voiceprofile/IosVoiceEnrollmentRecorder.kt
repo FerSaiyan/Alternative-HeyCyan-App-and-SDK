@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.voiceprofile
 
+import com.fersaiyan.cyanbridge.ai.speaker.EnrollmentMicrophone
 import com.fersaiyan.cyanbridge.ai.speaker.RecordedPhrase
 import com.fersaiyan.cyanbridge.ai.speaker.SpeakerMath
 import com.fersaiyan.cyanbridge.ai.speaker.VoiceEnrollmentRecorderPort
@@ -11,24 +12,24 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
 import platform.AVFAudio.AVAudioEngine
 import platform.AVFAudio.AVAudioSession
-import platform.AVFAudio.AVAudioSessionCategoryOptionAllowBluetooth
-import platform.AVFAudio.AVAudioSessionCategoryOptionDefaultToSpeaker
-import platform.AVFAudio.AVAudioSessionCategoryPlayAndRecord
+import platform.AVFAudio.AVAudioSessionPortBluetoothA2DP
 import platform.AVFAudio.AVAudioSessionPortBluetoothHFP
+import platform.AVFAudio.AVAudioSessionPortBluetoothLE
 import platform.AVFAudio.AVAudioSessionPortBuiltInMic
 import platform.AVFAudio.AVAudioSessionPortDescription
 import platform.AVFAudio.AVAudioSessionPortHeadsetMic
 import platform.AVFAudio.AVAudioSessionPortUSBAudio
 import platform.AVFAudio.availableInputs
 import platform.AVFAudio.currentRoute
-import platform.AVFAudio.setActive
 import kotlin.time.TimeSource
 
 /**
- * Records one enrollment phrase into memory (Android: VoiceEnrollmentRecorder): the iPhone microphone (the system
- * default input, as Android's enrollment uses), 16 kHz mono PCM16 through [IosPcm16Capture], and the question
- * endpoint's voiced threshold. Returns null when no speech starts within [onsetTimeoutMs]; a phrase ends after
- * [silenceMs] of silence or at [maxMs].
+ * Records one enrollment phrase into memory (Android: VoiceEnrollmentRecorder) through the microphone a question uses
+ * ([IosChatPlatform.configureRecordingSession], as IosVoiceQuestion): the glasses' Bluetooth (HFP) microphone when
+ * they are connected, else the iPhone microphone. The channel is what the score depends on (host 2026-12-11: HFP
+ * questions scored 0.56-0.64 against an iPhone-microphone template and 0.72-0.79 against an HFP one). 16 kHz mono
+ * PCM16 through [IosPcm16Capture], and the question endpoint's voiced threshold. Returns null when no speech starts
+ * within [onsetTimeoutMs]; a phrase ends after [silenceMs] of silence or at [maxMs].
  */
 @OptIn(ExperimentalForeignApi::class)
 internal class IosVoiceEnrollmentRecorder(
@@ -36,24 +37,36 @@ internal class IosVoiceEnrollmentRecorder(
     private val silenceMs: Long = 1_000,
     private val maxMs: Long = 8_000,
 ) : VoiceEnrollmentRecorderPort {
+    /**
+     * A hint before the take (the take itself reports the input it used): a Bluetooth HFP input is offered, or the
+     * route plays to a Bluetooth headset (the glasses), so the question session would pick the glasses' microphone.
+     */
+    override fun microphone(): EnrollmentMicrophone {
+        val session = AVAudioSession.sharedInstance()
+        val hfpInput = session.availableInputs?.filterIsInstance<AVAudioSessionPortDescription>()
+            ?.any { it.portType == AVAudioSessionPortBluetoothHFP } == true
+        val bluetoothOutput = session.currentRoute.outputs.filterIsInstance<AVAudioSessionPortDescription>()
+            .any { it.portType == AVAudioSessionPortBluetoothHFP || it.portType == AVAudioSessionPortBluetoothA2DP || it.portType == AVAudioSessionPortBluetoothLE }
+        return if (hfpInput || bluetoothOutput) EnrollmentMicrophone.GLASSES else EnrollmentMicrophone.PHONE
+    }
+
     override suspend fun record(onLevel: (Float) -> Unit): RecordedPhrase? {
         check(IosChatPlatform.requestMicrophonePermission()) { "Microphone access is off" }
-        val session = AVAudioSession.sharedInstance()
-        session.setCategory(
-            AVAudioSessionCategoryPlayAndRecord,
-            withOptions = AVAudioSessionCategoryOptionAllowBluetooth or AVAudioSessionCategoryOptionDefaultToSpeaker,
-            error = null,
-        )
-        session.setActive(true, error = null)
-        session.availableInputs?.filterIsInstance<AVAudioSessionPortDescription>()
-            ?.firstOrNull { it.portType == AVAudioSessionPortBuiltInMic }
-            ?.let { session.setPreferredInput(it, error = null) }
+        // The question's session: Play-and-record preferring the glasses' HFP microphone, else the iPhone's.
+        val source = IosChatPlatform.configureRecordingSession()
+        if (IosChatPlatform.isGlassesMicrophoneLabel(source)) IosChatPlatform.awaitBluetoothInput()
 
         val capture = IosPcm16Capture(maxSamples = (SpeakerMath.SAMPLE_RATE * maxMs / 1000).toInt() + SpeakerMath.FRAME_SAMPLES)
         val chunks = Channel<ShortArray>(Channel.UNLIMITED)
         val engine = AVAudioEngine()
         val input = engine.inputNode
-        input.installTapOnBus(0u, bufferSize = 1024u, format = input.outputFormatForBus(0u)) { buffer, _ ->
+        val format = input.outputFormatForBus(0u)
+        // Without an input route the format is 0 Hz / 0 channels and installTap throws (IosVoiceQuestion.capture).
+        if (format.sampleRate <= 0.0 || format.channelCount == 0u) {
+            IosChatPlatform.releaseAudioSession()
+            error("No microphone input")
+        }
+        input.installTapOnBus(0u, bufferSize = 1024u, format = format) { buffer, _ ->
             if (buffer != null) chunks.trySend(capture.append(buffer))
         }
         engine.prepare()

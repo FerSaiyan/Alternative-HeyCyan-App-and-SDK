@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_enroll_mic_glasses">Registrazione con il microfono degli occhiali, lo stesso delle tue domande. Indossa gli occhiali mentre parli.</string>
+    <string name="voice_enroll_mic_phone">Registrazione con il microfono del telefono: nessun microfono degli occhiali è collegato. Per un riconoscimento migliore, collega e indossa prima gli occhiali, perché le tue domande vengono ascoltate da loro.</string>
+</resources>

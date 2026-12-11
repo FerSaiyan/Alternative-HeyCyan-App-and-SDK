@@ -78,9 +78,10 @@ internal fun IosVoiceEnrollmentScreen(stepIndex: Int?, stepCount: Int?, onBack: 
             center.addObserverForName(UIApplicationWillResignActiveNotification, `object` = null, queue = NSOperationQueue.mainQueue) { _ ->
                 controller.cancelRecording()
             },
-            // Back from Settings (microphone switched on there).
+            // Back from Settings (microphone switched on there, or the glasses connected).
             center.addObserverForName(UIApplicationDidBecomeActiveNotification, `object` = null, queue = NSOperationQueue.mainQueue) { _ ->
                 refreshMic()
+                controller.refreshMicrophone()
             },
         )
         onDispose {

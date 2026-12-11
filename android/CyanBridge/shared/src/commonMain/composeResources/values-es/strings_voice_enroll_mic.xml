@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_enroll_mic_glasses">Grabando con el micrófono de tus gafas, el mismo de tus preguntas. Llévalas puestas mientras hablas.</string>
+    <string name="voice_enroll_mic_phone">Grabando con el micrófono del teléfono: no hay ningún micrófono de gafas conectado. Para un mejor reconocimiento, conecta y ponte tus gafas antes, porque tus preguntas se oyen a través de ellas.</string>
+</resources>
