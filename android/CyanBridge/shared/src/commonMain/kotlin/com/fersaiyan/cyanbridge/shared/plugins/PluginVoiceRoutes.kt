@@ -1,6 +1,8 @@
 package com.fersaiyan.cyanbridge.shared.plugins
 
 import com.fersaiyan.cyanbridge.shared.assistant.PluginCommand
+import com.fersaiyan.cyanbridge.shared.assistant.SpokenDecisionInstructions
+import com.fersaiyan.cyanbridge.shared.assistant.SpokenDecisionParser
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenRoute
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
@@ -80,10 +82,8 @@ object PluginVoiceRoutes {
     private const val IGNORE_RULE_START = "[ignore] alone:"
     // While Remind Me is on it owns alarms and timers: [phone] (and the no-phone answer) no longer list them, and one
     // more talk-to-others example keeps such speech on [ignore] (it drifted to the reminder tag on the host).
-    private const val PHONE_TASKS_WITH_ALARMS = "call, send a message, set a timer or alarm, turn something on or off, navigate)"
+    private const val PHONE_TASKS_WITH_ALARMS = "call, send a message, set a timer, alarm or reminder, turn something on or off, navigate)"
     private const val PHONE_TASKS_WITHOUT_ALARMS = "call, send a message, turn something on or off, navigate)"
-    private const val NO_PHONE_TASKS_WITH_ALARMS = "call, send a message, set a timer or alarm)"
-    private const val NO_PHONE_TASKS_WITHOUT_ALARMS = "call, send a message)"
     private const val LAST_TALK_TO_OTHERS_EXAMPLE = "\"Pedro, pass me the salt.\" -> [ignore]\n"
     private const val EXTRA_IGNORE_EXAMPLE = "\"Mom, can you hand me my jacket?\" -> [ignore]\n"
     private const val LIVE_EXAMPLE_START = "\"Can you start Gemini Live?\" -> [live]\n"
@@ -105,7 +105,7 @@ object PluginVoiceRoutes {
         check(LAST_TALK_TO_OTHERS_EXAMPLE in routes)
         return routes
             .replace(PHONE_TASKS_WITH_ALARMS, PHONE_TASKS_WITHOUT_ALARMS)
-            .replace(NO_PHONE_TASKS_WITH_ALARMS, NO_PHONE_TASKS_WITHOUT_ALARMS)
+            .replace(" ${SpokenDecisionInstructions.REMIND_ME_OFF_NOTE}", "")
             .replace(LAST_TALK_TO_OTHERS_EXAMPLE, LAST_TALK_TO_OTHERS_EXAMPLE + EXTRA_IGNORE_EXAMPLE)
     }
 
@@ -119,18 +119,55 @@ object PluginVoiceRoutes {
 
     /**
      * The plugin part of a TRANSCRIPT question's routing note (SpokenDecisionInstructions.transcriptRoutes): the same
-     * rules, replied as a tag line and nothing else; null when no plugin is offered.
+     * rules, replied as a tag line and nothing else, and while Remind Me is off
+     * [SpokenDecisionInstructions.REMIND_ME_OFF_NOTE] (so the model never claims an alarm or reminder it cannot set).
      */
-    fun transcriptNote(plugins: Set<PluginVoiceRoute>, running: Collection<PluginVoiceRoute> = emptyList()): String? {
+    fun transcriptNote(plugins: Set<PluginVoiceRoute>, running: Collection<PluginVoiceRoute> = emptyList()): String {
         val on = PluginVoiceRoute.entries.filter { it in plugins }
-        if (on.isEmpty()) return null
         return buildString {
-            append("\nIf they ask for one of these, reply with its tag line and nothing else:\n")
-            on.forEach { append(it.rule) }
-            on.forEach { append(it.example) }
-            runningInstruction(running.filter { it in plugins })?.let { append(it) }
+            if (on.isNotEmpty()) {
+                append("\nIf they ask for one of these, reply with its tag line and nothing else:\n")
+                on.forEach { append(it.rule) }
+                on.forEach { append(it.example) }
+                runningInstruction(running.filter { it in plugins })?.let { append(it).append('\n') }
+            }
+            if (PluginVoiceRoute.REMIND !in plugins) append('\n').append(SpokenDecisionInstructions.REMIND_ME_OFF_NOTE)
         }.trimEnd()
     }
+
+    /**
+     * The system note of a typed chat (Chats tab): the offered plugins' tags, which the app runs like a spoken
+     * question's (the reply shown is the plugin's real outcome), and [SpokenDecisionInstructions.REMIND_ME_OFF_NOTE]
+     * while Remind Me is off. No running line, so the text changes only when Plugins does (a local model keeps the
+     * chat's prefill). About 25 tokens with no plugin on.
+     */
+    fun chatNote(plugins: Set<PluginVoiceRoute>): String = transcriptNote(plugins).trimStart()
+
+    /**
+     * The plugin route and command of a typed chat's [reply] when it starts with a plugin's tag ([chatNote]), else null
+     * (an ordinary answer, shown as written). A tag of a plugin that is off is returned too: running it says to turn
+     * the plugin on, which is better than showing the tag.
+     */
+    fun chatCommand(reply: String): Pair<SpokenRoute, PluginCommand?>? {
+        val route = SpokenDecisionParser.routeOf(reply.trimStart())?.takeIf { it.isPlugin } ?: return null
+        val decision = SpokenDecisionParser.parse(reply.trimStart())
+        if (decision.route != route) return null
+        return route to PluginCommand.of(route, decision.payload)
+    }
+
+    /**
+     * While a chat reply streams: true while the text so far may still turn out to be a plugin tag line ([chatCommand]),
+     * so the chat holds it back instead of showing "[remind] …".
+     */
+    fun mayBeChatCommand(prefix: String): Boolean {
+        val start = prefix.trimStart()
+        if (start.isEmpty()) return true
+        if (!start.startsWith("[")) return false
+        if (!SpokenDecisionParser.tagClosed(start)) return start.length <= MAX_TAG_PREFIX
+        return SpokenDecisionParser.routeOf(start)?.isPlugin == true
+    }
+
+    private const val MAX_TAG_PREFIX = 16
 }
 
 /** Which native plugins the selected glasses can run (Android: CommunityPluginsDestination.nativePluginSupported). */

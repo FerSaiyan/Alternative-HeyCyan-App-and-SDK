@@ -31,7 +31,7 @@ object SpokenDecisionInstructions {
             "[camera] alone: it is about something they look at, hold or point to (this, these, that, here, read this, what color, how much is this, which one). You can't see without the camera; never guess.\n" +
             "[search] then a short web search query in English: it needs current information (weather, news, prices, exchange rates, scores, opening hours, schedules, traffic) or counting days to or between dates (days until a holiday, holidays left this year).\n" +
             "[live] alone: they want to start Gemini Live or live mode, just talk with you, or have you keep describing while they move. Gemini Live is always [live], never [phone].\n" +
-            "[phone] then the task in one short sentence: do something on their phone (open an app, play music, call, send a message, set a timer or alarm, turn something on or off, navigate).\n" +
+            "[phone] then the task in one short sentence: do something on their phone (open an app, play music, call, send a message, set a timer, alarm or reminder, turn something on or off, navigate).\n" +
             "[ignore] alone: they are not talking to you: they talk to another person (by name or a pet name like honey or mom, or on a phone call: greetings, goodbyes, \"I'll be there soon\"), or they want to stop (never mind, that's all).\n" +
             "[answer] then your answer: anything else, from what they said, the local time you were given (only to read the current day, date or time) and what you know.\n" +
             "Examples (spoken in the conversation):\n" +
@@ -47,8 +47,16 @@ object SpokenDecisionInstructions {
             "\"Pedro, pass me the salt.\" -> [ignore]\n" +
             "\"Okay, thanks, that's all.\" -> [ignore]"
 
+    /**
+     * Without phone control and with Remind Me off, nothing can set an alarm, timer or reminder: the model says so and
+     * points to the plugin instead of claiming it did (Android: ImageQuestionDefaults.REMIND_ME_OFF_NOTE). Removed while
+     * Remind Me is on (PluginVoiceRoutes.decisionRoutes); also the chats' note (PluginVoiceRoutes.chatNote).
+     */
+    const val REMIND_ME_OFF_NOTE =
+        "You can't set alarms, timers or reminders: if asked, say they can turn on Remind Me in Plugins."
+
     private const val PHONE_ROUTE_LINE =
-        "[phone] then the task in one short sentence: do something on their phone (open an app, play music, call, send a message, set a timer or alarm, turn something on or off, navigate).\n"
+        "[phone] then the task in one short sentence: do something on their phone (open an app, play music, call, send a message, set a timer, alarm or reminder, turn something on or off, navigate).\n"
 
     /**
      * [ROUTES] without `[phone]`, for a phone the assistant cannot control (Android without the Local Agent, iOS):
@@ -61,8 +69,8 @@ object SpokenDecisionInstructions {
             "the local time you were given (only to read the current day, date or time) and what you know.\n",
             "the local time you were given (only to read the current day, date or time) and what you know. If they ask you " +
                 "to do something on their phone " +
-                "(open an app, play music, call, send a message, set a timer or alarm), say in one short sentence that you " +
-                "can't control their phone.\n",
+                "(open an app, play music, call, send a message), say in one short sentence that you can't control their " +
+                "phone. $REMIND_ME_OFF_NOTE\n",
         )
         .replace(
             "\"Play some jazz on YouTube.\" -> [phone] Play jazz on YouTube.\n",

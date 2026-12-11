@@ -25,6 +25,10 @@ class SpokenQuestionInstructionTest {
         for (tag in listOf("[camera]", "[search]", "[live]", "[ignore]", "[answer]")) assertTrue(tag, tag in none)
         assertTrue("say in one short sentence that you can't control their phone" in none)
         assertTrue("-> [answer] Sorry, I can't control your phone." in none)
+        // Nothing can set an alarm or reminder there: the model points to Remind Me instead of claiming it did.
+        assertTrue(ImageQuestionDefaults.REMIND_ME_OFF_NOTE in none)
+        assertFalse(ImageQuestionDefaults.REMIND_ME_OFF_NOTE in phone)
+        assertTrue("set a timer, alarm or reminder" in phone)
     }
 
     @Test fun `plugin tags join the route list only while their plugin is on, in a fixed order`() {
@@ -52,13 +56,13 @@ class SpokenQuestionInstructionTest {
         val remind = setOf(ImageQuestionDefaults.PluginRoute.REMIND)
         val withPhone = ImageQuestionDefaults.spokenDecisionRoutes(true, remind)
         assertTrue("\"Wake me up at six tomorrow.\" -> [remind] Alarm tomorrow 6 AM." in withPhone)
-        assertFalse("set a timer or alarm" in withPhone)
+        assertFalse("set a timer" in withPhone)
         assertTrue("\"Mom, can you hand me my jacket?\" -> [ignore]" in withPhone)
         val noPhone = ImageQuestionDefaults.spokenDecisionRoutes(false, ImageQuestionDefaults.PluginRoute.entries.toSet())
         assertFalse("[phone]" in noPhone)
-        assertFalse("set a timer or alarm" in noPhone)
-        // Without Remind Me, [phone] keeps alarms.
-        assertTrue("set a timer or alarm" in ImageQuestionDefaults.spokenDecisionRoutes(true, setOf(ImageQuestionDefaults.PluginRoute.WALK)))
+        assertFalse("set a timer" in noPhone || "Remind Me in Plugins" in noPhone)
+        // Without Remind Me, [phone] keeps alarms and reminders.
+        assertTrue("set a timer, alarm or reminder" in ImageQuestionDefaults.spokenDecisionRoutes(true, setOf(ImageQuestionDefaults.PluginRoute.WALK)))
     }
 
     @Test fun `the running line names running plugins in a fixed order and never errands`() {

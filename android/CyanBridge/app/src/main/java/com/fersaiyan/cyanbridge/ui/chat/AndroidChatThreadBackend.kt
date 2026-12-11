@@ -22,8 +22,10 @@ import com.fersaiyan.cyanbridge.localmodels.settings.LocalGenerationSettings
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalModelSettingsRepository
 import com.fersaiyan.cyanbridge.localmodels.storage.InstalledLocalModel
 import com.fersaiyan.cyanbridge.localmodels.storage.LocalModelStorageRepository
+import com.fersaiyan.cyanbridge.plugins.PluginVoiceCommands
 import com.fersaiyan.cyanbridge.shared.chat.ChatMessage
 import com.fersaiyan.cyanbridge.shared.chat.ChatRole
+import com.fersaiyan.cyanbridge.shared.plugins.PluginVoiceRoutes
 import com.fersaiyan.cyanbridge.shared.ui.chat.ChatReplyRequest
 import com.fersaiyan.cyanbridge.shared.ui.chat.ChatReplyStream
 import com.fersaiyan.cyanbridge.shared.ui.chat.ChatThreadBackend
@@ -52,17 +54,75 @@ internal class AndroidChatThreadBackend(private val context: Context) : ChatThre
     }
 
     override suspend fun reply(request: ChatReplyRequest, stream: ChatReplyStream?): String = withContext(Dispatchers.IO) {
-        val messages = request.review?.let { dailyReview.buildMessages(request.chatId, it) }
-            ?: buildChatMessages(request.chatId, request.prompt)
-        AiAssistantRouter.chatReplyStreaming(
+        request.review?.let { review ->
+            return@withContext AiAssistantRouter.chatReplyStreaming(
+                context = context,
+                chatId = request.chatId,
+                userPrompt = request.prompt,
+                messages = dailyReview.buildMessages(request.chatId, review),
+                imagePaths = request.imagePaths,
+                audioPath = request.audioPath,
+                callbacks = stream?.let { routerCallbacks(it, reportMaxTokens = true) },
+            )
+        }
+        // The enabled plugins' tags, run like a spoken question's (PluginVoiceCommands): the chat shows what really
+        // happened, never a model's "I've set a reminder" with nothing scheduled.
+        val plugins = runCatching { PluginVoiceCommands.offered(context) }.getOrDefault(emptySet())
+            .mapNotNullTo(LinkedHashSet()) { PluginVoiceRoutes.of(it.route) }
+        val messages = withSystemNote(buildChatMessages(request.chatId, request.prompt), PluginVoiceRoutes.chatNote(plugins))
+        val held = stream?.let(::PluginTagHoldingStream)
+        val reply = AiAssistantRouter.chatReplyStreaming(
             context = context,
             chatId = request.chatId,
             userPrompt = request.prompt,
             messages = messages,
             imagePaths = request.imagePaths,
             audioPath = request.audioPath,
-            callbacks = stream?.let { routerCallbacks(it, reportMaxTokens = true) },
+            callbacks = held?.let { routerCallbacks(it, reportMaxTokens = true) },
         )
+        val command = PluginVoiceRoutes.chatCommand(reply)
+        if (command == null) {
+            held?.let { onMain(it::release) }
+            return@withContext reply
+        }
+        val outcome = PluginVoiceCommands.run(context, command.first, command.second)
+        held?.let { onMain { it.replaceWith(outcome) } }
+        outcome
+    }
+
+    /**
+     * Holds a streamed reply back while it may still be a plugin tag line (PluginVoiceRoutes.mayBeChatCommand); an
+     * ordinary answer streams on as soon as it is clearly one. Called on the main thread.
+     */
+    private class PluginTagHoldingStream(private val target: ChatReplyStream) : ChatReplyStream {
+        private val buffer = StringBuilder()
+        private var passing = false
+        private var done = false
+
+        override fun onStatus(status: String) = target.onStatus(status)
+
+        override fun onMaxTokensReached() = target.onMaxTokensReached()
+
+        override fun onToken(token: String) {
+            if (done) return
+            if (passing) return target.onToken(token)
+            buffer.append(token)
+            if (!PluginVoiceRoutes.mayBeChatCommand(buffer.toString())) release()
+        }
+
+        /** The reply is an ordinary answer: show what was held. */
+        fun release() {
+            if (passing || done) return
+            passing = true
+            if (buffer.isNotEmpty()) target.onToken(buffer.toString())
+        }
+
+        /** The reply was a tag line: show the plugin's outcome instead. */
+        fun replaceWith(text: String) {
+            if (passing || done) return
+            done = true
+            target.onToken(text)
+        }
     }
 
     /** Forwards router callbacks to the main thread; with [reportMaxTokens] the cap status is reported apart. */
@@ -94,6 +154,16 @@ internal class AndroidChatThreadBackend(private val context: Context) : ChatThre
     }
 
     override fun relayUnavailableHint(text: String): String? = ProSubscriptionRelayClient.relayUnavailableHintFromText(text)
+
+    /** [messages] with [note] at the end of the system message (a new one when there is none). */
+    private fun withSystemNote(messages: List<Map<String, String>>, note: String): List<Map<String, String>> {
+        if (note.isBlank()) return messages
+        val first = messages.firstOrNull()
+        if (first?.get("role") == "System") {
+            return listOf(first + ("content" to first["content"].orEmpty().trimEnd() + "\n\n" + note)) + messages.drop(1)
+        }
+        return listOf(mapOf("role" to "System", "content" to note)) + messages
+    }
 
     private suspend fun buildChatMessages(chatId: String, lastUserPrompt: String): List<Map<String, String>> {
         // A cloud chat carries the user's memory only when Settings ▸ Pro allows it (off by default).

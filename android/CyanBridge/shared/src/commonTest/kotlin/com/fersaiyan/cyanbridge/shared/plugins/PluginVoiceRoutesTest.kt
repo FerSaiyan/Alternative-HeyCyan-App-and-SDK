@@ -56,10 +56,42 @@ class PluginVoiceRoutesTest {
 
     @Test
     fun transcriptNoteListsOfferedPlugins() {
-        assertNull(PluginVoiceRoutes.transcriptNote(emptySet()))
-        val note = PluginVoiceRoutes.transcriptNote(setOf(PluginVoiceRoute.NOTES), running = listOf(PluginVoiceRoute.NOTES))!!
+        assertEquals(SpokenDecisionInstructions.REMIND_ME_OFF_NOTE, PluginVoiceRoutes.transcriptNote(emptySet()).trim())
+        val note = PluginVoiceRoutes.transcriptNote(setOf(PluginVoiceRoute.NOTES), running = listOf(PluginVoiceRoute.NOTES))
         assertTrue("[notes] start, stop or summary" in note)
-        assertTrue(note.endsWith("Running now: meeting notes."))
+        assertTrue("Running now: meeting notes.\n" in note)
+        assertTrue(note.endsWith(SpokenDecisionInstructions.REMIND_ME_OFF_NOTE))
+        assertFalse(SpokenDecisionInstructions.REMIND_ME_OFF_NOTE in PluginVoiceRoutes.transcriptNote(setOf(PluginVoiceRoute.REMIND)))
+    }
+
+    @Test
+    fun withRemindMeOffTheModelSaysItCannotSetReminders() {
+        assertTrue(SpokenDecisionInstructions.REMIND_ME_OFF_NOTE in SpokenDecisionInstructions.ROUTES_NO_PHONE)
+        val on = PluginVoiceRoutes.decisionRoutes(SpokenDecisionInstructions.ROUTES_NO_PHONE, setOf(PluginVoiceRoute.REMIND))
+        assertFalse("Remind Me in Plugins" in on)
+        assertTrue("can't control their phone.\n" in on)
+        // A chat with no plugin on gets only that note.
+        assertEquals(SpokenDecisionInstructions.REMIND_ME_OFF_NOTE, PluginVoiceRoutes.chatNote(emptySet()))
+        val chat = PluginVoiceRoutes.chatNote(setOf(PluginVoiceRoute.REMIND))
+        assertTrue(chat.startsWith("If they ask for one of these") && "[remind] then the task" in chat)
+    }
+
+    @Test
+    fun chatRepliesStartingWithAPluginTagRunThePlugin() {
+        assertEquals(
+            SpokenRoute.REMIND to PluginCommand.Task("Call mom in 2 minutes"),
+            PluginVoiceRoutes.chatCommand("[remind] Call mom in 2 minutes."),
+        )
+        assertEquals(SpokenRoute.CAPTIONS to PluginCommand.Stop, PluginVoiceRoutes.chatCommand(" [captions] stop"))
+        assertNull(PluginVoiceRoutes.chatCommand("Sure, I'll remind you in 2 minutes."))
+        assertNull(PluginVoiceRoutes.chatCommand("[answer] It's Friday."))
+        // While streaming: held only while it may still be a plugin tag.
+        assertTrue(PluginVoiceRoutes.mayBeChatCommand(""))
+        assertTrue(PluginVoiceRoutes.mayBeChatCommand("[rem"))
+        assertTrue(PluginVoiceRoutes.mayBeChatCommand("[remind] Call"))
+        assertFalse(PluginVoiceRoutes.mayBeChatCommand("Sure"))
+        assertFalse(PluginVoiceRoutes.mayBeChatCommand("[answer] It"))
+        assertFalse(PluginVoiceRoutes.mayBeChatCommand("[1, 2, 3, 4, 5, 6, 7, 8]"))
     }
 
     @Test

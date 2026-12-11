@@ -19,6 +19,7 @@ import com.fersaiyan.cyanbridge.shared.platform.CyanBridgeServices
 import com.fersaiyan.cyanbridge.shared.platform.PlatformFilePaths
 import com.fersaiyan.cyanbridge.shared.platform.SharedChatHooks
 import com.fersaiyan.cyanbridge.shared.platform.SharedMediaHooks
+import com.fersaiyan.cyanbridge.shared.plugins.PluginVoiceRoutes
 import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
 import com.fersaiyan.cyanbridge.shared.ui.chat.ChatListSource
 import com.fersaiyan.cyanbridge.shared.ui.chat.ChatReplyRequest
@@ -211,7 +212,13 @@ internal object SharedChatBackend : ChatThreadBackend {
         val history = CyanBridgeServices.chatRepository.getMessages(request.chatId)
             .map { AiChatMessage(it.role, ChatImageMarkup.stripImage(it.content)) }
         val messages = if (transcript == null) history else history.dropLast(1) + AiChatMessage("user", prompt)
-        return CyanBridgeServices.chatAiService.chat(messages).message.content
+        // The enabled plugins' tags, run like a spoken question's: the chat shows what really happened, never a
+        // model's "I've set a reminder" with nothing scheduled (Android: AndroidChatThreadBackend).
+        val plugins = SharedChatHooks.plugins ?: return CyanBridgeServices.chatAiService.chat(messages).message.content
+        val note = PluginVoiceRoutes.chatNote(plugins.offered())
+        val reply = CyanBridgeServices.chatAiService.chat(listOf(AiChatMessage("system", note)) + messages).message.content
+        val (route, command) = PluginVoiceRoutes.chatCommand(reply) ?: return reply
+        return plugins.run(route, command) ?: reply
     }
 
     override suspend fun textReply(prompt: String): String =

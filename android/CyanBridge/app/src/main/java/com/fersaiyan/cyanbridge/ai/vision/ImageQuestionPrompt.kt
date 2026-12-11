@@ -161,7 +161,7 @@ object ImageQuestionDefaults {
             "[camera] alone: it is about something they look at, hold or point to (this, these, that, here, read this, what color, how much is this, which one). You can't see without the camera; never guess.\n" +
             "[search] then a short web search query in English: it needs current information (weather, news, prices, exchange rates, scores, opening hours, schedules, traffic) or counting days to or between dates (days until a holiday, holidays left this year).\n" +
             "[live] alone: they want to start Gemini Live or live mode, just talk with you, or have you keep describing while they move. Gemini Live is always [live], never [phone].\n" +
-            "[phone] then the task in one short sentence: do something on their phone (open an app, play music, call, send a message, set a timer or alarm, turn something on or off, navigate).\n" +
+            "[phone] then the task in one short sentence: do something on their phone (open an app, play music, call, send a message, set a timer, alarm or reminder, turn something on or off, navigate).\n" +
             "[ignore] alone: they are not talking to you: they talk to another person (by name or a pet name like honey or mom, or on a phone call: greetings, goodbyes, \"I'll be there soon\"), or they want to stop (never mind, that's all).\n" +
             "[answer] then your answer: anything else, from what they said, the local time you were given (only to read the current day, date or time) and what you know.\n" +
             "Examples (spoken in the conversation):\n" +
@@ -177,14 +177,22 @@ object ImageQuestionDefaults {
             "\"Pedro, pass me the salt.\" -> [ignore]\n" +
             "\"Okay, thanks, that's all.\" -> [ignore]"
 
+    /**
+     * Without the Local Agent and with Remind Me off, nothing can set an alarm, timer or reminder: the model says so and
+     * points to the plugin instead of claiming it did (Chats 2026-12-11: "I've set a reminder" with nothing scheduled).
+     * Removed while Remind Me is on ([spokenDecisionRoutes]). Same text as shared SpokenDecisionInstructions.
+     */
+    const val REMIND_ME_OFF_NOTE =
+        "You can't set alarms, timers or reminders: if asked, say they can turn on Remind Me in Plugins."
+
     /** The [phone] route line of [SPOKEN_DECISION_ROUTES]. */
     private const val PHONE_ROUTE_LINE =
-        "[phone] then the task in one short sentence: do something on their phone (open an app, play music, call, send a message, set a timer or alarm, turn something on or off, navigate).\n"
+        "[phone] then the task in one short sentence: do something on their phone (open an app, play music, call, send a message, set a timer, alarm or reminder, turn something on or off, navigate).\n"
 
     /**
      * [SPOKEN_DECISION_ROUTES] without the [phone] route, for users without the Local Agent
      * (`LocalAgentController.unavailableReason != null`): phone requests are answered with one sentence saying the
-     * phone can't be controlled. Only one of the two is the cached system turn at a time
+     * phone can't be controlled, and alarms, timers and reminders with [REMIND_ME_OFF_NOTE]. Only one of the two is the cached system turn at a time
      * ([spokenDecisionRoutes]). Scored on the host with eval_spoken_route_tags.py (prompt "routes_nophone").
      */
     val SPOKEN_DECISION_ROUTES_NO_PHONE: String = SPOKEN_DECISION_ROUTES
@@ -194,8 +202,8 @@ object ImageQuestionDefaults {
             "the local time you were given (only to read the current day, date or time) and what you know.\n",
             "the local time you were given (only to read the current day, date or time) and what you know. If they ask you " +
                 "to do something on their phone " +
-                "(open an app, play music, call, send a message, set a timer or alarm), say in one short sentence that you " +
-                "can't control their phone.\n",
+                "(open an app, play music, call, send a message), say in one short sentence that you can't control their " +
+                "phone. $REMIND_ME_OFF_NOTE\n",
         )
         .replace(
             "\"Play some jazz on YouTube.\" -> [phone] Play jazz on YouTube.\n",
@@ -262,10 +270,8 @@ object ImageQuestionDefaults {
     private const val IGNORE_RULE_START = "[ignore] alone:"
     // While Remind Me is on it owns alarms and timers: [phone] (and the no-phone answer) no longer list them, and one
     // more talk-to-others example keeps such speech on [ignore] (it drifted to the reminder tag on the host).
-    private const val PHONE_TASKS_WITH_ALARMS = "call, send a message, set a timer or alarm, turn something on or off, navigate)"
+    private const val PHONE_TASKS_WITH_ALARMS = "call, send a message, set a timer, alarm or reminder, turn something on or off, navigate)"
     private const val PHONE_TASKS_WITHOUT_ALARMS = "call, send a message, turn something on or off, navigate)"
-    private const val NO_PHONE_TASKS_WITH_ALARMS = "call, send a message, set a timer or alarm)"
-    private const val NO_PHONE_TASKS_WITHOUT_ALARMS = "call, send a message)"
     private const val LAST_TALK_TO_OTHERS_EXAMPLE = "\"Pedro, pass me the salt.\" -> [ignore]\n"
     private const val EXTRA_IGNORE_EXAMPLE = "\"Mom, can you hand me my jacket?\" -> [ignore]\n"
     private const val LIVE_EXAMPLE_START = "\"Can you start Gemini Live?\" -> [live]\n"
@@ -297,7 +303,7 @@ object ImageQuestionDefaults {
         check(LAST_TALK_TO_OTHERS_EXAMPLE in routes)
         return routes
             .replace(PHONE_TASKS_WITH_ALARMS, PHONE_TASKS_WITHOUT_ALARMS)
-            .replace(NO_PHONE_TASKS_WITH_ALARMS, NO_PHONE_TASKS_WITHOUT_ALARMS)
+            .replace(" $REMIND_ME_OFF_NOTE", "")
             .replace(LAST_TALK_TO_OTHERS_EXAMPLE, LAST_TALK_TO_OTHERS_EXAMPLE + EXTRA_IGNORE_EXAMPLE)
     }
 

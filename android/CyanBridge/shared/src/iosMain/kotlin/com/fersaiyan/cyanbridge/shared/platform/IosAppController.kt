@@ -10,7 +10,6 @@ import com.fersaiyan.cyanbridge.shared.ai.DEFAULT_RELAY_URL
 import com.fersaiyan.cyanbridge.shared.ai.RelayAiModelRegistry
 import com.fersaiyan.cyanbridge.shared.ai.RelayChatAiService
 import com.fersaiyan.cyanbridge.shared.ai.RelayImageAiService
-import com.fersaiyan.cyanbridge.shared.ai.RelayVoiceAiService
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantEvents
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantOutput
 import com.fersaiyan.cyanbridge.shared.assistant.GlassesAssistant
@@ -131,9 +130,9 @@ internal class IosAppController {
     // The "Local" custom provider (Settings ▸ Custom AI provider) overrides the relay when enabled;
     // Pro (provider Pro + signed-in active account) overrides both. Relay calls carry the Pro token.
     private val chatAiService = IosRoutedChatAiService(RelayChatAiService(settings = IosRelaySettings))
-    private val voiceAiService = IosRoutedVoiceAiService(RelayVoiceAiService())
+    private val voiceAiService = IosRoutedVoiceAiService()
     private val imageAiService = IosRoutedImageAiService(RelayImageAiService(settings = IosRelaySettings))
-    private val meetingRecorder = IosMeetingRecorder(voiceAiService, chatAiService, notesRepository)
+    private val meetingRecorder = IosMeetingRecorder(chatAiService, notesRepository)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val pluginsRuntime: IosPluginsRuntime = IosPluginsRuntime(
         chatAiService = chatAiService,
@@ -508,6 +507,14 @@ internal class IosAppController {
         // Chats: the provider/model behind the badge and "Change model", and the local agent memory behind daily
         // review chats and chat memory extraction (Android: chatModelInfo, LocalAgentMemoryStore).
         SharedChatHooks.models = IosChatModels
+        SharedChatHooks.plugins = object : SharedChatPlugins {
+            override fun offered() = pluginVoice.offered()
+
+            override suspend fun run(
+                route: com.fersaiyan.cyanbridge.shared.assistant.SpokenRoute,
+                command: com.fersaiyan.cyanbridge.shared.assistant.PluginCommand?,
+            ): String? = pluginVoice.run(route, command)
+        }
         SharedChatHooks.localAgentMemory = IosLocalAgentMemory.memory
         // Notes ▸ settings: the Obsidian / Markdown vault; its periodic sync runs when it is due.
         SharedKnowledgeHooks.platform = IosKnowledgeIntegration().also { it.syncIfDue() }

@@ -26,6 +26,21 @@ object SharedChatHooks {
 
     /** The local agent memory behind daily review chats and chat memory extraction; null hides daily reviews. */
     var localAgentMemory: com.fersaiyan.cyanbridge.shared.dailyfacts.LocalAgentMemory? = null
+
+    /** The native plugins a typed chat can run by tag (as spoken questions do); null: the chat offers none. */
+    var plugins: SharedChatPlugins? = null
+}
+
+/** The plugins' voice tags in typed chats (iOS: the same runtime as spoken questions; Android: PluginVoiceCommands). */
+interface SharedChatPlugins {
+    /** The plugins on in Plugins that the selected glasses support. */
+    fun offered(): Set<com.fersaiyan.cyanbridge.shared.plugins.PluginVoiceRoute>
+
+    /** Runs a plugin tag's command and returns what happened, worded for the user; null for a route that is not a plugin's. */
+    suspend fun run(
+        route: com.fersaiyan.cyanbridge.shared.assistant.SpokenRoute,
+        command: com.fersaiyan.cyanbridge.shared.assistant.PluginCommand?,
+    ): String?
 }
 
 /** A model offered by the chat's "Change model" pickers. */
