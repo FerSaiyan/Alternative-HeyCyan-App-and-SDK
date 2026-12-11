@@ -377,6 +377,7 @@ class LiveSessionEngine(
     private var visualHoldTimeoutJob: Job? = null
     private var openingJob: Job? = null
     private var stillJob: Job? = null
+    private var endPhotoJob: Job? = null
     private var intervalJob: Job? = null
     private var turnSenderJob: Job? = null
     private var playbackWatchJob: Job? = null
@@ -613,7 +614,7 @@ class LiveSessionEngine(
                     when {
                         source == null -> "Glasses vision: no camera source"
                         settings.vision.mode == LiveVisionMode.EVERY_TURN -> "Glasses vision: a fresh photo each time you speak"
-                        settings.vision.mode == LiveVisionMode.WHILE_ANSWERING -> "Glasses vision: a fresh photo while Gemini answers"
+                        settings.vision.mode == LiveVisionMode.AFTER_SPEECH -> "Glasses vision: a fresh photo when you stop speaking"
                         else -> "Glasses vision: photo button only"
                     },
                 )
@@ -1478,7 +1479,9 @@ class LiveSessionEngine(
     private fun onUserSpeechActivity(speaking: Boolean) {
         _ui.update { it.copy(userSpeaking = speaking) }
         val changedToSpeaking = speaking && !visionUserSpeaking
+        val changedToSilent = !speaking && visionUserSpeaking
         visionUserSpeaking = speaking
+        if (settings.vision.mode == LiveVisionMode.AFTER_SPEECH) onSpeechEdgeForEndPhoto(changedToSpeaking, changedToSilent)
         if (!speaking) return
         // The local detector only cancels the inactivity timer; it never ends a Gemini turn.
         cancelIdle("microphone activity")
@@ -1523,7 +1526,6 @@ class LiveSessionEngine(
             speechActive = false
             detector.reset()
             if (wasUserSpeaking) onUserSpeechActivity(false)
-            if (settings.vision.mode == LiveVisionMode.WHILE_ANSWERING) maybeCaptureWhileAnswering()
         }
         audio.play(pcm)
         val durationMs = LivePcm.durationMs(pcm.size, LiveProtocol.OUTPUT_SAMPLE_RATE_HZ)
@@ -1705,13 +1707,16 @@ class LiveSessionEngine(
         }
     }
 
-    /** EVERY_TURN: a fresh still when the wearer starts speaking (GeminiLiveVisionController.maybeCaptureAutomaticStill). */
-    private fun maybeCaptureAutomaticStill() {
-        val source = images ?: return
+    /**
+     * EVERY_TURN: a fresh still when the wearer starts speaking; AFTER_SPEECH: when they stop
+     * (GeminiLiveVisionController.maybeCaptureAutomaticStill). False when no capture started.
+     */
+    private fun maybeCaptureAutomaticStill(): Boolean {
+        val source = images ?: return false
         val now = clock()
-        if (!automaticImageAllowed(now)) return
-        if (!LiveVisionPolicy.shouldCaptureAutomaticStill(now, lastAutomaticStillMs, captureInProgress, LiveVisionPolicy.speechRefreshIntervalMs(settings.vision.mode))) return
-        if (captureLock.isLocked) return // A photo is being taken; it covers this turn.
+        if (!automaticImageAllowed(now)) return false
+        if (!LiveVisionPolicy.shouldCaptureAutomaticStill(now, lastAutomaticStillMs, captureInProgress, LiveVisionPolicy.speechRefreshIntervalMs(settings.vision.mode))) return false
+        if (captureLock.isLocked) return false // A photo is being taken; it covers this turn.
         // The shutter sounds when the capture is issued: start the cooldown on the attempt, and
         // claim the capture now so a second speech start cannot launch another one.
         lastAutomaticStillMs = now
@@ -1719,8 +1724,9 @@ class LiveSessionEngine(
         deferAudioForVisualContext()
         stillJob = scope.launch {
             try {
-                setVision("Glasses vision: capturing a fresh still while you speak")
-                val photo = captureForSession(source, "speech")
+                val afterSpeech = settings.vision.mode == LiveVisionMode.AFTER_SPEECH
+                setVision(if (afterSpeech) "Glasses vision: capturing the turn's photo" else "Glasses vision: capturing a fresh still while you speak")
+                val photo = captureForSession(source, if (afterSpeech) "turn" else "speech")
                 if (active && photo != null) {
                     setVision(if (sendStill(photo)) "Glasses vision: fresh still queued" else "Glasses vision: image was not queued")
                 } else if (active) {
@@ -1730,28 +1736,32 @@ class LiveSessionEngine(
                 if (active) releaseAudioAfterVisualContext() else clearDelayedAudio()
             }
         }
+        return true
     }
 
     /**
-     * WHILE_ANSWERING: a fresh photo while Gemini answers, for the next question. The image source pauses the glasses'
-     * microphone around it; a realtime frame does not interrupt the answer being spoken.
+     * AFTER_SPEECH (Android GeminiLiveVisionController.onSpeechActivity, photoAtSpeechEnd): the turn is held from the end
+     * of speech and its photo taken [LiveVisionPolicy.SPEECH_END_PHOTO_DEBOUNCE_MS] later; speech that resumes first
+     * cancels the photo and lets the held audio go. The image source closes the glasses' microphone around the photo,
+     * after the question, and the held turn reaches Gemini with the photo before it.
      */
-    private fun maybeCaptureWhileAnswering() {
-        val source = images ?: return
+    private fun onSpeechEdgeForEndPhoto(changedToSpeaking: Boolean, changedToSilent: Boolean) {
+        if (changedToSpeaking || (changedToSilent && modelSpeaking)) {
+            endPhotoJob?.cancel()
+            endPhotoJob = null
+            if (!captureInProgress) releaseAudioAfterVisualContext()
+            return
+        }
+        if (!changedToSilent || images == null || captureInProgress) return
         val now = clock()
-        if (!automaticImageAllowed(now)) return
-        if (!LiveVisionPolicy.shouldCaptureAutomaticStill(now, lastAutomaticStillMs, captureInProgress, refreshIntervalMs = 0L)) return
-        if (captureLock.isLocked) return
-        lastAutomaticStillMs = now
-        captureInProgress = true
-        stillJob = scope.launch {
-            setVision("Glasses vision: a fresh photo while Gemini answers")
-            val photo = captureForSession(source, "answer")
-            if (active && photo != null) {
-                setVision(if (sendVideoFrame(photo)) "Glasses vision: fresh photo queued for your next question" else "Glasses vision: image was not queued")
-            } else if (active) {
-                setVision("Glasses vision: photo unavailable")
-            }
+        if (!automaticImageAllowed(now) || captureLock.isLocked) return
+        deferAudioForVisualContext()
+        endPhotoJob?.cancel()
+        endPhotoJob = scope.launch {
+            delay(LiveVisionPolicy.SPEECH_END_PHOTO_DEBOUNCE_MS)
+            endPhotoJob = null
+            PlatformLogger.i(TAG, "Speech ended ${LiveVisionPolicy.SPEECH_END_PHOTO_DEBOUNCE_MS} ms ago; taking the turn's photo (glasses microphone)")
+            if (!maybeCaptureAutomaticStill()) releaseAudioAfterVisualContext()
         }
     }
 
@@ -1957,12 +1967,12 @@ class LiveSessionEngine(
         )
         listOf(
             tokenJob, reconnectJob, renewJob, windowRotationJob, renewalPrefetchJob, sessionResumptionJob, meteredLimitJob,
-            maxDurationJob, idleJob, visualHoldTimeoutJob, openingJob, stillJob, intervalJob, turnSenderJob, playbackWatchJob,
-            pendingEndTimeout, cueJob, levelsJob,
+            maxDurationJob, idleJob, visualHoldTimeoutJob, openingJob, stillJob, endPhotoJob, intervalJob, turnSenderJob,
+            playbackWatchJob, pendingEndTimeout, cueJob, levelsJob,
         ).forEach { it?.cancel() }
         tokenJob = null; reconnectJob = null; renewJob = null; windowRotationJob = null; renewalPrefetchJob = null
         sessionResumptionJob = null; meteredLimitJob = null; maxDurationJob = null; idleJob = null; visualHoldTimeoutJob = null
-        openingJob = null; stillJob = null; intervalJob = null; turnSenderJob = null; playbackWatchJob = null
+        openingJob = null; stillJob = null; endPhotoJob = null; intervalJob = null; turnSenderJob = null; playbackWatchJob = null
         pendingEndTimeout = null; cueJob = null; levelsJob = null
         pendingEndAction = null
         prefetchedRenewal = null

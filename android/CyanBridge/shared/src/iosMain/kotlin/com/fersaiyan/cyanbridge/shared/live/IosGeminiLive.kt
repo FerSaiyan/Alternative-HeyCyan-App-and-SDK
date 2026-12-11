@@ -187,14 +187,15 @@ object IosGeminiLive {
         )
         beginBackgroundTask()
         // Screen off: iOS refuses to start the phone's microphone, so Live hears the glasses' own stream over Bluetooth.
-        // The glasses refuse their camera while it is open: photos are taken while Gemini answers, with the stream
-        // paused (WHILE_ANSWERING); the wake word's photo, when there is one, opens the session.
+        // The glasses cannot stream it and send a photo at once: each turn's photo is taken when the user stops speaking,
+        // with the stream closed and the turn held until it is in (AFTER_SPEECH, as Android); the wake word's photo,
+        // when there is one, opens the session.
         val glassesMic = IosBackgroundExecution.isInBackground && IosGlassesVoiceStream.isAvailable
         val glassesAudio = if (glassesMic) IosLiveGlassesAudio() else null
         camera = imageProvider?.let { LiveGlassesPhotoSource(it) }
         liveStill = stillProvider
         val chosen = if (glassesMic && current.vision.mode != LiveVisionMode.OFF) {
-            current.copy(vision = current.vision.copy(mode = LiveVisionMode.WHILE_ANSWERING))
+            current.copy(vision = current.vision.copy(mode = LiveVisionMode.AFTER_SPEECH))
         } else {
             current
         }

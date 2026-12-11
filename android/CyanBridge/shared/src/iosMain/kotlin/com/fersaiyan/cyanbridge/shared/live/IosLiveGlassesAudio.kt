@@ -14,18 +14,14 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.get
 import kotlinx.cinterop.set
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import platform.AVFAudio.AVAudioEngine
 import platform.AVFAudio.AVAudioFormat
@@ -139,36 +135,24 @@ internal class IosLiveGlassesAudio : LiveAudioPort {
     }
 
     /**
-     * Runs [capture] (a glasses photo) with the microphone stream closed until the shutter, then opens it again while
-     * the photo crosses Bluetooth (about 10 s for a full photo: waiting for it cut the next question, 2026-12-10).
-     * What is said in the ~3 s before the shutter is lost: Live takes these photos while Gemini answers
-     * ([LiveVisionMode.WHILE_ANSWERING]), when the half-duplex microphone is muted anyway.
+     * Runs [capture] (a glasses photo) with the microphone stream closed, and opens it again once the photo is in. The
+     * glasses cannot stream the microphone and send a photo at once: a thumbnail stalled after the stream reopened at
+     * the shutter (2026-12-11 17:02, 9 of 14 packets in 17 s) and an AI photo never arrived. Live takes these photos
+     * after the user stops speaking ([LiveVisionMode.AFTER_SPEECH], as Android), so the ~5 s closed lose no question.
      */
     suspend fun <T> withMicrophonePaused(reason: String, capture: suspend () -> T): T {
         val sink = micSink ?: return capture()
         micPaused = true
         withContext(Dispatchers.Main) { IosGlassesVoiceStream.closeContinuous() }
         val pausedAt = platformElapsedRealtimeMillis()
-        PlatformLogger.i(TAG, "Live $reason photo: glasses microphone paused until the shutter (the glasses refuse the camera while it streams)")
-        var reopened = false
+        PlatformLogger.i(TAG, "Live $reason photo: glasses microphone closed until the photo is in (the glasses cannot stream both)")
+        var captured = false
         try {
-            return coroutineScope {
-                // Listening before the photo is asked for, so its shutter is not missed.
-                val shutter = async(start = CoroutineStart.UNDISPATCHED) { IosGlassesVoiceStream.awaitShutter() }
-                val photo = async { capture() }
-                val atShutter = select {
-                    shutter.onAwait { true }
-                    photo.onAwait { false }
-                }
-                shutter.cancel()
-                withContext(NonCancellable + Dispatchers.Main) {
-                    reopenMicrophone(sink, reason, pausedAt, if (atShutter) "at the shutter" else "after the capture")
-                }
-                reopened = true
-                photo.await()
-            }
+            return capture().also { captured = true }
         } finally {
-            if (!reopened) withContext(NonCancellable + Dispatchers.Main) { reopenMicrophone(sink, reason, pausedAt, "after a failed capture") }
+            withContext(NonCancellable + Dispatchers.Main) {
+                reopenMicrophone(sink, reason, pausedAt, if (captured) "after the photo" else "after a failed capture")
+            }
         }
     }
 

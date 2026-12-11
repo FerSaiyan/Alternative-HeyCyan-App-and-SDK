@@ -207,12 +207,13 @@ enum class LiveVisionMode {
     INTERVAL,
 
     /**
-     * iOS with the screen off: the microphone is the glasses' own stream, and the glasses refuse their camera while it
-     * is open. A photo at the start of speech would cut the question, so the photo is taken when Gemini starts to
-     * answer (half duplex: the microphone is muted then anyway) and goes in as a realtime frame for the next question.
+     * HeyCyan on its own Bluetooth microphone (iOS with the screen off), as Android's GeminiLiveVisionController
+     * (photoAtSpeechEnd): the glasses cannot stream the microphone and send a photo at once, so the turn's photo is
+     * taken once the user stops speaking ([LiveVisionPolicy.SPEECH_END_PHOTO_DEBOUNCE_MS] later; speech that resumes
+     * first cancels it). The turn is held from the end of speech until the photo is in, so Gemini answers with it.
      * The session's opening image is the wake word's photo when there is one.
      */
-    WHILE_ANSWERING,
+    AFTER_SPEECH,
 }
 
 data class LiveVisionSettings(
@@ -264,7 +265,11 @@ object LiveVisionPolicy {
     }
 
     /** The refresh interval for a speech-start still: 0 (every turn) or none. */
-    fun speechRefreshIntervalMs(mode: LiveVisionMode): Long? = if (mode == LiveVisionMode.EVERY_TURN) 0L else null
+    fun speechRefreshIntervalMs(mode: LiveVisionMode): Long? =
+        if (mode == LiveVisionMode.EVERY_TURN || mode == LiveVisionMode.AFTER_SPEECH) 0L else null
+
+    /** [LiveVisionMode.AFTER_SPEECH]: silence after speech before the turn's photo (Android END_PHOTO_DEBOUNCE_MS). */
+    const val SPEECH_END_PHOTO_DEBOUNCE_MS = 400L
 }
 
 /**

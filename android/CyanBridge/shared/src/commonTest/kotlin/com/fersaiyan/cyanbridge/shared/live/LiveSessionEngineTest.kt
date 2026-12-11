@@ -721,10 +721,10 @@ class LiveSessionEngineTest {
     }
 
     @Test
-    fun whileAnsweringModeTakesThePhotoWhenGeminiStartsSpeakingNotWhenTheUserDoes() = runTest {
+    fun afterSpeechModeTakesThePhotoWhenTheUserStopsAndHoldsTheTurnForIt() = runTest {
         var captures = 0
         val live = engine(
-            settings = LiveEngineSettings(vision = LiveVisionSettings(LiveVisionMode.WHILE_ANSWERING), idleTimeoutFromSetup = false),
+            settings = LiveEngineSettings(vision = LiveVisionSettings(LiveVisionMode.AFTER_SPEECH), idleTimeoutFromSetup = false),
             images = LiveImageSource {
                 captures++
                 delay(4_000L)
@@ -736,19 +736,53 @@ class LiveSessionEngineTest {
         openAndSetUp()
         assertEquals(0, captures, "no opening photo: the wake word's photo opens the session when there is one")
         speakLoud(4)
-        speak(20)
         assertEquals(0, captures, "speech is not cut for a photo")
-        assertEquals(24, sockets.socket.audioFrames(), "the turn is not held for a photo")
-        sockets.listener.onMessage(modelAudio)
+        // 15 quiet packets end the local speech window: the rest of the turn's tail is held.
+        speak(20)
+        val sentBeforePhoto = sockets.socket.audioFrames()
+        assertTrue(sentBeforePhoto in 4 until 24, "the tail after the end of speech is held ($sentBeforePhoto sent)")
+        advanceTimeBy(LiveVisionPolicy.SPEECH_END_PHOTO_DEBOUNCE_MS - 50)
         runCurrent()
-        assertEquals(1, captures)
-        sockets.listener.onMessage(modelAudio)
+        assertEquals(0, captures, "a short pause is not the end of the question")
+        advanceTimeBy(100L)
         runCurrent()
-        assertEquals(1, captures, "one photo per answer")
-        advanceTimeBy(4_100L)
+        assertEquals(1, captures, "the photo once the user stopped speaking")
+        advanceTimeBy(4_000L)
         runCurrent()
-        assertEquals(1, sockets.socket.videoFrames(), "a realtime frame: it does not interrupt the answer")
-        assertTrue(sockets.socket.stillNotes().isEmpty())
+        assertEquals(1, sockets.socket.videoFrames())
+        assertEquals(sentBeforePhoto, sockets.socket.audioFrames(), "the turn waits for Gemini to take the photo in")
+        advanceTimeBy(LiveSessionPolicy.IMAGE_INGEST_WAIT_MS)
+        runCurrent()
+        assertEquals(24, sockets.socket.audioFrames())
+        val photoIndex = sockets.socket.index(::isVideo)
+        assertEquals(24 - sentBeforePhoto, sockets.socket.frames().drop(photoIndex + 1).count(::isAudio), "the photo goes before the turn ends")
+    }
+
+    @Test
+    fun afterSpeechModeSkipsThePhotoWhenSpeechResumesAndLetsTheHeldAudioGo() = runTest {
+        var captures = 0
+        val live = engine(
+            settings = LiveEngineSettings(vision = LiveVisionSettings(LiveVisionMode.AFTER_SPEECH), idleTimeoutFromSetup = false),
+            images = LiveImageSource {
+                captures++
+                byteArrayOf(9)
+            },
+        )
+        live.start(LiveStartRequest("en", "Describe"))
+        runCurrent()
+        openAndSetUp()
+        speakLoud(4)
+        speak(20)
+        assertTrue(sockets.socket.audioFrames() < 24)
+        advanceTimeBy(200L)
+        runCurrent()
+        speakLoud(4)
+        assertEquals(0, captures, "the user went on speaking")
+        assertEquals(28, sockets.socket.audioFrames(), "the held pause went to Gemini with the speech after it")
+        speak(20)
+        advanceTimeBy(LiveVisionPolicy.SPEECH_END_PHOTO_DEBOUNCE_MS + 50)
+        runCurrent()
+        assertEquals(1, captures, "the photo at the real end of the question")
     }
 
     @Test

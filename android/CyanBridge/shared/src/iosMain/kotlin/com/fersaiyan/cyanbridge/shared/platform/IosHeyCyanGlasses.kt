@@ -355,7 +355,6 @@ internal class IosHeyCyanGlasses(
                     IosQuestionLatency.step("glasses took the photo (notify 0x2)")
                     photoTakenWaiter?.complete(Unit)
                     IosQuestionPhotoPrefetch.onPhotoTaken()
-                    IosGlassesVoiceStream.onShutter()
                 }
             }
 
