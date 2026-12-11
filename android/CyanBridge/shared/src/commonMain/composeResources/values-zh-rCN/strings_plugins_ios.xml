@@ -147,4 +147,7 @@
     <string name="walking_aid_object_chair">椅子</string>
     <string name="walking_aid_object_unknown">物体</string>
     <string name="compose_back">返回</string>
+    <string name="plugin_languages_other">其他语言</string>
+    <string name="plugin_languages_open">已展开</string>
+    <string name="plugin_languages_closed">已收起</string>
 </resources>

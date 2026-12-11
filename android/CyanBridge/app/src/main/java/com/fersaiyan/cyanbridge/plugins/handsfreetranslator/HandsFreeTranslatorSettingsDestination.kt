@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.fersaiyan.cyanbridge.R
 import com.fersaiyan.cyanbridge.plugins.settings.PluginCustomInstructionsCard
 import com.fersaiyan.cyanbridge.plugins.settings.PluginFieldLabel
-import com.fersaiyan.cyanbridge.plugins.settings.PluginLanguageChips
+import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.PluginLanguagePicker
 import com.fersaiyan.cyanbridge.plugins.settings.PluginHistoryCard
 import com.fersaiyan.cyanbridge.plugins.settings.PluginSettingsCard
 import com.fersaiyan.cyanbridge.plugins.settings.PluginSettingsScaffold
@@ -113,14 +113,14 @@ internal fun HandsFreeTranslatorSettingsScreen(
                 Spacer(modifier = Modifier.height(12.dp))
                 PluginFieldLabel(stringResource(R.string.compose_source_language))
                 Spacer(modifier = Modifier.height(8.dp))
-                PluginLanguageChips(state.sourceLanguage, viewModel::onSourceLanguageSelected)
+                PluginLanguagePicker(state.sourceLanguage, viewModel::onSourceLanguageSelected)
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
             PluginFieldLabel(stringResource(R.string.compose_target_language))
             Spacer(modifier = Modifier.height(8.dp))
-            PluginLanguageChips(state.targetLanguage, viewModel::onTargetLanguageSelected)
+            PluginLanguagePicker(state.targetLanguage, viewModel::onTargetLanguageSelected)
         }
 
         // Section: Voices (the wearer's own phrases; two-way conversation)

@@ -147,4 +147,7 @@
     <string name="walking_aid_object_chair">의자</string>
     <string name="walking_aid_object_unknown">물체</string>
     <string name="compose_back">뒤로</string>
+    <string name="plugin_languages_other">다른 언어</string>
+    <string name="plugin_languages_open">펼침</string>
+    <string name="plugin_languages_closed">접힘</string>
 </resources>

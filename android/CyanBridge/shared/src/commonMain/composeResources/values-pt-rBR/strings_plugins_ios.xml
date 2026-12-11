@@ -147,4 +147,7 @@
     <string name="walking_aid_object_chair">cadeira</string>
     <string name="walking_aid_object_unknown">objeto</string>
     <string name="compose_back">Voltar</string>
+    <string name="plugin_languages_other">Outros idiomas</string>
+    <string name="plugin_languages_open">Expandido</string>
+    <string name="plugin_languages_closed">Recolhido</string>
 </resources>

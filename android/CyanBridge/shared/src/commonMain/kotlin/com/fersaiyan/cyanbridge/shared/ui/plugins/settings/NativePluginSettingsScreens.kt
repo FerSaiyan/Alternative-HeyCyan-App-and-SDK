@@ -1,8 +1,5 @@
 package com.fersaiyan.cyanbridge.shared.ui.plugins.settings
 
-import com.fersaiyan.cyanbridge.shared.plugins.PluginLanguages
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -58,15 +55,6 @@ private fun PluginNote(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-@Composable
-@OptIn(ExperimentalLayoutApi::class)
-private fun LanguageChips(selected: String, onSelected: (String) -> Unit) {
-    FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        PluginLanguages.choices(selected).forEach { lang ->
-            PluginFilterChip(selected = selected == lang, onClick = { onSelected(lang) }, label = PluginLanguages.name(lang))
-        }
-    }
-}
 
 @Composable
 fun LiveCaptionRelaySettingsScreen(
@@ -94,14 +82,14 @@ fun LiveCaptionRelaySettingsScreen(
         PluginSettingsCard {
             PluginFieldLabel(stringResource(Res.string.compose_source_language))
             Spacer(modifier = Modifier.height(8.dp))
-            LanguageChips(state.sourceLanguage, viewModel::onSourceLanguageSelected)
+            PluginLanguagePicker(state.sourceLanguage, viewModel::onSourceLanguageSelected)
             Spacer(modifier = Modifier.height(12.dp))
             PluginSwitchRow(stringResource(Res.string.compose_enable_translation), state.translationEnabled, viewModel::onTranslationEnabledChange)
             if (state.translationEnabled) {
                 Spacer(modifier = Modifier.height(8.dp))
                 PluginFieldLabel(stringResource(Res.string.compose_target_language))
                 Spacer(modifier = Modifier.height(8.dp))
-                LanguageChips(state.targetLanguage, viewModel::onTargetLanguageSelected)
+                PluginLanguagePicker(state.targetLanguage, viewModel::onTargetLanguageSelected)
             }
         }
 
@@ -165,12 +153,12 @@ fun HandsFreeTranslatorSettingsScreen(
                 Spacer(modifier = Modifier.height(12.dp))
                 PluginFieldLabel(stringResource(Res.string.compose_source_language))
                 Spacer(modifier = Modifier.height(8.dp))
-                LanguageChips(state.sourceLanguage, viewModel::onSourceLanguageSelected)
+                PluginLanguagePicker(state.sourceLanguage, viewModel::onSourceLanguageSelected)
             }
             Spacer(modifier = Modifier.height(12.dp))
             PluginFieldLabel(stringResource(Res.string.compose_target_language))
             Spacer(modifier = Modifier.height(8.dp))
-            LanguageChips(state.targetLanguage, viewModel::onTargetLanguageSelected)
+            PluginLanguagePicker(state.targetLanguage, viewModel::onTargetLanguageSelected)
         }
 
         PluginVoicesCard(

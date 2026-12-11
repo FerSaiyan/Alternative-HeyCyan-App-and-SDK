@@ -147,4 +147,7 @@
     <string name="walking_aid_object_chair">стул</string>
     <string name="walking_aid_object_unknown">объект</string>
     <string name="compose_back">Назад</string>
+    <string name="plugin_languages_other">Другие языки</string>
+    <string name="plugin_languages_open">Развёрнуто</string>
+    <string name="plugin_languages_closed">Свёрнуто</string>
 </resources>

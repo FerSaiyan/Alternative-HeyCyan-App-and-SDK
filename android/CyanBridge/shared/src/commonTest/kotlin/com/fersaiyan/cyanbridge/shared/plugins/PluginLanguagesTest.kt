@@ -15,7 +15,12 @@ class PluginLanguagesTest {
     }
 
     @Test fun anOlderChoiceOutsideParakeetStaysVisible() {
-        assertEquals("ja", PluginLanguages.choices("ja").first())
-        assertTrue("pt" in PluginLanguages.choices("pt") && PluginLanguages.choices("pt").size == 25)
+        assertEquals("ja", PluginLanguages.mainChoices("ja").last())
+        assertEquals(PluginLanguages.MAIN, PluginLanguages.mainChoices("nl"))
+    }
+
+    @Test fun mainAndOthersCoverParakeetOnce() {
+        assertEquals(PluginLanguages.OPTIONS.toSet(), (PluginLanguages.MAIN + PluginLanguages.OTHERS).toSet())
+        assertTrue(PluginLanguages.MAIN.none { it in PluginLanguages.OTHERS })
     }
 }

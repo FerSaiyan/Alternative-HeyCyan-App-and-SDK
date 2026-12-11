@@ -34,10 +34,20 @@ object PluginLanguages {
         "zh" to "中文", "ja" to "日本語", "ko" to "한국어",
     )
 
+    /** The app's own languages that Parakeet also hears: the chips shown first. */
+    val MAIN = listOf("en", "pt", "es", "fr", "de", "it", "ru")
+
+    /** The rest, under "Other languages". */
+    val OTHERS = OPTIONS - MAIN.toSet()
+
     fun name(language: String): String = NAMES[language] ?: language.uppercase()
 
-    /** The chips: [OPTIONS], plus a saved choice outside them (an older build's zh/ja/ko) so it stays visible. */
-    fun choices(selected: String): List<String> = if (selected.isBlank() || selected in OPTIONS) OPTIONS else listOf(selected) + OPTIONS
+    /** The chip label: the language code ("PT"); screen readers get [name]. */
+    fun short(language: String): String = language.uppercase()
+
+    /** [MAIN], plus a saved choice outside every list (an older build's zh/ja/ko) so it stays visible. */
+    fun mainChoices(selected: String): List<String> =
+        if (selected.isBlank() || selected in OPTIONS) MAIN else MAIN + selected
 
     /**
      * "Your language" (the translator's and the captions' target): the saved choice, else the app's language — the

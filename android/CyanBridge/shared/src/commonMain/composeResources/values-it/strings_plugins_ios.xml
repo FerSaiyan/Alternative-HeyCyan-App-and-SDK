@@ -147,4 +147,7 @@
     <string name="walking_aid_object_chair">sedia</string>
     <string name="walking_aid_object_unknown">oggetto</string>
     <string name="compose_back">Indietro</string>
+    <string name="plugin_languages_other">Altre lingue</string>
+    <string name="plugin_languages_open">Espanso</string>
+    <string name="plugin_languages_closed">Compresso</string>
 </resources>
