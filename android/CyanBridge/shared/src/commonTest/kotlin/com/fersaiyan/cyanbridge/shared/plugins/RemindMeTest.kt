@@ -58,6 +58,21 @@ class RemindMeTest {
     }
 
     @Test
+    fun tomorrowInTheSmallHoursIsTheComingMorning() {
+        val night = 20_430L * UtcClock.DAY + 1 * UtcClock.HOUR + 37 * UtcClock.MINUTE
+        val small = UtcClock(night)
+        assertEquals(RemindMeWhen.When.At(small.atLocal(night, 0, 6, 0), dayGiven = true), RemindMeWhen.find("tomorrow 6 AM", small).`when`)
+        // Already past tonight: the next day.
+        assertEquals(RemindMeWhen.When.At(small.atLocal(night, 1, 1, 0), dayGiven = true), RemindMeWhen.find("tomorrow 1 AM", small).`when`)
+        // From 05:00 on, the next calendar day.
+        val five = 20_430L * UtcClock.DAY + 5 * UtcClock.HOUR
+        assertEquals(
+            RemindMeWhen.When.At(small.atLocal(five, 1, 6, 0), dayGiven = true),
+            RemindMeWhen.find("tomorrow 6 AM", UtcClock(five)).`when`,
+        )
+    }
+
+    @Test
     fun todosAndOtherLanguages() {
         val todo = RemindMeSpoken.parse("Remind me to buy bread", clock)
         assertEquals(RemindMeSpoken.Kind.TODO, todo.kind)

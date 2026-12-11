@@ -33,8 +33,15 @@ interface RemindMeClock {
     fun atLocal(ms: Long, plusDays: Int, hour: Int, minute: Int): Long
 }
 
-/** The time words of a `[remind]` payload (Android: RemindMeWhen, port of the bench's remind_parse.py grammar). */
+/**
+ * The time words of a `[remind]` payload (Android: RemindMeWhen, port of the bench's remind_parse.py grammar).
+ * "Tomorrow" in the small hours (before [SMALL_HOURS_END] o'clock) means the coming morning: at 01:37, "tomorrow 6 AM"
+ * is 06:00 today. It stays the next calendar day when that time has passed and for any "tomorrow" said from 05:00 on.
+ */
 object RemindMeWhen {
+    /** Before this hour, "tomorrow <time>" still ahead today means today (the night has not ended for the speaker). */
+    const val SMALL_HOURS_END = 5
+
     sealed interface When {
         /** A moment ([atMs]); [dayGiven] is false for a bare clock (next occurrence). */
         data class At(val atMs: Long, val dayGiven: Boolean) : When
@@ -90,7 +97,8 @@ object RemindMeWhen {
         return when (day) {
             null -> if (base > nowMs) base else clock.atLocal(nowMs, 1, h, mi)
             "today", "tonight" -> base
-            "tomorrow" -> clock.atLocal(nowMs, 1, h, mi)
+            "tomorrow" ->
+                if (nowMs < clock.atLocal(nowMs, 0, SMALL_HOURS_END, 0) && base > nowMs) base else clock.atLocal(nowMs, 1, h, mi)
             else -> {
                 val target = DAYS.indexOf(day) + 1
                 var ahead = ((target - clock.dayOfWeek(nowMs)) + 7) % 7

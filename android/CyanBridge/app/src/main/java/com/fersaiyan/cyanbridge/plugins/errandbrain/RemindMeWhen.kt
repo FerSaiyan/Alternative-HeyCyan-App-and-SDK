@@ -13,8 +13,14 @@ import java.time.temporal.ChronoUnit
  *   DAY      := today | tonight | tomorrow | monday .. sunday
  *   CLOCK    := H:MM | HH:MM | H[:MM] am|pm|a.m.|p.m.   (a bare "7" is not a time)
  * A clock without a day is its next occurrence; a weekday is the next such day (today only if still ahead).
+ * "Tomorrow" in the small hours (before [SMALL_HOURS_END] o'clock) means the coming morning: at 01:37, "tomorrow 6 AM"
+ * is 06:00 today, because the speaker has not slept yet. It stays the next calendar day when that time has passed
+ * ("tomorrow 1 AM" at 03:00) and for any "tomorrow" said from 05:00 on. Keep in sync with shared RemindMeWhen.
  */
 internal object RemindMeWhen {
+    /** Before this hour, "tomorrow <time>" still ahead today means today (the night has not ended for the speaker). */
+    const val SMALL_HOURS_END = 5
+
     sealed interface When {
         /** A moment ([atMs]); [dayGiven] is false for a bare clock (next occurrence). */
         data class At(val atMs: Long, val dayGiven: Boolean) : When
@@ -69,7 +75,7 @@ internal object RemindMeWhen {
         return when (day) {
             null -> if (base.isAfter(now)) base else base.plusDays(1)
             "today", "tonight" -> base
-            "tomorrow" -> base.plusDays(1)
+            "tomorrow" -> if (now.hour < SMALL_HOURS_END && base.isAfter(now)) base else base.plusDays(1)
             else -> {
                 val target = DayOfWeek.valueOf(day.uppercase())
                 var ahead = ((target.value - now.dayOfWeek.value) + 7) % 7

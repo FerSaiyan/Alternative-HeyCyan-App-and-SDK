@@ -70,4 +70,17 @@ class RemindMeSpokenTest {
         assertEquals(RemindMeSpoken.Parsed(RemindMeSpoken.Kind.TODO, null, "Pay the bill"), RemindMeSpoken.parse("Pay the bill today", now))
         assertEquals(RemindMeSpoken.Kind.TODO, RemindMeSpoken.parse("Buy 7 apples", now).kind)
     }
+
+    @Test fun `tomorrow said in the small hours means the coming morning`() {
+        val night = ZonedDateTime.of(2026, 12, 4, 1, 37, 0, 0, now.zone)
+        // 01:37: "tomorrow 6 AM" is this morning, so it stays a Clock alarm (under 24 h away).
+        assertEquals(at(4, 6, 0), (RemindMeWhen.find("tomorrow 6 AM", night).`when` as RemindMeWhen.When.At).atMs)
+        // A time already past tonight is still the next day.
+        assertEquals(at(5, 1, 0), (RemindMeWhen.find("tomorrow 1 AM", night).`when` as RemindMeWhen.When.At).atMs)
+        // From 05:00 on, tomorrow is the next calendar day.
+        val early = ZonedDateTime.of(2026, 12, 4, 5, 0, 0, 0, now.zone)
+        assertEquals(at(5, 6, 0), (RemindMeWhen.find("tomorrow 6 AM", early).`when` as RemindMeWhen.When.At).atMs)
+        // Today and bare times are unchanged.
+        assertEquals(at(4, 6, 0), (RemindMeWhen.find("6 AM", night).`when` as RemindMeWhen.When.At).atMs)
+    }
 }

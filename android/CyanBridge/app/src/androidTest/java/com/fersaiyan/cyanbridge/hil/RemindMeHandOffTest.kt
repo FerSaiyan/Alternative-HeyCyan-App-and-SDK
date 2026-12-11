@@ -16,10 +16,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Instant
 import java.time.ZoneId
+import java.time.ZonedDateTime
 
 /**
  * Remind Me's hand-offs on a device or emulator, with CyanBridge in the background: an alarm and a timer to the
- * Clock app (needs "Display over other apps"), a timed reminder to a calendar.
+ * Clock app (needs "Display over other apps"), a timed reminder to a calendar. The spoken alarms are parsed at a fixed
+ * "now" (01:37 today, the case that once became a reminder), so the outcome does not depend on the time of day.
  *   adb shell am instrument -w -e class com.fersaiyan.cyanbridge.hil.RemindMeHandOffTest <pkg>.test/androidx.test.runner.AndroidJUnitRunner
  */
 @RunWith(AndroidJUnit4::class)
@@ -36,7 +38,7 @@ class RemindMeHandOffTest {
         shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
         shell("input keyevent KEYCODE_HOME")
         Thread.sleep(1_500)
-        val outcome = RemindMeSpoken.run(context, "Alarm tomorrow 6 AM.")
+        val outcome = RemindMeSpoken.run(context, "Alarm tomorrow 6 AM.", smallHours())
         Log.i(TAG, "alarm outcome=$outcome")
         assertEquals(RemindMeSpoken.Outcome.AlarmSet("06:00", needsTap = false), outcome)
         // The Clock app schedules it as the system's next alarm clock.
@@ -66,7 +68,7 @@ class RemindMeHandOffTest {
         try {
             shell("input keyevent KEYCODE_HOME")
             Thread.sleep(1_500)
-            val outcome = RemindMeSpoken.run(context, "Alarm tomorrow 7 AM.")
+            val outcome = RemindMeSpoken.run(context, "Alarm tomorrow 7 AM.", smallHours())
             Log.i(TAG, "no-overlay outcome=$outcome")
             assertEquals(RemindMeSpoken.Outcome.AlarmSet("07:00", needsTap = true), outcome)
         } finally {
@@ -98,6 +100,9 @@ class RemindMeHandOffTest {
             ErrandBrainPreferences.setReminderCalendar(context, null)
         }
     }
+
+    /** 01:37 today: "tomorrow 6 AM" then means this coming morning, a Clock alarm under 24 h away. */
+    private fun smallHours(): ZonedDateTime = ZonedDateTime.now().withHour(1).withMinute(37).withSecond(0).withNano(0)
 
     /** A local calendar for a phone with no account (emulators). */
     private fun localCalendar(): Long {
