@@ -1,8 +1,9 @@
 package com.fersaiyan.cyanbridge.ai.transcription.diarization
 
+import com.fersaiyan.cyanbridge.shared.transcription.SpeakerDiarization
 import com.fersaiyan.cyanbridge.ai.transcription.AudioPcmDecoder
-import com.fersaiyan.cyanbridge.ai.transcription.diarization.SpeakerDiarization.Piece
-import com.fersaiyan.cyanbridge.ai.transcription.diarization.SpeakerDiarization.TimedWord
+import com.fersaiyan.cyanbridge.shared.transcription.SpeakerDiarization.Piece
+import com.fersaiyan.cyanbridge.shared.transcription.SpeakerDiarization.TimedWord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue

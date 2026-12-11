@@ -1,4 +1,4 @@
-package com.fersaiyan.cyanbridge.ai.transcription.diarization
+package com.fersaiyan.cyanbridge.shared.transcription
 
 import kotlin.math.ceil
 import kotlin.math.sqrt

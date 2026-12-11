@@ -1,4 +1,4 @@
-package com.fersaiyan.cyanbridge.ai.transcription.parakeet
+package com.fersaiyan.cyanbridge.shared.transcription
 
 import kotlin.math.abs
 import kotlin.math.ceil

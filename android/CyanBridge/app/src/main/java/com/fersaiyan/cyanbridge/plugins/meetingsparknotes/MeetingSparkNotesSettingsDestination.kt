@@ -244,17 +244,18 @@ private fun PluginNote(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** Which transcriber this phone uses for meetings ([MeetingTranscriber]), for the settings screen. */
+/**
+ * Which transcriber this phone uses for meetings ([MeetingTranscriber]), for the settings screen: Parakeet for its
+ * languages on Local (downloaded on first use) and, once installed, on every provider; else Gemma (Local) or the cloud.
+ */
 internal fun meetingTranscriberLabel(context: android.content.Context): String {
-    val what = if (MediaInferenceRoutingPolicy.resolve(context) == AgentProviderType.LOCAL_AGENT) {
-        val language = ImageQuestionPreferences.get(context).appLanguageTag.ifBlank { java.util.Locale.getDefault().toLanguageTag() }
-        if (ParakeetModels.supports(language)) {
+    val local = MediaInferenceRoutingPolicy.resolve(context) == AgentProviderType.LOCAL_AGENT
+    val language = ImageQuestionPreferences.get(context).appLanguageTag.ifBlank { java.util.Locale.getDefault().toLanguageTag() }
+    val what = when {
+        ParakeetModels.supports(language) && (local || ParakeetModels.isInstalled(context)) ->
             context.getString(R.string.compose_meeting_transcriber_parakeet, ParakeetModels.plan(context).encoder.name)
-        } else {
-            context.getString(R.string.compose_meeting_transcriber_gemma)
-        }
-    } else {
-        context.getString(R.string.compose_meeting_transcriber_cloud)
+        local -> context.getString(R.string.compose_meeting_transcriber_gemma)
+        else -> context.getString(R.string.compose_meeting_transcriber_cloud)
     }
     return context.getString(R.string.compose_meeting_transcriber, what)
 }

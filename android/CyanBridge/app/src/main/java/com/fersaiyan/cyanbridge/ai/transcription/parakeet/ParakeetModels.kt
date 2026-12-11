@@ -9,6 +9,7 @@ import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtNpuSupport
 import com.fersaiyan.cyanbridge.localmodels.engine.NpuArtifactDownloader
 import com.fersaiyan.cyanbridge.localmodels.engine.NpuArtifacts
 import com.fersaiyan.cyanbridge.shared.prefs.AgentPrefs.ParakeetTranscription
+import com.fersaiyan.cyanbridge.shared.transcription.ParakeetCatalog
 import com.fersaiyan.cyanbridge.shared.prefs.edit
 import com.fersaiyan.cyanbridge.shared.prefs.get
 import com.fersaiyan.cyanbridge.shared.prefs.set
@@ -35,13 +36,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 internal object ParakeetModels {
     private const val TAG = "ParakeetModels"
-    const val REVISION = "24c3b9e164f0c3ddef643962f7ffeef034cc515e"
+    const val REVISION = ParakeetCatalog.REVISION
     private const val DIR = "parakeet"
 
-    val LANGUAGES = setOf(
-        "bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt", "pl", "pt", "ro",
-        "sk", "sl", "es", "sv", "ru", "uk",
-    )
+    val LANGUAGES = ParakeetCatalog.LANGUAGES
 
     fun supports(languageTag: String?): Boolean =
         !languageTag.isNullOrBlank() && Locale.forLanguageTag(languageTag).language.lowercase(Locale.ROOT) in LANGUAGES
@@ -112,11 +110,9 @@ internal object ParakeetModels {
         "MT6989" to FileSpec(ENC, "mediatek/MT6989/parakeet_tdt_0.6b_v3_encoder_5s_w8a16_MediaTek_MT6989.tflite",
             "7a8d2fc6bdf893cb52864dfaa2581b8a5d6c1baab5875b3a3903e742825438b4", 605_310_708L),
     )
-    val CPU = FileSpec(ENC, "cpu_gpu/ANY/parakeet_tdt_0.6b_v3_encoder_5s_i8.tflite",
-        "65f05858fa24a463df6c6cc55e16f92fde67fb30c19552ac2247e9b17cc93c18", 595_323_032L)
+    val CPU = ParakeetCatalog.CPU_ENCODER.let { FileSpec(ENC, it.path, it.sha256, it.bytes) }
     /** The TDT decoder split into enc_proj / pred / joint signatures (same int8 weights as the published step decoder). */
-    val DECODER = FileSpec(NpuArtifacts.Model.PARAKEET_DECODER, "cpu_gpu/ANY/parakeet_tdt_0.6b_v3_decoder_split_i8.tflite",
-        "445fd4b041ffbb8f724d388f3ad2c5173151e0ade47f4bbe5ffc53b753103005", 18_543_384L)
+    val DECODER = ParakeetCatalog.DECODER.let { FileSpec(NpuArtifacts.Model.PARAKEET_DECODER, it.path, it.sha256, it.bytes) }
 
     class Plan(val encoder: Encoder, val encoderFile: FileSpec, val vendor: LiteRtNpuSupport.Vendor?, val soc: String)
 

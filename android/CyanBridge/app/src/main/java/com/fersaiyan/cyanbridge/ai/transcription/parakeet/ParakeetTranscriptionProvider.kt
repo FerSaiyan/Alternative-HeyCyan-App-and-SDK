@@ -1,11 +1,12 @@
 package com.fersaiyan.cyanbridge.ai.transcription.parakeet
 
+import com.fersaiyan.cyanbridge.shared.transcription.ParakeetMel
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import com.fersaiyan.cyanbridge.ai.transcription.AudioPcmDecoder
 import com.fersaiyan.cyanbridge.ai.transcription.TranscriptionProvider
-import com.fersaiyan.cyanbridge.ai.transcription.diarization.SpeakerDiarization
+import com.fersaiyan.cyanbridge.shared.transcription.SpeakerDiarization
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -98,5 +99,24 @@ class ParakeetTranscriptionProvider(
 
     companion object {
         private const val TAG = "ParakeetTranscribe"
+
+        /**
+         * The Parakeet provider for a recording on [route] (meeting notes, Media's Transcribe), or null when it is not
+         * used there. Local Agent: always (it starts the files' download on an unmetered network and falls back to the
+         * Gemma transcription). Pro / Tasker (owner decision 2026-12-11): only when Parakeet's files are already on the
+         * phone and the app language is one of its 25, so speaker labels work there too and nothing large is downloaded
+         * for a cloud user; [cloud] (the relay) is its fallback.
+         */
+        fun forRoute(
+            context: Context,
+            route: com.fersaiyan.cyanbridge.shared.settings.AgentProviderType,
+            local: () -> TranscriptionProvider,
+            cloud: () -> TranscriptionProvider,
+        ): ParakeetTranscriptionProvider? =
+            if (route == com.fersaiyan.cyanbridge.shared.settings.AgentProviderType.LOCAL_AGENT) {
+                ParakeetTranscriptionProvider(context, local())
+            } else {
+                ParakeetTranscriptionProvider(context, cloud()).takeIf { it.willUseParakeet(null) }
+            }
     }
 }

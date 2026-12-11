@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.ai.transcription.parakeet
 
+import com.fersaiyan.cyanbridge.shared.transcription.ParakeetMel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

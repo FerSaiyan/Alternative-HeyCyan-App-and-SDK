@@ -1,6 +1,6 @@
 package com.fersaiyan.cyanbridge.plugins.meetingsparknotes
 
-import com.fersaiyan.cyanbridge.ai.transcription.diarization.SpeakerDiarization.TimedWord
+import com.fersaiyan.cyanbridge.shared.transcription.SpeakerDiarization.TimedWord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

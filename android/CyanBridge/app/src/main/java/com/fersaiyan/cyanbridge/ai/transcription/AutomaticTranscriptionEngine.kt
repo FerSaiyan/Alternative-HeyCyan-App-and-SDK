@@ -17,15 +17,8 @@ data class AutomaticTranscriptionSelection(
 object AutomaticTranscriptionEngine {
     fun select(context: Context): AutomaticTranscriptionSelection {
         val route = MediaInferenceRoutingPolicy.resolve(context)
-        // Local: Parakeet-TDT v3 for its 25 languages once its files are installed (it starts their download), the
-        // Gemma transcription otherwise.
-        val parakeet = if (route == AgentProviderType.LOCAL_AGENT) {
-            ParakeetTranscriptionProvider(context, LocalMultimodalTranscriptionProvider(context))
-        } else {
-            null
-        }
-        val provider = when (route) {
-            AgentProviderType.LOCAL_AGENT -> parakeet ?: LocalMultimodalTranscriptionProvider(context)
+        val cloud: TranscriptionProvider? = when (route) {
+            AgentProviderType.LOCAL_AGENT -> null
             AgentProviderType.PRO_SUBSCRIPTION -> RelayAudioTranscriptionProvider(
                 context = context,
                 modelOverride = ProSubscriptionAiPrefs.getQuestionsModel(context),
@@ -33,6 +26,12 @@ object AutomaticTranscriptionEngine {
             )
             AgentProviderType.TASKER -> RelayAudioTranscriptionProvider(context)
         }
+        // Parakeet-TDT v3 for its 25 languages: on Local once its files are installed (it starts their download), the
+        // Gemma transcription otherwise; on Pro/Tasker only when its files are already here, the relay otherwise.
+        val parakeet = ParakeetTranscriptionProvider.forRoute(
+            context, route, local = { LocalMultimodalTranscriptionProvider(context) }, cloud = { cloud!! },
+        )
+        val provider = parakeet ?: cloud ?: LocalMultimodalTranscriptionProvider(context)
         return AutomaticTranscriptionSelection(
             route = route,
             provider = RetryingTranscriptionProvider(provider, RetryPolicy(maxAttempts = 1)),

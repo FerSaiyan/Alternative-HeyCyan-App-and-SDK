@@ -14,9 +14,10 @@ import com.fersaiyan.cyanbridge.ai.transcription.LocalMultimodalTranscriptionPro
 import com.fersaiyan.cyanbridge.ai.transcription.Mp4AudioChunker
 import com.fersaiyan.cyanbridge.ai.transcription.RelayAudioTranscriptionProvider
 import com.fersaiyan.cyanbridge.ai.transcription.TranscriptionProvider
-import com.fersaiyan.cyanbridge.ai.transcription.diarization.SpeakerDiarization
-import com.fersaiyan.cyanbridge.ai.transcription.diarization.SpeakerDiarization.Piece
-import com.fersaiyan.cyanbridge.ai.transcription.diarization.SpeakerDiarization.TimedWord
+import com.fersaiyan.cyanbridge.shared.transcription.MeetingTranscriptFormat
+import com.fersaiyan.cyanbridge.shared.transcription.SpeakerDiarization
+import com.fersaiyan.cyanbridge.shared.transcription.SpeakerDiarization.Piece
+import com.fersaiyan.cyanbridge.shared.transcription.SpeakerDiarization.TimedWord
 import com.fersaiyan.cyanbridge.ai.transcription.parakeet.ParakeetTranscriptionProvider
 import com.fersaiyan.cyanbridge.agent.ProSubscriptionAiPrefs
 import com.fersaiyan.cyanbridge.data.local.entity.CaptureSession
@@ -30,10 +31,11 @@ import java.io.File
 import java.util.Locale
 
 /**
- * A meeting recording to text, chunk by chunk, with the app's transcription route ([MediaInferenceRoutingPolicy]):
- * Local Agent = Parakeet (this phone's NPU or CPU build; 300 s chunks) for its languages, else the Gemma transcription
- * (45 s chunks); Pro/Tasker = the relay's speech-to-text model (chunks sized to its request limit), else its older
- * audio path. When the words come with times (Parakeet, the relay's model) and [labelSpeakers] is on, the speech is
+ * A meeting recording to text, chunk by chunk: Parakeet (this phone's NPU or CPU build; 300 s chunks) for its languages
+ * on every provider when it can run here (Pro/Tasker: only once its files are installed, see
+ * [ParakeetTranscriptionProvider.forRoute]); otherwise the app's transcription route ([MediaInferenceRoutingPolicy]):
+ * Local Agent = the Gemma transcription (45 s chunks), Pro/Tasker = the relay's speech-to-text model (chunks sized to
+ * its request limit), else its older audio path. When the words come with times (Parakeet, the relay's model) and [labelSpeakers] is on, the speech is
  * also split into speaker turns ([SpeakerDiarization], WeSpeaker on the CPU, clustered over the whole meeting); the
  * cluster matching the user's "Answer only my voice" enrollment is named "You".
  */
@@ -56,11 +58,6 @@ internal class MeetingTranscriber(private val context: Context) {
     ): Result = withContext(Dispatchers.IO) {
         val audio = File(session.audioPath)
         val route = MediaInferenceRoutingPolicy.resolve(context)
-        val parakeet = if (route == AgentProviderType.LOCAL_AGENT) {
-            ParakeetTranscriptionProvider(context, LocalMultimodalTranscriptionProvider(context))
-        } else {
-            null
-        }
         val relay = when (route) {
             AgentProviderType.LOCAL_AGENT -> null
             AgentProviderType.PRO_SUBSCRIPTION -> RelayAudioTranscriptionProvider(
@@ -68,13 +65,22 @@ internal class MeetingTranscriber(private val context: Context) {
             )
             AgentProviderType.TASKER -> RelayAudioTranscriptionProvider(context)
         }
-        val plainProvider: TranscriptionProvider = parakeet ?: relay ?: LocalMultimodalTranscriptionProvider(context)
+        // Parakeet on every provider when it can run here (Pro / Tasker: files already installed), so the words come
+        // with times and speakers can be labelled; the relay only when it cannot.
+        val parakeet = ParakeetTranscriptionProvider.forRoute(
+            context, route, local = { LocalMultimodalTranscriptionProvider(context) }, cloud = { relay!! },
+        )
+        // A part Parakeet could not do goes to the route's other engine directly (the relay, or Parakeet's own
+        // fallback to the Gemma transcription on Local).
+        val plainProvider: TranscriptionProvider = relay ?: parakeet ?: LocalMultimodalTranscriptionProvider(context)
+        val useParakeet = parakeet?.willUseParakeet(null) == true
         val chunkSec = when {
-            parakeet != null -> if (parakeet.willUseParakeet(null)) 300L else 45L
+            useParakeet -> 300L
+            parakeet != null -> 45L
             else -> RelayAudioTranscriptionProvider.maxChunkSeconds(audio.length(), session.durationSec)
         }
         val engine = when {
-            parakeet?.willUseParakeet(null) == true -> "Parakeet (on this phone)"
+            useParakeet -> "Parakeet (on this phone)"
             parakeet != null -> "Gemma (on this phone)"
             else -> "cloud speech-to-text"
         }
@@ -105,7 +111,7 @@ internal class MeetingTranscriber(private val context: Context) {
                     val t1 = System.nanoTime()
                     val timed: List<TimedWord>? = when {
                         parakeet != null && pcm != null -> parakeet.transcribeWords(FloatArray(pcm.size) { pcm[it] / 32768f }, null)
-                        relay != null -> runCatching { relay.transcribeWords(chunk, null) }
+                        relay != null && parakeet == null -> runCatching { relay.transcribeWords(chunk, null) }
                             .onFailure { Log.w(TAG, "Timed cloud transcription failed: ${it.message}") }.getOrNull()
                         else -> null
                     }
@@ -198,30 +204,17 @@ internal class MeetingTranscriber(private val context: Context) {
         embeddings: List<FloatArray>,
     ): Map<Int, String> {
         val order = turns.map { it.speaker }.distinct()
-        val centroids = order.associateWith { c ->
-            val acc = FloatArray(embeddings.first().size)
-            clusterOfPiece.forEachIndexed { i, l ->
-                if (l == c) for (d in acc.indices) acc[d] += embeddings[i][d] * pieces[i].seconds.toFloat()
-            }
-            unit(acc)
-        }
+        val centroids = MeetingTranscriptFormat.centroids(order, clusterOfPiece, pieces, embeddings)
         val template = if (VoiceProfile.isEnrolled(context)) {
             (runCatching { VoiceProfile.ensureTemplate(context, SpeakerModels.DEFAULT) }.getOrNull() as? TemplateResult.Ready)
-                ?.template?.vector?.let(::unit)
+                ?.template?.vector
         } else {
             null
         }
-        var you = -1
-        if (template != null && template.size == embeddings.first().size) {
-            val scores = order.associateWith { SpeakerDiarization.dot(centroids.getValue(it), template) }
-            val ranked = scores.entries.sortedByDescending { it.value }
-            val best = ranked.first()
-            val second = ranked.getOrNull(1)?.value ?: -1f
-            if (best.value >= YOU_MIN_COSINE && best.value - second >= YOU_MIN_MARGIN) you = best.key
-            Log.i(TAG, "Voice enrollment vs speakers: ${ranked.joinToString { "%.2f".format(Locale.US, it.value) }}")
+        val you = MeetingTranscriptFormat.youCluster(centroids, template) { scores ->
+            Log.i(TAG, "Voice enrollment vs speakers: ${scores.joinToString { "%.2f".format(Locale.US, it) }}")
         }
-        var n = 0
-        return order.associateWith { c -> if (c == you) "You" else "Speaker ${++n}" }
+        return MeetingTranscriptFormat.names(order, you, "You") { "Speaker $it" }
     }
 
     private fun decode16k(file: File): ShortArray {
@@ -238,33 +231,10 @@ internal class MeetingTranscriber(private val context: Context) {
             if (!MeetingSparkNotesPreferences.isEnabled(context) || !MeetingSparkNotesPreferences.isLabelSpeakers(context)) return
             if (!SpeakerModelStore.isInstalled(context, SpeakerModels.DEFAULT)) SpeakerModelDownloads.start(context, SpeakerModels.DEFAULT)
         }
-        /** Not fitted on data yet (no recordings of enrolled users): centroid vs enrollment template. */
-        private const val YOU_MIN_COSINE = 0.5f
-        private const val YOU_MIN_MARGIN = 0.1f
 
-        fun clock(seconds: Double): String {
-            val s = seconds.toLong().coerceAtLeast(0)
-            return if (s >= 3600) "%d:%02d:%02d".format(Locale.US, s / 3600, s / 60 % 60, s % 60)
-            else "%02d:%02d".format(Locale.US, s / 60, s % 60)
-        }
+        fun clock(seconds: Double): String = MeetingTranscriptFormat.clock(seconds)
 
         /** Paragraphs at pauses of 2 s or more between word starts, or every ~80 words. */
-        fun paragraphs(words: List<TimedWord>): List<Pair<Double, String>> {
-            val out = ArrayList<Pair<Double, String>>()
-            var start = 0
-            for (i in 1..words.size) {
-                val split = i == words.size || words[i].startSec - words[i - 1].startSec >= 2.0 || i - start >= 80
-                if (split) {
-                    out += words[start].startSec to words.subList(start, i).joinToString(" ") { it.text.trim() }
-                    start = i
-                }
-            }
-            return out
-        }
-
-        private fun unit(v: FloatArray): FloatArray {
-            val n = kotlin.math.sqrt(SpeakerDiarization.dot(v, v)).coerceAtLeast(1e-9f)
-            return FloatArray(v.size) { v[it] / n }
-        }
+        fun paragraphs(words: List<TimedWord>): List<Pair<Double, String>> = MeetingTranscriptFormat.paragraphs(words)
     }
 }

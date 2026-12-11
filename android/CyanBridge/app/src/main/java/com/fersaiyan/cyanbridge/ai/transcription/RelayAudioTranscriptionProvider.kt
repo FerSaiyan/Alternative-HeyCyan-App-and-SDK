@@ -3,7 +3,7 @@ package com.fersaiyan.cyanbridge.ai.transcription
 import android.content.Context
 import android.util.Log
 import com.fersaiyan.cyanbridge.ai.router.CliRelayClient
-import com.fersaiyan.cyanbridge.ai.transcription.diarization.SpeakerDiarization
+import com.fersaiyan.cyanbridge.shared.transcription.SpeakerDiarization
 import com.fersaiyan.cyanbridge.shared.ai.RelayClient
 import com.fersaiyan.cyanbridge.shared.ai.RelayTranscribeUnavailable
 import java.io.File

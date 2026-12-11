@@ -5,7 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.fersaiyan.cyanbridge.ai.transcription.AudioPcmDecoder
 import com.fersaiyan.cyanbridge.ai.transcription.TranscriptionProvider
 import com.fersaiyan.cyanbridge.ai.transcription.parakeet.ParakeetEngine
-import com.fersaiyan.cyanbridge.ai.transcription.parakeet.ParakeetMel
+import com.fersaiyan.cyanbridge.shared.transcription.ParakeetMel
 import com.fersaiyan.cyanbridge.ai.transcription.parakeet.ParakeetModels
 import com.fersaiyan.cyanbridge.ai.transcription.parakeet.ParakeetTranscriptionProvider
 import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtNpuSupport

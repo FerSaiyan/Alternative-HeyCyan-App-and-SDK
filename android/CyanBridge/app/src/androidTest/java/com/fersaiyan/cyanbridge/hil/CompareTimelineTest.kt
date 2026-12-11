@@ -784,7 +784,7 @@ class CompareTimelineTest {
     private suspend fun sttTranscribe(wav: File): Pair<String?, Long?> = when (sttMode) {
         "parakeet" -> withContext(Dispatchers.Default) {
             val P = com.fersaiyan.cyanbridge.ai.transcription.parakeet.ParakeetModels
-            val samples = com.fersaiyan.cyanbridge.ai.transcription.AudioPcmDecoder.decodeMonoFloat(wav, com.fersaiyan.cyanbridge.ai.transcription.parakeet.ParakeetMel.SAMPLE_RATE)
+            val samples = com.fersaiyan.cyanbridge.ai.transcription.AudioPcmDecoder.decodeMonoFloat(wav, com.fersaiyan.cyanbridge.shared.transcription.ParakeetMel.SAMPLE_RATE)
             val t = SystemClock.elapsedRealtime()
             // As ParakeetTranscriptionProvider: the engine is opened for the job and closed after it.
             com.fersaiyan.cyanbridge.ai.transcription.parakeet.ParakeetEngine.open(context, P.plan(context)).use { engine ->

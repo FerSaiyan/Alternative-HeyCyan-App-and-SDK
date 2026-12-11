@@ -1,8 +1,9 @@
 package com.fersaiyan.cyanbridge.ai.transcription.parakeet
 
-import com.fersaiyan.cyanbridge.ai.transcription.parakeet.ParakeetDecoding.BLANK
-import com.fersaiyan.cyanbridge.ai.transcription.parakeet.ParakeetDecoding.LOGITS
-import com.fersaiyan.cyanbridge.ai.transcription.parakeet.ParakeetDecoding.VOCAB
+import com.fersaiyan.cyanbridge.shared.transcription.ParakeetDecoding
+import com.fersaiyan.cyanbridge.shared.transcription.ParakeetDecoding.BLANK
+import com.fersaiyan.cyanbridge.shared.transcription.ParakeetDecoding.LOGITS
+import com.fersaiyan.cyanbridge.shared.transcription.ParakeetDecoding.VOCAB
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
