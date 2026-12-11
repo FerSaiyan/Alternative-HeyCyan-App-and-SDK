@@ -10,6 +10,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.media.AudioDeviceInfo
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
@@ -64,7 +65,8 @@ class MeetingCaptureService : Service() {
     private var recorder: ActiveRecording? = null
     private var startedAtMs: Long? = null
     private var outputPath: String? = null
-    private var captureSource: CaptureSource? = null
+    /** What the meeting records from; becomes [CaptureSource.PHONE_MIC] when the phone's microphone takes over. */
+    @Volatile private var captureSource: CaptureSource? = null
     private var deviceClass: String = "UNKNOWN"
     private var timerDurationSec: Long? = null
     private var autoStopJobActive: Boolean = false
@@ -208,6 +210,7 @@ class MeetingCaptureService : Service() {
                 r.start()
 
                 recorder = MediaRecorderRecording(r)
+                if (route.bluetoothActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) followHeadsetDrop(r)
                 Log.i(TAG, "MediaRecorder started source=$source path=${outputFile.absolutePath}")
                 true
             }.getOrElse { e ->
@@ -266,6 +269,7 @@ class MeetingCaptureService : Service() {
             glasses = glasses,
             phone = { PhonePcmSource(session, SAMPLE_RATE) },
             clock = android.os.SystemClock::elapsedRealtime,
+            onPhone = ::onSwitchedToPhoneMicrophone,
             log = { Log.i(TAG, it) },
             sampleRate = SAMPLE_RATE,
         )
@@ -276,6 +280,47 @@ class MeetingCaptureService : Service() {
         }
         Log.i(TAG, "Recording the glasses microphone stream path=${file.absolutePath}")
         return StreamRecording(writer, job)
+    }
+
+    /**
+     * The glasses' headset (HFP/SCO) microphone dropped and Android moved the recording to the phone's built-in
+     * microphone: the meeting's source says so. Only after the recording was seen on the Bluetooth microphone, so an
+     * early routing report before the SCO link settles is not taken for a drop.
+     */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.P)
+    private fun followHeadsetDrop(recorder: MediaRecorder) {
+        fun isHeadset(type: Int?) = type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && type == AudioDeviceInfo.TYPE_BLE_HEADSET)
+        var sawHeadset = isHeadset(recorder.routedDevice?.type)
+        recorder.addOnRoutingChangedListener({ routing ->
+            val type = routing.routedDevice?.type ?: return@addOnRoutingChangedListener
+            if (isHeadset(type)) {
+                sawHeadset = true
+            } else if (sawHeadset && type == AudioDeviceInfo.TYPE_BUILTIN_MIC) {
+                Log.i(TAG, "Glasses headset microphone dropped; the meeting continues from the phone microphone")
+                onSwitchedToPhoneMicrophone()
+            }
+        }, android.os.Handler(android.os.Looper.getMainLooper()))
+    }
+
+    /**
+     * The phone's microphone records the rest of the meeting (the glasses' stream or headset dropped): the recording's
+     * source, its notification and the screens that show it say "Phone microphone" from now on, and so does the saved
+     * recording.
+     */
+    private fun onSwitchedToPhoneMicrophone() {
+        if (recorder == null || captureSource == CaptureSource.PHONE_MIC) return
+        captureSource = CaptureSource.PHONE_MIC
+        MeetingCapturePrefs.setRecording(
+            context = applicationContext,
+            isRecording = true,
+            startAtMs = startedAtMs,
+            source = CaptureSource.PHONE_MIC,
+            audioPath = outputPath,
+            deviceClass = deviceClass,
+        )
+        notificationManager.notify(NOTIFICATION_ID, buildNotification(isRecording = true, source = CaptureSource.PHONE_MIC))
+        broadcastState(isRecording = true, source = CaptureSource.PHONE_MIC)
     }
 
     private fun onRecordingStarted(source: CaptureSource, timerSec: Long?) {
