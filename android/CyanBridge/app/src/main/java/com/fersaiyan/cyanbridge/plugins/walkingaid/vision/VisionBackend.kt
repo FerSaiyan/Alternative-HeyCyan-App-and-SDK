@@ -46,6 +46,8 @@ data class DetectedObject(
     val trackId: Long? = null,
     val motionState: HazardMotionState = HazardMotionState.NEW,
     val timeToCollisionSeconds: Float? = null,
+    /** Horizontal image velocity with the head's own turning removed (frame widths per second); 0 when untracked. */
+    val velocityXPerSecond: Float = 0f,
 )
 
 data class DetectionResult(

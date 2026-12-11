@@ -96,23 +96,24 @@ class WalkingAidYoloxLabelsTest {
     fun fixedObstaclesAheadAreNamedNotSaidToApproach() {
         // The box of a pole grows as the wearer walks towards it: "Pole ahead.", not "pole approaching".
         val pole = DetectedObject("pole", 0.8f, RectF(0.45f, 0.1f, 0.52f, 0.95f), "center", approaching = true, trackId = 1)
-        val decision = WalkingAidWarningEngine.evaluate(DetectionResult(listOf(pole)), null, "")
+        val decision = WalkingAidWarningEngine.evaluate(DetectionResult(listOf(pole)), null, "", 1_000_000, 1_000_000)
         assertTrue(decision.shouldWarn)
         assertEquals("obstacle", decision.kind)
         assertEquals("Pole ahead.", WalkingAidSceneFormatter.warning(context, decision))
 
         val stairs = DetectedObject("stairs", 0.8f, RectF(0.2f, 0.5f, 0.8f, 1f), "center", trackId = 2)
-        val stairsDecision = WalkingAidWarningEngine.evaluate(DetectionResult(listOf(stairs)), null, "", nowMs = 1_000_000)
+        val stairsDecision = WalkingAidWarningEngine.evaluate(DetectionResult(listOf(stairs)), null, "", 1_010_000, 1_010_000)
         assertEquals("Stairs ahead.", WalkingAidSceneFormatter.warning(context, stairsDecision))
 
-        // A car approaching keeps the urgent wording.
-        val car = DetectedObject("car", 0.8f, RectF(0.3f, 0.3f, 0.7f, 0.9f), "center", approaching = true, trackId = 3)
-        val carDecision = WalkingAidWarningEngine.evaluate(DetectionResult(listOf(car)), null, "", nowMs = 2_000_000)
+        // A car coming at the wearer keeps the urgent wording.
+        val car = DetectedObject("car", 0.8f, RectF(0.3f, 0.3f, 0.7f, 0.9f), "center", approaching = true, trackId = 3,
+            timeToCollisionSeconds = 2f)
+        val carDecision = WalkingAidWarningEngine.evaluate(DetectionResult(listOf(car)), null, "", 1_020_000, 1_020_000)
         assertEquals("approaching", carDecision.kind)
 
         // Street furniture that does not block the path is not a warning.
         val tree = DetectedObject("tree", 0.8f, RectF(0.3f, 0.0f, 0.7f, 0.9f), "center", trackId = 4)
-        assertFalse(WalkingAidWarningEngine.evaluate(DetectionResult(listOf(tree)), null, "", nowMs = 3_000_000).shouldWarn)
+        assertFalse(WalkingAidWarningEngine.evaluate(DetectionResult(listOf(tree)), null, "", 1_030_000, 1_030_000).shouldWarn)
     }
 
     @Test

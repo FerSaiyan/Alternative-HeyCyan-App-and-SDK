@@ -144,6 +144,19 @@ class WalkingAidHazardTrackerTest {
         assertTrue(requireNotNull(last.timeToCollisionSeconds) in 2f..6f)
     }
 
+    @Test
+    fun boxesGrowingDuringAFastHeadTurnAreNotApproaching() {
+        // Parked cars sliding into view while the head turns: each box grows a lot between frames.
+        val tracker = WalkingAidHazardTracker()
+        val turn = CameraMotionEstimate(deltaXNormalized = -0.25f, confidence = 0.5f)
+        tracker.update(listOf(detection(RectF(0.70f, 0.30f, 0.90f, 0.60f))), capturedAtMs = 1_000L)
+        val turning = tracker.update(listOf(detection(RectF(0.35f, 0.20f, 0.75f, 0.80f))), 1_600L, turn).objects.single()
+        assertFalse(turning.approaching)
+        // Once the head is still, the same box size is not an approach either.
+        val still = tracker.update(listOf(detection(RectF(0.35f, 0.20f, 0.75f, 0.80f))), 2_200L).objects.single()
+        assertFalse(still.approaching)
+    }
+
     private fun detection(box: RectF): DetectedObject = DetectedObject(
         label = "person",
         confidence = 0.9f,

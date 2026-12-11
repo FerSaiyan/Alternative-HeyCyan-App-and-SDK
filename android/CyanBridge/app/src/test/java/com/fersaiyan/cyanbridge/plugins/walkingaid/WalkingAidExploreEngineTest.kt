@@ -256,6 +256,11 @@ class WalkingAidExploreEngineTest {
         engine.update(scene, 1_700, 1_700)
         engine.heardInWarning("person", "center")
         assertNull(engine.nextAnnouncement(1_700))
+        // A warning about someone ahead does not quiet the people at the sides.
+        val beside = objects(obj("person", 0.5f, 1), obj("person", 0.85f, 2))
+        engine.update(beside, 2_000, 2_000)
+        engine.update(beside, 2_700, 2_700)
+        assertEquals(ExploreObjectGroup("person", "right", 1), engine.nextAnnouncement(2_700)?.group)
     }
 
     private fun confirm(detection: DetectionResult) {

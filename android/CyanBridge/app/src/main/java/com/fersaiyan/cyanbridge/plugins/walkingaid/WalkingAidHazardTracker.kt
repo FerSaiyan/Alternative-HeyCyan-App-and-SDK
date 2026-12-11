@@ -3,6 +3,7 @@ package com.fersaiyan.cyanbridge.plugins.walkingaid
 import android.graphics.RectF
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.DetectedObject
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.HazardMotionState
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.ln
@@ -152,14 +153,21 @@ class WalkingAidHazardTracker(
         // Growth over a baseline of at least MIN_RATE_BASELINE_MS (the newest sample that old, else the oldest kept):
         // at 2 frames/s that is the previous frame, as before; at 20 frames/s box jitter is no longer divided by 50 ms.
         val currentLogScale = logScale(detection.boundingBox)
-        val reference = track.scaleHistory.lastOrNull { capturedAtMs - it.first >= MIN_RATE_BASELINE_MS }
-            ?: track.scaleHistory.first()
-        val baselineSeconds = ((capturedAtMs - reference.first).coerceAtLeast(1L) / 1000f)
-        val measuredGrowthRate = (currentLogScale - reference.second) / baselineSeconds
-        track.logScaleRatePerSecond = if (track.observationCount <= 1) {
-            measuredGrowthRate
+        if (abs(shiftX(cameraMotion)) >= HEAD_TURN_SHIFT) {
+            // During a fast head turn boxes change size without anything coming closer (parked cars sliding into view
+            // grew "approaching" one after another): growth is not measured, and starts again from this frame.
+            track.scaleHistory.clear()
+            track.logScaleRatePerSecond = 0f
         } else {
-            blend(track.logScaleRatePerSecond, measuredGrowthRate, perSecondAlpha(elapsedSeconds, SCALE_RATE_TAU_SECONDS))
+            val reference = track.scaleHistory.lastOrNull { capturedAtMs - it.first >= MIN_RATE_BASELINE_MS }
+                ?: track.scaleHistory.first()
+            val baselineSeconds = ((capturedAtMs - reference.first).coerceAtLeast(1L) / 1000f)
+            val measuredGrowthRate = (currentLogScale - reference.second) / baselineSeconds
+            track.logScaleRatePerSecond = if (track.observationCount <= 1) {
+                measuredGrowthRate
+            } else {
+                blend(track.logScaleRatePerSecond, measuredGrowthRate, perSecondAlpha(elapsedSeconds, SCALE_RATE_TAU_SECONDS))
+            }
         }
         track.scaleHistory.addLast(capturedAtMs to currentLogScale)
         while (track.scaleHistory.size > 1 && capturedAtMs - track.scaleHistory.first().first > SCALE_HISTORY_MS) {
@@ -188,6 +196,7 @@ class WalkingAidHazardTracker(
             approaching = track.state == HazardMotionState.APPROACHING,
             motionState = track.state,
             timeToCollisionSeconds = ttcSeconds,
+            velocityXPerSecond = track.velocityXPerSecond,
         )
     }
 
@@ -244,6 +253,8 @@ class WalkingAidHazardTracker(
         private const val VELOCITY_TAU_SECONDS = 0.626f
         private const val SCALE_RATE_TAU_SECONDS = 0.476f
         private const val MIN_RATE_BASELINE_MS = 450L
+        /** A camera shift this large between frames (frame widths) is a fast head turn (as in the scene description). */
+        private const val HEAD_TURN_SHIFT = 0.08f
         private const val SCALE_HISTORY_MS = 2_000L
         private const val MIN_PREDICTED_SCALE = 0.5f
         private const val MAX_PREDICTED_SCALE = 2f

@@ -253,13 +253,14 @@ class WalkingAidExploreEngine(
 
     /**
      * A hazard warning just named [label] (at [position], when known): the visible objects it described count as
-     * heard, so the scene description does not say them again right after the warning.
+     * heard, so the scene description does not say them again right after the warning. A warning about something
+     * ahead does not quiet that kind at the sides (a crowd around the wearer is still described).
      */
     @Synchronized
     fun heardInWarning(label: String, position: String?) {
         known.filter { it.visible && it.label == label && (position == null || it.position == position) }
             .forEach { it.announced = true }
-        lastSaidKind[label] = lastUpdateAtMs
+        if (position != "center") lastSaidKind[label] = lastUpdateAtMs
     }
 
     /** The announcement still describes what is in view: some member is visible (or just flickered) and unheard. */

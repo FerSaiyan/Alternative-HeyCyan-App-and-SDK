@@ -410,7 +410,6 @@ class WalkingAidService : Service() {
                 } else {
                     hazardTracker.update(rawDetection.objects, frame.estimatedExposureAtMs, cameraMotion)
                 }
-                WalkingAidWarningEngine.clearTrackCooldowns(tracking.clearedTrackIds)
                 val detectionResult = rawDetection.copy(
                     objects = tracking.objects,
                     clearedTrackIds = tracking.clearedTrackIds,
@@ -420,13 +419,26 @@ class WalkingAidService : Service() {
                     depth = null,
                     focusDescription = focusDescription,
                     frameTimestampMs = frame.timestampMs,
+                    // The scene description names what is ahead; warnings keep to what comes at the wearer.
+                    sceneDescribed = goalSettled.isCompleted && describesScene(sessionGoal) &&
+                        WalkingAidPreferences.isTtsEnabled(this@WalkingAidService),
                 ) else null
                 // Scene memory for the narration (Explore, and Walking's scene description; cheap when unused).
                 exploreEngine.update(detectionResult, frame.timestampMs, cameraMotion = cameraMotion)
                 if (WalkingAidTestHooks.events != null) {
+                    // raw= is the detector's own output (box left,top,right,bottom) with the exposure time and camera
+                    // motion the tracker got: enough to replay tracking, warnings and narration off the device.
                     WalkingAidTestHooks.emit(
                         "frame",
-                        "t=${frame.timestampMs} ms=${rawDetection.totalTimeMs} dx=${"%.3f".format(Locale.ROOT, cameraMotion.deltaXNormalized)} objs=" +
+                        "t=${frame.timestampMs} exp=${frame.estimatedExposureAtMs} ms=${rawDetection.totalTimeMs} " +
+                            "dx=${"%.3f".format(Locale.ROOT, cameraMotion.deltaXNormalized)} " +
+                            "dy=${"%.3f".format(Locale.ROOT, cameraMotion.deltaYNormalized)} " +
+                            "mc=${"%.2f".format(Locale.ROOT, cameraMotion.confidence)} raw=" +
+                            rawDetection.objects.joinToString(";") { o ->
+                                val b = o.boundingBox
+                                "${o.label}|${"%.2f".format(Locale.ROOT, o.confidence)}|${o.position}|" +
+                                    listOf(b.left, b.top, b.right, b.bottom).joinToString(",") { "%.4f".format(Locale.ROOT, it) }
+                            } + " objs=" +
                             detectionResult.objects.joinToString(",") { "${it.label}@${it.position}#${it.trackId}" },
                     )
                 }

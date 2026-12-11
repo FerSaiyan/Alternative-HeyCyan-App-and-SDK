@@ -276,14 +276,20 @@ class WalkingAidSessionE2eTest {
     /**
      * Walking mode with no goal answer (the default Describe): the scene is described next to the hazard warnings,
      * per direction ("2 cars on your right", never a running total "around you"), without exact repeats, and never
-     * within moments of a warning.
+     * within moments of a warning. Warnings are news only: the same words are not warned again moments later (re-found
+     * boxes, "Bus ahead." / "bus approaching" ping-pong), and on the bus clip the head turn over parked cars and the bus
+     * pulling in are described, not warned (before 2026-12-11: 21 warnings and 1 description in this minute).
      */
     @Test
     fun busWalking_describeNarratesBesideWarnings() {
         WalkingAidPreferences.setMode(context, WalkingAidMode.WALKING)
         context.getSharedPreferences("walking_aid_prefs", Context.MODE_PRIVATE).edit()
             .putBoolean("goal_question_enabled", false).putBoolean("safety_disclaimer_enabled", false).commit()
-        val session = runSession("bus_walking", "session_bus.mp4", answers = emptyList()) { }
+        // -e wa_walking_clip <name>.mp4 (staged next to the bus clip, with its .json) runs the same session on another
+        // street clip (tools/hil/run_walking_aid_e2e.sh: WALKING_AID_E2E_WALKING_CLIPS).
+        val clip = args.getString("wa_walking_clip") ?: "session_bus.mp4"
+        val name = if (clip == "session_bus.mp4") "bus_walking" else "walking_" + clip.removeSuffix(".mp4")
+        val session = runSession(name, clip, answers = emptyList()) { }
         val explore = session.spoken("explore")
         val warnings = session.spoken("warning")
         val report = StringBuilder()
@@ -295,7 +301,15 @@ class WalkingAidSessionE2eTest {
         assertTrue("the same description was repeated: ${repeats(explore)}", repeats(explore).isEmpty())
         val crowding = explore.filter { e -> warnings.any { w -> e.t > w.t && e.t - w.t < 2_500 } }
         assertTrue("narration crowded a warning: ${crowding.map { it.detail }}", crowding.isEmpty())
-        println("WA_E2E report bus_walking\n$report")
+        fun text(e: Event) = e.detail.substringAfter("text=")
+        val repeated = warnings.filterIndexed { i, w -> warnings.take(i).any { text(it) == text(w) && w.t - it.t < 8_000 } }
+        assertTrue("a warning was repeated: ${repeated.map { "${text(it)} @${(it.t - session.firstFrameT) / 1000}s" }}", repeated.isEmpty())
+        if (clip == "session_bus.mp4") {
+            assertTrue("warnings outnumber descriptions: $report", warnings.size <= explore.size)
+            val turn = warnings.filter { it.t - session.firstFrameT in 5_000..21_000 && "approaching" in it.detail }
+            assertTrue("parked cars passing during the head turn were warned as approaching: ${turn.map(::text)}", turn.isEmpty())
+        }
+        println("WA_E2E report $name\n$report")
     }
 
     private data class Phrase(val t: Long, val text: String, val kind: String?, val count: Int)

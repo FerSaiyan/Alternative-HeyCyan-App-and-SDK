@@ -136,6 +136,14 @@ adb_retry shell run-as "$CYANBRIDGE_PACKAGE" mkdir -p "$device_dir"
 for name in session_bus.mp4 session_bus.json session_ride.mp4 session_ride.json; do
   stage "$clips_dir/$name" "$device_dir/$name"
 done
+# Extra street clips for the Walking session (space-separated .mp4 paths, each with a .json holding "duration_s"; not
+# pinned, not in git): WALKING_AID_E2E_WALKING_CLIPS. Each runs busWalking_describeNarratesBesideWarnings after the
+# main run, as session walking_<clip name>.
+walking_clips=(${WALKING_AID_E2E_WALKING_CLIPS:-})
+for clip in "${walking_clips[@]}"; do
+  stage "$clip" "$device_dir/$(basename "$clip")"
+  stage "${clip%.mp4}.json" "$device_dir/$(basename "${clip%.mp4}").json"
+done
 
 # --- Room on /data: the persistent Pixel_9a image carries ~2.5 GB of another lane's LiteRT eval files, which fill the
 # disk of a fresh instance. Read-only instances discard every change on exit, so they are removed there only.
@@ -174,6 +182,12 @@ out="$result_dir/instrumentation.txt"
 set +e
 adb_retry shell am instrument -w -r -e class "$class" -e wa_e2e_dir "$app_files/$device_dir" \
   "$CYANBRIDGE_TEST_PACKAGE/$CYANBRIDGE_TEST_RUNNER" | tee "$out"
+for clip in "${walking_clips[@]}"; do
+  settle_emulator "$serial"
+  adb_retry shell am instrument -w -r -e class "com.fersaiyan.cyanbridge.hil.WalkingAidSessionE2eTest#busWalking_describeNarratesBesideWarnings" \
+    -e wa_e2e_dir "$app_files/$device_dir" -e wa_walking_clip "$(basename "$clip")" \
+    "$CYANBRIDGE_TEST_PACKAGE/$CYANBRIDGE_TEST_RUNNER" | tee -a "$out"
+done
 set -e
 adb_retry logcat -d -v time -s WalkingAidService WalkingAidReader OcrModelStore ImageQuestionAudio ImageQuestionTransfer \
   AIHijack TestRunner >"$result_dir/logcat.txt" 2>/dev/null || true
