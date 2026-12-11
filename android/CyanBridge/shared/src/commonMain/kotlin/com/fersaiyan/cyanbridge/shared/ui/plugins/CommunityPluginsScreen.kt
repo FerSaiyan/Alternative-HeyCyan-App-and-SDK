@@ -139,18 +139,26 @@ fun CommunityPluginsScreen(
             contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { PluginHero() }
-            item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                    shape = MaterialTheme.shapes.large,
-                ) {
-                    Text(
-                        text = stringResource(Res.string.plugins_future_notice),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                        style = MaterialTheme.typography.bodyMedium,
+            // Built-in plugins first: they are what most people (and screen-reader users) come here for; Tasker
+            // integrations and the community catalogue follow.
+            if (nativePlugins.isNotEmpty()) {
+                item { PluginSectionLabel(stringResource(Res.string.native_plugins_section)) }
+                itemsIndexed(nativePlugins, key = { _, p -> "native-${p.id}" }) { _, plugin ->
+                    NativePluginCard(
+                        plugin = plugin,
+                        onOpenSettings = { onOpenNativePluginSettings(plugin.id) },
+                        onToggle = { enabled -> onToggleNativePlugin(plugin.id, enabled) },
+                    )
+                }
+            }
+
+            ecosystemSections.forEach { section ->
+                item(key = "ecosystem-label-${section.ecosystem}") { PluginSectionLabel(ecosystemTitle(section.ecosystem)) }
+                item(key = "ecosystem-${section.ecosystem}") {
+                    PluginEcosystemCard(
+                        section = section,
+                        onOpen = { onOpenEcosystem(section.ecosystem) },
+                        onToggle = { enabled -> onToggleEcosystem(section.ecosystem, enabled) },
                     )
                 }
             }
@@ -188,24 +196,18 @@ fun CommunityPluginsScreen(
                 }
             }
 
-            if (nativePlugins.isNotEmpty()) {
-                item { PluginSectionLabel(stringResource(Res.string.native_plugins_section)) }
-                itemsIndexed(nativePlugins, key = { _, p -> "native-${p.id}" }) { _, plugin ->
-                    NativePluginCard(
-                        plugin = plugin,
-                        onOpenSettings = { onOpenNativePluginSettings(plugin.id) },
-                        onToggle = { enabled -> onToggleNativePlugin(plugin.id, enabled) },
-                    )
-                }
-            }
-
-            ecosystemSections.forEach { section ->
-                item(key = "ecosystem-label-${section.ecosystem}") { PluginSectionLabel(ecosystemTitle(section.ecosystem)) }
-                item(key = "ecosystem-${section.ecosystem}") {
-                    PluginEcosystemCard(
-                        section = section,
-                        onOpen = { onOpenEcosystem(section.ecosystem) },
-                        onToggle = { enabled -> onToggleEcosystem(section.ecosystem, enabled) },
+            item { PluginHero() }
+            item {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    shape = MaterialTheme.shapes.large,
+                ) {
+                    Text(
+                        text = stringResource(Res.string.plugins_future_notice),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
