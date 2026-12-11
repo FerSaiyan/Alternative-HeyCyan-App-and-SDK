@@ -24,6 +24,8 @@ import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager
 import com.fersaiyan.cyanbridge.shared.assistant.CapturedQuestion
 import com.fersaiyan.cyanbridge.shared.assistant.EarlyStartListener
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenQuestionMicrophone
+import com.fersaiyan.cyanbridge.shared.audio.AudioRouteCandidate
+import com.fersaiyan.cyanbridge.shared.audio.AudioRouteEnvironment
 import com.fersaiyan.cyanbridge.shared.audio.AudioRoutePolicy
 import com.fersaiyan.cyanbridge.shared.audio.AudioRoutePreference
 import com.fersaiyan.cyanbridge.shared.audio.AudioRouteWait
@@ -31,6 +33,7 @@ import com.fersaiyan.cyanbridge.shared.audio.AudioSessionRequest
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.devices.GlassesAudioProfile
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
+import com.fersaiyan.cyanbridge.shared.audio.GlassesMicrophone
 import com.oudmon.ble.base.bluetooth.DeviceManager
 import kotlinx.coroutines.CancellationException
 import android.os.SystemClock
@@ -579,6 +582,33 @@ internal class QuestionMicrophone(
             } else {
                 profile.audio
             }
+        }
+
+        /**
+         * The glasses microphone a recording would use now, picked as a question picks it
+         * ([AudioRoutePolicy.glassesMicrophone]: the selected glasses' profile, their headset by name). Voice
+         * enrollment and Spark's meeting recording use it. [sdkStreamAvailable]: the glasses' SDK stream is up and
+         * the caller can record from it (MediaRecorder cannot).
+         */
+        fun glassesMicrophone(context: Context, sdkStreamAvailable: Boolean): GlassesMicrophone {
+            val appContext = context.applicationContext
+            val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val modern = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+            val headsets = runCatching {
+                if (modern) {
+                    val candidates = audioManager.availableCommunicationDevices
+                        .filter { it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET }
+                        .map { AudioRouteCandidate(it.id, it.productName?.toString().orEmpty(), AudioRouteCandidate.Type.BLUETOOTH_SCO) }
+                    AudioRouteEnvironment(true, candidates, bluetoothLikelyConnected = candidates.isNotEmpty())
+                } else {
+                    // Real headset devices only (not "SCO available off call", which most phones always report).
+                    val connected = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+                        it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+                    }
+                    AudioRouteEnvironment(false, emptyList(), bluetoothLikelyConnected = connected)
+                }
+            }.getOrElse { AudioRouteEnvironment(modern, emptyList(), bluetoothLikelyConnected = false) }
+            return AudioRoutePolicy.glassesMicrophone(questionAudioProfile(appContext), sdkStreamAvailable, headsets, selectedGlassesHeadsetName(appContext))
         }
 
         /** The selected glasses' Bluetooth name, to pick their headset when several are offered. */

@@ -21,8 +21,11 @@ import com.fersaiyan.cyanbridge.MainActivity
 import com.fersaiyan.cyanbridge.R
 import com.fersaiyan.cyanbridge.data.local.entity.CaptureSession
 import com.fersaiyan.cyanbridge.media.autocapture.AutoAudioCapturePrefs
+import com.fersaiyan.cyanbridge.ai.questions.QuestionMicrophone
 import com.fersaiyan.cyanbridge.plugins.PluginVoicePermissions
+import com.fersaiyan.cyanbridge.shared.audio.AudioRoutePreference
 import com.fersaiyan.cyanbridge.shared.audio.AudioSessionRequest
+import com.fersaiyan.cyanbridge.shared.audio.GlassesMicrophone
 import com.fersaiyan.cyanbridge.ui.MyApplication
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,7 +43,10 @@ import java.util.Locale
  *
  * High-level flow:
  * 1. Start from explicit user action (`ACTION_START`).
- * 2. Best-effort route input to Bluetooth mic, fallback to phone mic.
+ * 2. Record from the glasses' Bluetooth headset (HFP/SCO) microphone when the connected glasses offer one, picked as a
+ *    question picks it (QuestionMicrophone.glassesMicrophone: by the glasses' name, never another headset when several
+ *    are paired); otherwise the phone mic. MediaRecorder cannot record a glasses SDK stream (Mentra Live, Even): those
+ *    meetings use the phone mic.
  * 3. Record to app-private storage while showing persistent notification.
  * 4. Persist a [CaptureSession] row when recording stops.
  *
@@ -115,14 +121,34 @@ class MeetingCaptureService : Service() {
         // Pause the automatic glasses audio loop while meeting capture is running.
         AutoAudioCapturePrefs.setPausedForMeeting(applicationContext, true)
 
+        // Foreground first: joining the glasses' Bluetooth route can take seconds (up to 6 s for a legacy SCO link),
+        // and Android stops a service that has not called startForeground in time.
+        startForeground(NOTIFICATION_ID, buildNotification(isRecording = true, source = null))
+
+        // The glasses' headset microphone when they offer one; else the phone's, without touching the audio route (no
+        // communication mode, no wait for an SCO link that cannot come up, never another paired headset).
+        val glassesHeadset = QuestionMicrophone.glassesMicrophone(this, sdkStreamAvailable = false) == GlassesMicrophone.HEADSET
+        val routePreference = if (glassesHeadset) AudioRoutePreference.BLUETOOTH_IF_CONNECTED else AudioRoutePreference.SYSTEM_DEFAULT
         // A recording coexists with interactive sessions and ends an ambient speech probe.
-        val session = AudioSessionCoordinator.tryOpen(this, AudioSessionRequest.Recording(TAG))
+        val session = AudioSessionCoordinator.tryOpen(this, AudioSessionRequest.Recording(TAG, route = routePreference))
         audioSession = session
 
         serviceScope.launch {
-            // Prefer glasses (Bluetooth) mic when available.
-            val route = session?.connectRoute() ?: AudioRouteResult.PHONE
-            if (!route.bluetoothActive) Log.d(TAG, "Bluetooth mic not detected; using phone mic")
+            val route = if (session != null && glassesHeadset) {
+                session.connectRoute(
+                    preferredDeviceName = QuestionMicrophone.selectedGlassesHeadsetName(applicationContext),
+                    requireUnambiguous = true,
+                )
+            } else {
+                AudioRouteResult.PHONE
+            }
+            if (glassesHeadset && !route.bluetoothActive) {
+                Log.w(TAG, "Glasses microphone did not connect (ambiguous=${route.ambiguous}); using phone mic")
+                // A phone recording keeps normal audio mode.
+                session?.leaveRoute()
+            } else if (!glassesHeadset) {
+                Log.i(TAG, "No glasses headset microphone; using phone mic")
+            }
 
             val source = if (route.bluetoothActive) CaptureSource.BLUETOOTH_MIC else CaptureSource.PHONE_MIC
             captureSource = source
@@ -176,6 +202,7 @@ class MeetingCaptureService : Service() {
                 // If meeting capture never started, undo the pause.
                 AutoAudioCapturePrefs.setPausedForMeeting(applicationContext, false)
                 broadcastState(isRecording = false, error = "Failed to start recording")
+                stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return@launch
             }

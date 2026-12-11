@@ -88,6 +88,18 @@ data class AudioRouteWait(
     }
 }
 
+/** Which glasses microphone a recording can use ([AudioRoutePolicy.glassesMicrophone]). */
+enum class GlassesMicrophone {
+    /** The glasses' own audio stream through their SDK (Mentra Live, MemoMind's recording link, EyeVue). */
+    SDK_STREAM,
+
+    /** The glasses' Bluetooth headset (HFP/SCO or LE audio) microphone. */
+    HEADSET,
+
+    /** No glasses microphone is reachable now: only the phone's. */
+    NONE,
+}
+
 object AudioRoutePolicy {
     /**
      * Applies the selected glasses' audio profile to the route a feature asked for: glasses that
@@ -112,6 +124,30 @@ object AudioRoutePolicy {
         } else {
             forDevice(AudioRoutePreference.COMMUNICATION_BLUETOOTH_PREFERRED, device)
         }
+
+    /**
+     * The glasses microphone a recording uses now, picked as a question picks it ([forQuestion]): their SDK stream
+     * when [sdkStreamAvailable] (the stream is up and the caller can record from it), else their Bluetooth headset
+     * (HFP/LE) microphone when one is offered: on Android 12+ a [headsets] candidate a question would select by
+     * [glassesName] ([select], unambiguous), earlier any connected headset ([AudioRouteEnvironment.bluetoothLikelyConnected],
+     * which the caller sets from real headset devices only). [GlassesMicrophone.NONE]: only the phone's microphone is left.
+     */
+    fun glassesMicrophone(
+        device: GlassesAudioProfile?,
+        sdkStreamAvailable: Boolean,
+        headsets: AudioRouteEnvironment,
+        glassesName: String?,
+    ): GlassesMicrophone {
+        if (forQuestion(device, sdkStreamAvailable) == AudioRoutePreference.DEVICE_SDK) {
+            return if (sdkStreamAvailable) GlassesMicrophone.SDK_STREAM else GlassesMicrophone.NONE
+        }
+        val offered = if (headsets.supportsCommunicationDevice) {
+            select(headsets.communicationCandidates, glassesName, requireUnambiguous = true) is AudioRouteSelection.Selected
+        } else {
+            headsets.bluetoothLikelyConnected
+        }
+        return if (offered) GlassesMicrophone.HEADSET else GlassesMicrophone.NONE
+    }
 
     /** True when the glasses' SDK must be told whenever the app plays audio to them. */
     fun needsPlaybackSignal(device: GlassesAudioProfile?): Boolean =

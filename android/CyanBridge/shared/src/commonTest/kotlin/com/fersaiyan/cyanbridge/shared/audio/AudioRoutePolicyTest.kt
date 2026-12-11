@@ -157,4 +157,26 @@ class AudioRoutePolicyTest {
         assertEquals(AudioRoutePreference.DEVICE_SDK, AudioRoutePolicy.forQuestion(eyevue, sdkStreamAvailable = true))
         assertEquals(conversation, AudioRoutePolicy.forQuestion(eyevue, sdkStreamAvailable = false))
     }
+
+    @Test
+    fun recordingsUseTheGlassesMicrophoneAQuestionWouldPick() {
+        val heyCyan = GlassesFamilyProfiles.heyCyan.audio
+        fun pick(device: com.fersaiyan.cyanbridge.shared.devices.GlassesAudioProfile, sdk: Boolean, headsets: AudioRouteEnvironment, name: String? = glasses.name) =
+            AudioRoutePolicy.glassesMicrophone(device, sdk, headsets, name)
+        // The glasses' HFP headset, by name next to earbuds; none when several are offered and none is theirs.
+        assertEquals(GlassesMicrophone.HEADSET, pick(heyCyan, false, env(earbuds, glasses)))
+        assertEquals(GlassesMicrophone.NONE, pick(heyCyan, false, env(earbuds, glasses), name = "Other"))
+        assertEquals(GlassesMicrophone.NONE, pick(heyCyan, false, env()))
+        // Android 11 and older: any connected headset.
+        assertEquals(GlassesMicrophone.HEADSET, pick(heyCyan, false, env(modern = false, likelyConnected = true)))
+        assertEquals(GlassesMicrophone.NONE, pick(heyCyan, false, env(modern = false, likelyConnected = false)))
+        // MemoMind / EyeVue: their stream when the caller can record it, else their HFP headset (a meeting recording).
+        val eyevue = GlassesFamilyProfiles.eyevue.audio
+        assertEquals(GlassesMicrophone.SDK_STREAM, pick(eyevue, true, env(glasses)))
+        assertEquals(GlassesMicrophone.HEADSET, pick(eyevue, false, env(glasses)))
+        // Mentra Live has no headset microphone: its stream, or none.
+        val mentra = GlassesFamilyProfiles.mentraLive.audio
+        assertEquals(GlassesMicrophone.SDK_STREAM, pick(mentra, true, env()))
+        assertEquals(GlassesMicrophone.NONE, pick(mentra, false, env(glasses)))
+    }
 }
