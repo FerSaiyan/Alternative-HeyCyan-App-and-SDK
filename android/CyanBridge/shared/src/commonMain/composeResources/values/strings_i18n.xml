@@ -546,7 +546,7 @@
     <string name="i18n_ios_plugins_shortcut_captions_desc">Caption live speech from the phone or glasses microphone.</string>
     <string name="i18n_ios_plugins_shortcut_start_captions">Start captions</string>
     <string name="i18n_ios_plugins_shortcut_stop_captions">Stop captions</string>
-    <string name="i18n_ios_plugins_shortcut_translator_desc">Translate live speech while the translator service is enabled.</string>
+    <string name="i18n_ios_plugins_shortcut_translator_desc">Translate live speech from the phone or glasses microphone.</string>
     <string name="i18n_ios_plugins_shortcut_start_translator">Start translator</string>
     <string name="i18n_ios_plugins_shortcut_stop_translator">Stop translator</string>
     <string name="i18n_ios_plugins_shortcut_walking_desc">Start or stop scene descriptions and obstacle warnings.</string>

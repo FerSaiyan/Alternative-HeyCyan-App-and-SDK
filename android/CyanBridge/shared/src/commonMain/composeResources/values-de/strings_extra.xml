@@ -96,7 +96,7 @@
     <string name="chat_delete_content_description">%1$s löschen</string>
     <string name="chat_list">Chatliste</string>
     <string name="chat_empty_title">Unterhaltung starten</string>
-    <string name="chat_empty_body">Stellen Sie eine Frage oder fügen Sie Medien für ein lokales Modell hinzu.</string>
+    <string name="chat_empty_body">Stellen Sie eine Frage oder hängen Sie ein Foto oder eine Audiodatei an.</string>
     <string name="chat_thinking">Denken</string>
     <string name="chat_local_model_required">Lokales Modell erforderlich</string>
     <string name="chat_message">Nachricht</string>
@@ -333,7 +333,7 @@
     <string name="dashboard_start_adb_relay">ADB-Relay starten</string>
     <string name="dashboard_stop">Stopp</string>
     <string name="dashboard_shortcuts">%1$s-Verknüpfungen</string>
-    <string name="dashboard_enabled">Aktiviert</string>
+    <string name="dashboard_running">Läuft</string>
     <string name="dashboard_stopped">Gestoppt</string>
     <string name="dashboard_recording_active">Aufnahme aktiv</string>
     <string name="dashboard_glasses_status">Brillenstatus</string>

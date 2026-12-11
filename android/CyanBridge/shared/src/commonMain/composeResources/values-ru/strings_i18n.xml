@@ -546,7 +546,7 @@
     <string name="i18n_ios_plugins_shortcut_captions_desc">Показывает субтитры к речи в реальном времени с микрофона телефона или очков.</string>
     <string name="i18n_ios_plugins_shortcut_start_captions">Включить субтитры</string>
     <string name="i18n_ios_plugins_shortcut_stop_captions">Выключить субтитры</string>
-    <string name="i18n_ios_plugins_shortcut_translator_desc">Переводит речь в реальном времени, пока переводчик включён.</string>
+    <string name="i18n_ios_plugins_shortcut_translator_desc">Переводит речь в реальном времени с микрофона телефона или очков.</string>
     <string name="i18n_ios_plugins_shortcut_start_translator">Включить переводчик</string>
     <string name="i18n_ios_plugins_shortcut_stop_translator">Выключить переводчик</string>
     <string name="i18n_ios_plugins_shortcut_walking_desc">Запускает или останавливает описание обстановки и предупреждения о препятствиях.</string>

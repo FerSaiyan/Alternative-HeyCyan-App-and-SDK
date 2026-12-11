@@ -546,7 +546,7 @@
     <string name="i18n_ios_plugins_shortcut_captions_desc">Legenda a fala ao vivo pelo microfone do celular ou dos óculos.</string>
     <string name="i18n_ios_plugins_shortcut_start_captions">Iniciar legendas</string>
     <string name="i18n_ios_plugins_shortcut_stop_captions">Parar legendas</string>
-    <string name="i18n_ios_plugins_shortcut_translator_desc">Traduz a fala ao vivo enquanto o tradutor está ativado.</string>
+    <string name="i18n_ios_plugins_shortcut_translator_desc">Traduz a fala ao vivo pelo microfone do celular ou dos óculos.</string>
     <string name="i18n_ios_plugins_shortcut_start_translator">Iniciar tradutor</string>
     <string name="i18n_ios_plugins_shortcut_stop_translator">Parar tradutor</string>
     <string name="i18n_ios_plugins_shortcut_walking_desc">Inicia ou para as descrições do ambiente e os avisos de obstáculos.</string>

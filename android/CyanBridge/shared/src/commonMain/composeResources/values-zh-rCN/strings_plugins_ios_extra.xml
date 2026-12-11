@@ -5,7 +5,7 @@
     <string name="plugin_card_walking_aid_no_camera">%1$s 不可用：这副眼镜没有行走辅助可以使用的摄像头。</string>
     <string name="plugin_card_meeting_description">将实时语音录制和聊天整理成简洁的会议摘要和待办事项。</string>
     <string name="plugin_card_captions_description">通过手机或蓝牙眼镜麦克风为实时语音生成字幕，可选翻译。</string>
-    <string name="plugin_card_translator_description">启用后，持续翻译手机或蓝牙眼镜麦克风收到的实时语音。</string>
+    <string name="plugin_card_translator_description">翻译手机或蓝牙眼镜麦克风收到的实时语音。让眼镜开始翻译即可。</string>
     <string name="plugin_ios_remind_me_description">通过向眼镜提问来设置闹钟、计时器、提醒和待办事项。到时间后会在眼镜上播报。</string>
     <string name="plugin_ios_remind_me_help">向眼镜提问时，说出待办事项、“下午6点提醒我……”、“7点叫醒我”或“开始10分钟计时”。到时间后会在眼镜上播报；如果 CyanBridge 已关闭，您会收到通知，打开应用时再播报。</string>
 </resources>

@@ -544,7 +544,7 @@ private fun NativePluginShortcutSection(
                 ) {
                     Text(
                         text = stringResource(
-                            if (shortcut.isEnabled) Res.string.dashboard_enabled else Res.string.dashboard_stopped,
+                            if (shortcut.isEnabled) Res.string.dashboard_running else Res.string.dashboard_stopped,
                         ),
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelSmall,

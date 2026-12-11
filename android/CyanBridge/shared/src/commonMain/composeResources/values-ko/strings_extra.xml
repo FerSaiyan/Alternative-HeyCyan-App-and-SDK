@@ -96,7 +96,7 @@
     <string name="chat_delete_content_description">%1$s 삭제</string>
     <string name="chat_list">채팅 목록</string>
     <string name="chat_empty_title">대화 시작</string>
-    <string name="chat_empty_body">질문을 하거나 로컬 모델에 미디어를 첨부하세요.</string>
+    <string name="chat_empty_body">질문을 하거나 사진 또는 오디오를 첨부하세요.</string>
     <string name="chat_thinking">생각 중</string>
     <string name="chat_local_model_required">로컬 모델 필요</string>
     <string name="chat_message">메시지</string>
@@ -312,7 +312,7 @@
     <string name="dashboard_start_adb_relay">ADB 릴레이 시작</string>
     <string name="dashboard_stop">중지</string>
     <string name="dashboard_shortcuts">%1$s 바로가기</string>
-    <string name="dashboard_enabled">사용 설정됨</string>
+    <string name="dashboard_running">실행 중</string>
     <string name="dashboard_stopped">중지됨</string>
     <string name="dashboard_recording_active">녹음 활성</string>
     <string name="dashboard_glasses_status">안경 상태</string>

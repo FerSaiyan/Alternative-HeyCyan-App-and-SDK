@@ -546,7 +546,7 @@
     <string name="i18n_ios_plugins_shortcut_captions_desc">Sous-titre la parole en direct depuis le micro du téléphone ou des lunettes.</string>
     <string name="i18n_ios_plugins_shortcut_start_captions">Démarrer les sous-titres</string>
     <string name="i18n_ios_plugins_shortcut_stop_captions">Arrêter les sous-titres</string>
-    <string name="i18n_ios_plugins_shortcut_translator_desc">Traduit la parole en direct tant que le traducteur est activé.</string>
+    <string name="i18n_ios_plugins_shortcut_translator_desc">Traduit la parole en direct depuis le micro du téléphone ou des lunettes.</string>
     <string name="i18n_ios_plugins_shortcut_start_translator">Démarrer le traducteur</string>
     <string name="i18n_ios_plugins_shortcut_stop_translator">Arrêter le traducteur</string>
     <string name="i18n_ios_plugins_shortcut_walking_desc">Démarre ou arrête les descriptions de la scène et les alertes d'obstacles.</string>

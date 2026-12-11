@@ -546,7 +546,7 @@
     <string name="i18n_ios_plugins_shortcut_captions_desc">휴대폰이나 안경 마이크로 들리는 말을 실시간 자막으로 보여 줍니다.</string>
     <string name="i18n_ios_plugins_shortcut_start_captions">자막 시작</string>
     <string name="i18n_ios_plugins_shortcut_stop_captions">자막 중지</string>
-    <string name="i18n_ios_plugins_shortcut_translator_desc">번역기가 켜져 있는 동안 실시간으로 말을 번역합니다.</string>
+    <string name="i18n_ios_plugins_shortcut_translator_desc">휴대폰이나 안경 마이크로 들리는 말을 실시간으로 번역합니다.</string>
     <string name="i18n_ios_plugins_shortcut_start_translator">번역기 시작</string>
     <string name="i18n_ios_plugins_shortcut_stop_translator">번역기 중지</string>
     <string name="i18n_ios_plugins_shortcut_walking_desc">장면 설명과 장애물 경고를 시작하거나 중지합니다.</string>

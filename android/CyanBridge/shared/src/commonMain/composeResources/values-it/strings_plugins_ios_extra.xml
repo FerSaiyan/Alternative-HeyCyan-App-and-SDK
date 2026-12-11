@@ -5,7 +5,7 @@
     <string name="plugin_card_walking_aid_no_camera">Non disponibile per %1$s: questi occhiali non hanno una fotocamera che l\'Ausilio per la Camminata possa usare.</string>
     <string name="plugin_card_meeting_description">Trasforma l\'acquisizione vocale dal vivo e le chat in riassunti concisi delle riunioni con le azioni da fare.</string>
     <string name="plugin_card_captions_description">Sottotitola il parlato dal vivo dal microfono del tuo telefono o dei tuoi occhiali Bluetooth, con traduzione facoltativa.</string>
-    <string name="plugin_card_translator_description">Traduce il parlato senza sosta dal microfono del tuo telefono o dei tuoi occhiali Bluetooth finché è attivo.</string>
+    <string name="plugin_card_translator_description">Traduce il parlato dal microfono del tuo telefono o dei tuoi occhiali Bluetooth. Chiedi ai tuoi occhiali di iniziare.</string>
     <string name="plugin_ios_remind_me_description">Sveglie, timer, promemoria e cose da fare dalle tue domande agli occhiali. Quando è il momento, vengono detti sui tuoi occhiali.</string>
     <string name="plugin_ios_remind_me_help">In una domanda agli occhiali, di\' una cosa da fare, «ricordami alle 18 di…», «svegliami alle 7» o «avvia un timer di 10 minuti». Quando è il momento, viene detto sugli occhiali; se CyanBridge è chiusa, ricevi una notifica e viene detto quando apri l\'app.</string>
 </resources>

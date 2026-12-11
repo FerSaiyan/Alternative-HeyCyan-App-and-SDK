@@ -96,7 +96,7 @@
     <string name="chat_delete_content_description">Eliminar %1$s</string>
     <string name="chat_list">Lista de chats</string>
     <string name="chat_empty_title">Inicia una conversacion</string>
-    <string name="chat_empty_body">Haz una pregunta o adjunta contenido para un modelo local.</string>
+    <string name="chat_empty_body">Haz una pregunta o adjunta una foto o un audio.</string>
     <string name="chat_thinking">Pensando</string>
     <string name="chat_local_model_required">Se requiere un modelo local</string>
     <string name="chat_message">Mensaje</string>
@@ -312,7 +312,7 @@
     <string name="dashboard_start_adb_relay">Iniciar relay ADB</string>
     <string name="dashboard_stop">Detener</string>
     <string name="dashboard_shortcuts">Accesos directos de %1$s</string>
-    <string name="dashboard_enabled">Activado</string>
+    <string name="dashboard_running">En marcha</string>
     <string name="dashboard_stopped">Detenido</string>
     <string name="dashboard_recording_active">Grabacion activa</string>
     <string name="dashboard_glasses_status">Estado de las gafas</string>

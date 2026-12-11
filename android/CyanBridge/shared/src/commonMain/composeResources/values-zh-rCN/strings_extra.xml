@@ -96,7 +96,7 @@
     <string name="chat_delete_content_description">删除 %1$s</string>
     <string name="chat_list">聊天列表</string>
     <string name="chat_empty_title">开始对话</string>
-    <string name="chat_empty_body">提出问题或为本地模型附加媒体。</string>
+    <string name="chat_empty_body">提出问题，或附上照片或音频。</string>
     <string name="chat_thinking">思考中</string>
     <string name="chat_local_model_required">需要本地模型</string>
     <string name="chat_message">消息</string>
@@ -312,7 +312,7 @@
     <string name="dashboard_start_adb_relay">启动 ADB 中继</string>
     <string name="dashboard_stop">停止</string>
     <string name="dashboard_shortcuts">%1$s 个快捷方式</string>
-    <string name="dashboard_enabled">已启用</string>
+    <string name="dashboard_running">运行中</string>
     <string name="dashboard_stopped">已停止</string>
     <string name="dashboard_recording_active">录音进行中</string>
     <string name="dashboard_glasses_status">眼镜状态</string>

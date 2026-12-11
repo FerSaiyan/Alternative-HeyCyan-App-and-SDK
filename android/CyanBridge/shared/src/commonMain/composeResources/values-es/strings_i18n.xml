@@ -546,7 +546,7 @@
     <string name="i18n_ios_plugins_shortcut_captions_desc">Subtitula en vivo lo que se habla con el micrófono del teléfono o de las gafas.</string>
     <string name="i18n_ios_plugins_shortcut_start_captions">Iniciar subtítulos</string>
     <string name="i18n_ios_plugins_shortcut_stop_captions">Detener subtítulos</string>
-    <string name="i18n_ios_plugins_shortcut_translator_desc">Traduce en vivo lo que se habla mientras el traductor está activado.</string>
+    <string name="i18n_ios_plugins_shortcut_translator_desc">Traduce en vivo lo que se habla con el micrófono del teléfono o de las gafas.</string>
     <string name="i18n_ios_plugins_shortcut_start_translator">Iniciar traductor</string>
     <string name="i18n_ios_plugins_shortcut_stop_translator">Detener traductor</string>
     <string name="i18n_ios_plugins_shortcut_walking_desc">Inicia o detiene las descripciones del entorno y los avisos de obstáculos.</string>

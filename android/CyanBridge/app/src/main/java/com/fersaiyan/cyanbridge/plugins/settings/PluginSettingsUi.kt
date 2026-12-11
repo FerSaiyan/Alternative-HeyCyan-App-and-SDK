@@ -2,6 +2,8 @@ package com.fersaiyan.cyanbridge.plugins.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fersaiyan.cyanbridge.R
+import com.fersaiyan.cyanbridge.shared.plugins.PluginLanguages
 
 /*
  * Small building blocks shared by the card-style native plugin settings screens
@@ -141,6 +144,17 @@ internal fun PluginFilterChip(
             selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
         ),
     )
+}
+
+/** The languages Parakeet hears, by native name; a saved choice outside the list stays visible. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun PluginLanguageChips(selected: String, onSelected: (String) -> Unit) {
+    FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        PluginLanguages.choices(selected).forEach { lang ->
+            PluginFilterChip(selected = selected == lang, onClick = { onSelected(lang) }, label = PluginLanguages.name(lang))
+        }
+    }
 }
 
 /** Medium-weight caption above a chip row, as used for language/priority pickers. */

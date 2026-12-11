@@ -96,7 +96,7 @@
     <string name="chat_delete_content_description">Удалить %1$s</string>
     <string name="chat_list">Список чатов</string>
     <string name="chat_empty_title">Начать разговор</string>
-    <string name="chat_empty_body">Задайте вопрос или прикрепите медиафайл для локальной модели.</string>
+    <string name="chat_empty_body">Задайте вопрос или прикрепите фото или аудио.</string>
     <string name="chat_thinking">Обдумывание</string>
     <string name="chat_local_model_required">Требуется локальная модель</string>
     <string name="chat_message">Сообщение</string>
@@ -312,7 +312,7 @@
     <string name="dashboard_start_adb_relay">Запустить ретранслятор ADB</string>
     <string name="dashboard_stop">Остановить</string>
     <string name="dashboard_shortcuts">Ярлыки: %1$s</string>
-    <string name="dashboard_enabled">Включено</string>
+    <string name="dashboard_running">Работает</string>
     <string name="dashboard_stopped">Остановлено</string>
     <string name="dashboard_recording_active">Запись активна</string>
     <string name="dashboard_glasses_status">Состояние очков</string>

@@ -546,7 +546,7 @@
     <string name="i18n_ios_plugins_shortcut_captions_desc">Untertitelt Sprache live über das Mikrofon des Telefons oder der Brille.</string>
     <string name="i18n_ios_plugins_shortcut_start_captions">Untertitel starten</string>
     <string name="i18n_ios_plugins_shortcut_stop_captions">Untertitel beenden</string>
-    <string name="i18n_ios_plugins_shortcut_translator_desc">Übersetzt Sprache live, solange der Übersetzer aktiviert ist.</string>
+    <string name="i18n_ios_plugins_shortcut_translator_desc">Übersetzt Sprache live über das Mikrofon des Telefons oder der Brille.</string>
     <string name="i18n_ios_plugins_shortcut_start_translator">Übersetzer starten</string>
     <string name="i18n_ios_plugins_shortcut_stop_translator">Übersetzer beenden</string>
     <string name="i18n_ios_plugins_shortcut_walking_desc">Startet oder beendet Szenenbeschreibungen und Hinderniswarnungen.</string>

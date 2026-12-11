@@ -5,7 +5,7 @@
     <string name="plugin_card_walking_aid_no_camera">Недоступно для %1$s: у этих очков нет камеры, которую может использовать Помощник при ходьбе.</string>
     <string name="plugin_card_meeting_description">Превращает живую запись речи и чаты в краткие итоги встреч со списком задач.</string>
     <string name="plugin_card_captions_description">Показывает субтитры живой речи с микрофона вашего телефона или Bluetooth-очков, по желанию с переводом.</string>
-    <string name="plugin_card_translator_description">Пока включён, непрерывно переводит живую речь с микрофона вашего телефона или Bluetooth-очков.</string>
+    <string name="plugin_card_translator_description">Переводит живую речь с микрофона вашего телефона или Bluetooth-очков. Попросите очки начать.</string>
     <string name="plugin_ios_remind_me_description">Будильники, таймеры, напоминания и задачи из ваших вопросов очкам. Когда приходит время, очки их произносят.</string>
     <string name="plugin_ios_remind_me_help">В вопросе очкам скажите задачу, «напомни мне в 18:00…», «разбуди меня в 7» или «поставь таймер на 10 минут». Когда приходит время, очки это произносят; если CyanBridge закрыт, вы получите уведомление, а напоминание прозвучит, когда вы откроете приложение.</string>
 </resources>

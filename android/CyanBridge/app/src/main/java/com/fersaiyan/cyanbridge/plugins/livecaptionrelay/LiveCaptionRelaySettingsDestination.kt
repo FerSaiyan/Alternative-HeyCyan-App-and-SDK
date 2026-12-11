@@ -3,10 +3,7 @@ package com.fersaiyan.cyanbridge.plugins.livecaptionrelay
 import com.fersaiyan.cyanbridge.plugins.settings.KeepRunningRow
 import com.fersaiyan.cyanbridge.ui.nav.NavScreen
 import android.os.Bundle
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.fersaiyan.cyanbridge.R
 import com.fersaiyan.cyanbridge.plugins.settings.PluginCustomInstructionsCard
 import com.fersaiyan.cyanbridge.plugins.settings.PluginFieldLabel
-import com.fersaiyan.cyanbridge.plugins.settings.PluginFilterChip
+import com.fersaiyan.cyanbridge.plugins.settings.PluginLanguageChips
 import com.fersaiyan.cyanbridge.plugins.settings.PluginHistoryCard
 import com.fersaiyan.cyanbridge.plugins.settings.PluginSettingsCard
 import com.fersaiyan.cyanbridge.plugins.settings.PluginSettingsScaffold
@@ -67,8 +64,6 @@ class LiveCaptionRelaySettingsDestination : NavScreen() {
     }
 }
 
-private val languageOptions = listOf("en", "es", "fr", "de", "it", "pt", "zh", "ja", "ko")
-
 @Composable
 internal fun LiveCaptionRelaySettingsScreen(
     viewModel: LiveCaptionRelaySettingsViewModel,
@@ -104,18 +99,7 @@ internal fun LiveCaptionRelaySettingsScreen(
         PluginSettingsCard {
             PluginFieldLabel(stringResource(R.string.compose_source_language))
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                languageOptions.take(5).forEach { lang ->
-                    PluginFilterChip(
-                        selected = state.sourceLanguage == lang,
-                        onClick = { viewModel.onSourceLanguageSelected(lang) },
-                        label = lang.uppercase(),
-                    )
-                }
-            }
+            PluginLanguageChips(state.sourceLanguage, viewModel::onSourceLanguageSelected)
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -129,18 +113,7 @@ internal fun LiveCaptionRelaySettingsScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 PluginFieldLabel(stringResource(R.string.compose_target_language))
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    languageOptions.take(5).forEach { lang ->
-                        PluginFilterChip(
-                            selected = state.targetLanguage == lang,
-                            onClick = { viewModel.onTargetLanguageSelected(lang) },
-                            label = lang.uppercase(),
-                        )
-                    }
-                }
+                PluginLanguageChips(state.targetLanguage, viewModel::onTargetLanguageSelected)
             }
         }
 

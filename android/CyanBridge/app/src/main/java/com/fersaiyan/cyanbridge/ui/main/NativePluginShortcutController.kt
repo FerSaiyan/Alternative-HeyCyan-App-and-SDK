@@ -113,7 +113,7 @@ internal class NativePluginShortcutController(
             NativePluginIds.HANDS_FREE_TRANSLATOR -> NativePluginShortcutUiState(
                 id = id,
                 title = "Hands-Free Translator",
-                description = "Translate live speech while the translator service is enabled.",
+                description = "Translate live speech from the phone or glasses microphone.",
                 isEnabled = HandsFreeTranslatorService.isRunning(),
                 buttons = listOf(
                     NativePluginShortcutButton(NativePluginShortcutAction.START, "Start translator"),

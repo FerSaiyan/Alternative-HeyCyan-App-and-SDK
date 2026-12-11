@@ -546,7 +546,7 @@
     <string name="i18n_ios_plugins_shortcut_captions_desc">通过手机或眼镜麦克风为实时语音生成字幕。</string>
     <string name="i18n_ios_plugins_shortcut_start_captions">开始字幕</string>
     <string name="i18n_ios_plugins_shortcut_stop_captions">停止字幕</string>
-    <string name="i18n_ios_plugins_shortcut_translator_desc">翻译服务开启时实时翻译语音。</string>
+    <string name="i18n_ios_plugins_shortcut_translator_desc">实时翻译手机或眼镜麦克风收到的语音。</string>
     <string name="i18n_ios_plugins_shortcut_start_translator">开始翻译</string>
     <string name="i18n_ios_plugins_shortcut_stop_translator">停止翻译</string>
     <string name="i18n_ios_plugins_shortcut_walking_desc">开始或停止场景描述和障碍物提醒。</string>

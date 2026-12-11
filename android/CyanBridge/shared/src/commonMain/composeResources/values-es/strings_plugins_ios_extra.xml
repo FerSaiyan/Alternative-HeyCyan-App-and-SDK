@@ -5,7 +5,7 @@
     <string name="plugin_card_walking_aid_no_camera">No disponible para %1$s: estas gafas no tienen una cámara que el Asistente de Caminata pueda usar.</string>
     <string name="plugin_card_meeting_description">Convierte la captura de voz en directo y los chats en resúmenes breves de reuniones con tareas pendientes.</string>
     <string name="plugin_card_captions_description">Subtitula en directo lo que se dice, desde el micrófono de tu teléfono o de tus gafas Bluetooth, con traducción opcional.</string>
-    <string name="plugin_card_translator_description">Traduce sin parar lo que se dice, desde el micrófono de tu teléfono o de tus gafas Bluetooth, mientras está activado.</string>
+    <string name="plugin_card_translator_description">Traduce lo que se dice desde el micrófono de tu teléfono o de tus gafas Bluetooth. Pídeselo a tus gafas para empezar.</string>
     <string name="plugin_ios_remind_me_description">Alarmas, temporizadores, recordatorios y tareas de tus preguntas a las gafas. Cuando llega la hora, se dicen en tus gafas.</string>
     <string name="plugin_ios_remind_me_help">En una pregunta a las gafas, di una tarea, «recuérdame a las 6 de la tarde que…», «despiértame a las 7» o «pon un temporizador de 10 minutos». Cuando llega la hora, se dice en las gafas; si CyanBridge está cerrada, recibes una notificación y se dice al abrir la app.</string>
 </resources>

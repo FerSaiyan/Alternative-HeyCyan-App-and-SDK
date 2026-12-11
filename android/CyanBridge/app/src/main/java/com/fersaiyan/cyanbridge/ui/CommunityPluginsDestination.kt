@@ -576,7 +576,7 @@ private class AndroidCommunityPluginsPlatform(private val context: Context) : Co
                 } else if (selectedClass == DeviceClass.MEMOMIND) {
                     context.getString(R.string.memomind_translator_description)
                 } else {
-                    "Continuously translates live speech from your phone or Bluetooth glasses mic while enabled."
+                    "Translates live speech from your phone or Bluetooth glasses mic. Ask your glasses to start it."
                 },
                 badge = "Language",
                 enabled = CommunityPluginPrefs.isNativePluginEnabled(context, NativePluginIds.HANDS_FREE_TRANSLATOR),
