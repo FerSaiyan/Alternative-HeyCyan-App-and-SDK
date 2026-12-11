@@ -51,6 +51,8 @@ class MeetingNotesFormatTest {
         val private = MeetingNoteMarkdown.noteBody(null, "Summary failed.", null, "cloud", 0, 60)
         assertTrue(private.contains("_Summary failed._"))
         assertTrue(private.contains("transcript storage is off"))
+        // A 36 s meeting said "1 min".
+        assertTrue(MeetingNoteMarkdown.noteBody(null, "x", "Hi", "cloud", 0, 36).contains("_36 s · transcribed by cloud_"))
     }
 
     @Test fun `paragraphs break at pauses and clock formats hours`() {

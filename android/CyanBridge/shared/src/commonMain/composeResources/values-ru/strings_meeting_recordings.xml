@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Spark Meetings recordings in Media (details, note link, failures) and the iOS meeting transcription. -->
+    <string name="meeting_rec_duration_seconds">%1$d с</string>
+    <string name="meeting_rec_duration_minutes">%1$d мин</string>
+    <string name="meeting_rec_duration_hours">%1$d ч %2$d мин</string>
+    <string name="meeting_rec_source_phone_mic">Микрофон телефона</string>
+    <string name="meeting_rec_source_bluetooth_mic">Bluetooth-микрофон</string>
+    <string name="meeting_rec_source_glasses">Записано на очках</string>
+    <string name="meeting_rec_stopped_timer">Остановлено таймером</string>
+    <string name="meeting_rec_stopped_interrupted">Запись была прервана</string>
+    <string name="meeting_rec_open_note">Открыть заметку</string>
+    <string name="meeting_rec_retry">Повторить</string>
+    <string name="meeting_rec_transcription_failed">Ошибка расшифровки: %1$s</string>
+    <string name="meeting_rec_no_speech">В записи не найдена речь.</string>
+    <string name="meeting_rec_summary_unavailable">Не удалось составить сводку (%1$s). Расшифровка ниже; нажмите «Повторить» у записи в разделе «Медиа».</string>
+    <string name="meeting_rec_transcribing_part">Расшифровка части %1$d из %2$d</string>
+    <string name="meeting_rec_preparing">Подготовка записи</string>
+    <string name="meeting_rec_labelling_speakers">Определение говорящих</string>
+    <string name="meeting_rec_engine_parakeet">Parakeet на этом iPhone</string>
+    <string name="meeting_rec_engine_cloud">облачное распознавание речи</string>
+    <string name="meeting_rec_engine_apple">распознавание речи Apple на этом iPhone</string>
+    <string name="meeting_rec_speaker_you">Вы</string>
+    <string name="meeting_rec_speaker_n">Собеседник %1$d</string>
+    <string name="meeting_rec_interrupted">Приложение закрылось до окончания расшифровки. Нажмите «Повторить».</string>
+    <string name="meeting_rec_no_engine">Распознавание речи недоступно: войдите в Pro или скачайте модель расшифровки Parakeet в настройках Spark Meetings.</string>
+    <string name="meeting_rec_transcript_heading">Расшифровка</string>
+    <string name="meeting_rec_summary_heading">Сводка</string>
+    <string name="meeting_rec_transcript_not_saved">Не сохранена: хранение расшифровок отключено в настройках конфиденциальности.</string>
+    <string name="meeting_rec_details_speakers">Собеседников: %1$d</string>
+    <string name="meeting_rec_details_engine">расшифровано: %1$s</string>
+</resources>

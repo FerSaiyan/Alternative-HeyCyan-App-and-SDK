@@ -421,6 +421,7 @@ class PrefsInventoryTest {
         meeting_spark_notes_prefs/custom_prompt STRING ""
         meeting_spark_notes_prefs/last_summarized_session_id LONG 0
         meeting_spark_notes_prefs/last_saved_note_id LONG 0
+        meeting_spark_notes_prefs/note_for_session_* LONG 0
         meeting_spark_notes_prefs/auto_process BOOLEAN true
         meeting_spark_notes_prefs/label_speakers BOOLEAN true
         errand_brain_store/tasks_json STRING "[]"

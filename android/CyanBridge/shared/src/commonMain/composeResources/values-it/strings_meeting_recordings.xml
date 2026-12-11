@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Spark Meetings recordings in Media (details, note link, failures) and the iOS meeting transcription. -->
+    <string name="meeting_rec_duration_seconds">%1$d s</string>
+    <string name="meeting_rec_duration_minutes">%1$d min</string>
+    <string name="meeting_rec_duration_hours">%1$d h %2$d min</string>
+    <string name="meeting_rec_source_phone_mic">Microfono del telefono</string>
+    <string name="meeting_rec_source_bluetooth_mic">Microfono Bluetooth</string>
+    <string name="meeting_rec_source_glasses">Registrato sugli occhiali</string>
+    <string name="meeting_rec_stopped_timer">Interrotto dal timer</string>
+    <string name="meeting_rec_stopped_interrupted">La registrazione è stata interrotta</string>
+    <string name="meeting_rec_open_note">Apri nota</string>
+    <string name="meeting_rec_retry">Riprova</string>
+    <string name="meeting_rec_transcription_failed">Trascrizione non riuscita: %1$s</string>
+    <string name="meeting_rec_no_speech">Nella registrazione non è stato trovato parlato.</string>
+    <string name="meeting_rec_summary_unavailable">Non è stato possibile scrivere il riepilogo (%1$s). La trascrizione è qui sotto; tocca Riprova sulla registrazione in Media.</string>
+    <string name="meeting_rec_transcribing_part">Trascrizione della parte %1$d di %2$d</string>
+    <string name="meeting_rec_preparing">Preparazione della registrazione</string>
+    <string name="meeting_rec_labelling_speakers">Distinzione di chi parla</string>
+    <string name="meeting_rec_engine_parakeet">Parakeet su questo iPhone</string>
+    <string name="meeting_rec_engine_cloud">trascrizione nel cloud</string>
+    <string name="meeting_rec_engine_apple">riconoscimento vocale Apple su questo iPhone</string>
+    <string name="meeting_rec_speaker_you">Tu</string>
+    <string name="meeting_rec_speaker_n">Persona %1$d</string>
+    <string name="meeting_rec_interrupted">L'app si è chiusa prima della fine della trascrizione. Tocca Riprova.</string>
+    <string name="meeting_rec_no_engine">Nessuna trascrizione disponibile: accedi a Pro o scarica il modello di trascrizione Parakeet nelle impostazioni di Spark Meetings.</string>
+    <string name="meeting_rec_transcript_heading">Trascrizione</string>
+    <string name="meeting_rec_summary_heading">Riepilogo</string>
+    <string name="meeting_rec_transcript_not_saved">Non salvata: il salvataggio delle trascrizioni è disattivato in Privacy.</string>
+    <string name="meeting_rec_details_speakers">%1$d persone</string>
+    <string name="meeting_rec_details_engine">trascritto con %1$s</string>
+</resources>

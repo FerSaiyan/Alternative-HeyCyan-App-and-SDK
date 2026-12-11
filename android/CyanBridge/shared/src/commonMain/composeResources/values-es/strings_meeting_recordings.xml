@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Spark Meetings recordings in Media (details, note link, failures) and the iOS meeting transcription. -->
+    <string name="meeting_rec_duration_seconds">%1$d s</string>
+    <string name="meeting_rec_duration_minutes">%1$d min</string>
+    <string name="meeting_rec_duration_hours">%1$d h %2$d min</string>
+    <string name="meeting_rec_source_phone_mic">Micrófono del teléfono</string>
+    <string name="meeting_rec_source_bluetooth_mic">Micrófono Bluetooth</string>
+    <string name="meeting_rec_source_glasses">Grabado en las gafas</string>
+    <string name="meeting_rec_stopped_timer">Detenido por el temporizador</string>
+    <string name="meeting_rec_stopped_interrupted">La grabación se interrumpió</string>
+    <string name="meeting_rec_open_note">Abrir nota</string>
+    <string name="meeting_rec_retry">Reintentar</string>
+    <string name="meeting_rec_transcription_failed">Error de transcripción: %1$s</string>
+    <string name="meeting_rec_no_speech">No se encontró habla en la grabación.</string>
+    <string name="meeting_rec_summary_unavailable">No se pudo escribir el resumen (%1$s). La transcripción está abajo; toca Reintentar en la grabación en Multimedia.</string>
+    <string name="meeting_rec_transcribing_part">Transcribiendo parte %1$d de %2$d</string>
+    <string name="meeting_rec_preparing">Preparando la grabación</string>
+    <string name="meeting_rec_labelling_speakers">Distinguiendo a quienes hablan</string>
+    <string name="meeting_rec_engine_parakeet">Parakeet en este iPhone</string>
+    <string name="meeting_rec_engine_cloud">transcripción en la nube</string>
+    <string name="meeting_rec_engine_apple">reconocimiento de voz de Apple en este iPhone</string>
+    <string name="meeting_rec_speaker_you">Tú</string>
+    <string name="meeting_rec_speaker_n">Persona %1$d</string>
+    <string name="meeting_rec_interrupted">La app se cerró antes de terminar la transcripción. Toca Reintentar.</string>
+    <string name="meeting_rec_no_engine">No hay transcripción disponible: inicia sesión en Pro o descarga el modelo de transcripción Parakeet en los ajustes de Spark Meetings.</string>
+    <string name="meeting_rec_transcript_heading">Transcripción</string>
+    <string name="meeting_rec_summary_heading">Resumen</string>
+    <string name="meeting_rec_transcript_not_saved">No guardada: el almacenamiento de transcripciones está desactivado en Privacidad.</string>
+    <string name="meeting_rec_details_speakers">%1$d personas</string>
+    <string name="meeting_rec_details_engine">transcrito por %1$s</string>
+</resources>

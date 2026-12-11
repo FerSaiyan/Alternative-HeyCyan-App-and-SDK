@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -77,6 +79,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.fersaiyan.cyanbridge.shared.recordings.MeetingRecordingUiState
+import com.fersaiyan.cyanbridge.shared.recordings.RecordingDetails
 import com.fersaiyan.cyanbridge.shared.recordings.RecordingItem
 import com.fersaiyan.cyanbridge.shared.recordings.SyncedMediaItem
 import com.fersaiyan.cyanbridge.shared.recordings.TranscriptDialogUiState
@@ -108,6 +111,8 @@ fun RecordingsScreen(
     onTranscribe: (RecordingItem) -> Unit,
     onViewTranscript: (RecordingItem) -> Unit,
     onStopMeetingCapture: () -> Unit,
+    /** Opens the note made from a recording ([RecordingItem.noteId]). */
+    onOpenNote: (RecordingItem) -> Unit = {},
     onDeleteItems: suspend (List<RecordingItem>) -> Set<Long> = { emptySet() },
     onDismissTranscript: () -> Unit,
     onDestinationSelected: (AppDestination) -> Unit = {},
@@ -310,14 +315,13 @@ fun RecordingsScreen(
                 }
                 items(sessions, key = { it.id }) { session ->
                     RecordingCard(
-                        title = session.title,
-                        metadata = session.metadata,
-                        stopReason = session.stopReason,
+                        item = session,
                         isPlaying = playingSessionId == session.id,
                         isTranscribing = transcribingSessionId == session.id,
                         onPlay = { onPlay(session) },
                         onTranscribe = { onTranscribe(session) },
                         onViewTranscript = { onViewTranscript(session) },
+                        onOpenNote = { onOpenNote(session) },
                         selectionMode = selectionMode,
                         isSelected = selectedSessionIds.contains(session.id),
                         isDeleting = isDeleting,
@@ -565,16 +569,35 @@ private fun EmptyRecordingsState() {
     }
 }
 
+/** Duration, microphone and glasses in plain words, e.g. "36 s · Phone microphone". */
+@Composable
+internal fun recordingDetailsText(item: RecordingItem): String {
+    val duration = when (val d = RecordingDetails.duration(item.durationSec)) {
+        is RecordingDetails.Duration.Seconds -> stringResource(Res.string.meeting_rec_duration_seconds, d.seconds.toInt())
+        is RecordingDetails.Duration.Minutes -> stringResource(Res.string.meeting_rec_duration_minutes, d.minutes.toInt())
+        is RecordingDetails.Duration.Hours ->
+            stringResource(Res.string.meeting_rec_duration_hours, d.hours.toInt(), d.minutes.toInt())
+    }
+    val source = when (RecordingDetails.source(item.captureSource)) {
+        RecordingDetails.Source.PHONE_MIC -> stringResource(Res.string.meeting_rec_source_phone_mic)
+        RecordingDetails.Source.BLUETOOTH_MIC -> stringResource(Res.string.meeting_rec_source_bluetooth_mic)
+        RecordingDetails.Source.GLASSES -> stringResource(Res.string.meeting_rec_source_glasses)
+        null -> RecordingDetails.sourceText(item.captureSource)
+    }
+    val device = RecordingDetails.deviceName(item.deviceClass, item.captureSource)
+    return listOfNotNull(duration, source, device).joinToString(" · ")
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RecordingCard(
-    title: String,
-    metadata: String,
-    stopReason: String?,
+    item: RecordingItem,
     isPlaying: Boolean,
     isTranscribing: Boolean,
     onPlay: () -> Unit,
     onTranscribe: () -> Unit,
     onViewTranscript: () -> Unit,
+    onOpenNote: () -> Unit,
     selectionMode: Boolean,
     isSelected: Boolean,
     isDeleting: Boolean,
@@ -582,6 +605,14 @@ private fun RecordingCard(
     onDelete: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val title = item.title
+    val metadata = recordingDetailsText(item)
+    val stopReason = when (RecordingDetails.stopReason(item.stopReason)) {
+        RecordingDetails.StopReason.TIMER -> stringResource(Res.string.meeting_rec_stopped_timer)
+        RecordingDetails.StopReason.INTERRUPTED -> stringResource(Res.string.meeting_rec_stopped_interrupted)
+        null -> null
+    }
+    val failure = item.transcriptionError?.takeIf { it.isNotBlank() }
 
     Card(
         modifier = Modifier
@@ -632,11 +663,21 @@ private fun RecordingCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    stopReason?.takeIf { it.isNotBlank() }?.let { reason ->
+                    stopReason?.let { reason ->
                         Text(
-                             text = stringResource(Res.string.recordings_stopped_reason, reason),
+                            text = reason,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (failure != null && !isTranscribing) {
+                        Text(
+                            text = stringResource(Res.string.meeting_rec_transcription_failed, failure),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("recording_failure_${item.id}"),
                         )
                     }
                 }
@@ -672,7 +713,19 @@ private fun RecordingCard(
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (item.noteId != null && !isTranscribing) {
+                    FilledTonalButton(
+                        onClick = onOpenNote,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("recording_open_note_${item.id}"),
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        Text(stringResource(Res.string.meeting_rec_open_note))
+                    }
+                }
                 FilledTonalButton(
                     onClick = onTranscribe,
                     enabled = !isTranscribing,
@@ -683,6 +736,8 @@ private fun RecordingCard(
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 3.dp)
                         Spacer(Modifier.width(8.dp))
                          Text(stringResource(Res.string.recordings_transcribing))
+                    } else if (failure != null) {
+                        Text(stringResource(Res.string.meeting_rec_retry))
                     } else {
                          Text(stringResource(Res.string.recordings_transcribe))
                     }

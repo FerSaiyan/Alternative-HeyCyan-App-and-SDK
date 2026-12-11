@@ -134,6 +134,8 @@ object PluginPrefs {
         val customPrompt = string("custom_prompt", "").prompt(1_500)
         val lastSummarizedSessionId = long("last_summarized_session_id", 0L)
         val lastSavedNoteId = long("last_saved_note_id", 0L)
+        /** The note made from each meeting recording (capture session id -> note id), for Media's "Open note". */
+        val noteIdForSession = longFamily("note_for_session_*", 0L)
         /** Transcribe and summarize every meeting recording when it stops (else only when asked). */
         val autoProcess = boolean("auto_process", true)
         /** Label who is speaking in the saved transcript (local speaker model). */

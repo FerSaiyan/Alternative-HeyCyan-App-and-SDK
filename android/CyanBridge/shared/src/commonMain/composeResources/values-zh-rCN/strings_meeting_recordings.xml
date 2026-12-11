@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Spark Meetings recordings in Media (details, note link, failures) and the iOS meeting transcription. -->
+    <string name="meeting_rec_duration_seconds">%1$d 秒</string>
+    <string name="meeting_rec_duration_minutes">%1$d 分钟</string>
+    <string name="meeting_rec_duration_hours">%1$d 小时 %2$d 分钟</string>
+    <string name="meeting_rec_source_phone_mic">手机麦克风</string>
+    <string name="meeting_rec_source_bluetooth_mic">蓝牙麦克风</string>
+    <string name="meeting_rec_source_glasses">在眼镜上录制</string>
+    <string name="meeting_rec_stopped_timer">已由定时器停止</string>
+    <string name="meeting_rec_stopped_interrupted">录音被中断</string>
+    <string name="meeting_rec_open_note">打开笔记</string>
+    <string name="meeting_rec_retry">重试</string>
+    <string name="meeting_rec_transcription_failed">转录失败：%1$s</string>
+    <string name="meeting_rec_no_speech">录音中未发现语音。</string>
+    <string name="meeting_rec_summary_unavailable">无法生成摘要（%1$s）。转录内容在下方；请在“媒体”中点按该录音的“重试”。</string>
+    <string name="meeting_rec_transcribing_part">正在转录第 %1$d 部分，共 %2$d 部分</string>
+    <string name="meeting_rec_preparing">正在准备录音</string>
+    <string name="meeting_rec_labelling_speakers">正在区分说话人</string>
+    <string name="meeting_rec_engine_parakeet">此 iPhone 上的 Parakeet</string>
+    <string name="meeting_rec_engine_cloud">云端语音转文字</string>
+    <string name="meeting_rec_engine_apple">此 iPhone 上的 Apple 语音识别</string>
+    <string name="meeting_rec_speaker_you">你</string>
+    <string name="meeting_rec_speaker_n">说话人 %1$d</string>
+    <string name="meeting_rec_interrupted">转录完成前应用已关闭。请点按“重试”。</string>
+    <string name="meeting_rec_no_engine">没有可用的语音转文字：请登录 Pro，或在 Spark Meetings 设置中下载 Parakeet 转录模型。</string>
+    <string name="meeting_rec_transcript_heading">转录</string>
+    <string name="meeting_rec_summary_heading">摘要</string>
+    <string name="meeting_rec_transcript_not_saved">未保存：隐私设置中已关闭转录存储。</string>
+    <string name="meeting_rec_details_speakers">%1$d 位说话人</string>
+    <string name="meeting_rec_details_engine">由 %1$s 转录</string>
+</resources>

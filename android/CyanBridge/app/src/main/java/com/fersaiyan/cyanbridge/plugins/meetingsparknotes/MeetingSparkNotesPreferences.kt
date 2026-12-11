@@ -64,5 +64,19 @@ object MeetingSparkNotesPreferences {
             this[MeetingSparkNotes.lastSummarizedSessionId] = captureSessionId
             this[MeetingSparkNotes.lastSavedNoteId] = noteId
         }
+        linkNote(context, captureSessionId, noteId)
     }
+
+    /** Remembers [noteId] as the note made from recording [captureSessionId] (Media's "Open note"). */
+    fun linkNote(context: Context, captureSessionId: Long, noteId: Long) {
+        if (captureSessionId > 0L && noteId > 0L) MeetingSparkNotes.noteIdForSession[captureSessionId.toString()][context] = noteId
+    }
+
+    /**
+     * The note made from recording [captureSessionId], if one was recorded: the per-recording link, else the last
+     * meeting note (saved before the links existed). The caller checks that the note still exists.
+     */
+    fun noteIdFor(context: Context, captureSessionId: Long): Long? =
+        MeetingSparkNotes.noteIdForSession[captureSessionId.toString()][context].takeIf { it > 0L }
+            ?: getLastSavedNoteId(context).takeIf { it > 0L && getLastSummarizedSessionId(context) == captureSessionId }
 }

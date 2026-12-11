@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Spark Meetings recordings in Media (details, note link, failures) and the iOS meeting transcription. -->
+    <string name="meeting_rec_duration_seconds">%1$d s</string>
+    <string name="meeting_rec_duration_minutes">%1$d min</string>
+    <string name="meeting_rec_duration_hours">%1$d h %2$d min</string>
+    <string name="meeting_rec_source_phone_mic">Micro du téléphone</string>
+    <string name="meeting_rec_source_bluetooth_mic">Micro Bluetooth</string>
+    <string name="meeting_rec_source_glasses">Enregistré sur les lunettes</string>
+    <string name="meeting_rec_stopped_timer">Arrêté par le minuteur</string>
+    <string name="meeting_rec_stopped_interrupted">L'enregistrement a été interrompu</string>
+    <string name="meeting_rec_open_note">Ouvrir la note</string>
+    <string name="meeting_rec_retry">Réessayer</string>
+    <string name="meeting_rec_transcription_failed">Échec de la transcription : %1$s</string>
+    <string name="meeting_rec_no_speech">Aucune parole n'a été trouvée dans l'enregistrement.</string>
+    <string name="meeting_rec_summary_unavailable">Le résumé n'a pas pu être rédigé (%1$s). La transcription est ci-dessous ; touchez Réessayer sur l'enregistrement dans Médias.</string>
+    <string name="meeting_rec_transcribing_part">Transcription de la partie %1$d sur %2$d</string>
+    <string name="meeting_rec_preparing">Préparation de l'enregistrement</string>
+    <string name="meeting_rec_labelling_speakers">Distinction des intervenants</string>
+    <string name="meeting_rec_engine_parakeet">Parakeet sur cet iPhone</string>
+    <string name="meeting_rec_engine_cloud">transcription dans le cloud</string>
+    <string name="meeting_rec_engine_apple">reconnaissance vocale d'Apple sur cet iPhone</string>
+    <string name="meeting_rec_speaker_you">Vous</string>
+    <string name="meeting_rec_speaker_n">Intervenant %1$d</string>
+    <string name="meeting_rec_interrupted">L'app s'est fermée avant la fin de la transcription. Touchez Réessayer.</string>
+    <string name="meeting_rec_no_engine">Aucune transcription disponible : connectez-vous à Pro ou téléchargez le modèle de transcription Parakeet dans les réglages de Spark Meetings.</string>
+    <string name="meeting_rec_transcript_heading">Transcription</string>
+    <string name="meeting_rec_summary_heading">Résumé</string>
+    <string name="meeting_rec_transcript_not_saved">Non enregistrée : l'enregistrement des transcriptions est désactivé dans Confidentialité.</string>
+    <string name="meeting_rec_details_speakers">%1$d intervenants</string>
+    <string name="meeting_rec_details_engine">transcrit par %1$s</string>
+</resources>

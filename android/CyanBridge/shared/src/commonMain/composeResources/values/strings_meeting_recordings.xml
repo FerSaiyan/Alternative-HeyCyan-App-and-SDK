@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Spark Meetings recordings in Media (details, note link, failures) and the iOS meeting transcription. -->
+    <string name="meeting_rec_duration_seconds">%1$d s</string>
+    <string name="meeting_rec_duration_minutes">%1$d min</string>
+    <string name="meeting_rec_duration_hours">%1$d h %2$d min</string>
+    <string name="meeting_rec_source_phone_mic">Phone microphone</string>
+    <string name="meeting_rec_source_bluetooth_mic">Bluetooth microphone</string>
+    <string name="meeting_rec_source_glasses">Recorded on the glasses</string>
+    <string name="meeting_rec_stopped_timer">Stopped by the timer</string>
+    <string name="meeting_rec_stopped_interrupted">The recording was interrupted</string>
+    <string name="meeting_rec_open_note">Open note</string>
+    <string name="meeting_rec_retry">Retry</string>
+    <string name="meeting_rec_transcription_failed">Transcription failed: %1$s</string>
+    <string name="meeting_rec_no_speech">No speech was found in the recording.</string>
+    <string name="meeting_rec_summary_unavailable">The summary could not be written (%1$s). The transcript is below; tap Retry on the recording in Media to try again.</string>
+    <string name="meeting_rec_transcribing_part">Transcribing part %1$d of %2$d</string>
+    <string name="meeting_rec_preparing">Preparing the recording</string>
+    <string name="meeting_rec_labelling_speakers">Telling the speakers apart</string>
+    <string name="meeting_rec_engine_parakeet">Parakeet on this iPhone</string>
+    <string name="meeting_rec_engine_cloud">cloud speech-to-text</string>
+    <string name="meeting_rec_engine_apple">Apple speech recognition on this iPhone</string>
+    <string name="meeting_rec_speaker_you">You</string>
+    <string name="meeting_rec_speaker_n">Speaker %1$d</string>
+    <string name="meeting_rec_interrupted">The app closed before the transcription finished. Tap Retry.</string>
+    <string name="meeting_rec_no_engine">No speech-to-text is available: sign in to Pro, or download the Parakeet transcription model in Spark Meetings settings.</string>
+    <string name="meeting_rec_transcript_heading">Transcript</string>
+    <string name="meeting_rec_summary_heading">Summary</string>
+    <string name="meeting_rec_transcript_not_saved">Not saved: transcript storage is off in Privacy settings.</string>
+    <string name="meeting_rec_details_speakers">%1$d speakers</string>
+    <string name="meeting_rec_details_engine">transcribed by %1$s</string>
+</resources>

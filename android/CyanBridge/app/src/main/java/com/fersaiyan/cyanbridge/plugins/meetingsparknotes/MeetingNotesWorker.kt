@@ -100,6 +100,22 @@ class MeetingNotesWorker(
                 throw c
             } catch (t: Throwable) {
                 Log.e(TAG, "Meeting transcription failed", t)
+                // Media shows it on the recording, with a Retry.
+                runCatching {
+                    repository.upsertTranscription(
+                        TranscriptionRecord(
+                            captureSessionId = session.id,
+                            status = TranscriptionStatus.FAILED.name,
+                            provider = "meeting_notes",
+                            language = null,
+                            createdAt = started,
+                            updatedAt = System.currentTimeMillis(),
+                            progressPercent = 0,
+                            error = t.message ?: t::class.simpleName,
+                            transcriptText = null,
+                        ),
+                    )
+                }
                 return failure("Transcription failed: ${t.message}")
             }
             Log.i(
@@ -321,7 +337,7 @@ internal object MeetingNoteMarkdown {
         }
         append("\n\n## Transcript\n\n")
         val details = listOfNotNull(
-            "${(durationSec + 30) / 60} min".takeIf { durationSec > 0 },
+            durationText(durationSec).takeIf { durationSec > 0 },
             "$speakers speakers".takeIf { speakers > 1 },
             "transcribed by $engine",
         )
@@ -329,6 +345,10 @@ internal object MeetingNoteMarkdown {
         append(transcriptMarkdown?.trim() ?: "_Not saved: transcript storage is off in Privacy settings._")
         append("\n")
     }
+
+    /** "36 s" under a minute (rounding said "1 min" for a 36 s meeting), else whole minutes rounded. */
+    fun durationText(durationSec: Long): String =
+        if (durationSec < 60) "$durationSec s" else "${(durationSec + 30) / 60} min"
 
     /** "**Speaker 1** · 00:12\ntext" turns to "Speaker 1: text"; other text unchanged. */
     fun plainTranscript(markdown: String): String =

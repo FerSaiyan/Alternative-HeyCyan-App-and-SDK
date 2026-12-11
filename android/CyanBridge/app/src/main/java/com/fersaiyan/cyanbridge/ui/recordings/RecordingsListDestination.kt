@@ -26,6 +26,9 @@ import com.fersaiyan.cyanbridge.ai.transcription.DefaultTranscriptionService
 import com.fersaiyan.cyanbridge.ai.transcription.TranscriptionProgress
 import com.fersaiyan.cyanbridge.ai.transcription.TranscriptionResult
 import com.fersaiyan.cyanbridge.ai.transcription.TranscriptionService
+import com.fersaiyan.cyanbridge.ai.transcription.TranscriptionStatus
+import com.fersaiyan.cyanbridge.plugins.meetingsparknotes.MeetingSparkNotesPreferences
+import com.fersaiyan.cyanbridge.ui.notes.NoteEditorDestination
 import com.fersaiyan.cyanbridge.audio.MeetingCapturePrefs
 import com.fersaiyan.cyanbridge.audio.MeetingCaptureService
 import com.fersaiyan.cyanbridge.data.local.entity.CaptureSession
@@ -54,7 +57,9 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -93,6 +98,7 @@ class RecordingsListDestination : NavScreen() {
                 onTranscribe = vm::transcribe,
                 onViewTranscript = vm::viewTranscript,
                 onStopMeetingCapture = vm::stopMeetingCapture,
+                onOpenNote = ::openNote,
                 onDeleteItems = vm::delete,
                 onDismissTranscript = { vm.transcriptDialog = null },
                 onDestinationSelected = { if (it != AppDestination.MEDIA) openAppDestination(it) },
@@ -125,6 +131,12 @@ class RecordingsListDestination : NavScreen() {
         )
     }
 
+    /** The recording's meeting note in the note editor (the same screen as Chats ▸ Notes). */
+    private fun openNote(item: RecordingItem) {
+        val noteId = item.noteId?.toLongOrNull() ?: return
+        startActivity(AppRoute.NOTE_EDITOR.intent(this).putExtra(NoteEditorDestination.EXTRA_NOTE_ID, noteId))
+    }
+
     private fun openSyncedMediaItem(item: SyncedMediaItem) {
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(android.net.Uri.parse(item.contentUriString), "image/*")
@@ -154,9 +166,24 @@ private class AndroidRecordings(private val context: Context) : RecordingsBacken
     private var byId: Map<Long, CaptureSession> = emptyMap()
     private var mediaPlayer: MediaPlayer? = null
 
-    override fun sessions() = repository.getAllCaptureSessions().map { sessions ->
+    /** Bumped after a transcription here, so the cards pick up the new note link or failure. */
+    private val refreshes = MutableStateFlow(0)
+
+    override fun sessions() = repository.getAllCaptureSessions().combine(refreshes) { sessions, _ -> sessions }.map { sessions ->
         byId = sessions.associateBy { it.id }
-        sessions.map { it.toRecordingItem() }
+        withContext(Dispatchers.IO) {
+            sessions.map { session ->
+                val record = runCatching { repository.getTranscriptionByCaptureSessionId(session.id) }.getOrNull()
+                val noteId = MeetingSparkNotesPreferences.noteIdFor(context, session.id)
+                    ?.takeIf { id -> runCatching { MyApplication.notesRepository.getNoteById(id) }.getOrNull() != null }
+                session.toRecordingItem().copy(
+                    noteId = noteId?.toString(),
+                    transcriptionError = record?.takeIf { it.status == TranscriptionStatus.FAILED.name }
+                        ?.let { it.error?.takeIf(String::isNotBlank) ?: "unknown error" },
+                    transcribed = record?.status == TranscriptionStatus.SUCCEEDED.name,
+                )
+            }
+        }
     }
 
     override fun meetingState(): MeetingRecordingUiState {
@@ -233,13 +260,13 @@ private class AndroidRecordings(private val context: Context) : RecordingsBacken
         return when (result) {
             is TranscriptionResult.Failure -> RecordingTranscription.Failure(result.message)
             is TranscriptionResult.Success -> RecordingTranscription.Success(result.text, saveNote(session, result.text))
-        }
+        }.also { refreshes.value++ }
     }
 
     private suspend fun saveNote(session: CaptureSession, transcript: String): Boolean = withContext(Dispatchers.IO) {
         runCatching { TranscriptCandidateFactsAppender.appendFromTranscript(context, session, transcript) }
         runCatching {
-            MyApplication.notesRepository.createFromTranscript(
+            val noteId = MyApplication.notesRepository.createFromTranscript(
                 transcript = transcript,
                 hintTitle = "Audio ${SimpleDateFormat("MMM d, yyyy HH:mm", Locale.getDefault()).format(Date(session.startedAt))}",
                 deviceClass = session.deviceClass,
@@ -247,6 +274,7 @@ private class AndroidRecordings(private val context: Context) : RecordingsBacken
                 tagsCsv = "audio, transcription",
                 storeTranscript = PrivacyPrefs.isTranscriptStorageEnabled(context),
             )
+            MeetingSparkNotesPreferences.linkNote(context, session.id, noteId)
         }.onFailure { error ->
             Log.e(TAG, "Could not save transcription to Notes", error)
         }.isSuccess
@@ -293,6 +321,7 @@ private class AndroidRecordings(private val context: Context) : RecordingsBacken
 internal fun CaptureSession.toRecordingItem(): RecordingItem {
     val timestamp = java.text.DateFormat.getDateTimeInstance().format(Date(startedAt))
     val titlePrefix = if (captureSource == GLASSES_SYNC_CAPTURE_SOURCE) "Glasses audio" else "Meeting"
+    // Raw values for logs and tests; the card shows them in words (RecordingsScreen.recordingDetailsText).
     val metadata = buildString {
         append("${durationSec}s")
         if (captureSource.isNotBlank()) append(" · $captureSource")

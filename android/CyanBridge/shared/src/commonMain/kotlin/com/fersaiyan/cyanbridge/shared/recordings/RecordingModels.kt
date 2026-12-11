@@ -9,6 +9,12 @@ data class RecordingItem(
     val captureSource: String,
     val deviceClass: String,
     val startedAt: Long,
+    /** The note made from this recording (Notes' id as text), when there is one: the card's "Open note". */
+    val noteId: String? = null,
+    /** Why the last transcription of this recording failed; the card shows it with a Retry. Null when it did not. */
+    val transcriptionError: String? = null,
+    /** Transcribed at least once (the transcript itself may not be stored). */
+    val transcribed: Boolean = false,
 )
 
 data class SyncedMediaItem(
