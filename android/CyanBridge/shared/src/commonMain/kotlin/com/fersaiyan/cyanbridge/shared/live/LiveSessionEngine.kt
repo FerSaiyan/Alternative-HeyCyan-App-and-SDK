@@ -936,6 +936,12 @@ class LiveSessionEngine(
             return
         }
         pendingConnectError = LiveSessionPolicy.connectError(code, reason)
+        if (!wasSetupComplete && !sessionResumptionHandle.isNullOrBlank() && LiveSessionPolicy.resumptionRejected(code, reason)) {
+            // Resuming kept failing until the session ended (2026-12-11 18:16, three windows): Gemini forgets the
+            // conversation, but the session goes on.
+            PlatformLogger.w(TAG, "Gemini does not know the resumed session (code=$code $reason); the next window starts a new one")
+            sessionResumptionHandle = null
+        }
         if (!wasSetupComplete && ++preSetupFailures > LiveSessionPolicy.MAX_PRE_SETUP_FAILURES) {
             PlatformLogger.w(TAG, "Live sockets keep failing before setup; ending the session")
             teardown(GeminiLiveState.ERROR, "Gemini Live connection failed. Please try again.", LiveAnnouncement.GENERIC_FAILURE)

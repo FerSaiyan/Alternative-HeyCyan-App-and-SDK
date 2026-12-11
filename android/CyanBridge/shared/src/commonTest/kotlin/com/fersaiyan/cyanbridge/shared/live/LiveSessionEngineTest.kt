@@ -901,6 +901,35 @@ class LiveSessionEngineTest {
     }
 
     @Test
+    fun aWindowWhoseResumedSessionGeminiDoesNotKnowStartsANewSessionInsteadOfEnding() = runTest {
+        val tokens = directTokens()
+        val live = engine(tokens = tokens, settings = LiveEngineSettings(idleTimeoutFromSetup = false))
+        live.start(LiveStartRequest("en", "Describe"))
+        runCurrent()
+        openAndSetUp()
+        sockets.listener.onMessage("""{"sessionResumptionUpdate":{"newHandle":"h1"}}""")
+        runCurrent()
+        advanceTimeBy(285_100L)
+        runCurrent()
+        assertEquals(2, sockets.requests.size, "the window rotated")
+        sockets.listener.onOpen()
+        runCurrent()
+        assertEquals("h1", sockets.socket.frames().first().getValue("setup").jsonObject.getValue("sessionResumption").jsonObject["handle"]?.jsonPrimitive?.content)
+        // The renewed window is on another project (Economy renewed as Private): Gemini does not know the session.
+        sockets.listener.onClosed(1008, "BidiGenerateContent session not found")
+        advanceTimeBy(30_000L)
+        runCurrent()
+        assertEquals(3, sockets.requests.size, "a new window")
+        sockets.listener.onOpen()
+        runCurrent()
+        val setup = sockets.socket.frames().first().getValue("setup").jsonObject
+        assertEquals(null, setup["sessionResumption"]?.jsonObject?.get("handle"), "a new session, not the old one resumed")
+        sockets.listener.onMessage("""{"setupComplete":{}}""")
+        runCurrent()
+        assertEquals(GeminiLiveState.LISTENING, live.ui.value.state)
+    }
+
+    @Test
     fun aDirectSessionRotatesItsWindowWithThePrefetchedTokenAndKeepsTheMicrophone() = runTest {
         val tokens = directTokens()
         val live = engine(tokens = tokens, settings = LiveEngineSettings(idleTimeoutFromSetup = false))
