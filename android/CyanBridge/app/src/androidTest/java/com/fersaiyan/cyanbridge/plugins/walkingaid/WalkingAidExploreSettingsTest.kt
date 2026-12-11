@@ -78,7 +78,7 @@ class WalkingAidExploreSettingsTest {
     private fun showSettings() {
         compose.setContent {
             MaterialTheme {
-                WalkingAidSettingsScreen(onBack = {}, onStartService = {}, onStopService = {})
+                WalkingAidSettingsScreen(onBack = {})
             }
         }
     }

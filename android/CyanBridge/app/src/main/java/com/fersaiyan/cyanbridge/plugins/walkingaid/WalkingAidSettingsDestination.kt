@@ -4,7 +4,6 @@ import com.fersaiyan.cyanbridge.plugins.settings.KeepRunningRow
 import androidx.compose.material3.ButtonDefaults
 import com.fersaiyan.cyanbridge.ui.nav.AppRoute
 import com.fersaiyan.cyanbridge.ui.nav.NavScreen
-import com.fersaiyan.cyanbridge.ui.dialog.ExpressiveDialogs
 import android.os.Build
 import android.os.Bundle
 import androidx.compose.foundation.layout.Arrangement
@@ -65,9 +64,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fersaiyan.cyanbridge.R
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalComputeBackend
-import com.fersaiyan.cyanbridge.ai.questions.SpokenSystemTurnPrimer
-import com.fersaiyan.cyanbridge.devices.metarayban.MetaDatPermissions
-import com.fersaiyan.cyanbridge.devices.metarayban.MetaRaybanManager
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
 import com.fersaiyan.cyanbridge.shared.plugins.walkingaid.WalkingAidModelDownload
 import com.fersaiyan.cyanbridge.shared.plugins.walkingaid.WalkingAidModelOption
@@ -75,105 +71,12 @@ import com.fersaiyan.cyanbridge.shared.plugins.walkingaid.WalkingAidSettingsView
 import com.fersaiyan.cyanbridge.shared.prefs.PluginPrefs
 import com.fersaiyan.cyanbridge.shared.prefs.store
 import com.fersaiyan.cyanbridge.ui.NativePluginShortcutPreference
-import com.fersaiyan.cyanbridge.ui.ensureNotificationPermission
-import com.fersaiyan.cyanbridge.ui.hasBluetooth
-import com.fersaiyan.cyanbridge.ui.hasNotificationPermission
-import com.fersaiyan.cyanbridge.ui.hasWifiP2pPermission
-import com.fersaiyan.cyanbridge.ui.requestBluetoothPermission
-import com.fersaiyan.cyanbridge.ui.requestWifiP2pPermission
-import com.hjq.permissions.OnPermissionCallback
-import com.hjq.permissions.XXPermissions
 
 class WalkingAidSettingsDestination : NavScreen() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            WalkingAidSettingsScreen(
-                onBack = ::finish,
-                onStartService = {
-                    startWithPermissions()
-                    SpokenSystemTurnPrimer.onSetupMaybeChanged(this, "Walking Aid settings")
-                },
-                onStopService = {
-                    WalkingAidService.stop(this)
-                    SpokenSystemTurnPrimer.onSetupMaybeChanged(this, "Walking Aid settings")
-                },
-            )
-        }
-    }
-
-    private fun startWithPermissions() {
-        if (!hasBluetooth(this)) {
-            requestTransportPermission(wifi = false)
-            return
-        }
-        if (WalkingAidPreferences.getVideoMode(this) in setOf(
-                WalkingAidVideoMode.EYEVUE_VIDEO,
-                WalkingAidVideoMode.HEYCYAN_VIDEO,
-                WalkingAidVideoMode.MENTRA_VIDEO,
-                WalkingAidVideoMode.TUNEBUDS_VIDEO,
-            ) && !hasWifiP2pPermission(this)
-        ) {
-            requestTransportPermission(wifi = true)
-            return
-        }
-        if (!hasNotificationPermission(this)) {
-            WalkingAidPreferences.setEnabled(this, false)
-            ensureNotificationPermission(activity, "Walking Aid") { startWithPermissions() }
-            return
-        }
-        if (WalkingAidPreferences.isGoalQuestionEnabled(this) && !WalkingAidRideAccess.askedAtStart && !WalkingAidRideAccess.granted(this)) {
-            // Ride help reads the Uber/99 notification for the plate, car and colour: ask once per app run.
-            WalkingAidPreferences.setEnabled(this, false)
-            WalkingAidRideAccess.askAtStart(activity) { startWithPermissions() }
-            return
-        }
-        if (DeviceProfileStore.isMetaSelected(this)) {
-            val manager = MetaRaybanManager.getInstance(this)
-            if (MetaDatPermissions.missing(this).isNotEmpty() || !manager.isCameraReady() || !manager.cameraPermissionGranted.value) {
-                WalkingAidPreferences.setEnabled(this, false)
-                ExpressiveDialogs.alert(
-                    activity = activity,
-                    title = getString(R.string.walking_aid_meta_setup_title),
-                    message = getString(R.string.walking_aid_meta_setup_message),
-                    confirm = ExpressiveDialogs.Action(getString(R.string.walking_aid_open_meta_setup)) { startActivity(AppRoute.META_PAIRING.intent(this)) },
-                    dismiss = ExpressiveDialogs.Action(getString(android.R.string.cancel)),
-                )
-                return
-            }
-        }
-        WalkingAidService.start(this)
-    }
-
-    private fun requestTransportPermission(wifi: Boolean) {
-        WalkingAidPreferences.setEnabled(this, false)
-        ExpressiveDialogs.alert(
-            activity = activity,
-            title = getString(if (wifi) R.string.walking_aid_wifi_permission_title else R.string.walking_aid_bluetooth_permission_title),
-            message = getString(if (wifi) R.string.walking_aid_wifi_permission_message else R.string.walking_aid_bluetooth_permission_message),
-            dismiss = ExpressiveDialogs.Action(getString(android.R.string.cancel)),
-            confirm = ExpressiveDialogs.Action(getString(R.string.walking_aid_grant_permission)) {
-                val callback = object : OnPermissionCallback {
-                    override fun onGranted(permissions: MutableList<String>, all: Boolean) {
-                        if (all) startWithPermissions() else onDenied(permissions, false)
-                    }
-                    override fun onDenied(permissions: MutableList<String>, never: Boolean) {
-                        ExpressiveDialogs.alert(
-                            activity = activity,
-                            title = getString(R.string.walking_aid_permission_required),
-                            message = getString(R.string.walking_aid_permission_required_message),
-                            confirm = ExpressiveDialogs.Action(getString(if (never) R.string.walking_aid_open_app_settings else R.string.walking_aid_try_again)) {
-                                if (never) XXPermissions.startPermissionActivity(this@WalkingAidSettingsDestination, permissions)
-                                else requestTransportPermission(wifi)
-                            },
-                            dismiss = ExpressiveDialogs.Action(getString(android.R.string.cancel)),
-                        )
-                    }
-                }
-                if (wifi) requestWifiP2pPermission(activity, callback) else requestBluetoothPermission(activity, callback)
-            },
-        )
+        setContent { WalkingAidSettingsScreen(onBack = ::finish) }
     }
 }
 
@@ -194,8 +97,6 @@ internal fun walkingAidSettingsViewModel(): WalkingAidSettingsViewModel {
 @Composable
 fun WalkingAidSettingsScreen(
     onBack: () -> Unit,
-    onStartService: () -> Unit,
-    onStopService: () -> Unit,
     viewModel: WalkingAidSettingsViewModel = walkingAidSettingsViewModel(),
 ) {
     val context = LocalContext.current
@@ -224,22 +125,10 @@ fun WalkingAidSettingsScreen(
 
     val intervalOptions = listOf(2, 3, 5, 10, 15, 30)
 
-    // Turning Walking Aid on before its object detector is on the phone downloads it (no extra tap) and starts
-    // Walking Aid when it is ready, while this screen is open.
+    // Walking Aid is started from the glasses shortcut or by voice and shows itself in its notification while it
+    // runs, so this screen has no on/off switch; it still offers the object detector download.
     val detectorDownload by WalkingAidDetectorDownload.state.collectAsState()
-    var startWhenReady by rememberSaveable { mutableStateOf(false) }
     val detectorInstalled = remember(detectorDownload) { WalkingAidModelInstaller.activeDetector(context) != null }
-    LaunchedEffect(startWhenReady, detectorDownload) {
-        if (!startWhenReady) return@LaunchedEffect
-        when (detectorDownload) {
-            WalkingAidDetectorDownload.State.Ready -> {
-                startWhenReady = false
-                vm.onEnabledChange(true, onStartService, onStopService)
-            }
-            is WalkingAidDetectorDownload.State.Failed -> startWhenReady = false
-            else -> Unit
-        }
-    }
 
     Scaffold(
         topBar = {
@@ -298,7 +187,7 @@ fun WalkingAidSettingsScreen(
                 }
             }
 
-            WalkingAidDetectorStatusCard(detectorDownload, detectorInstalled, startWhenReady)
+            WalkingAidDetectorStatusCard(detectorDownload, detectorInstalled)
 
             // Section: General
             SectionTitle(stringResource(R.string.walking_aid_general))
@@ -307,29 +196,6 @@ fun WalkingAidSettingsScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    // Enable switch
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(stringResource(R.string.compose_walking_enabled), modifier = Modifier.weight(1f))
-                        Switch(
-                            enabled = hasCamera,
-                            checked = (enabled || startWhenReady) && hasCamera,
-                            onCheckedChange = { on ->
-                                if (on && !detectorInstalled) {
-                                    WalkingAidDetectorDownload.start(context)
-                                    startWhenReady = true
-                                } else {
-                                    if (!on) startWhenReady = false
-                                    vm.onEnabledChange(on, onStartService, onStopService)
-                                }
-                            },
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
                     KeepRunningRow(NativePluginIds.WALKING_AID, R.string.plugin_voice_name_walk) { WalkingAidService.stop(it) }
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -806,7 +672,6 @@ fun WalkingAidSettingsScreen(
 private fun WalkingAidDetectorStatusCard(
     download: WalkingAidDetectorDownload.State,
     installed: Boolean,
-    startsAfter: Boolean,
 ) {
     val context = LocalContext.current
     val failed = download is WalkingAidDetectorDownload.State.Failed
@@ -829,7 +694,6 @@ private fun WalkingAidDetectorStatusCard(
                         progress = { download.percent / 100f },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (startsAfter) Text(stringResource(R.string.walking_aid_detector_starts_after), style = MaterialTheme.typography.bodySmall)
                 }
                 is WalkingAidDetectorDownload.State.Failed -> {
                     Text(
