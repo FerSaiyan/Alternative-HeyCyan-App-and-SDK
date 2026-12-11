@@ -273,6 +273,31 @@ class WalkingAidSessionE2eTest {
         println("WA_E2E report bus_fast\n$report")
     }
 
+    /**
+     * Walking mode with no goal answer (the default Describe): the scene is described next to the hazard warnings,
+     * per direction ("2 cars on your right", never a running total "around you"), without exact repeats, and never
+     * within moments of a warning.
+     */
+    @Test
+    fun busWalking_describeNarratesBesideWarnings() {
+        WalkingAidPreferences.setMode(context, WalkingAidMode.WALKING)
+        context.getSharedPreferences("walking_aid_prefs", Context.MODE_PRIVATE).edit()
+            .putBoolean("goal_question_enabled", false).putBoolean("safety_disclaimer_enabled", false).commit()
+        val session = runSession("bus_walking", "session_bus.mp4", answers = emptyList()) { }
+        val explore = session.spoken("explore")
+        val warnings = session.spoken("warning")
+        val report = StringBuilder()
+        report.appendLine("explore=${explore.map { it.detail.substringAfter("text=") }}")
+        report.appendLine("warnings=${warnings.map { it.detail.substringAfter("text=") }}")
+        assertTrue("Walking mode did not describe the surroundings", explore.isNotEmpty())
+        val totals = explore.filter { "around you" in it.detail }
+        assertTrue("running totals were spoken: ${totals.map { it.detail }}", totals.isEmpty())
+        assertTrue("the same description was repeated: ${repeats(explore)}", repeats(explore).isEmpty())
+        val crowding = explore.filter { e -> warnings.any { w -> e.t > w.t && e.t - w.t < 2_500 } }
+        assertTrue("narration crowded a warning: ${crowding.map { it.detail }}", crowding.isEmpty())
+        println("WA_E2E report bus_walking\n$report")
+    }
+
     private data class Phrase(val t: Long, val text: String, val kind: String?, val count: Int)
 
     /** Each sentence of each utterance ("Person ahead. Car on your right." is two), with its kind and count. */
