@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="walking_aid_detector_downloading">Téléchargement du détecteur d\'objets… %1$d %%</string>
+    <string name="walking_aid_detector_download_failed">Impossible de télécharger le détecteur d\'objets.</string>
+    <string name="walking_aid_detector_failed_network">Vérifiez votre connexion Internet et réessayez.</string>
+    <string name="walking_aid_detector_failed_storage">Il n\'y a pas assez d\'espace libre sur ce téléphone. Libérez de l\'espace et réessayez.</string>
+    <string name="walking_aid_detector_failed_other">Veuillez réessayer.</string>
+    <string name="walking_aid_detector_retry">Réessayer</string>
+    <string name="walking_aid_detector_needed">Walking Aid a besoin de son détecteur d\'objets (%1$d Mo) pour reconnaître ce qui vous entoure. Il fonctionne uniquement sur ce téléphone.</string>
+    <string name="walking_aid_detector_download">Télécharger</string>
+    <string name="walking_aid_detector_ready">Le détecteur d\'objets est prêt.</string>
+    <string name="walking_aid_detector_starts_after">Walking Aid démarrera à la fin du téléchargement.</string>
+    <string name="walking_aid_detector_ready_notification">Le détecteur d\'objets est prêt. Vous pouvez démarrer Walking Aid.</string>
+    <string name="walking_aid_detector_failed_notification">Impossible de télécharger le détecteur d\'objets. Touchez pour réessayer.</string>
+    <string name="walking_aid_ready_detector_missing">Le détecteur d\'objets n\'est pas encore téléchargé.</string>
+    <string name="walking_aid_ready_detector_damaged">Le téléchargement du détecteur d\'objets est endommagé. Téléchargez-le à nouveau.</string>
+    <string name="walking_aid_ready_depth_missing">Le détecteur de marches et de bordures n\'est pas encore téléchargé. Téléchargez-le dans Estimation de la profondeur.</string>
+    <string name="walking_aid_ready_depth_damaged">Le téléchargement du détecteur de marches et de bordures est endommagé. Téléchargez-le à nouveau dans Estimation de la profondeur.</string>
+    <string name="walking_aid_processor_title">Processeur</string>
+    <string name="walking_aid_processor_auto">Automatique (le plus rapide)</string>
+    <string name="walking_aid_processor_note">Le mode automatique utilise le processeur le plus rapide qui fonctionne sur ce téléphone. Si celui que vous choisissez ne fonctionne pas ici, Walking Aid passe au suivant. Les changements s\'appliquent au prochain démarrage de Walking Aid.</string>
+</resources>

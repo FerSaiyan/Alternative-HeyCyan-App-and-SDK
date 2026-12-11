@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.plugins.walkingaid
 
 import android.content.Context
+import com.fersaiyan.cyanbridge.R
 import com.fersaiyan.cyanbridge.agent.ProSubscriptionPrefs
 import java.io.File
 
@@ -38,12 +39,10 @@ object WalkingAidReadinessChecker {
         }
         val localYoloReady = candidates.any(::isValidModelFile)
         if (!localYoloReady) {
-            val expected = if (yoloType == WalkingAidPreferences.MODEL_TYPE_YOLO_WORLD) "yolo_world.tflite" else WalkingAidYoloxModels.CPU_GPU.localName
-            if (candidates.any { it.exists() }) {
-                details.add("❌ Walking Aid YOLO model is corrupted or incomplete ($expected). Download it in this screen.")
-            } else {
-                details.add("❌ Walking Aid YOLO model is missing ($expected). Download it in this screen.")
-            }
+            // Plain words for the wearer: no model or file names.
+            details.add(context.getString(
+                if (candidates.any { it.exists() }) R.string.walking_aid_ready_detector_damaged else R.string.walking_aid_ready_detector_missing,
+            ))
         }
         val cloudDescriptionSelected = !exploreMode && WalkingAidPreferences.getImageDescriptionSource(context) == "cloud"
         val cloudDescriptionReady = !cloudDescriptionSelected || isProActive
@@ -76,12 +75,9 @@ object WalkingAidReadinessChecker {
             val candidates = names.flatMap { listOf(File(context.filesDir, it), File(context.getExternalFilesDir(null), it)) }
             val hasDepth = candidates.any { isValidModelFile(it) }
             if (!hasDepth) {
-                val expected = WalkingAidDepthModels.CPU_GPU.localName
-                if (candidates.any { it.exists() }) {
-                    details.add("❌ Walking Aid depth model is corrupted or incomplete ($expected). Download it in this screen.")
-                } else {
-                    details.add("❌ Walking Aid depth model is missing ($expected). Download it in this screen.")
-                }
+                details.add(context.getString(
+                    if (candidates.any { it.exists() }) R.string.walking_aid_ready_depth_damaged else R.string.walking_aid_ready_depth_missing,
+                ))
             }
             hasDepth
         }

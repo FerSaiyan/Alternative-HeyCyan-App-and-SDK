@@ -70,6 +70,8 @@ object PluginPrefs {
          * never again for that model version; the settings card keeps its download button.
          */
         val declinedModelOffers = string("declined_model_offers", "")
+        /** Where the object detector runs: "NPU", "GPU" or "CPU" (LocalComputeBackend names); unset = automatic. */
+        val detectorProcessor = optionalString("detector_processor")
 
         private fun normalizedRate(rate: Float) = if (rate.isFinite()) rate.coerceIn(0.5f, 2f) else 1f
     }

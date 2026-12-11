@@ -156,6 +156,8 @@ class WalkingAidService : Service() {
         val readiness = WalkingAidReadinessChecker.checkReadiness(this)
         if (!readiness.isReady) {
             Log.w(TAG, "Stopping WalkingAidService: model readiness check failed: ${readiness.missingDetails}")
+            // Started (voice, glasses shortcut) before the object detector was downloaded: fetch it now.
+            WalkingAidDetectorDownload.startIfMissing(this)
             return rejectStart(startId)
         }
         initializeRuntimeIfNeeded()
@@ -313,6 +315,7 @@ class WalkingAidService : Service() {
         visionBackend = LiteRtVisionBackend(
             this,
             loadDepth = activeMode == WalkingAidMode.WALKING && WalkingAidPreferences.isDepthEnabled(this),
+            detectorBackend = WalkingAidPreferences.getDetectorProcessor(this),
         )
         // Detectors installed before their NPU builds existed get them now (used from the next start).
         scope.launch(Dispatchers.IO) { WalkingAidModelInstaller.ensureNpuCompanions(this@WalkingAidService) }

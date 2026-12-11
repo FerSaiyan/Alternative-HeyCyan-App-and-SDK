@@ -58,7 +58,8 @@ internal fun WalkingAidDetectorUpgradeDialog(vm: WalkingAidSettingsViewModel) {
         title = { Text(stringResource(R.string.walking_aid_detector_upgrade_title)) },
         text = { Text(stringResource(R.string.walking_aid_detector_upgrade_message, megabytes)) },
         confirmButton = {
-            TextButton(onClick = { close(decline = false); vm.onDownloadModel(entry.id, entry.displayName) }) {
+            // The shared detector download: its progress shows at the top of the screen and in a notification.
+            TextButton(onClick = { close(decline = false); WalkingAidDetectorDownload.start(context) }) {
                 Text(stringResource(R.string.walking_aid_depth_upgrade_download))
             }
         },

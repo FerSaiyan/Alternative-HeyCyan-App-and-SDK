@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="walking_aid_detector_downloading">Загрузка детектора объектов… %1$d %%</string>
+    <string name="walking_aid_detector_download_failed">Не удалось загрузить детектор объектов.</string>
+    <string name="walking_aid_detector_failed_network">Проверьте подключение к интернету и повторите попытку.</string>
+    <string name="walking_aid_detector_failed_storage">На телефоне недостаточно свободного места. Освободите место и повторите попытку.</string>
+    <string name="walking_aid_detector_failed_other">Повторите попытку.</string>
+    <string name="walking_aid_detector_retry">Повторить</string>
+    <string name="walking_aid_detector_needed">Walking Aid нужен детектор объектов (%1$d МБ), чтобы распознавать, что вокруг вас. Он работает только на этом телефоне.</string>
+    <string name="walking_aid_detector_download">Загрузить</string>
+    <string name="walking_aid_detector_ready">Детектор объектов готов.</string>
+    <string name="walking_aid_detector_starts_after">Walking Aid запустится, когда загрузка завершится.</string>
+    <string name="walking_aid_detector_ready_notification">Детектор объектов готов. Можно запускать Walking Aid.</string>
+    <string name="walking_aid_detector_failed_notification">Не удалось загрузить детектор объектов. Нажмите, чтобы повторить.</string>
+    <string name="walking_aid_ready_detector_missing">Детектор объектов ещё не загружен.</string>
+    <string name="walking_aid_ready_detector_damaged">Загруженный детектор объектов повреждён. Загрузите его снова.</string>
+    <string name="walking_aid_ready_depth_missing">Детектор ступеней и бордюров ещё не загружен. Загрузите его в разделе «Оценка глубины».</string>
+    <string name="walking_aid_ready_depth_damaged">Загруженный детектор ступеней и бордюров повреждён. Загрузите его снова в разделе «Оценка глубины».</string>
+    <string name="walking_aid_processor_title">Процессор</string>
+    <string name="walking_aid_processor_auto">Автоматически (самый быстрый)</string>
+    <string name="walking_aid_processor_note">В автоматическом режиме используется самый быстрый процессор, который работает на этом телефоне. Если выбранный здесь не работает, Walking Aid переходит к следующему. Изменения вступят в силу при следующем запуске Walking Aid.</string>
+</resources>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="walking_aid_detector_downloading">Download del rilevatore di oggetti… %1$d %%</string>
+    <string name="walking_aid_detector_download_failed">Impossibile scaricare il rilevatore di oggetti.</string>
+    <string name="walking_aid_detector_failed_network">Controlla la connessione a internet e riprova.</string>
+    <string name="walking_aid_detector_failed_storage">Non c\'è abbastanza spazio libero su questo telefono. Libera spazio e riprova.</string>
+    <string name="walking_aid_detector_failed_other">Riprova.</string>
+    <string name="walking_aid_detector_retry">Riprova</string>
+    <string name="walking_aid_detector_needed">Walking Aid ha bisogno del suo rilevatore di oggetti (%1$d MB) per riconoscere ciò che hai intorno. Funziona solo su questo telefono.</string>
+    <string name="walking_aid_detector_download">Scarica</string>
+    <string name="walking_aid_detector_ready">Il rilevatore di oggetti è pronto.</string>
+    <string name="walking_aid_detector_starts_after">Walking Aid si avvierà al termine del download.</string>
+    <string name="walking_aid_detector_ready_notification">Il rilevatore di oggetti è pronto. Puoi avviare Walking Aid.</string>
+    <string name="walking_aid_detector_failed_notification">Impossibile scaricare il rilevatore di oggetti. Tocca per riprovare.</string>
+    <string name="walking_aid_ready_detector_missing">Il rilevatore di oggetti non è ancora stato scaricato.</string>
+    <string name="walking_aid_ready_detector_damaged">Il download del rilevatore di oggetti è danneggiato. Scaricalo di nuovo.</string>
+    <string name="walking_aid_ready_depth_missing">Il rilevatore di gradini e marciapiedi non è ancora stato scaricato. Scaricalo in Stima della profondità.</string>
+    <string name="walking_aid_ready_depth_damaged">Il download del rilevatore di gradini e marciapiedi è danneggiato. Scaricalo di nuovo in Stima della profondità.</string>
+    <string name="walking_aid_processor_title">Processore</string>
+    <string name="walking_aid_processor_auto">Automatico (il più veloce)</string>
+    <string name="walking_aid_processor_note">Automatico usa il processore più veloce che funziona su questo telefono. Se quello che scegli non funziona qui, Walking Aid passa al successivo. Le modifiche valgono dal prossimo avvio di Walking Aid.</string>
+</resources>

@@ -134,6 +134,10 @@ object WalkingAidModelInstaller {
         if (isInstalled(context, entry)) add("CPU")
     }
 
+    /** Whether this phone has an NPU build of [entry] (Walking Aid settings offer the NPU only then). */
+    fun hasNpuBuild(context: Context, entry: WalkingAidModelCatalogEntry): Boolean =
+        runCatching { npuArtifact(context, entry) != null }.getOrDefault(false)
+
     /** The installed GPU build of the detector file [detector], if any (the YOLOX file is its own GPU build). */
     fun gpuCompanionFile(context: Context, detector: File): File? =
         if (WalkingAidYoloxModels.isDetectorFile(detector.name)) detector.takeIf { it.isFile && it.length() >= 1024L }

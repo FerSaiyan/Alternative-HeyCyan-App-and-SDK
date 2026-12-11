@@ -31,6 +31,17 @@ object WalkingAidPreferences {
         WalkingAid.speechRate[context] = rate
     }
 
+    /** The processor the wearer chose for the object detector, or null for automatic (the fastest that works). */
+    fun getDetectorProcessor(context: Context): com.fersaiyan.cyanbridge.localmodels.settings.LocalComputeBackend? =
+        WalkingAid.detectorProcessor[context]?.let { name ->
+            com.fersaiyan.cyanbridge.localmodels.settings.LocalComputeBackend.entries.firstOrNull { it.name == name }
+        }
+
+    fun setDetectorProcessor(context: Context, backend: com.fersaiyan.cyanbridge.localmodels.settings.LocalComputeBackend?) {
+        if (backend == null) WalkingAid.detectorProcessor.remove(WalkingAid.store(context))
+        else WalkingAid.detectorProcessor[context] = backend.name
+    }
+
     fun getAnnouncementPauseMs(context: Context): Long = WalkingAid.announcementPauseMs[context]
 
     fun setAnnouncementPauseMs(context: Context, pauseMs: Long) {

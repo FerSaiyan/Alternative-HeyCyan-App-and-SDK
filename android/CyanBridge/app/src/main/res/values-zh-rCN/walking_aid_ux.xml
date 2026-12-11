@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="walking_aid_detector_downloading">正在下载物体检测器… %1$d%%</string>
+    <string name="walking_aid_detector_download_failed">无法下载物体检测器。</string>
+    <string name="walking_aid_detector_failed_network">请检查网络连接后重试。</string>
+    <string name="walking_aid_detector_failed_storage">此手机的可用空间不足。请释放空间后重试。</string>
+    <string name="walking_aid_detector_failed_other">请重试。</string>
+    <string name="walking_aid_detector_retry">重试</string>
+    <string name="walking_aid_detector_needed">Walking Aid 需要物体检测器（%1$d MB）来识别你周围的事物。它仅在此手机上运行。</string>
+    <string name="walking_aid_detector_download">下载</string>
+    <string name="walking_aid_detector_ready">物体检测器已就绪。</string>
+    <string name="walking_aid_detector_starts_after">下载完成后 Walking Aid 将启动。</string>
+    <string name="walking_aid_detector_ready_notification">物体检测器已就绪。现在可以启动 Walking Aid。</string>
+    <string name="walking_aid_detector_failed_notification">无法下载物体检测器。点按重试。</string>
+    <string name="walking_aid_ready_detector_missing">物体检测器尚未下载。</string>
+    <string name="walking_aid_ready_detector_damaged">物体检测器的下载已损坏。请重新下载。</string>
+    <string name="walking_aid_ready_depth_missing">台阶和路缘检测器尚未下载。请在“深度估计”中下载。</string>
+    <string name="walking_aid_ready_depth_damaged">台阶和路缘检测器的下载已损坏。请在“深度估计”中重新下载。</string>
+    <string name="walking_aid_processor_title">处理器</string>
+    <string name="walking_aid_processor_auto">自动（最快）</string>
+    <string name="walking_aid_processor_note">自动会使用此手机上可用的最快处理器。如果你选择的处理器在这里无法运行，Walking Aid 会改用下一个。更改将在下次启动 Walking Aid 时生效。</string>
+</resources>

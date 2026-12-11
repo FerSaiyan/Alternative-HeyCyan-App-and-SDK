@@ -32,6 +32,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,7 +48,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -60,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fersaiyan.cyanbridge.R
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
+import com.fersaiyan.cyanbridge.localmodels.settings.LocalComputeBackend
 import com.fersaiyan.cyanbridge.ai.questions.SpokenSystemTurnPrimer
 import com.fersaiyan.cyanbridge.devices.metarayban.MetaDatPermissions
 import com.fersaiyan.cyanbridge.devices.metarayban.MetaRaybanManager
@@ -219,6 +224,23 @@ fun WalkingAidSettingsScreen(
 
     val intervalOptions = listOf(2, 3, 5, 10, 15, 30)
 
+    // Turning Walking Aid on before its object detector is on the phone downloads it (no extra tap) and starts
+    // Walking Aid when it is ready, while this screen is open.
+    val detectorDownload by WalkingAidDetectorDownload.state.collectAsState()
+    var startWhenReady by rememberSaveable { mutableStateOf(false) }
+    val detectorInstalled = remember(detectorDownload) { WalkingAidModelInstaller.activeDetector(context) != null }
+    LaunchedEffect(startWhenReady, detectorDownload) {
+        if (!startWhenReady) return@LaunchedEffect
+        when (detectorDownload) {
+            WalkingAidDetectorDownload.State.Ready -> {
+                startWhenReady = false
+                vm.onEnabledChange(true, onStartService, onStopService)
+            }
+            is WalkingAidDetectorDownload.State.Failed -> startWhenReady = false
+            else -> Unit
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -276,6 +298,8 @@ fun WalkingAidSettingsScreen(
                 }
             }
 
+            WalkingAidDetectorStatusCard(detectorDownload, detectorInstalled, startWhenReady)
+
             // Section: General
             SectionTitle(stringResource(R.string.walking_aid_general))
             Card(
@@ -292,8 +316,16 @@ fun WalkingAidSettingsScreen(
                         Text(stringResource(R.string.compose_walking_enabled), modifier = Modifier.weight(1f))
                         Switch(
                             enabled = hasCamera,
-                            checked = enabled && hasCamera,
-                            onCheckedChange = { vm.onEnabledChange(it, onStartService, onStopService) },
+                            checked = (enabled || startWhenReady) && hasCamera,
+                            onCheckedChange = { on ->
+                                if (on && !detectorInstalled) {
+                                    WalkingAidDetectorDownload.start(context)
+                                    startWhenReady = true
+                                } else {
+                                    if (!on) startWhenReady = false
+                                    vm.onEnabledChange(on, onStartService, onStopService)
+                                }
+                            },
                         )
                     }
 
@@ -353,84 +385,15 @@ fun WalkingAidSettingsScreen(
                                 label = { Text(stringResource(R.string.compose_walking_seconds, option)) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
                                 ),
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Latency Test Button
-                    Button(
-                        onClick = vm::onRunLatencyBenchmark,
-                        enabled = !vm.isTestingLatency && !running && videoMode == WalkingAidVideoMode.PERIODIC_PHOTOS,
-                        modifier = Modifier.fillMaxWidth(),
-                        shapes = ButtonDefaults.shapes(),
-                    ) {
-                        if (vm.isTestingLatency) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.height(20.dp).width(20.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.compose_walking_benchmark_running))
-                        } else {
-                            Text(stringResource(R.string.compose_walking_latency_benchmark))
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    // Acquisition Benchmark Button
-                    Button(
-                        onClick = vm::onRunAcquisitionBenchmark,
-                        enabled = !vm.isTestingAcquisition && hasCamera && !running && videoMode == WalkingAidVideoMode.PERIODIC_PHOTOS,
-                        modifier = Modifier.fillMaxWidth(),
-                        shapes = ButtonDefaults.shapes(),
-                    ) {
-                        if (vm.isTestingAcquisition) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.height(20.dp).width(20.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.compose_walking_acquisition_running))
-                        } else {
-                            Text(stringResource(R.string.compose_walking_benchmark_quality))
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        stringResource(R.string.compose_walking_thumbnail_quality),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        stringResource(R.string.compose_walking_quality_description),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        (0..5).forEach { level ->
-                            FilterChip(
-                                selected = vm.thumbnailQuality == level,
-                                onClick = { vm.onThumbnailQualitySelected(level) },
-                                label = { Text("$level") },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                ),
-                            )
-                        }
-                    }
-
+                    // The latency test, the quality-level benchmark and the thumbnail quality are developer tools: hidden
+                    // from the settings (owner, 2026-12-11); their code and preferences stay.
                     Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
@@ -477,13 +440,15 @@ fun WalkingAidSettingsScreen(
                     // The YOLOX walking detector (default since 2026-12-04). Installs that only have YOLO11n keep
                     // using it and see it listed below until they download YOLOX. YOLO-World is no longer offered.
                     Spacer(modifier = Modifier.height(8.dp))
-                    WalkingAidModelDownloadCard(vm, WalkingAidModelCatalog.defaultDetector)
+                    WalkingAidModelDownloadCard(vm, WalkingAidModelCatalog.defaultDetector, detectorDownload)
                     val legacy = WalkingAidModelCatalog.legacyDetector
                     if (WalkingAidModelInstaller.activeDetector(LocalContext.current)?.id == legacy.id) {
                         Spacer(modifier = Modifier.height(8.dp))
                         WalkingAidModelDownloadCard(vm, legacy)
                     }
                     WalkingAidDetectorUpgradeDialog(vm)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    WalkingAidProcessorChoice(detectorDownload)
 
                     if (aidMode == WalkingAidMode.EXPLORE) return@Column
 
@@ -787,42 +752,6 @@ fun WalkingAidSettingsScreen(
         )
     }
 
-    vm.latencyReport?.let { report ->
-        AlertDialog(
-            onDismissRequest = vm::dismissLatencyReport,
-            title = { Text(stringResource(R.string.compose_walking_latency_title)) },
-            text = {
-                Text(
-                    text = report,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = vm::dismissLatencyReport, shapes = ButtonDefaults.shapes()) {
-                    Text(stringResource(R.string.compose_walking_cancel))
-                }
-            }
-        )
-    }
-
-    vm.acquisitionReport?.let { report ->
-        AlertDialog(
-            onDismissRequest = vm::dismissAcquisitionReport,
-            title = { Text(stringResource(R.string.compose_walking_acquisition_title)) },
-            text = {
-                Text(
-                    text = report,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = vm::dismissAcquisitionReport, shapes = ButtonDefaults.shapes()) {
-                    Text(stringResource(R.string.compose_walking_cancel))
-                }
-            }
-        )
-    }
-
     vm.readiness?.let { readiness ->
         AlertDialog(
             onDismissRequest = vm::dismissReadiness,
@@ -869,11 +798,132 @@ fun WalkingAidSettingsScreen(
     }
 }
 
+/**
+ * Near the top of the screen while Walking Aid's object detector is not ready: the download's progress in plain words,
+ * a retry button when it failed, or a download button when it never started.
+ */
 @Composable
-private fun WalkingAidModelDownloadCard(vm: WalkingAidSettingsViewModel, entry: WalkingAidModelCatalogEntry) {
+private fun WalkingAidDetectorStatusCard(
+    download: WalkingAidDetectorDownload.State,
+    installed: Boolean,
+    startsAfter: Boolean,
+) {
     val context = LocalContext.current
-    val installed = WalkingAidModelInstaller.isInstalled(context, entry)
-    val isDownloading = vm.downloadingModelId == entry.id
+    val failed = download is WalkingAidDetectorDownload.State.Failed
+    if (installed && download !is WalkingAidDetectorDownload.State.Downloading && download != WalkingAidDetectorDownload.State.Ready) return
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = if (failed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+        ),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (download) {
+                is WalkingAidDetectorDownload.State.Downloading -> {
+                    Text(
+                        stringResource(R.string.walking_aid_detector_downloading, download.percent),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    LinearProgressIndicator(
+                        progress = { download.percent / 100f },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (startsAfter) Text(stringResource(R.string.walking_aid_detector_starts_after), style = MaterialTheme.typography.bodySmall)
+                }
+                is WalkingAidDetectorDownload.State.Failed -> {
+                    Text(
+                        stringResource(R.string.walking_aid_detector_download_failed),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                    Text(
+                        stringResource(when (download.reason) {
+                            WalkingAidDetectorDownload.Reason.NETWORK -> R.string.walking_aid_detector_failed_network
+                            WalkingAidDetectorDownload.Reason.STORAGE -> R.string.walking_aid_detector_failed_storage
+                            WalkingAidDetectorDownload.Reason.OTHER -> R.string.walking_aid_detector_failed_other
+                        }),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                    Button(onClick = { WalkingAidDetectorDownload.start(context) }, shapes = ButtonDefaults.shapes()) {
+                        Text(stringResource(R.string.walking_aid_detector_retry))
+                    }
+                }
+                WalkingAidDetectorDownload.State.Ready -> if (installed) {
+                    Text(stringResource(R.string.walking_aid_detector_ready), style = MaterialTheme.typography.bodyLarge)
+                }
+                else -> Unit
+            }
+            if (!installed && download !is WalkingAidDetectorDownload.State.Downloading && !failed) {
+                val megabytes = ((WalkingAidModelCatalog.defaultDetector.sizeBytes + 999_999) / 1_000_000).toInt()
+                Text(stringResource(R.string.walking_aid_detector_needed, megabytes), style = MaterialTheme.typography.bodyMedium)
+                Button(onClick = { WalkingAidDetectorDownload.start(context) }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.walking_aid_detector_download))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Where the object detector runs, the same chips as the meeting transcription processor: automatic (default: the
+ * phone's NPU build when there is one, else the GPU or CPU), or NPU / GPU / CPU. The NPU is offered only when an NPU
+ * build of the detector exists for this phone.
+ */
+@Composable
+private fun WalkingAidProcessorChoice(download: WalkingAidDetectorDownload.State) {
+    val context = LocalContext.current
+    val hasNpu = remember(download) {
+        val detector = WalkingAidModelInstaller.activeDetector(context) ?: WalkingAidModelCatalog.defaultDetector
+        WalkingAidModelInstaller.hasNpuBuild(context, detector)
+    }
+    var choice by rememberSaveable {
+        mutableStateOf(WalkingAidPreferences.getDetectorProcessor(context)?.name)
+    }
+    val options = buildList {
+        add(null to stringResource(R.string.walking_aid_processor_auto))
+        if (hasNpu) add(LocalComputeBackend.NPU_EXPERIMENTAL.name to "NPU")
+        add(LocalComputeBackend.GPU.name to "GPU")
+        add(LocalComputeBackend.CPU.name to "CPU")
+    }
+    // A stored NPU choice on a phone without an NPU build runs as automatic (the NPU falls back down the list).
+    val shown = choice.takeIf { selected -> options.any { it.first == selected } }
+    Text(
+        stringResource(R.string.walking_aid_processor_title),
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = FontWeight.Medium,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { (name, label) ->
+            FilterChip(
+                selected = shown == name,
+                onClick = {
+                    choice = name
+                    WalkingAidPreferences.setDetectorProcessor(context, name?.let(LocalComputeBackend::valueOf))
+                },
+                label = { Text(label) },
+            )
+        }
+    }
+    Text(
+        stringResource(R.string.walking_aid_processor_note),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** [shared]: the default detector's download, which also runs from the Plugins switch (else the screen's own). */
+@Composable
+private fun WalkingAidModelDownloadCard(
+    vm: WalkingAidSettingsViewModel,
+    entry: WalkingAidModelCatalogEntry,
+    shared: WalkingAidDetectorDownload.State? = null,
+) {
+    val context = LocalContext.current
+    val installed = remember(shared, vm.modelDownload) { WalkingAidModelInstaller.isInstalled(context, entry) }
+    val isDownloading = if (shared != null) shared is WalkingAidDetectorDownload.State.Downloading else vm.downloadingModelId == entry.id
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -887,7 +937,14 @@ private fun WalkingAidModelDownloadCard(vm: WalkingAidSettingsViewModel, entry: 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (isDownloading) {
-                Text(modelDownloadStatus(vm.modelDownload), style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (shared is WalkingAidDetectorDownload.State.Downloading) {
+                        stringResource(R.string.walking_aid_detector_downloading, shared.percent)
+                    } else {
+                        modelDownloadStatus(vm.modelDownload)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                )
             } else if (installed) {
                 val builds = remember(installed) { WalkingAidModelInstaller.installedBuilds(context, entry) }
                 Text(
@@ -897,7 +954,9 @@ private fun WalkingAidModelDownloadCard(vm: WalkingAidSettingsViewModel, entry: 
                 )
             }
             Button(
-                onClick = { vm.onDownloadModel(entry.id, entry.displayName) },
+                onClick = {
+                    if (shared != null) WalkingAidDetectorDownload.start(context) else vm.onDownloadModel(entry.id, entry.displayName)
+                },
                 enabled = !installed && !isDownloading,
                 shapes = ButtonDefaults.shapes(),
             ) {

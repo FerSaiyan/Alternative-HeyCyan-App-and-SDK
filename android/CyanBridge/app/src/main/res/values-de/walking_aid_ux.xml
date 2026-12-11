@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="walking_aid_detector_downloading">Objekterkennung wird heruntergeladen… %1$d %%</string>
+    <string name="walking_aid_detector_download_failed">Die Objekterkennung konnte nicht heruntergeladen werden.</string>
+    <string name="walking_aid_detector_failed_network">Prüfe deine Internetverbindung und versuche es erneut.</string>
+    <string name="walking_aid_detector_failed_storage">Auf diesem Telefon ist nicht genug Speicher frei. Gib Speicher frei und versuche es erneut.</string>
+    <string name="walking_aid_detector_failed_other">Bitte versuche es erneut.</string>
+    <string name="walking_aid_detector_retry">Erneut versuchen</string>
+    <string name="walking_aid_detector_needed">Walking Aid braucht seine Objekterkennung (%1$d MB), um zu erkennen, was um dich herum ist. Sie läuft nur auf diesem Telefon.</string>
+    <string name="walking_aid_detector_download">Herunterladen</string>
+    <string name="walking_aid_detector_ready">Die Objekterkennung ist bereit.</string>
+    <string name="walking_aid_detector_starts_after">Walking Aid startet, sobald der Download fertig ist.</string>
+    <string name="walking_aid_detector_ready_notification">Die Objekterkennung ist bereit. Du kannst Walking Aid starten.</string>
+    <string name="walking_aid_detector_failed_notification">Die Objekterkennung konnte nicht heruntergeladen werden. Tippe, um es erneut zu versuchen.</string>
+    <string name="walking_aid_ready_detector_missing">Die Objekterkennung ist noch nicht heruntergeladen.</string>
+    <string name="walking_aid_ready_detector_damaged">Der Download der Objekterkennung ist beschädigt. Lade sie erneut herunter.</string>
+    <string name="walking_aid_ready_depth_missing">Die Stufen- und Bordsteinerkennung ist noch nicht heruntergeladen. Lade sie unter Tiefenschätzung herunter.</string>
+    <string name="walking_aid_ready_depth_damaged">Der Download der Stufen- und Bordsteinerkennung ist beschädigt. Lade sie unter Tiefenschätzung erneut herunter.</string>
+    <string name="walking_aid_processor_title">Prozessor</string>
+    <string name="walking_aid_processor_auto">Automatisch (am schnellsten)</string>
+    <string name="walking_aid_processor_note">Automatisch nutzt den schnellsten Prozessor, der auf diesem Telefon funktioniert. Funktioniert der gewählte hier nicht, wechselt Walking Aid zum nächsten. Änderungen gelten beim nächsten Start von Walking Aid.</string>
+</resources>

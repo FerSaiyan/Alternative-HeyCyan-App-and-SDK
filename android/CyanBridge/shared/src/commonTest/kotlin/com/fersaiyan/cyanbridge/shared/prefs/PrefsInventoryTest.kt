@@ -376,6 +376,7 @@ class PrefsInventoryTest {
         walking_aid_prefs/depth_gpu_opening BOOLEAN false
         walking_aid_prefs/depth_gpu_broken BOOLEAN false
         walking_aid_prefs/declined_model_offers STRING ""
+        walking_aid_prefs/detector_processor STRING null
         errand_brain_prefs/enabled BOOLEAN false
         errand_brain_prefs/auto_create_tasks BOOLEAN true
         errand_brain_prefs/voice_commands BOOLEAN true

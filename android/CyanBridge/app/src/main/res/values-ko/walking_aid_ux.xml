@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="walking_aid_detector_downloading">사물 감지기 다운로드 중… %1$d%%</string>
+    <string name="walking_aid_detector_download_failed">사물 감지기를 다운로드하지 못했습니다.</string>
+    <string name="walking_aid_detector_failed_network">인터넷 연결을 확인하고 다시 시도하세요.</string>
+    <string name="walking_aid_detector_failed_storage">이 휴대폰의 여유 공간이 부족합니다. 공간을 확보한 뒤 다시 시도하세요.</string>
+    <string name="walking_aid_detector_failed_other">다시 시도하세요.</string>
+    <string name="walking_aid_detector_retry">다시 시도</string>
+    <string name="walking_aid_detector_needed">Walking Aid가 주변에 무엇이 있는지 알아보려면 사물 감지기(%1$d MB)가 필요합니다. 이 휴대폰에서만 실행됩니다.</string>
+    <string name="walking_aid_detector_download">다운로드</string>
+    <string name="walking_aid_detector_ready">사물 감지기가 준비되었습니다.</string>
+    <string name="walking_aid_detector_starts_after">다운로드가 끝나면 Walking Aid가 시작됩니다.</string>
+    <string name="walking_aid_detector_ready_notification">사물 감지기가 준비되었습니다. 이제 Walking Aid를 시작할 수 있습니다.</string>
+    <string name="walking_aid_detector_failed_notification">사물 감지기를 다운로드하지 못했습니다. 탭하여 다시 시도하세요.</string>
+    <string name="walking_aid_ready_detector_missing">사물 감지기가 아직 다운로드되지 않았습니다.</string>
+    <string name="walking_aid_ready_detector_damaged">사물 감지기 다운로드가 손상되었습니다. 다시 다운로드하세요.</string>
+    <string name="walking_aid_ready_depth_missing">계단 및 연석 감지기가 아직 다운로드되지 않았습니다. 깊이 추정에서 다운로드하세요.</string>
+    <string name="walking_aid_ready_depth_damaged">계단 및 연석 감지기 다운로드가 손상되었습니다. 깊이 추정에서 다시 다운로드하세요.</string>
+    <string name="walking_aid_processor_title">프로세서</string>
+    <string name="walking_aid_processor_auto">자동(가장 빠름)</string>
+    <string name="walking_aid_processor_note">자동은 이 휴대폰에서 작동하는 가장 빠른 프로세서를 사용합니다. 선택한 프로세서가 여기서 작동하지 않으면 Walking Aid가 다음 프로세서로 넘어갑니다. 변경 사항은 다음에 Walking Aid를 시작할 때 적용됩니다.</string>
+</resources>

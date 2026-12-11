@@ -341,6 +341,10 @@ class CommunityPluginsDestination : NavScreen() {
         if (tagged) SpokenSystemTurnPrimer.onSetupMaybeChanged(this, "$pluginId ${if (enabled) "on" else "off"}")
         val pluginFlag = nativePluginEnabledPrefs[pluginId] ?: return
         if (!(enabled && pluginId == NativePluginIds.WALKING_AID)) pluginFlag[this] = enabled
+        // First switch-on: Walking Aid's object detector downloads at once (progress in a notification).
+        if (enabled && pluginId == NativePluginIds.WALKING_AID) {
+            com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidDetectorDownload.startIfMissing(this)
+        }
         when {
             !enabled -> AndroidNativePluginHost(this).stopPlugin(pluginId)
             tagged -> Unit

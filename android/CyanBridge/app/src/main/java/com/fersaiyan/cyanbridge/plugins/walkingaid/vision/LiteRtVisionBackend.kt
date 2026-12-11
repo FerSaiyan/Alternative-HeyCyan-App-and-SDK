@@ -37,6 +37,11 @@ class LiteRtVisionBackend(
     private val loadDepth: Boolean = true,
     /** Tests: run this detector file (e.g. "yolo11n_float16.tflite") instead of the preferred installed one. */
     private val detectorFileName: String? = null,
+    /**
+     * The processor the wearer chose for the detector in Walking Aid settings (null = automatic). Falls back down the
+     * NPU -> GPU -> CPU list when it cannot run; a chosen GPU is kept even where the CPU would be a little faster.
+     */
+    private val detectorBackend: LocalComputeBackend? = null,
 ) : VisionBackend {
 
     private var detectorInterpreter: Interpreter? = null
@@ -120,7 +125,7 @@ class LiteRtVisionBackend(
             val options = Interpreter.Options()
 
             // An installed NPU build for this phone (downloaded with the detector) is the fastest and coolest path.
-            val targetBackend = computeBackend
+            val targetBackend = detectorBackend ?: computeBackend
                 ?: LocalComputeBackend.NPU_EXPERIMENTAL.takeIf {
                     catalogNpuFile(modelFile) != null || npuDetectorFile(modelFile) != null
                 }
@@ -187,7 +192,7 @@ class LiteRtVisionBackend(
                 detectorInputScale = tensor.quantizationParams().scale.takeIf { it > 0f } ?: 1f
                 detectorInputZeroPoint = tensor.quantizationParams().zeroPoint
             }
-            gpuDetector?.let { gpu ->
+            gpuDetector?.takeIf { detectorBackend != LocalComputeBackend.GPU }?.let { gpu ->
                 val interpreter = detectorInterpreter ?: return@let
                 runCatching { cpuBeatsGpu(gpu, interpreter) }
                     .onFailure { Log.w(TAG, "Detector speed check failed; keeping the GPU: ${it.message}") }

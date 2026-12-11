@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="walking_aid_detector_downloading">Baixando o detector de objetos… %1$d %%</string>
+    <string name="walking_aid_detector_download_failed">Não foi possível baixar o detector de objetos.</string>
+    <string name="walking_aid_detector_failed_network">Verifique sua conexão com a internet e tente de novo.</string>
+    <string name="walking_aid_detector_failed_storage">Não há espaço livre suficiente neste celular. Libere espaço e tente de novo.</string>
+    <string name="walking_aid_detector_failed_other">Tente de novo.</string>
+    <string name="walking_aid_detector_retry">Tentar de novo</string>
+    <string name="walking_aid_detector_needed">O Walking Aid precisa do detector de objetos (%1$d MB) para reconhecer o que está ao seu redor. Ele funciona só neste celular.</string>
+    <string name="walking_aid_detector_download">Baixar</string>
+    <string name="walking_aid_detector_ready">O detector de objetos está pronto.</string>
+    <string name="walking_aid_detector_starts_after">O Walking Aid começa quando o download terminar.</string>
+    <string name="walking_aid_detector_ready_notification">O detector de objetos está pronto. Você já pode iniciar o Walking Aid.</string>
+    <string name="walking_aid_detector_failed_notification">Não foi possível baixar o detector de objetos. Toque para tentar de novo.</string>
+    <string name="walking_aid_ready_detector_missing">O detector de objetos ainda não foi baixado.</string>
+    <string name="walking_aid_ready_detector_damaged">O download do detector de objetos está danificado. Baixe-o de novo.</string>
+    <string name="walking_aid_ready_depth_missing">O detector de degraus e meios-fios ainda não foi baixado. Baixe-o em Estimativa de profundidade.</string>
+    <string name="walking_aid_ready_depth_damaged">O download do detector de degraus e meios-fios está danificado. Baixe-o de novo em Estimativa de profundidade.</string>
+    <string name="walking_aid_processor_title">Processador</string>
+    <string name="walking_aid_processor_auto">Automático (o mais rápido)</string>
+    <string name="walking_aid_processor_note">O modo automático usa o processador mais rápido que funciona neste celular. Se o escolhido não funcionar aqui, o Walking Aid passa para o próximo. As mudanças valem na próxima vez que o Walking Aid iniciar.</string>
+</resources>

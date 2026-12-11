@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="walking_aid_detector_downloading">Downloading the object detector… %1$d %%</string>
+    <string name="walking_aid_detector_download_failed">The object detector could not be downloaded.</string>
+    <string name="walking_aid_detector_failed_network">Check your internet connection and try again.</string>
+    <string name="walking_aid_detector_failed_storage">There is not enough free space on this phone. Free some space and try again.</string>
+    <string name="walking_aid_detector_failed_other">Please try again.</string>
+    <string name="walking_aid_detector_retry">Try again</string>
+    <string name="walking_aid_detector_needed">Walking Aid needs its object detector (%1$d MB) to recognize what is around you. It runs only on this phone.</string>
+    <string name="walking_aid_detector_download">Download</string>
+    <string name="walking_aid_detector_ready">The object detector is ready.</string>
+    <string name="walking_aid_detector_starts_after">Walking Aid starts when the download finishes.</string>
+    <string name="walking_aid_detector_ready_notification">The object detector is ready. You can start Walking Aid.</string>
+    <string name="walking_aid_detector_failed_notification">The object detector could not be downloaded. Tap to try again.</string>
+    <string name="walking_aid_ready_detector_missing">The object detector is not downloaded yet.</string>
+    <string name="walking_aid_ready_detector_damaged">The object detector download is damaged. Download it again.</string>
+    <string name="walking_aid_ready_depth_missing">The step and curb detector is not downloaded yet. Download it under Depth estimation.</string>
+    <string name="walking_aid_ready_depth_damaged">The step and curb detector download is damaged. Download it again under Depth estimation.</string>
+    <string name="walking_aid_processor_title">Processor</string>
+    <string name="walking_aid_processor_auto">Automatic (fastest)</string>
+    <string name="walking_aid_processor_note">Automatic uses the fastest processor that works on this phone. If the one you choose does not work here, Walking Aid moves to the next one. Changes apply the next time Walking Aid starts.</string>
+</resources>
