@@ -193,7 +193,7 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this@MainActivity, userMessage, Toast.LENGTH_SHORT).show()
             }
 
-            refreshAgentStatusUi()
+            agentControlsUi.refreshAgentStatusUi()
         }
     }
     companion object {
@@ -891,12 +891,12 @@ class MainActivity : AppCompatActivity() {
         if (glassesHostCreated) return
         binding = AcitivytMainBinding.inflate(layoutInflater)
         questions.attachHost(questionHost)
-        initView()
+        legacyGlassesControls.bind()
         refreshImageThumbnailQuality()
         refreshGeminiLiveImageDelay()
-        setupMeetingCaptureUi()
-        setupAgentControlsUi()
-        setupMetaRaybanUi()
+        meetingCaptureUi.setupMeetingCaptureUi()
+        agentControlsUi.setupAgentControlsUi()
+        metaRaybanUi.setupMetaRaybanUi()
         refreshNativePluginShortcutState()
         // Hide the view-based bottom navigation; the shared CMP nav shell owns it now.
         binding.bottomNavigation.visibility = View.GONE
@@ -945,8 +945,8 @@ class MainActivity : AppCompatActivity() {
             GlassesSessionCoordinator.clearForDisconnectedDevice(DeviceClass.HEY_CYAN)
             wifiAdbDebugSessionLease = null
         }
-        registerMeetingCaptureReceiver()
-        syncMeetingCaptureUiFromPrefs()
+        meetingCaptureUi.registerMeetingCaptureReceiver()
+        meetingCaptureUi.syncMeetingCaptureUiFromPrefs()
 
         if (!agentReceiverRegistered) {
             LocalBroadcastManager.getInstance(this)
@@ -961,7 +961,7 @@ class MainActivity : AppCompatActivity() {
             imageAutomationStatusReceiverRegistered = true
         }
         LocalAgentController.requestStatus(this)
-        refreshAgentStatusUi()
+        agentControlsUi.refreshAgentStatusUi()
     }
 
     /** Was onStop: the app went to the background or a screen covers the glasses screen. */
@@ -971,7 +971,7 @@ class MainActivity : AppCompatActivity() {
         // foreground service so other apps can use the relay. It stops only
         // via user Stop (dashboard, notification) or session end.
         stopBatteryPolling()
-        unregisterMeetingCaptureReceiver()
+        meetingCaptureUi.unregisterMeetingCaptureReceiver()
 
         if (agentReceiverRegistered) {
             LocalBroadcastManager.getInstance(this).unregisterReceiver(agentStatusReceiver)
@@ -1210,7 +1210,7 @@ class MainActivity : AppCompatActivity() {
         navigator.open(intent)
         if (!wasCreated || !glassesHostCreated) return
         if (handleMetaRegistrationIntent(intent)) {
-            updateMetaRaybanUiState()
+            metaRaybanUi.updateMetaRaybanUiState()
         }
         handleTaskerCommand(intent)
         maybeStartMetaImageQuestion(intent)
@@ -1348,10 +1348,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun navigateToDestination(destination: AppDestination) {
         appDestinationNavigator.navigateToDestination(destination)
-    }
-
-    private fun initView() {
-        legacyGlassesControls.bind()
     }
 
     private fun dumpOtaServerInfo() = otaCoordinator.dumpOtaServerInfo()
@@ -1493,42 +1489,10 @@ class MainActivity : AppCompatActivity() {
 
     // --- Chapter 5: Meeting capture pipeline (start/stop, timer, indicator) ---
 
-    private fun setupMeetingCaptureUi() {
-        meetingCaptureUi.setupMeetingCaptureUi()
-    }
-
-    private fun setupAgentControlsUi() {
-        agentControlsUi.setupAgentControlsUi()
-    }
-
-    private fun refreshAgentStatusUi() {
-        agentControlsUi.refreshAgentStatusUi()
-    }
-
     // --- Meta Ray-Ban UI setup ---
-
-    private fun setupMetaRaybanUi() {
-        metaRaybanUi.setupMetaRaybanUi()
-    }
 
     private fun showMetaError(operation: String, message: String) {
         metaRaybanUi.showMetaError(operation, message)
-    }
-
-    private fun updateMetaRaybanUiState() {
-        metaRaybanUi.updateMetaRaybanUiState()
-    }
-
-    private fun registerMeetingCaptureReceiver() {
-        meetingCaptureUi.registerMeetingCaptureReceiver()
-    }
-
-    private fun unregisterMeetingCaptureReceiver() {
-        meetingCaptureUi.unregisterMeetingCaptureReceiver()
-    }
-
-    private fun syncMeetingCaptureUiFromPrefs() {
-        meetingCaptureUi.syncMeetingCaptureUiFromPrefs()
     }
 
     // --- end Chapter 5 meeting capture ---
