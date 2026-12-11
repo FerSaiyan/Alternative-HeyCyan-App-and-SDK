@@ -18,7 +18,12 @@ import com.fersaiyan.cyanbridge.shared.transcription.MeetingTranscriptFormat
 import com.fersaiyan.cyanbridge.shared.transcription.SpeakerDiarization
 import com.fersaiyan.cyanbridge.shared.transcription.SpeakerDiarization.Piece
 import com.fersaiyan.cyanbridge.shared.transcription.SpeakerDiarization.TimedWord
+import com.fersaiyan.cyanbridge.ai.transcription.parakeet.ParakeetModels
 import com.fersaiyan.cyanbridge.ai.transcription.parakeet.ParakeetTranscriptionProvider
+import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionPreferences
+import com.fersaiyan.cyanbridge.shared.billing.ProTranscriptionModels
+import com.fersaiyan.cyanbridge.shared.prefs.ProPrefs
+import com.fersaiyan.cyanbridge.shared.prefs.store
 import com.fersaiyan.cyanbridge.agent.ProSubscriptionAiPrefs
 import com.fersaiyan.cyanbridge.data.local.entity.CaptureSession
 import com.fersaiyan.cyanbridge.shared.settings.AgentProviderType
@@ -31,12 +36,16 @@ import java.io.File
 import java.util.Locale
 
 /**
- * A meeting recording to text, chunk by chunk: Parakeet (this phone's NPU or CPU build; 300 s chunks) for its languages
- * on every provider when it can run here (Pro/Tasker: only once its files are installed, see
- * [ParakeetTranscriptionProvider.forRoute]); otherwise the app's transcription route ([MediaInferenceRoutingPolicy]):
- * Local Agent = the Gemma transcription (45 s chunks), Pro/Tasker = the relay's speech-to-text model (chunks sized to
- * its request limit), else its older audio path. When the words come with times (Parakeet, the relay's model) and [labelSpeakers] is on, the speech is
- * also split into speaker turns ([SpeakerDiarization], WeSpeaker on the CPU, clustered over the whole meeting); the
+ * A meeting recording to text, chunk by chunk, by the app's transcription route ([MediaInferenceRoutingPolicy]):
+ * - Local Agent: Parakeet (this phone's NPU or CPU build; 300 s chunks) for its languages, else the Gemma
+ *   transcription (45 s chunks);
+ * - Pro (owner 2026-12-11): the speech-to-text model chosen for the plugins ([ProTranscriptionModels]): Gemini in the
+ *   cloud, or Parakeet, on this phone when its files are installed (free, same model) and in the cloud otherwise
+ *   ([proPlan]); cloud chunks are sized to the relay's request limit;
+ * - Tasker: Parakeet when its files are already installed ([ParakeetTranscriptionProvider.forRoute]), else the relay's
+ *   speech-to-text model, else its older audio path.
+ * When the words come with times (Parakeet, the relay's model) and [labelSpeakers] is on, the speech is also split into
+ * speaker turns ([SpeakerDiarization], WeSpeaker on the CPU, clustered over the whole meeting); the
  * cluster matching the user's "Answer only my voice" enrollment is named "You".
  */
 internal class MeetingTranscriber(private val context: Context) {
@@ -58,16 +67,18 @@ internal class MeetingTranscriber(private val context: Context) {
     ): Result = withContext(Dispatchers.IO) {
         val audio = File(session.audioPath)
         val route = MediaInferenceRoutingPolicy.resolve(context)
+        val pro = if (route == AgentProviderType.PRO_SUBSCRIPTION) proPlan(context) else null
         val relay = when (route) {
             AgentProviderType.LOCAL_AGENT -> null
             AgentProviderType.PRO_SUBSCRIPTION -> RelayAudioTranscriptionProvider(
                 context, modelOverride = ProSubscriptionAiPrefs.getQuestionsModel(context), name = "pro_audio",
+                transcriptionModel = pro?.model,
             )
             AgentProviderType.TASKER -> RelayAudioTranscriptionProvider(context)
         }
-        // Parakeet on every provider when it can run here (Pro / Tasker: files already installed), so the words come
-        // with times and speakers can be labelled; the relay only when it cannot.
-        val parakeet = ParakeetTranscriptionProvider.forRoute(
+        // Parakeet when it can run here (Local; Tasker: files already installed; Pro: Parakeet chosen and installed),
+        // so the words come with times and speakers can be labelled; the relay only when it cannot.
+        val parakeet = if (pro != null && !pro.parakeetOnPhone) null else ParakeetTranscriptionProvider.forRoute(
             context, route, local = { LocalMultimodalTranscriptionProvider(context) }, cloud = { relay!! },
         )
         // A part Parakeet could not do goes to the route's other engine directly (the relay, or Parakeet's own
@@ -82,6 +93,7 @@ internal class MeetingTranscriber(private val context: Context) {
         val engine = when {
             useParakeet -> "Parakeet (on this phone)"
             parakeet != null -> "Gemma (on this phone)"
+            pro != null -> "${pro.label} (cloud)"
             else -> "cloud speech-to-text"
         }
         val speakerSpec = SpeakerModels.DEFAULT
@@ -230,8 +242,24 @@ internal class MeetingTranscriber(private val context: Context) {
         else AudioPcmDecoder.resampleLinear(pcm.samples, pcm.sampleRate, SpeakerDiarization.SAMPLE_RATE)
     }
 
+    /** Pro's speech-to-text for meetings: the chosen [model] (Gemini for zh/ja/ko), Parakeet on this phone when it can. */
+    class ProPlan(val model: String, val label: String, val parakeetOnPhone: Boolean)
+
     companion object {
         private const val TAG = "MeetingTranscriber"
+
+        /**
+         * Pro: Gemini in the cloud, or Parakeet: on this phone when its files are installed and the app language is one
+         * of its 25 (free, same model), else in the cloud. Chinese, Japanese and Korean use Gemini.
+         */
+        fun proPlan(context: Context): ProPlan {
+            val store = ProPrefs.Ai.store(context)
+            val models = ProTranscriptionModels.offered(store)
+            val language = ImageQuestionPreferences.get(context).appLanguageTag.ifBlank { Locale.getDefault().toLanguageTag() }
+            val model = ProTranscriptionModels.forLanguage(ProTranscriptionModels.selected(store), language, models)
+            val onPhone = ProTranscriptionModels.isParakeet(model) && ParakeetModels.supports(language) && ParakeetModels.isInstalled(context)
+            return ProPlan(model, ProTranscriptionModels.label(model, models), onPhone)
+        }
 
         /** Starts the speaker model's download (11.6 MB) ahead of the first meeting that needs it. */
         fun prefetchSpeakerModel(context: Context) {

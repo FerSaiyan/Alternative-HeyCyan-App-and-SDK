@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pro's speech-to-text choice in the translator, captions and meeting settings (ProSpeechToTextSection). -->
+<resources>
+    <string name="pro_stt_title">Речь в текст</string>
+    <!-- A model and its quota multiplier: "Gemini · 16×". -->
+    <string name="pro_stt_chip">%1$s · %2$s×</string>
+    <string name="pro_stt_note">Расшифровка в облаке. Parakeet быстрее и тратит меньше квоты, но не знает китайский, японский и корейский.</string>
+    <string name="pro_stt_meetings_note">С Parakeet встречи расшифровываются на этом телефоне, если он установлен, без расхода квоты.</string>
+    <string name="pro_stt_engine_cloud">%1$s (облако)</string>
+    <string name="pro_stt_engine_device">%1$s (на этом телефоне)</string>
+</resources>

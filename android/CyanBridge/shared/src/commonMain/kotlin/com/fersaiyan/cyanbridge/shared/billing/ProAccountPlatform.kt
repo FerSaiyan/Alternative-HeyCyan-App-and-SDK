@@ -95,12 +95,14 @@ data class ProLiveMode(val id: String, val displayLabel: String, val description
 
 /**
  * [modelPickerNote]: the server's localized sentence for below the model pickers (null from older
- * servers, which also list only models that hear audio).
+ * servers, which also list only models that hear audio). [transcriptionModels]: the plugins' speech-to-text choice.
  */
 data class ProModelCatalog(
     val models: List<ProModelOption>,
     val liveModes: List<ProLiveMode>,
     val modelPickerNote: String? = null,
+    /** `transcription_models` (empty from older servers: then ProTranscriptionModels.BUILT_IN). */
+    val transcriptionModels: List<ProTranscriptionModel> = emptyList(),
 )
 
 data class ProBetaSignup(val message: String, val interestedCount: Int?)

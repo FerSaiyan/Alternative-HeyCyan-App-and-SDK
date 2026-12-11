@@ -281,7 +281,9 @@ class ProAccountRelayClientTest {
             when (request.path) {
                 "/models" -> ok(
                     """{"data":[{"id":"xiaomi/mimo-v2.6-flash","label":"MiMo","supports_audio":true,"input_modalities":["text","image"]},"openrouter/free"],""" +
-                        """"live_modes":[{"id":"economy","label":"Economy 9x","description":"cheap","quota_multiplier":9}]}""",
+                        """"live_modes":[{"id":"economy","label":"Economy 9x","description":"cheap","quota_multiplier":9}],""" +
+                        """"transcription_models":[{"id":"google/gemini-3.5-transcribe","label":"Gemini","quota_multiplier":16,"is_default":true},""" +
+                        """{"id":"nvidia/parakeet-tdt-0.6b-v3","label":"Parakeet","quota_multiplier":3,"is_default":false},{"id":"bad"}]}""",
                 )
                 "/v1/models" -> ok("""{"models":[{"model":"XIAOMI/mimo-v2.6-flash","name":"dup"},{"name":"google/gemini-3.7-flash","display_name":"Gemini"}]}""")
                 else -> status(404)
@@ -301,6 +303,7 @@ class ProAccountRelayClientTest {
         assertEquals(listOf("economy", "private"), catalog.liveModes.map { it.id })
         assertEquals("Economy 9x", catalog.liveModes[0].displayLabel)
         assertEquals("Gemini Live Private · 9×", catalog.liveModes[1].displayLabel) // Android 2.6.0: 9×
+        assertEquals(ProTranscriptionModels.BUILT_IN, catalog.transcriptionModels)
         assertTrue(transport.requests.all { it.headers["Authorization"] == "Bearer tok" })
     }
 
@@ -340,5 +343,20 @@ class ProAccountRelayClientTest {
 
     private companion object {
         const val BASE = "https://relay.test"
+    }
+
+    @Test
+    fun speechToTextChoiceFallsBackToTheDefaultAndKeepsParakeetOffChineseJapaneseKorean() {
+        val models = ProTranscriptionModels.BUILT_IN
+        assertEquals(ProTranscriptionModels.GEMINI, ProTranscriptionModels.resolve(null, models))
+        assertEquals(ProTranscriptionModels.GEMINI, ProTranscriptionModels.resolve("gone/model", models))
+        assertEquals(ProTranscriptionModels.PARAKEET, ProTranscriptionModels.resolve("NVIDIA/parakeet-tdt-0.6b-v3", models))
+        assertEquals(models, ProTranscriptionModels.decode(null))
+        assertEquals(models, ProTranscriptionModels.decode("not json"))
+        assertEquals(models, ProTranscriptionModels.decode(ProTranscriptionModels.encode(models)))
+        assertEquals(ProTranscriptionModels.PARAKEET, ProTranscriptionModels.forLanguage(ProTranscriptionModels.PARAKEET, "pt-BR"))
+        assertEquals(ProTranscriptionModels.PARAKEET, ProTranscriptionModels.forLanguage(ProTranscriptionModels.PARAKEET, null))
+        assertEquals(ProTranscriptionModels.GEMINI, ProTranscriptionModels.forLanguage(ProTranscriptionModels.PARAKEET, "zh-CN"))
+        assertEquals(ProTranscriptionModels.GEMINI, ProTranscriptionModels.forLanguage(ProTranscriptionModels.GEMINI, "ja"))
     }
 }

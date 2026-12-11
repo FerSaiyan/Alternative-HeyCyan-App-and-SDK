@@ -91,12 +91,15 @@ object CliRelayClient {
         language: String?,
         timestamps: Boolean,
         fallbackModel: String? = null,
+        /** The speech-to-text model (ProTranscriptionModels id); null: the relay's default. */
+        model: String? = null,
     ): RelayTranscript = relay(context).transcribe(
         audio = audioMedia(context, audioPath),
         mimeType = null,
         language = language,
         timestamps = timestamps,
         fallbackModel = fallbackModel,
+        model = model,
     )
 
     suspend fun voiceQuery(

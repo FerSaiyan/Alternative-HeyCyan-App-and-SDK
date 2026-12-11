@@ -6,6 +6,8 @@ import com.fersaiyan.cyanbridge.ai.speaker.TemplateResult
 import com.fersaiyan.cyanbridge.shared.ai.RelayClient
 import com.fersaiyan.cyanbridge.shared.ai.RelayMedia
 import com.fersaiyan.cyanbridge.shared.ai.RelayTranscribeUnavailable
+import com.fersaiyan.cyanbridge.shared.billing.ProTranscriptionModels
+import com.fersaiyan.cyanbridge.shared.prefs.ProPrefs
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import com.fersaiyan.cyanbridge.shared.platform.IosHttpTransport
 import com.fersaiyan.cyanbridge.shared.platform.IosOnDeviceTranscriber
@@ -37,10 +39,11 @@ import platform.Foundation.NSURL
 import kotlin.math.roundToInt
 
 /**
- * A meeting recording to text on the iPhone, Android's MeetingTranscriber order: Parakeet on this iPhone ([IosParakeet])
- * for its 25 languages whenever its files are here, on every provider; otherwise Pro's relay speech-to-text (the
- * authenticated /api/pro/transcribe, then /audio-query, as Android's RelayAudioTranscriptionProvider), otherwise Apple's
- * speech recognizer in short parts. With timed words (Parakeet, the relay's model) and [labelSpeakers], speaker turns
+ * A meeting recording to text on the iPhone, Android's MeetingTranscriber order: on Pro, the speech-to-text model chosen
+ * for the plugins ([ProTranscriptionModels], owner 2026-12-11): Gemini in the cloud, or Parakeet, on this iPhone
+ * ([IosParakeet]) when its files are here and in the cloud otherwise (the authenticated /api/pro/transcribe, then
+ * /audio-query, as Android's RelayAudioTranscriptionProvider); without Pro, Parakeet on this iPhone for its 25 languages
+ * whenever its files are here, otherwise Apple's speech recognizer in short parts. With timed words (Parakeet, the relay's model) and [labelSpeakers], speaker turns
  * come from [SpeakerDiarization] over the voice-profile speaker model; the one matching the user's enrollment is "You".
  * Throws with a message for the user when nothing could be transcribed.
  */
@@ -62,8 +65,9 @@ internal class IosMeetingTranscriber {
         val language = platformLanguageTag()
         val audio = IosAudioFile(path)
         val pro = IosProRouting.isActive
+        val cloudModel = proModel(language)
         var engine = when {
-            IosParakeet.canRun(language) -> Engine.PARAKEET
+            IosParakeet.canRun(language) && (!pro || ProTranscriptionModels.isParakeet(cloudModel)) -> Engine.PARAKEET
             pro -> Engine.CLOUD
             else -> Engine.APPLE
         }
@@ -81,13 +85,11 @@ internal class IosMeetingTranscriber {
             Engine.CLOUD -> CLOUD_CHUNK_SEC
             Engine.APPLE -> APPLE_CHUNK_SEC
         }
-        val engineName = getString(
-            when (engine) {
-                Engine.PARAKEET -> Res.string.meeting_rec_engine_parakeet
-                Engine.CLOUD -> Res.string.meeting_rec_engine_cloud
-                Engine.APPLE -> Res.string.meeting_rec_engine_apple
-            },
-        )
+        val engineName = when (engine) {
+            Engine.PARAKEET -> getString(Res.string.meeting_rec_engine_parakeet)
+            Engine.CLOUD -> getString(Res.string.pro_stt_engine_cloud, ProTranscriptionModels.label(cloudModel, proModels()))
+            Engine.APPLE -> getString(Res.string.meeting_rec_engine_apple)
+        }
         val speakers = if (labelSpeakers && engine != Engine.APPLE && IosVoiceProfile.available) SpeakerTrack() else null
         val words = ArrayList<SpeakerDiarization.TimedWord>()
         val texts = ArrayList<String>()
@@ -105,7 +107,7 @@ internal class IosMeetingTranscriber {
                 if (SpeakerDiarization.speechPieces(toPcm16(pcm)).isEmpty()) continue
                 val timed: List<SpeakerDiarization.TimedWord>? = when (engine) {
                     Engine.PARAKEET -> parakeet!!.pipeline.transcribeWords(pcm, cancelled = { job?.isActive == false })
-                    Engine.CLOUD -> cloudWords(pcm, language, timed = speakers != null)
+                    Engine.CLOUD -> cloudWords(pcm, language, timed = speakers != null, model = cloudModel)
                     Engine.APPLE -> null
                 }
                 if (timed != null) {
@@ -115,7 +117,7 @@ internal class IosMeetingTranscriber {
                 } else {
                     allTimed = false
                     val text = when (engine) {
-                        Engine.CLOUD -> cloudText(pcm, language)
+                        Engine.CLOUD -> cloudText(pcm, language, cloudModel)
                         else -> IosOnDeviceTranscriber.transcribe(QuestionAudio.wav(toPcm16(pcm)), "audio/wav")
                     }
                     texts += text.trim()
@@ -148,10 +150,10 @@ internal class IosMeetingTranscriber {
     }
 
     /** Words with times from the relay's speech-to-text model, or null when it has none here (then [cloudText]). */
-    private suspend fun cloudWords(pcm: FloatArray, language: String, timed: Boolean): List<SpeakerDiarization.TimedWord>? {
+    private suspend fun cloudWords(pcm: FloatArray, language: String, timed: Boolean, model: String): List<SpeakerDiarization.TimedWord>? {
         if (!timed || dedicatedUnavailable) return null
         val result = try {
-            relay.transcribe(wav(pcm), "audio/wav", language, timestamps = true, fallbackModel = IosProSettingsStore.questionsModel)
+            relay.transcribe(wav(pcm), "audio/wav", language, timestamps = true, fallbackModel = IosProSettingsStore.questionsModel, model = model)
         } catch (e: RelayTranscribeUnavailable) {
             PlatformLogger.i(TAG, "Relay has no dedicated transcription (${e.message}); using audio-query")
             dedicatedUnavailable = true
@@ -161,10 +163,12 @@ internal class IosMeetingTranscriber {
         return result.words.map { SpeakerDiarization.TimedWord(it.startSec, it.text) }
     }
 
-    private suspend fun cloudText(pcm: FloatArray, language: String): String {
+    private suspend fun cloudText(pcm: FloatArray, language: String, model: String): String {
         if (!dedicatedUnavailable) {
             try {
-                return relay.transcribe(wav(pcm), "audio/wav", language, timestamps = false, fallbackModel = IosProSettingsStore.questionsModel).text
+                return relay.transcribe(
+                    wav(pcm), "audio/wav", language, timestamps = false, fallbackModel = IosProSettingsStore.questionsModel, model = model,
+                ).text
             } catch (e: RelayTranscribeUnavailable) {
                 dedicatedUnavailable = true
             }
@@ -256,13 +260,25 @@ internal class IosMeetingTranscriber {
         private const val TAG = "IosMeetingTranscriber"
 
         /** The engine the next meeting will use, for Spark Meetings settings ("Transcription: ..."). */
-        suspend fun engineName(): String = getString(
-            when {
-                IosParakeet.canRun(platformLanguageTag()) -> Res.string.meeting_rec_engine_parakeet
-                IosProRouting.isActive -> Res.string.meeting_rec_engine_cloud
-                else -> Res.string.meeting_rec_engine_apple
-            },
-        )
+        suspend fun engineName(): String {
+            val language = platformLanguageTag()
+            val pro = IosProRouting.isActive
+            val model = proModel(language)
+            return when {
+                IosParakeet.canRun(language) && (!pro || ProTranscriptionModels.isParakeet(model)) ->
+                    getString(Res.string.meeting_rec_engine_parakeet)
+                pro -> getString(Res.string.pro_stt_engine_cloud, ProTranscriptionModels.label(model, proModels()))
+                else -> getString(Res.string.meeting_rec_engine_apple)
+            }
+        }
+
+        private fun proModels() = ProTranscriptionModels.offered(ProPrefs.Ai.store())
+
+        /** Pro's chosen speech-to-text model for meetings in [language] (Gemini for Chinese, Japanese and Korean). */
+        private fun proModel(language: String): String {
+            val store = ProPrefs.Ai.store()
+            return ProTranscriptionModels.forLanguage(ProTranscriptionModels.selected(store), language, ProTranscriptionModels.offered(store))
+        }
         /** 16 kHz PCM16 WAV parts that fit one /api/pro/transcribe request (3.2 MB): 90 s = 2.88 MB. */
         private const val CLOUD_CHUNK_SEC = 90
         /** Apple's recognizer handles about a minute per request. */

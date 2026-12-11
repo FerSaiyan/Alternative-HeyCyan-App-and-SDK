@@ -306,6 +306,8 @@ internal object IosProSpokenModels {
         val ids = audioCapableIds(catalog)
         ProPrefs.Ai.audioCapableModels.set(ids)
         ProPrefs.Ai.audioCapableModelsAtMs.set(platformCurrentTimeMillis())
+        // The plugins' speech-to-text choice (Android: ProSubscriptionRelayClient.fetchModelCatalog).
+        com.fersaiyan.cyanbridge.shared.billing.ProTranscriptionModels.save(ProPrefs.Ai.store(), catalog.transcriptionModels)
         PlatformLogger.i(ASSISTANT_TAG, "Pro models that hear audio: ${ids.sorted().joinToString().ifBlank { "none" }}")
     }
 

@@ -19,8 +19,8 @@ import java.util.Locale
  * the wearer's. The wearer's phrases (labelled "You") are recognized again in the wearer's language from the phrase's
  * own audio, with Android's on-device recognizer (the session recognizes the other person's language), so both
  * languages must be installed on the phone. On Local Models (plugins/speech, PluginSpeechMode PARAKEET or GEMMA_AUDIO)
- * Parakeet or Gemma hear the wearer's phrase in their language instead: only the voice profile and a fixed "their
- * language" are needed.
+ * Parakeet or Gemma, and on Pro (CLOUD) the cloud speech-to-text, hear the wearer's phrase in their language instead:
+ * only the voice profile and a fixed "their language" are needed.
  */
 internal object TranslatorTwoWay {
     /** Microphone stays muted this long after the loudspeaker stops (room echo, Bluetooth delay). */

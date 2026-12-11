@@ -9,19 +9,22 @@ import com.fersaiyan.cyanbridge.shared.ai.RelayTranscribeUnavailable
 import java.io.File
 
 /**
- * Cloud transcription through the relay: its dedicated speech-to-text model (POST /api/pro/transcribe) when the relay
- * has one, else the older path, a general audio model asked to transcribe ([CliRelayClient.audioQuery]).
+ * Cloud transcription through the relay: its dedicated speech-to-text model (POST /api/pro/transcribe, the
+ * [transcriptionModel] chosen for the plugins or the relay's default) when the relay has one, else the older path, a
+ * general audio model ([modelOverride]) asked to transcribe ([CliRelayClient.audioQuery]).
  */
 class RelayAudioTranscriptionProvider(
     private val context: Context,
     private val modelOverride: String? = null,
     override val name: String = "relay_audio",
+    private val transcriptionModel: String? = null,
 ) : TranscriptionProvider {
     override suspend fun transcribe(audioFile: File, mimeType: String, language: String?): String {
         if (fitsTranscribe(audioFile) && !dedicatedUnavailable) {
             try {
-                return CliRelayClient.transcribe(context, audioFile.absolutePath, language, timestamps = false, fallbackModel = modelOverride)
-                    .text
+                return CliRelayClient.transcribe(
+                    context, audioFile.absolutePath, language, timestamps = false, fallbackModel = modelOverride, model = transcriptionModel,
+                ).text
             } catch (e: RelayTranscribeUnavailable) {
                 Log.i(TAG, "Relay has no dedicated transcription (${e.message}); using audio-query")
                 dedicatedUnavailable = true
@@ -37,7 +40,9 @@ class RelayAudioTranscriptionProvider(
     suspend fun transcribeWords(audioFile: File, language: String?): List<SpeakerDiarization.TimedWord>? {
         if (!fitsTranscribe(audioFile) || dedicatedUnavailable) return null
         val result = try {
-            CliRelayClient.transcribe(context, audioFile.absolutePath, language, timestamps = true, fallbackModel = modelOverride)
+            CliRelayClient.transcribe(
+                context, audioFile.absolutePath, language, timestamps = true, fallbackModel = modelOverride, model = transcriptionModel,
+            )
         } catch (e: RelayTranscribeUnavailable) {
             dedicatedUnavailable = true
             return null

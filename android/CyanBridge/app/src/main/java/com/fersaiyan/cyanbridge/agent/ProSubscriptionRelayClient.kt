@@ -6,6 +6,11 @@ import com.fersaiyan.cyanbridge.BuildConfig
 import com.fersaiyan.cyanbridge.ai.router.AiProviderPrefs
 import com.fersaiyan.cyanbridge.analytics.InstallationIdentity
 import com.fersaiyan.cyanbridge.shared.billing.BillingProvider
+import com.fersaiyan.cyanbridge.shared.billing.ProTranscriptionModel
+import com.fersaiyan.cyanbridge.shared.billing.ProTranscriptionModels
+import com.fersaiyan.cyanbridge.shared.json.parseJsonObject
+import com.fersaiyan.cyanbridge.shared.prefs.ProPrefs
+import com.fersaiyan.cyanbridge.shared.prefs.store
 import com.fersaiyan.cyanbridge.ui.localization.AppLanguagePreferences
 import org.json.JSONArray
 import org.json.JSONObject
@@ -48,6 +53,8 @@ object ProSubscriptionRelayClient {
         val models: List<ModelOption>,
         val liveModes: List<LiveModeOption>,
         val modelPickerNote: String? = null,
+        /** `transcription_models`: the plugins' speech-to-text choice (empty from older servers). */
+        val transcriptionModels: List<ProTranscriptionModel> = emptyList(),
     )
 
     data class QuotaInfo(
@@ -99,11 +106,13 @@ object ProSubscriptionRelayClient {
         val seen = linkedMapOf<String, ModelOption>()
         val seenLiveModes = linkedMapOf<String, LiveModeOption>()
         var pickerNote: String? = null
+        var transcriptionModels = emptyList<ProTranscriptionModel>()
 
         for (path in candidates) {
             val parsed = runCatching {
                 val json = requestGetJson(context, endpoint(context, path))
                 if (pickerNote == null) pickerNote = parseModelPickerNote(json)
+                if (transcriptionModels.isEmpty()) transcriptionModels = parseTranscriptionModels(json)
                 parseModels(json) to parseLiveModes(json)
             }.getOrDefault(emptyList<ModelOption>() to emptyList())
             parsed.first.forEach { option ->
@@ -124,12 +133,18 @@ object ProSubscriptionRelayClient {
             throw IllegalStateException("No models returned by relay")
         }
         ProSubscriptionAiPrefs.saveAudioCapableModels(context, seen.values.filter { it.supportsAudio }.map { it.id })
+        ProTranscriptionModels.save(ProPrefs.Ai.store(context), transcriptionModels)
         ModelCatalog(
             models = seen.values.toList(),
             liveModes = resolveLiveModes(seenLiveModes.values.toList()),
             modelPickerNote = pickerNote,
+            transcriptionModels = transcriptionModels,
         )
     }
+
+    /** `transcription_models` of /models (the shared parser); empty when absent. */
+    internal fun parseTranscriptionModels(payload: JSONObject): List<ProTranscriptionModel> =
+        runCatching { ProTranscriptionModels.parse(parseJsonObject(payload.toString())) }.getOrDefault(emptyList())
 
     /** `model_picker_note` of /models (localized by Accept-Language); null when absent or blank. */
     internal fun parseModelPickerNote(payload: JSONObject): String? =

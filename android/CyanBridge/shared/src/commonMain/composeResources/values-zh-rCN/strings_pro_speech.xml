@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pro's speech-to-text choice in the translator, captions and meeting settings (ProSpeechToTextSection). -->
+<resources>
+    <string name="pro_stt_title">语音转文字</string>
+    <!-- A model and its quota multiplier: "Gemini · 16×". -->
+    <string name="pro_stt_chip">%1$s · %2$s×</string>
+    <string name="pro_stt_note">在云端转写。Parakeet 更快、消耗更少配额，但不支持中文、日语和韩语。</string>
+    <string name="pro_stt_meetings_note">选择 Parakeet 时，如本机已安装，会议将在本机转写，不消耗配额。</string>
+    <string name="pro_stt_engine_cloud">%1$s（云端）</string>
+    <string name="pro_stt_engine_device">%1$s（本机）</string>
+</resources>

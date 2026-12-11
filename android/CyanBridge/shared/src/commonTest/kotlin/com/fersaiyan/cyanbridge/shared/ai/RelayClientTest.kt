@@ -343,4 +343,27 @@ class RelayClientTest {
             com.fersaiyan.cyanbridge.shared.json.parseJsonObject("""{"reply":"Oi"}"""),
         ))
     }
+
+    @Test
+    fun transcribeSendsTheChosenModelAndAsksParakeetForNoSpeakers() = runTest {
+        val transport = FakeTransport {
+            ok("""{"text":"Olá","words":[{"word":"Olá","start_s":0.4}],"model":"nvidia/parakeet-tdt-0.6b-v3","fallback":false}""")
+        }
+        val audio = RelayMedia("u.wav") { byteArrayOf(1, 2) }
+        val parakeet = com.fersaiyan.cyanbridge.shared.billing.ProTranscriptionModels.PARAKEET
+        val result = client(transport).transcribe(audio, null, "pt", timestamps = true, model = parakeet)
+        client(transport).transcribe(audio, null, null, timestamps = true)
+        client(transport).transcribe(audio, null, null, timestamps = false, model = " ")
+
+        assertEquals("https://relay.test/api/pro/transcribe", transport.requests[0].url)
+        assertEquals(
+            """{"filename":"u.wav","audioBase64":"AQI=","language":"pt","timestamps":true,"model":"$parakeet"}""",
+            transport.requests[0].body,
+        )
+        // Gemini (no model: the relay's default) still gets speaker turns with the times, as before.
+        assertEquals("""{"filename":"u.wav","audioBase64":"AQI=","diarize":true,"timestamps":true}""", transport.requests[1].body)
+        assertEquals("""{"filename":"u.wav","audioBase64":"AQI="}""", transport.requests[2].body)
+        assertEquals(parakeet, result.model)
+        assertEquals(listOf(RelayTranscript.Word(0.4, "Olá")), result.words)
+    }
 }

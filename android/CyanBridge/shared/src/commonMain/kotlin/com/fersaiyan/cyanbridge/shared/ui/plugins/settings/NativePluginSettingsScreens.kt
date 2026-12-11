@@ -64,6 +64,8 @@ fun LiveCaptionRelaySettingsScreen(
     onShortcutChanged: () -> Unit = {},
     voices: PluginVoicesUi? = null,
     onSetUpVoiceProfile: () -> Unit = {},
+    /** Pro: the speech-to-text choice (null: not shown). */
+    proSpeech: ProSpeechChoice? = null,
 ) {
     val state = viewModel.state
     val name = stringResource(Res.string.compose_plugin_name_live_caption_relay)
@@ -92,6 +94,8 @@ fun LiveCaptionRelaySettingsScreen(
                 PluginLanguagePicker(state.targetLanguage, viewModel::onTargetLanguageSelected)
             }
         }
+
+        proSpeech?.let { ProSpeechToTextSection(it) }
 
         PluginVoicesCard(
             voices = voices,
@@ -132,6 +136,8 @@ fun HandsFreeTranslatorSettingsScreen(
     onShortcutChanged: () -> Unit = {},
     voices: PluginVoicesUi? = null,
     onSetUpVoiceProfile: () -> Unit = {},
+    /** Pro: the speech-to-text choice (null: not shown). */
+    proSpeech: ProSpeechChoice? = null,
 ) {
     val state = viewModel.state
     val name = stringResource(Res.string.compose_plugin_name_handsfree_translator)
@@ -160,6 +166,8 @@ fun HandsFreeTranslatorSettingsScreen(
             Spacer(modifier = Modifier.height(8.dp))
             PluginLanguagePicker(state.targetLanguage, viewModel::onTargetLanguageSelected)
         }
+
+        proSpeech?.let { ProSpeechToTextSection(it) }
 
         PluginVoicesCard(
             voices = voices,
@@ -207,6 +215,9 @@ fun MeetingSparkNotesSettingsScreen(
     viewModel: MeetingSparkNotesSettingsViewModel,
     onBack: () -> Unit,
     onShortcutChanged: () -> Unit = {},
+    /** Pro: the speech-to-text choice (null: not shown); [parakeetOnDevice]: Parakeet's files are on this device. */
+    proSpeech: ProSpeechChoice? = null,
+    parakeetOnDevice: Boolean = false,
 ) {
     val state = viewModel.state
     val name = stringResource(Res.string.compose_plugin_name_meeting_spark_notes)
@@ -216,9 +227,16 @@ fun MeetingSparkNotesSettingsScreen(
             PluginSwitchRow(stringResource(Res.string.compose_meeting_enabled), state.enabled, viewModel::onEnabledChange)
             Spacer(modifier = Modifier.height(8.dp))
             PluginNote(stringResource(Res.string.compose_meeting_saved_where))
-            val transcriber = remember { viewModel.transcriberLabel() }
+            val transcriber = if (proSpeech != null) {
+                val (label, onDevice) = proSpeech.meetingEngine(com.fersaiyan.cyanbridge.shared.platform.platformLanguageTag(), parakeetOnDevice)
+                stringResource(Res.string.compose_meeting_transcriber, proSpeechEngineName(label, onDevice))
+            } else {
+                remember { viewModel.transcriberLabel() }
+            }
             if (transcriber.isNotBlank()) PluginNote(transcriber)
         }
+
+        proSpeech?.let { ProSpeechToTextSection(it, meetings = true) }
 
         PluginSettingsSectionTitle(stringResource(Res.string.compose_meeting_when_ends))
         PluginSettingsCard {

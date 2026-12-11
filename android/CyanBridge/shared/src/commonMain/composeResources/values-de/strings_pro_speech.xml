@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pro's speech-to-text choice in the translator, captions and meeting settings (ProSpeechToTextSection). -->
+<resources>
+    <string name="pro_stt_title">Sprache zu Text</string>
+    <!-- A model and its quota multiplier: "Gemini · 16×". -->
+    <string name="pro_stt_chip">%1$s · %2$s×</string>
+    <string name="pro_stt_note">Transkription in der Cloud. Parakeet ist schneller und verbraucht weniger Kontingent, kann aber kein Chinesisch, Japanisch oder Koreanisch.</string>
+    <string name="pro_stt_meetings_note">Mit Parakeet nutzen Besprechungen die Kopie auf diesem Handy, wenn sie installiert ist – ohne Kontingent.</string>
+    <string name="pro_stt_engine_cloud">%1$s (Cloud)</string>
+    <string name="pro_stt_engine_device">%1$s (auf diesem Handy)</string>
+</resources>

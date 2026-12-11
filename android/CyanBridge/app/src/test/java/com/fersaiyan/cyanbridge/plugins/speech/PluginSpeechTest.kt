@@ -1,6 +1,8 @@
 package com.fersaiyan.cyanbridge.plugins.speech
 
+import com.fersaiyan.cyanbridge.shared.settings.AgentProviderType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,6 +47,14 @@ class PluginSpeechTest {
         assertEquals(PluginSpeechMode.ANDROID, PluginSpeechMode.choose("pt", 6.0, gemmaHearsAudio = false, parakeetReady = ready))
         assertEquals(PluginSpeechMode.ANDROID, PluginSpeechMode.choose("zh", 12.0, gemmaHearsAudio = false, parakeetReady = ready))
         assertEquals(PluginSpeechMode.ANDROID, PluginSpeechMode.choose("en", 12.0, gemmaHearsAudio = false) { false })
+    }
+
+    @Test fun `Pro hears in the cloud, Tasker with Android's recognizer, Local Models choose`() {
+        assertEquals(PluginSpeechMode.CLOUD, PluginSpeechMode.forProvider(AgentProviderType.PRO_SUBSCRIPTION))
+        assertEquals(PluginSpeechMode.ANDROID, PluginSpeechMode.forProvider(AgentProviderType.TASKER))
+        assertEquals(null, PluginSpeechMode.forProvider(AgentProviderType.LOCAL_AGENT))
+        assertTrue(PluginSpeechMode.CLOUD.transcribesFirst && PluginSpeechMode.PARAKEET.transcribesFirst)
+        assertFalse(PluginSpeechMode.GEMMA_AUDIO.transcribesFirst)
     }
 
     @Test fun `the 8 GB rule reads the RAM tier`() {

@@ -49,8 +49,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * the phone loudspeaker (TranslatorPhrasePolicy).
  *
  * How speech is heard (owner 2026-12-06): on Local Models the service records utterances itself (PluginSpeechSource)
- * and Parakeet (8 GB+ RAM tier) or Gemma audio hears them (PluginSpeechMode); with Pro or Tasker, Android's recognizer
- * (labelled on Android 13+ with EXTRA_AUDIO_SOURCE, PluginPhraseRecognizers).
+ * and Parakeet (8 GB+ RAM tier) or Gemma audio hears them (PluginSpeechMode); on Pro (owner 2026-12-11) the same
+ * utterances go to the relay's speech-to-text model the user chose (PluginSpeechMode.CLOUD); with Tasker, Android's
+ * recognizer (labelled on Android 13+ with EXTRA_AUDIO_SOURCE, PluginPhraseRecognizers).
  *
  * Glasses questions (owner 2026-12-08, PluginQuestionPause): on both paths the translator pauses while one runs (its
  * capture stops and releases the microphone; its own speech stops; no model turn starts and a running one is stopped)
@@ -66,7 +67,7 @@ class HandsFreeTranslatorService : Service() {
     private var voiceRecognizer: PluginPhraseRecognizer? = null
     /** Choosing the recognizer (labelled or not) takes a moment; a stop meanwhile cancels it. */
     private var startJob: Job? = null
-    // Local Models: the microphone as utterances, heard by Parakeet or Gemma (PluginSpeechMode).
+    // Local Models and Pro: the microphone as utterances, heard by Parakeet, Gemma or the cloud (PluginSpeechMode).
     private var speechSource: PluginSpeechSource? = null
     private var interpreter: PluginSpeechInterpreter? = null
     /** Local Models: utterances are labelled You / Other (a voice profile is enrolled). */
@@ -216,13 +217,16 @@ class HandsFreeTranslatorService : Service() {
     }
 
     /**
-     * Local Models: utterances from [PluginSpeechSource], labelled when a voice profile is enrolled (any Android
+     * Local Models and Pro: utterances from [PluginSpeechSource], labelled when a voice profile is enrolled (any Android
      * version: the audio is the plugin's own), then [onUtterance]. Main thread.
      */
     private suspend fun startLocalSpeech(mode: PluginSpeechMode) {
         localLabels = PluginPhraseRecognizers.localSpeechLabels(this, FLOW)
         if (localLabels) scope.launch { PluginPhraseRecognizers.prewarm(this@HandsFreeTranslatorService) }
-        val heard = PluginSpeechInterpreter(this, mode)
+        // A cloud transcription that failed (network, quota used up): that utterance is skipped and the reason shown.
+        val heard = PluginSpeechInterpreter(this, mode, onCloudFailure = { error ->
+            HandsFreeTranslatorNotificationHelper.updateNotification(this, PluginSpeechInterpreter.cloudFailureText(error))
+        })
         val source = PluginSpeechSource(
             context = this,
             onUtterance = ::onUtterance,
@@ -312,11 +316,11 @@ class HandsFreeTranslatorService : Service() {
     }
 
     /**
-     * One utterance on Local Models (owner 2026-12-06 routes, 2026-12-07 speaker rules): labelled when a voice profile
-     * is enrolled; the wearer's own phrase is skipped before any model call by default, or (two-way) heard in the
-     * wearer's language and spoken to the other person; everyone else's is Parakeet's transcript translated as text,
-     * or (below the 8 GB tier, zh/ja/ko) translated by Gemma straight from the audio. Utterances that arrive while one
-     * is being translated are dropped, like phrases. One heard before a glasses question is translated after it.
+     * One utterance on Local Models or Pro (owner 2026-12-06 routes, 2026-12-07 speaker rules): labelled when a voice
+     * profile is enrolled; the wearer's own phrase is skipped before any model call by default, or (two-way) heard in
+     * the wearer's language and spoken to the other person; everyone else's is Parakeet's (Pro: the cloud's) transcript
+     * translated as text, or (below the 8 GB tier, zh/ja/ko) translated by Gemma straight from the audio. Utterances
+     * that arrive while one is being translated are dropped, like phrases. One heard before a glasses question is translated after it.
      */
     private fun onUtterance(samples: ShortArray) {
         val heard = interpreter ?: return
@@ -369,7 +373,9 @@ class HandsFreeTranslatorService : Service() {
             TranslatorPhrasePolicy.Action.TO_OTHER_PERSON -> {
                 // Their language is fixed in two-way (no auto-detect); the wearer speaks the target language.
                 val theirs = HandsFreeTranslatorPreferences.getSourceLanguage(this)
-                val translation = if (heard.mode == PluginSpeechMode.PARAKEET && com.fersaiyan.cyanbridge.ai.transcription.parakeet.ParakeetModels.supports(target)) {
+                val translation = if (heard.mode == PluginSpeechMode.CLOUD ||
+                    heard.mode == PluginSpeechMode.PARAKEET && com.fersaiyan.cyanbridge.ai.transcription.parakeet.ParakeetModels.supports(target)
+                ) {
                     heard.transcribe(samples, target)?.let { generateTranslation(it, target, theirs, autoDetect = false) }
                 } else {
                     heard.translateAudio(samples, target, theirs)?.let { result -> localEntry(result, target, theirs) }
@@ -381,7 +387,7 @@ class HandsFreeTranslatorService : Service() {
                     UtteranceOutcome.ForOtherPerson(translation, theirs)
                 }
             }
-            TranslatorPhrasePolicy.Action.TO_WEARER -> if (heard.mode == PluginSpeechMode.PARAKEET) {
+            TranslatorPhrasePolicy.Action.TO_WEARER -> if (heard.mode.transcribesFirst) {
                 heard.transcribe(samples, source)?.let { UtteranceOutcome.Transcript(it, label) } ?: UtteranceOutcome.None
             } else {
                 heard.translateAudio(samples, source, target)

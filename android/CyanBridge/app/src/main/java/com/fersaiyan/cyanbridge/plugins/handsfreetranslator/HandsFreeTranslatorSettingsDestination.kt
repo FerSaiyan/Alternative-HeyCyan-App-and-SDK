@@ -30,6 +30,9 @@ import com.fersaiyan.cyanbridge.plugins.settings.PluginVoicesUi
 import com.fersaiyan.cyanbridge.plugins.settings.TwoWayConversationRow
 import com.fersaiyan.cyanbridge.ui.voiceprofile.VoiceEnrollmentDestination
 import com.fersaiyan.cyanbridge.plugins.settings.nativePluginViewModel
+import com.fersaiyan.cyanbridge.plugins.speech.proSpeechChoice
+import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.ProSpeechChoice
+import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.ProSpeechToTextSection
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
 import com.fersaiyan.cyanbridge.shared.plugins.settings.HandsFreeTranslatorSettingsViewModel
 import com.fersaiyan.cyanbridge.shared.prefs.PluginPrefs.HandsFreeTranslator
@@ -55,11 +58,13 @@ class HandsFreeTranslatorSettingsDestination : NavScreen() {
                     blocker,
                 )
             }
+            val proSpeech = remember { proSpeechChoice(this@HandsFreeTranslatorSettingsDestination) }
             HandsFreeTranslatorSettingsScreen(
                 viewModel,
                 onBack = ::finish,
                 voices = voices,
                 onSetUpVoiceProfile = { startActivity(VoiceEnrollmentDestination.intent(this)) },
+                proSpeech = proSpeech,
             )
         }
     }
@@ -76,6 +81,8 @@ internal fun HandsFreeTranslatorSettingsScreen(
     onBack: () -> Unit,
     voices: PluginVoicesUi? = null,
     onSetUpVoiceProfile: () -> Unit = {},
+    /** Pro: the cloud speech-to-text choice (null: not shown). */
+    proSpeech: ProSpeechChoice? = null,
 ) {
     val state = viewModel.state
     PluginSettingsScaffold(
@@ -122,6 +129,9 @@ internal fun HandsFreeTranslatorSettingsScreen(
             Spacer(modifier = Modifier.height(8.dp))
             PluginLanguagePicker(state.targetLanguage, viewModel::onTargetLanguageSelected)
         }
+
+        // Section: Speech-to-text (Pro)
+        proSpeech?.let { ProSpeechToTextSection(it) }
 
         // Section: Voices (the wearer's own phrases; two-way conversation)
         PluginVoicesCard(

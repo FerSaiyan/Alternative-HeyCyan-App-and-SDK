@@ -223,11 +223,15 @@ class ProAccountRelayClient(
 
     // ── Models, quota, beta ──
 
-    /** GET /models and /v1/models, merged; the two Live modes always present (server values win). */
+    /**
+     * GET /models and /v1/models, merged; the two Live modes always present (server values win); the speech-to-text
+     * models of the first list that has them.
+     */
     suspend fun fetchModelCatalog(): Result<ProModelCatalog> = attempt {
         val models = linkedMapOf<String, ProModelOption>()
         val liveModes = linkedMapOf<String, ProLiveMode>()
         var pickerNote: String? = null
+        var transcriptionModels = emptyList<ProTranscriptionModel>()
         for (path in listOf("/models", "/v1/models")) {
             val json = try {
                 getJson(path)
@@ -239,9 +243,10 @@ class ProAccountRelayClient(
             if (pickerNote == null) pickerNote = parseModelPickerNote(json)
             parseModels(json).forEach { option -> models.getOrPut(option.id.lowercase()) { option } }
             parseLiveModes(json).forEach { mode -> liveModes.getOrPut(mode.id) { mode } }
+            if (transcriptionModels.isEmpty()) transcriptionModels = ProTranscriptionModels.parse(json)
         }
         check(models.isNotEmpty()) { "No models returned by relay" }
-        ProModelCatalog(models.values.toList(), resolveLiveModes(liveModes.values.toList()), pickerNote)
+        ProModelCatalog(models.values.toList(), resolveLiveModes(liveModes.values.toList()), pickerNote, transcriptionModels)
     }
 
     /** The first quota answer among GET /pro/quota, /quota, /usage/quota (with and without the model), then POST. */

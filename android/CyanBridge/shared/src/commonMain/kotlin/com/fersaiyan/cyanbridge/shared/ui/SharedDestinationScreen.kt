@@ -428,6 +428,14 @@ private fun NativePluginSettingsDestination(
     onSetUpVoiceProfile: () -> Unit,
 ) {
     val catalog = remember { PluginPrefs.Community.store() }
+    // Pro: the plugins that hear speech offer the cloud speech-to-text model choice.
+    val proSpeech = remember {
+        if (platform.offersProSpeechChoice()) {
+            com.fersaiyan.cyanbridge.shared.ui.plugins.settings.ProSpeechChoice(com.fersaiyan.cyanbridge.shared.prefs.ProPrefs.Ai.store())
+        } else {
+            null
+        }
+    }
     when (pluginId) {
         NativePluginIds.LIVE_CAPTION_RELAY -> {
             val viewModel = remember { LiveCaptionRelaySettingsViewModel(PluginPrefs.LiveCaptionRelay.store(), catalog, platform) }
@@ -440,6 +448,7 @@ private fun NativePluginSettingsDestination(
                 onShortcutChanged = platform::shortcutChanged,
                 voices = voices,
                 onSetUpVoiceProfile = onSetUpVoiceProfile,
+                proSpeech = proSpeech,
             )
         }
         NativePluginIds.HANDS_FREE_TRANSLATOR -> {
@@ -454,6 +463,7 @@ private fun NativePluginSettingsDestination(
                 onShortcutChanged = platform::shortcutChanged,
                 voices = voices,
                 onSetUpVoiceProfile = onSetUpVoiceProfile,
+                proSpeech = proSpeech,
             )
         }
         NativePluginIds.MEETING_SPARK_NOTES -> {
@@ -466,7 +476,13 @@ private fun NativePluginSettingsDestination(
                     transcriberLabel = platform::meetingTranscriberLabel,
                 )
             }
-            MeetingSparkNotesSettingsScreen(viewModel, onBack, onShortcutChanged = platform::shortcutChanged)
+            MeetingSparkNotesSettingsScreen(
+                viewModel,
+                onBack,
+                onShortcutChanged = platform::shortcutChanged,
+                proSpeech = proSpeech,
+                parakeetOnDevice = remember { platform.meetingParakeetOnDevice() },
+            )
         }
         NativePluginIds.ERRAND_BRAIN -> {
             val viewModel = remember { ErrandBrainSettingsViewModel(PluginPrefs.ErrandBrain.store(), catalog, platform) }

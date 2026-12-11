@@ -259,6 +259,7 @@ class AndroidProAccountPlatform(context: Context) : ProAccountPlatform {
             models = catalog.models.map { ProModelOption(it.id, it.label, it.supportsVision, it.supportsAudio) },
             liveModes = catalog.liveModes.map { it.toShared() },
             modelPickerNote = catalog.modelPickerNote,
+            transcriptionModels = catalog.transcriptionModels,
         )
     }
 

@@ -20,6 +20,13 @@ object ProPrefs {
         /** Relay models that accept audio input (lowercased ids), cached from /models. */
         val audioCapableModels = optionalStringSet("audio_capable_models")
         val audioCapableModelsAtMs = long("audio_capable_models_at_ms", 0L)
+        /**
+         * Speech-to-text model of the plugins that hear speech (translator, captions, meeting notes) on Pro: a
+         * `transcription_models` id of /models (ProTranscriptionModels), Gemini by default.
+         */
+        val transcriptionModel = string("transcription_model", "google/gemini-3.5-transcribe")
+        /** `transcription_models` of /models as JSON (ProTranscriptionModels.encode); built-in list until fetched. */
+        val transcriptionModelsJson = optionalString("transcription_models_json")
     }
 
     /** Settings screen toggles of the Pro plan. */

@@ -282,6 +282,8 @@ class RelayClient(
      * [diarize], which the endpoint pairs with timestamps). The relay accepts at most [TRANSCRIBE_MAX_BYTES] of audio per
      * request. Throws [RelayTranscribeUnavailable] when this relay has no such endpoint (404, a self-hosted relay), the
      * account is not Pro (401/403) or it cannot transcribe (503), so the caller can use the older audio-query path.
+     * [model] picks the speech-to-text model (a `transcription_models` id, ProTranscriptionModels; null: the relay's
+     * default, Gemini); the relay falls back to Gemini when it cannot serve it, and [RelayTranscript.model] says which did.
      */
     @OptIn(ExperimentalEncodingApi::class)
     suspend fun transcribe(
@@ -290,6 +292,7 @@ class RelayClient(
         language: String?,
         timestamps: Boolean,
         fallbackModel: String? = null,
+        model: String? = null,
     ): RelayTranscript {
         val bytes = audio.read()
         require(bytes.size <= TRANSCRIBE_MAX_BYTES) { "Audio chunk is ${bytes.size} bytes; the relay takes $TRANSCRIBE_MAX_BYTES" }
@@ -304,10 +307,13 @@ class RelayClient(
                     mimeType?.takeIf { it.isNotBlank() }?.let { put("mime_type", it) }
                     language?.trim()?.takeIf { it.isNotEmpty() }?.let { put("language", it) }
                     if (timestamps) {
-                        put("diarize", true)
+                        // Parakeet labels no speakers: asked to, the relay would serve Gemini instead. The app labels
+                        // speakers itself from the word times.
+                        if (!com.fersaiyan.cyanbridge.shared.billing.ProTranscriptionModels.isParakeet(model)) put("diarize", true)
                         put("timestamps", true)
                     }
                     fallbackModel?.trim()?.takeIf { it.isNotEmpty() && it != "auto" }?.let { put("fallback_model", it) }
+                    model?.trim()?.takeIf { it.isNotEmpty() }?.let { put("model", it) }
                 }.toString(),
                 connectTimeoutMs = CONNECT_TIMEOUT_MS,
                 readTimeoutMs = TRANSCRIBE_READ_TIMEOUT_MS,

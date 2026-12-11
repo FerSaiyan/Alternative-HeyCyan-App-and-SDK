@@ -224,6 +224,8 @@ class PrefsInventoryTest {
         pro_subscription_ai_prefs/memory_for_cloud BOOLEAN false
         pro_subscription_ai_prefs/audio_capable_models STRING_SET null
         pro_subscription_ai_prefs/audio_capable_models_at_ms LONG 0
+        pro_subscription_ai_prefs/transcription_model STRING "google/gemini-3.5-transcribe"
+        pro_subscription_ai_prefs/transcription_models_json STRING null
         pro_subscription_settings/cloud_sync BOOLEAN true
         pro_subscription_settings/priority_support BOOLEAN true
         pro_subscription_settings/plugin_rewards BOOLEAN true

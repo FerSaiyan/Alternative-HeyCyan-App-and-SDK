@@ -47,6 +47,12 @@ interface NativePluginSettingsPlatform : NativePluginHost {
     /** Which transcriber meetings use here (empty: no line). */
     fun meetingTranscriberLabel(): String = ""
 
+    /** Pro is the provider: the translator, captions and meeting screens offer the speech-to-text choice. */
+    fun offersProSpeechChoice(): Boolean = false
+
+    /** Parakeet's files are on this device for the app language (meetings with Parakeet chosen run it here). */
+    fun meetingParakeetOnDevice(): Boolean = false
+
     val remindMe: RemindMeList
 
     /** A reminder's time in the platform's short format. */

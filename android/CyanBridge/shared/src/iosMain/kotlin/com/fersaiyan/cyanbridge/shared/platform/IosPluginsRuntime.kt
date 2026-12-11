@@ -1,12 +1,17 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
 import com.fersaiyan.cyanbridge.shared.transcription.IosMeetingTranscriber
+import com.fersaiyan.cyanbridge.shared.transcription.IosParakeet
 import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
 import com.fersaiyan.cyanbridge.ai.speaker.SpeakerLabel
 import com.fersaiyan.cyanbridge.shared.plugins.PluginLanguages
 import com.fersaiyan.cyanbridge.ai.speaker.SpeakerLabelPolicy
 import com.fersaiyan.cyanbridge.ai.speaker.TranslatorPhrasePolicy
 import com.fersaiyan.cyanbridge.shared.ai.ChatAiService
+import com.fersaiyan.cyanbridge.shared.ai.RelayClient
+import com.fersaiyan.cyanbridge.shared.ai.RelayMedia
+import com.fersaiyan.cyanbridge.shared.billing.ProTranscriptionModels
+import com.fersaiyan.cyanbridge.shared.prefs.ProPrefs
 import com.fersaiyan.cyanbridge.shared.ai.ChatMessage
 import com.fersaiyan.cyanbridge.shared.ai.ImageAiService
 import com.fersaiyan.cyanbridge.shared.assistant.PluginCommand
@@ -146,7 +151,9 @@ import platform.UserNotifications.UNUserNotificationCenter
  *   it, and turning it off stops it;
  * - captions and the translator listen in their source language and leave out the wearer's own phrases when a voice
  *   profile is set up (two-way: the wearer's phrases go to the other person on the loudspeaker); they pause during a
- *   glasses question and stop by themselves after 15 minutes unless kept running;
+ *   glasses question and stop by themselves after 15 minutes unless kept running; on Pro (Android
+ *   PluginSpeechMode.CLOUD, owner 2026-12-11) each phrase Apple's recognizer ends is transcribed again from its audio by
+ *   the chosen cloud speech-to-text model (Apple's words are kept when that fails);
  * - Remind Me is filled from glasses questions only; due reminders are spoken through the glasses, with a local
  *   notification when the app is not running (spoken when it is opened again);
  * - Meeting Spark Notes is the meeting recorder plus its notes.
@@ -250,6 +257,10 @@ class IosPluginsRuntime(
     private var transcriberLabel = ""
 
     override fun meetingTranscriberLabel(): String = transcriberLabel
+
+    override fun offersProSpeechChoice(): Boolean = IosProRouting.isActive
+
+    override fun meetingParakeetOnDevice(): Boolean = IosParakeet.canRun(platformLanguageTag())
 
     /** The failure is kept on the recording: Media shows it with Retry. Here it is logged and toasted too. */
     override fun summarizeLatestMeeting() {
@@ -390,6 +401,8 @@ class IosPluginsRuntime(
     private inner class Listening(val pluginId: String) {
         var engine: IosSpeechEngine? = null
         var labels = false
+        /** Pro: phrases are transcribed again by the cloud speech-to-text model (their audio is kept). */
+        var cloud = false
         var twoWay = false
         var paused = false
         var status = ""
@@ -408,7 +421,7 @@ class IosPluginsRuntime(
                 onPartial = { partial -> show(partialTemplate.replace(PARTIAL_MARK, partial.take(STATUS_CHARS))) },
                 onPhrase = { text, audio -> scope.launch { onPhrase(this@Listening, text, audio) } },
                 languageTag = language,
-                keepAudio = labels,
+                keepAudio = labels || cloud,
             )
         }
 
@@ -427,6 +440,7 @@ class IosPluginsRuntime(
         val session = Listening(pluginId)
         session.partialTemplate = getString(Res.string.i18n_ios_plugins_listening_partial, PARTIAL_MARK)
         session.labels = IosVoiceProfile.available && IosVoiceProfile.isEnrolled()
+        session.cloud = IosProRouting.isActive
         if (pluginId == NativePluginIds.HANDS_FREE_TRANSLATOR) {
             session.twoWay = session.labels && PluginPrefs.HandsFreeTranslator.twoWay.get() && twoWayBlocker(true) == null
         }
@@ -439,7 +453,7 @@ class IosPluginsRuntime(
         session.engine = engine
         listening = session
         questionPause.started(pluginId)
-        PlatformLogger.i(TAG, "$pluginId listening (labels=${session.labels} twoWay=${session.twoWay})")
+        PlatformLogger.i(TAG, "$pluginId listening (labels=${session.labels} twoWay=${session.twoWay} cloud=${session.cloud})")
         session.show(getString(Res.string.i18n_ios_plugins_listening))
         beginSession(pluginId)
         watchQuestions()
@@ -504,15 +518,48 @@ class IosPluginsRuntime(
         }
         when (session.pluginId) {
             NativePluginIds.LIVE_CAPTION_RELAY -> if (SpeakerLabelPolicy.caption(label)) {
-                caption(session, text, label)
+                val heard = heard(session, text, audio, PluginPrefs.LiveCaptionRelay.sourceLanguage.get())
+                caption(session, heard, label)
             } else {
                 PlatformLogger.i(TAG, "Phrase not captioned speaker=you chars=${text.length}")
             }
             NativePluginIds.HANDS_FREE_TRANSLATOR -> when (TranslatorPhrasePolicy.action(label, session.twoWay)) {
                 TranslatorPhrasePolicy.Action.SKIP -> PlatformLogger.i(TAG, "Phrase skipped speaker=you chars=${text.length}")
-                TranslatorPhrasePolicy.Action.TO_WEARER -> translateForWearer(session, text, label)
+                TranslatorPhrasePolicy.Action.TO_WEARER -> {
+                    val source = PluginPrefs.HandsFreeTranslator.sourceLanguage.get().takeIf { !PluginPrefs.HandsFreeTranslator.autoDetect.get() }
+                    translateForWearer(session, heard(session, text, audio, source), label)
+                }
                 TranslatorPhrasePolicy.Action.TO_OTHER_PERSON -> audio?.let { translateForOtherPerson(session, it) }
             }
+        }
+    }
+
+    private val relay by lazy { RelayClient(IosRelaySettings, IosHttpTransport) }
+
+    /** What was said: Apple's [text], or on Pro the cloud model's transcript of the phrase's [audio] when it gives one. */
+    private suspend fun heard(session: Listening, text: String, audio: ShortArray?, language: String?): String =
+        if (session.cloud && audio != null) cloudText(audio, language) ?: text else text
+
+    /**
+     * Pro (Android PluginSpeechInterpreter CLOUD): the phrase as 16 kHz WAV to /api/pro/transcribe with the chosen
+     * model and [language] as hint (none for auto-detect); null when it fails (no network, quota used up).
+     */
+    private suspend fun cloudText(audio: ShortArray, language: String?): String? {
+        val hint = language?.trim()?.takeIf { it.isNotEmpty() && it != "auto" }
+        val store = ProPrefs.Ai.store()
+        val models = ProTranscriptionModels.offered(store)
+        val model = ProTranscriptionModels.forLanguage(ProTranscriptionModels.selected(store), hint, models)
+        return try {
+            val wav = QuestionAudio.wav(audio)
+            val started = platformElapsedRealtimeMillis()
+            val result = relay.transcribe(RelayMedia("phrase.wav") { wav }, "audio/wav", hint, timestamps = false, model = model)
+            PlatformLogger.i(TAG, "Cloud speech-to-text: ${audio.size / 16} ms of audio in ${platformElapsedRealtimeMillis() - started} ms (served ${result.model})")
+            result.text.trim().takeIf { it.isNotBlank() }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            PlatformLogger.w(TAG, "Cloud speech-to-text failed: ${t.message}")
+            null
         }
     }
 
@@ -570,7 +617,9 @@ class IosPluginsRuntime(
     private suspend fun translateForOtherPerson(session: Listening, audio: ShortArray) {
         val theirLanguage = PluginPrefs.HandsFreeTranslator.sourceLanguage.get()
         val yourLanguage = PluginLanguages.yours(PluginPrefs.HandsFreeTranslator.targetLanguage.get())
-        val text = IosSpeechEngine.recognize(audio, PluginTranslation.localeTag(yourLanguage)) ?: run {
+        // Pro: the cloud model hears it in the wearer's language; Apple's on-device recognizer otherwise (or on failure).
+        val cloudText = if (session.cloud) cloudText(audio, yourLanguage) else null
+        val text = cloudText ?: IosSpeechEngine.recognize(audio, PluginTranslation.localeTag(yourLanguage)) ?: run {
             PlatformLogger.i(TAG, "Own phrase not recognized in the wearer's language; not translated")
             return
         }

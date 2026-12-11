@@ -36,7 +36,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Provides live phone captions from the selected Android microphone or connected glasses mic. Only other people are
  * captioned when a voice profile is enrolled (SpeakerLabelPolicy.caption, owner 2026-12-07). On Local Models the
  * service records utterances itself and Parakeet (8 GB+ RAM tier) or Gemma audio hears them (PluginSpeechMode, owner
- * 2026-12-06); with Pro or Tasker, Android's recognizer (labelled on Android 13+, PluginPhraseRecognizers).
+ * 2026-12-06); on Pro the same utterances go to the relay's speech-to-text model the user chose (owner 2026-12-11);
+ * with Tasker, Android's recognizer (labelled on Android 13+, PluginPhraseRecognizers).
  *
  * Glasses questions (owner 2026-12-08, PluginQuestionPause): on both paths captions pause while one runs (the capture
  * stops and releases the microphone; no model turn starts and a running one is stopped; nothing is shown on the
@@ -52,7 +53,7 @@ class LiveCaptionRelayService : Service() {
     private var voiceRecognizer: PluginPhraseRecognizer? = null
     /** Choosing the recognizer (labelled or not) takes a moment; a stop meanwhile cancels it. */
     private var startJob: Job? = null
-    // Local Models: the microphone as utterances, transcribed by Parakeet or Gemma (PluginSpeechMode), in order.
+    // Local Models and Pro: the microphone as utterances, transcribed by Parakeet, Gemma or the cloud (PluginSpeechMode), in order.
     private var speechSource: PluginSpeechSource? = null
     private var interpreter: PluginSpeechInterpreter? = null
     private var utterances: Channel<ShortArray>? = null
@@ -161,14 +162,17 @@ class LiveCaptionRelayService : Service() {
     }
 
     /**
-     * Local Models: utterances from [PluginSpeechSource], in order. With a voice profile (any Android version: the
+     * Local Models and Pro: utterances from [PluginSpeechSource], in order. With a voice profile (any Android version: the
      * audio is the plugin's own) the wearer's utterances are dropped before any model call; the rest are captioned
      * with their label. Main thread.
      */
     private suspend fun startLocalSpeech(mode: PluginSpeechMode, sourceLanguage: String) {
         val labels = PluginPhraseRecognizers.localSpeechLabels(this, FLOW)
         if (labels) scope.launch { PluginPhraseRecognizers.prewarm(this@LiveCaptionRelayService) }
-        val heard = PluginSpeechInterpreter(this, mode)
+        // A cloud transcription that failed (network, quota used up): that utterance is skipped and the reason shown.
+        val heard = PluginSpeechInterpreter(this, mode, onCloudFailure = { error ->
+            LiveCaptionRelayNotificationHelper.updateNotification(this, PluginSpeechInterpreter.cloudFailureText(error))
+        })
         val queue = Channel<ShortArray>(capacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
         val source = PluginSpeechSource(
             context = this,

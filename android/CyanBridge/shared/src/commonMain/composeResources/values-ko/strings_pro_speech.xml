@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pro's speech-to-text choice in the translator, captions and meeting settings (ProSpeechToTextSection). -->
+<resources>
+    <string name="pro_stt_title">음성 텍스트 변환</string>
+    <!-- A model and its quota multiplier: "Gemini · 16×". -->
+    <string name="pro_stt_chip">%1$s · %2$s×</string>
+    <string name="pro_stt_note">클라우드에서 받아씁니다. Parakeet은 더 빠르고 할당량을 적게 쓰지만 중국어, 일본어, 한국어는 지원하지 않습니다.</string>
+    <string name="pro_stt_meetings_note">Parakeet을 선택하면 이 휴대폰에 설치된 경우 회의를 휴대폰에서 받아쓰며 할당량을 쓰지 않습니다.</string>
+    <string name="pro_stt_engine_cloud">%1$s (클라우드)</string>
+    <string name="pro_stt_engine_device">%1$s (이 휴대폰)</string>
+</resources>

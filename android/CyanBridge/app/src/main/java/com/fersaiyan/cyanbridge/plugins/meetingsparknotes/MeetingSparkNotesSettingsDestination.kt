@@ -34,6 +34,10 @@ import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
 import com.fersaiyan.cyanbridge.shared.plugins.settings.MeetingSparkNotesSettingsViewModel
 import com.fersaiyan.cyanbridge.shared.prefs.PluginPrefs.MeetingSparkNotes
 import com.fersaiyan.cyanbridge.ui.NativePluginShortcutPreference
+import com.fersaiyan.cyanbridge.plugins.speech.proSpeechChoice
+import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.ProSpeechChoice
+import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.ProSpeechToTextSection
+import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.proSpeechEngineName
 
 class MeetingSparkNotesSettingsDestination : NavScreen() {
 
@@ -48,7 +52,10 @@ class MeetingSparkNotesSettingsDestination : NavScreen() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MeetingSparkNotesSettingsScreen(viewModel, onBack = ::finish) }
+        setContent {
+            val proSpeech = androidx.compose.runtime.remember { proSpeechChoice(this) }
+            MeetingSparkNotesSettingsScreen(viewModel, onBack = ::finish, proSpeech = proSpeech)
+        }
     }
 }
 
@@ -58,6 +65,8 @@ private val styleOptions = listOf("concise", "detailed", "action_focused")
 fun MeetingSparkNotesSettingsScreen(
     viewModel: MeetingSparkNotesSettingsViewModel,
     onBack: () -> Unit,
+    /** Pro: the cloud speech-to-text choice (null: not shown). */
+    proSpeech: ProSpeechChoice? = null,
 ) {
     val state = viewModel.state
     PluginSettingsScaffold(
@@ -74,13 +83,22 @@ fun MeetingSparkNotesSettingsScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
             PluginNote(stringResource(R.string.compose_meeting_saved_where))
-            val transcriber = remember { viewModel.transcriberLabel() }
             val context = androidx.compose.ui.platform.LocalContext.current
+            val transcriber = if (proSpeech != null) {
+                // Pro: the chosen model, and where Parakeet runs (this phone when installed, else the cloud).
+                val plan = remember(proSpeech.selected) { MeetingTranscriber.proPlan(context.applicationContext) }
+                stringResource(R.string.compose_meeting_transcriber, proSpeechEngineName(plan.label, plan.parakeetOnPhone))
+            } else {
+                remember { viewModel.transcriberLabel() }
+            }
             androidx.compose.runtime.LaunchedEffect(state.enabled, state.labelSpeakers) {
                 MeetingTranscriber.prefetchSpeakerModel(context.applicationContext)
             }
             if (transcriber.isNotBlank()) PluginNote(transcriber)
         }
+
+        // Section: Speech-to-text (Pro)
+        proSpeech?.let { ProSpeechToTextSection(it, meetings = true) }
 
         ParakeetProcessorsSection()
 
@@ -246,7 +264,8 @@ private fun PluginNote(text: String) {
 
 /**
  * Which transcriber this phone uses for meetings ([MeetingTranscriber]), for the settings screen: Parakeet for its
- * languages on Local (downloaded on first use) and, once installed, on every provider; else Gemma (Local) or the cloud.
+ * languages on Local (downloaded on first use) and, once installed, with Tasker; else Gemma (Local) or the cloud. On Pro
+ * the screen names the chosen speech-to-text model instead ([MeetingTranscriber.proPlan]).
  */
 internal fun meetingTranscriberLabel(context: android.content.Context): String {
     val local = MediaInferenceRoutingPolicy.resolve(context) == AgentProviderType.LOCAL_AGENT

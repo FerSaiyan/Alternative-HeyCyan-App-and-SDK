@@ -1,5 +1,8 @@
 package com.fersaiyan.cyanbridge.plugins.livecaptionrelay
 
+import com.fersaiyan.cyanbridge.plugins.speech.proSpeechChoice
+import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.ProSpeechChoice
+import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.ProSpeechToTextSection
 import com.fersaiyan.cyanbridge.plugins.settings.KeepRunningRow
 import com.fersaiyan.cyanbridge.ui.nav.NavScreen
 import android.os.Bundle
@@ -49,11 +52,13 @@ class LiveCaptionRelaySettingsDestination : NavScreen() {
             LaunchedEffect(resumes, state.sourceLanguage) {
                 voices = PluginVoices.load(this@LiveCaptionRelaySettingsDestination, state.sourceLanguage)
             }
+            val proSpeech = remember { proSpeechChoice(this@LiveCaptionRelaySettingsDestination) }
             LiveCaptionRelaySettingsScreen(
                 viewModel,
                 onBack = ::finish,
                 voices = voices,
                 onSetUpVoiceProfile = { startActivity(VoiceEnrollmentDestination.intent(this)) },
+                proSpeech = proSpeech,
             )
         }
     }
@@ -70,6 +75,8 @@ internal fun LiveCaptionRelaySettingsScreen(
     onBack: () -> Unit,
     voices: PluginVoicesUi? = null,
     onSetUpVoiceProfile: () -> Unit = {},
+    /** Pro: the cloud speech-to-text choice (null: not shown). */
+    proSpeech: ProSpeechChoice? = null,
 ) {
     val state = viewModel.state
     PluginSettingsScaffold(
@@ -116,6 +123,9 @@ internal fun LiveCaptionRelaySettingsScreen(
                 PluginLanguagePicker(state.targetLanguage, viewModel::onTargetLanguageSelected)
             }
         }
+
+        // Section: Speech-to-text (Pro)
+        proSpeech?.let { ProSpeechToTextSection(it) }
 
         // Section: Voices (the wearer's own phrases are not captioned)
         PluginVoicesCard(
