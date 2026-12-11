@@ -41,7 +41,7 @@ object GlassesCatalogClient {
     }
 
     private fun refresh(context: Context) {
-        val url = URL("${AiProviderPrefs.getRelayBaseUrl(context)}/public/glasses-catalog")
+        val url = URL("${AiProviderPrefs.getRelayBaseUrl(context).trimEnd('/')}/api/public/glasses-catalog")
         val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 5000
