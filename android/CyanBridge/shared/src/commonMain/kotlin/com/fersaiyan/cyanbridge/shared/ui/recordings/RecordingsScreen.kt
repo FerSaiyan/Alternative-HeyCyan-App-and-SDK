@@ -582,6 +582,7 @@ internal fun recordingDetailsText(item: RecordingItem): String {
         RecordingDetails.Source.PHONE_MIC -> stringResource(Res.string.meeting_rec_source_phone_mic)
         RecordingDetails.Source.BLUETOOTH_MIC -> stringResource(Res.string.meeting_rec_source_bluetooth_mic)
         RecordingDetails.Source.GLASSES -> stringResource(Res.string.meeting_rec_source_glasses)
+        RecordingDetails.Source.GLASSES_MIC -> stringResource(Res.string.meeting_rec_source_glasses_mic)
         null -> RecordingDetails.sourceText(item.captureSource)
     }
     val device = RecordingDetails.deviceName(item.deviceClass, item.captureSource)

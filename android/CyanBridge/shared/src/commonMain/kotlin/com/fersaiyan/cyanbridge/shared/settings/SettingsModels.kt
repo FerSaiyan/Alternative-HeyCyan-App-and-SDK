@@ -34,7 +34,10 @@ enum class QuestionRoutingMode {
 
 enum class CaptureSource {
     BLUETOOTH_MIC,
-    PHONE_MIC;
+    PHONE_MIC,
+
+    /** The glasses' own microphone stream through their SDK (Mentra Live, Even, MemoMind, EyeVue), encoded by the app. */
+    GLASSES_MIC;
 }
 
 enum class MemoryPrivacyMode(

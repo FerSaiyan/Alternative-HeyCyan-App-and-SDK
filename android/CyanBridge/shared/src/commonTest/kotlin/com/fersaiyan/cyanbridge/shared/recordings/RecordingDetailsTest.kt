@@ -25,5 +25,9 @@ class RecordingDetailsTest {
         assertEquals("HeyCyan", RecordingDetails.deviceName("HEY_CYAN", "BLUETOOTH_MIC"))
         assertNull(RecordingDetails.stopReason("user"))
         assertEquals(RecordingDetails.StopReason.TIMER, RecordingDetails.stopReason("timer"))
+        // A meeting recorded from the glasses' own microphone stream says so, with the glasses' name.
+        assertEquals(RecordingDetails.Source.GLASSES_MIC, RecordingDetails.source("GLASSES_MIC"))
+        assertEquals("Mentra Live", RecordingDetails.deviceName("MENTRA_LIVE", "GLASSES_MIC"))
+        assertEquals(RecordingDetails.StopReason.INTERRUPTED, RecordingDetails.stopReason("microphone_lost"))
     }
 }

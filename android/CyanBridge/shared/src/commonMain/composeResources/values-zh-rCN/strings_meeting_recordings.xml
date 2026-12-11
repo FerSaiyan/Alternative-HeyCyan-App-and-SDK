@@ -7,6 +7,7 @@
     <string name="meeting_rec_source_phone_mic">手机麦克风</string>
     <string name="meeting_rec_source_bluetooth_mic">蓝牙麦克风</string>
     <string name="meeting_rec_source_glasses">在眼镜上录制</string>
+    <string name="meeting_rec_source_glasses_mic">眼镜麦克风</string>
     <string name="meeting_rec_stopped_timer">已由定时器停止</string>
     <string name="meeting_rec_stopped_interrupted">录音被中断</string>
     <string name="meeting_rec_open_note">打开笔记</string>

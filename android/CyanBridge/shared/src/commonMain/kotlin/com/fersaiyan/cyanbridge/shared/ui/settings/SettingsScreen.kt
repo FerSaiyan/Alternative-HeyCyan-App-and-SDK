@@ -418,6 +418,7 @@ private fun MeetingRecordingBanner(
                     text = when (source) {
                         CaptureSource.BLUETOOTH_MIC -> stringResource(Res.string.settings_bluetooth_mic)
                         CaptureSource.PHONE_MIC -> stringResource(Res.string.settings_phone_mic)
+                        CaptureSource.GLASSES_MIC -> stringResource(Res.string.meeting_rec_source_glasses_mic)
                         null -> stringResource(Res.string.settings_detecting_audio_source)
                     },
                     style = MaterialTheme.typography.bodySmall,

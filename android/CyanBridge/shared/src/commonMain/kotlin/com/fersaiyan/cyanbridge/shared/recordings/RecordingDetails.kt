@@ -21,12 +21,14 @@ object RecordingDetails {
         return if (minutes < 60) Duration.Minutes(minutes) else Duration.Hours(minutes / 60, minutes % 60)
     }
 
-    enum class Source { PHONE_MIC, BLUETOOTH_MIC, GLASSES }
+    /** GLASSES: recorded on the glasses and synced; GLASSES_MIC: the glasses' microphone stream, recorded by the phone. */
+    enum class Source { PHONE_MIC, BLUETOOTH_MIC, GLASSES, GLASSES_MIC }
 
     /** A known capture source (Android's CaptureSource names, glasses sync), else null. */
     fun source(captureSource: String): Source? = when (captureSource.trim().uppercase()) {
         "PHONE_MIC" -> Source.PHONE_MIC
         "BLUETOOTH_MIC" -> Source.BLUETOOTH_MIC
+        "GLASSES_MIC" -> Source.GLASSES_MIC
         "GLASSES_SYNC_P2P" -> Source.GLASSES
         else -> null
     }
@@ -54,7 +56,8 @@ object RecordingDetails {
     /** Stop reasons worth telling the user; the usual ones (stopped by the user, glasses sync) give null. */
     fun stopReason(raw: String?): StopReason? = when (raw?.trim()?.lowercase()) {
         "timer" -> StopReason.TIMER
-        "service_destroy" -> StopReason.INTERRUPTED
+        // The app was stopped, or the glasses' stream and then the phone's microphone stopped recording.
+        "service_destroy", "microphone_lost" -> StopReason.INTERRUPTED
         else -> null
     }
 

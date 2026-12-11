@@ -7,6 +7,7 @@
     <string name="meeting_rec_source_phone_mic">Handymikrofon</string>
     <string name="meeting_rec_source_bluetooth_mic">Bluetooth-Mikrofon</string>
     <string name="meeting_rec_source_glasses">Auf der Brille aufgenommen</string>
+    <string name="meeting_rec_source_glasses_mic">Brillenmikrofon</string>
     <string name="meeting_rec_stopped_timer">Vom Timer gestoppt</string>
     <string name="meeting_rec_stopped_interrupted">Die Aufnahme wurde unterbrochen</string>
     <string name="meeting_rec_open_note">Notiz öffnen</string>

@@ -7,6 +7,7 @@
     <string name="meeting_rec_source_phone_mic">Микрофон телефона</string>
     <string name="meeting_rec_source_bluetooth_mic">Bluetooth-микрофон</string>
     <string name="meeting_rec_source_glasses">Записано на очках</string>
+    <string name="meeting_rec_source_glasses_mic">Микрофон очков</string>
     <string name="meeting_rec_stopped_timer">Остановлено таймером</string>
     <string name="meeting_rec_stopped_interrupted">Запись была прервана</string>
     <string name="meeting_rec_open_note">Открыть заметку</string>

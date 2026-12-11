@@ -150,6 +150,7 @@ internal class MeetingCaptureUiController(
             val src = when (source) {
                 CaptureSource.BLUETOOTH_MIC -> "Bluetooth mic"
                 CaptureSource.PHONE_MIC -> "Phone mic"
+                CaptureSource.GLASSES_MIC -> "Glasses mic"
                 null -> "(detecting…)"
             }
             binding.tvMeetingBanner.text = "Recording active · $src"

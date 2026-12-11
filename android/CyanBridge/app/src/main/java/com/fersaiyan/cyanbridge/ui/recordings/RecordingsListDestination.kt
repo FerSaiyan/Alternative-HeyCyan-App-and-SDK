@@ -208,6 +208,7 @@ private class AndroidRecordings(private val context: Context) : RecordingsBacken
     private fun CaptureSource.label() = when (this) {
         CaptureSource.BLUETOOTH_MIC -> "Bluetooth mic"
         CaptureSource.PHONE_MIC -> "Phone mic"
+        CaptureSource.GLASSES_MIC -> "Glasses mic"
     }
 
     override suspend fun recentMedia(): List<SyncedMediaItem> =

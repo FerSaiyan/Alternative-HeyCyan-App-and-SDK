@@ -7,6 +7,7 @@
     <string name="meeting_rec_source_phone_mic">휴대전화 마이크</string>
     <string name="meeting_rec_source_bluetooth_mic">블루투스 마이크</string>
     <string name="meeting_rec_source_glasses">안경에서 녹음됨</string>
+    <string name="meeting_rec_source_glasses_mic">안경 마이크</string>
     <string name="meeting_rec_stopped_timer">타이머로 중지됨</string>
     <string name="meeting_rec_stopped_interrupted">녹음이 중단되었습니다</string>
     <string name="meeting_rec_open_note">노트 열기</string>

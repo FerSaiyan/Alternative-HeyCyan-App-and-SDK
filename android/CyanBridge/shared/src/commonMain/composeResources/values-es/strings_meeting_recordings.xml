@@ -7,6 +7,7 @@
     <string name="meeting_rec_source_phone_mic">Micrófono del teléfono</string>
     <string name="meeting_rec_source_bluetooth_mic">Micrófono Bluetooth</string>
     <string name="meeting_rec_source_glasses">Grabado en las gafas</string>
+    <string name="meeting_rec_source_glasses_mic">Micrófono de las gafas</string>
     <string name="meeting_rec_stopped_timer">Detenido por el temporizador</string>
     <string name="meeting_rec_stopped_interrupted">La grabación se interrumpió</string>
     <string name="meeting_rec_open_note">Abrir nota</string>

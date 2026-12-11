@@ -31,7 +31,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
@@ -58,7 +60,8 @@ class MeetingCaptureService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private var recorder: MediaRecorder? = null
+    /** The running recording: MediaRecorder (phone or headset microphone) or the glasses' stream encoder. */
+    private var recorder: ActiveRecording? = null
     private var startedAtMs: Long? = null
     private var outputPath: String? = null
     private var captureSource: CaptureSource? = null
@@ -121,19 +124,40 @@ class MeetingCaptureService : Service() {
         // Pause the automatic glasses audio loop while meeting capture is running.
         AutoAudioCapturePrefs.setPausedForMeeting(applicationContext, true)
 
-        // Foreground first: joining the glasses' Bluetooth route can take seconds (up to 6 s for a legacy SCO link),
-        // and Android stops a service that has not called startForeground in time.
+        // Foreground first: starting the glasses' stream or joining their Bluetooth route can take seconds (up to 6 s
+        // for a legacy SCO link), and Android stops a service that has not called startForeground in time.
         startForeground(NOTIFICATION_ID, buildNotification(isRecording = true, source = null))
 
-        // The glasses' headset microphone when they offer one; else the phone's, without touching the audio route (no
-        // communication mode, no wait for an SCO link that cannot come up, never another paired headset).
-        val glassesHeadset = QuestionMicrophone.glassesMicrophone(this, sdkStreamAvailable = false) == GlassesMicrophone.HEADSET
-        val routePreference = if (glassesHeadset) AudioRoutePreference.BLUETOOTH_IF_CONNECTED else AudioRoutePreference.SYSTEM_DEFAULT
+        // The glasses microphone a question would use: their SDK stream (Mentra Live, Even, MemoMind, EyeVue: the
+        // stream is encoded here, MediaRecorder cannot take it), else their headset (HFP) microphone; else the phone's,
+        // without touching the audio route (no communication mode, no wait for an SCO link that cannot come up, never
+        // another paired headset).
+        val stream = runCatching { VendorPcmMicrophone.forSelectedGlasses(this) }.getOrNull()?.takeIf { it.sampleRateHz == SAMPLE_RATE }
+        val planned = QuestionMicrophone.glassesMicrophone(this, sdkStreamAvailable = stream != null)
         // A recording coexists with interactive sessions and ends an ambient speech probe.
-        val session = AudioSessionCoordinator.tryOpen(this, AudioSessionRequest.Recording(TAG, route = routePreference))
-        audioSession = session
+        val firstSession = openSession(planned)
+        audioSession = firstSession
 
         serviceScope.launch {
+            var session = firstSession
+            var microphone = planned
+            if (microphone == GlassesMicrophone.SDK_STREAM && stream != null && session != null) {
+                val outputFile = createOutputFile()
+                val started = startStreamRecording(stream, session, outputFile)
+                if (started != null) {
+                    recorder = started
+                    outputPath = outputFile.absolutePath
+                    onRecordingStarted(CaptureSource.GLASSES_MIC, timerSec)
+                    return@launch
+                }
+                outputFile.delete()
+                // The stream did not start: the question's fallback route (MemoMind, EyeVue: HFP), else the phone.
+                microphone = QuestionMicrophone.glassesMicrophone(applicationContext, sdkStreamAvailable = false)
+                session.close()
+                session = openSession(microphone)
+                audioSession = session
+            }
+            val glassesHeadset = microphone == GlassesMicrophone.HEADSET
             val route = if (session != null && glassesHeadset) {
                 session.connectRoute(
                     preferredDeviceName = QuestionMicrophone.selectedGlassesHeadsetName(applicationContext),
@@ -160,11 +184,8 @@ class MeetingCaptureService : Service() {
             val startOk = runCatching {
                 val r = MediaRecorder()
 
-                val audioSource = when (source) {
-                    // VOICE_COMMUNICATION tends to honor BT comm routes better than MIC on many devices.
-                    CaptureSource.BLUETOOTH_MIC -> MediaRecorder.AudioSource.VOICE_COMMUNICATION
-                    CaptureSource.PHONE_MIC -> MediaRecorder.AudioSource.MIC
-                }
+                // VOICE_COMMUNICATION tends to honor BT comm routes better than MIC on many devices.
+                val audioSource = if (route.bluetoothActive) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.MIC
 
                 r.setAudioSource(audioSource)
 
@@ -178,17 +199,16 @@ class MeetingCaptureService : Service() {
                 r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
                 // Speech: 16 kHz mono AAC at 48 kbit/s. What the transcribers take (Parakeet, the speaker model and the
                 // relay's speech-to-text all want 16 kHz), and ~9 min fit one relay transcription request (3.2 MB).
+                // AacM4aWriter writes the same for the glasses' stream.
                 r.setAudioChannels(1)
-                r.setAudioEncodingBitRate(48_000)
-                r.setAudioSamplingRate(16_000)
+                r.setAudioEncodingBitRate(BIT_RATE)
+                r.setAudioSamplingRate(SAMPLE_RATE)
                 r.setOutputFile(outputFile.absolutePath)
                 r.prepare()
                 r.start()
 
-                recorder = r
+                recorder = MediaRecorderRecording(r)
                 Log.i(TAG, "MediaRecorder started source=$source path=${outputFile.absolutePath}")
-                // Spark Meetings labels speakers after the recording: have its speaker model ready by then.
-                runCatching { com.fersaiyan.cyanbridge.plugins.meetingsparknotes.MeetingTranscriber.prefetchSpeakerModel(applicationContext) }
                 true
             }.getOrElse { e ->
                 Log.e(TAG, "Failed to start MediaRecorder", e)
@@ -206,25 +226,80 @@ class MeetingCaptureService : Service() {
                 stopSelf()
                 return@launch
             }
+            onRecordingStarted(source, timerSec)
+        }
+    }
 
-            MeetingCapturePrefs.setRecording(
-                context = applicationContext,
-                isRecording = true,
-                startAtMs = startedAtMs,
-                source = source,
-                audioPath = outputPath,
-                deviceClass = deviceClass
-            )
+    private fun openSession(microphone: GlassesMicrophone): AudioSessionHandle? {
+        val route = when (microphone) {
+            GlassesMicrophone.SDK_STREAM -> AudioRoutePreference.DEVICE_SDK
+            GlassesMicrophone.HEADSET -> AudioRoutePreference.BLUETOOTH_IF_CONNECTED
+            GlassesMicrophone.NONE -> AudioRoutePreference.SYSTEM_DEFAULT
+        }
+        return AudioSessionCoordinator.tryOpen(this, AudioSessionRequest.Recording(TAG, route = route))
+    }
 
-            startForeground(NOTIFICATION_ID, buildNotification(isRecording = true, source = source))
-            broadcastState(isRecording = true, source = source)
+    /**
+     * Records the glasses' SDK stream into [file] (AAC/M4A like MediaRecorder's) with a [MeetingPcmPump]: a dropped
+     * stream is reopened, else the meeting goes on from the phone's microphone in the same file; when that fails too
+     * the meeting is finished. Null when the stream did not start.
+     */
+    private suspend fun startStreamRecording(stream: VendorPcmMicrophone, session: AudioSessionHandle, file: File): ActiveRecording? {
+        val glasses = GlassesStreamPcmSource(stream, QuestionMicrophone.SDK_STREAM_START_TIMEOUT_MS)
+        try {
+            glasses.open()
+        } catch (error: Exception) {
+            if (error is kotlinx.coroutines.CancellationException) kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            Log.w(TAG, "Glasses microphone stream did not start (${error.javaClass.simpleName})")
+            glasses.close()
+            return null
+        }
+        val writer = try {
+            AacM4aWriter(file, SAMPLE_RATE, BIT_RATE)
+        } catch (error: Exception) {
+            Log.e(TAG, "AAC encoder unavailable for the glasses stream", error)
+            glasses.close()
+            return null
+        }
+        val pump = MeetingPcmPump(
+            sink = writer,
+            glasses = glasses,
+            phone = { PhonePcmSource(session, SAMPLE_RATE) },
+            clock = android.os.SystemClock::elapsedRealtime,
+            log = { Log.i(TAG, it) },
+            sampleRate = SAMPLE_RATE,
+        )
+        val job = serviceScope.launch {
+            pump.run()
+            // Neither the glasses' stream nor the phone's microphone records any more: end the meeting cleanly.
+            stopCapture(stopReason = "microphone_lost")
+        }
+        Log.i(TAG, "Recording the glasses microphone stream path=${file.absolutePath}")
+        return StreamRecording(writer, job)
+    }
 
-            if (timerSec != null && !autoStopJobActive) {
-                autoStopJobActive = true
-                serviceScope.launch {
-                    delay(timerSec * 1000L)
-                    stopCapture(stopReason = "timer")
-                }
+    private fun onRecordingStarted(source: CaptureSource, timerSec: Long?) {
+        captureSource = source
+        // Spark Meetings labels speakers after the recording: have its speaker model ready by then.
+        runCatching { com.fersaiyan.cyanbridge.plugins.meetingsparknotes.MeetingTranscriber.prefetchSpeakerModel(applicationContext) }
+
+        MeetingCapturePrefs.setRecording(
+            context = applicationContext,
+            isRecording = true,
+            startAtMs = startedAtMs,
+            source = source,
+            audioPath = outputPath,
+            deviceClass = deviceClass
+        )
+
+        startForeground(NOTIFICATION_ID, buildNotification(isRecording = true, source = source))
+        broadcastState(isRecording = true, source = source)
+
+        if (timerSec != null && !autoStopJobActive) {
+            autoStopJobActive = true
+            serviceScope.launch {
+                delay(timerSec * 1000L)
+                stopCapture(stopReason = "timer")
             }
         }
     }
@@ -243,16 +318,7 @@ class MeetingCaptureService : Service() {
         audioSession = null
 
         serviceScope.launch {
-            val error: String? = runCatching {
-                r.stop()
-                null
-            }.getOrElse { e ->
-                Log.w(TAG, "MediaRecorder.stop() failed", e)
-                e.message ?: "stop_failed"
-            }
-
-            runCatching { r.reset() }
-            runCatching { r.release() }
+            val error: String? = r.stop()
 
             session?.close()
 
@@ -345,6 +411,7 @@ class MeetingCaptureService : Service() {
         val title = if (isRecording) "Recording meeting" else "Meeting recording stopped"
         val src = when (source) {
             CaptureSource.BLUETOOTH_MIC -> "Bluetooth mic"
+            CaptureSource.GLASSES_MIC -> "Glasses mic"
             CaptureSource.PHONE_MIC -> "Phone mic"
             null -> ""
         }
@@ -393,8 +460,39 @@ class MeetingCaptureService : Service() {
         LocalBroadcastManager.getInstance(applicationContext).sendBroadcast(i)
     }
 
+    /** A meeting recording in progress; [stop] finishes the file and returns an error text, or null. */
+    private interface ActiveRecording {
+        suspend fun stop(): String?
+    }
+
+    private class MediaRecorderRecording(private val recorder: MediaRecorder) : ActiveRecording {
+        override suspend fun stop(): String? {
+            val error = runCatching { recorder.stop() }.exceptionOrNull()?.let { e ->
+                Log.w(TAG, "MediaRecorder.stop() failed", e)
+                e.message ?: "stop_failed"
+            }
+            runCatching { recorder.reset() }
+            runCatching { recorder.release() }
+            return error
+        }
+    }
+
+    /** The glasses' stream: stops the pump (which releases the stream or the phone microphone), then ends the file. */
+    private class StreamRecording(private val writer: AacM4aWriter, private val pump: kotlinx.coroutines.Job) : ActiveRecording {
+        override suspend fun stop(): String? {
+            // stopCapture can run from the pump's own job (both microphones gone): it must not wait for itself.
+            if (pump !== kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]) pump.cancelAndJoin()
+            return runCatching { writer.close() }.exceptionOrNull()?.let { e ->
+                Log.w(TAG, "Glasses stream recording did not finish cleanly", e)
+                e.message ?: "stop_failed"
+            }
+        }
+    }
+
     companion object {
         private const val TAG = "MeetingCaptureService"
+        private const val SAMPLE_RATE = 16_000
+        private const val BIT_RATE = 48_000
 
         const val ACTION_START = "com.fersaiyan.cyanbridge.action.MEETING_CAPTURE_START"
         const val ACTION_STOP = "com.fersaiyan.cyanbridge.action.MEETING_CAPTURE_STOP"
