@@ -12,7 +12,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Records one enrollment phrase; null when no speech started in time. Throws when the microphone fails. */
+/**
+ * Records one enrollment phrase with the glasses' microphone; null when no speech started in time. [onLevel] gets the
+ * loudness of each recorded frame (the first one means the microphone records). Throws
+ * [GlassesMicrophoneRequiredException] when no glasses microphone could record, and other exceptions when it fails.
+ */
 fun interface VoiceEnrollmentRecorderPort {
     suspend fun record(onLevel: (Float) -> Unit): RecordedPhrase?
 
@@ -25,7 +29,7 @@ fun interface VoiceEnrollmentRecorderPort {
  * behaviour as Android's VoiceEnrollmentViewModel: the first take is the consent, each phrase passes
  * [EnrollmentQuality], phrases stay pending until the last one, a leave-one-out check (when the model is installed)
  * sends a phrase that disagrees with the others back, and only then the profile is committed and "Answer only my
- * voice" is switched on.
+ * voice" is switched on. Takes record only with the glasses' microphone: without one the screen asks to connect them.
  */
 class VoiceEnrollmentController(
     private val scope: CoroutineScope,
@@ -76,11 +80,17 @@ class VoiceEnrollmentController(
         val index = current.currentIndex
         recordingJob = scope.launch {
             refreshMicrophone()
-            _state.update { it.copy(phase = VoiceEnrollmentPhase.LISTENING, message = null, errorDetail = null) }
+            // "Listening" only once the glasses' microphone records (their Bluetooth link takes a moment to come up).
+            _state.update { it.copy(phase = VoiceEnrollmentPhase.CONNECTING, message = null, errorDetail = null, glassesNeeded = false) }
             try {
-                val phrase = recorder.record { _level.value = it }
+                val phrase = recorder.record { level ->
+                    _level.value = level
+                    if (_state.value.phase == VoiceEnrollmentPhase.CONNECTING) {
+                        _state.update { if (it.phase == VoiceEnrollmentPhase.CONNECTING) it.copy(phase = VoiceEnrollmentPhase.LISTENING) else it }
+                    }
+                }
                 _level.value = 0f
-                // The take says which microphone really recorded (a glasses route that failed falls back to the phone).
+                // The take says which glasses microphone recorded (their stream or their Bluetooth headset).
                 phrase?.microphone?.let { microphone -> _state.update { it.copy(microphone = microphone) } }
                 if (phrase == null) {
                     fail(VoiceEnrollmentMessage.NO_SPEECH)
@@ -100,6 +110,12 @@ class VoiceEnrollmentController(
                 _level.value = 0f
                 _state.update { it.copy(phase = VoiceEnrollmentPhase.READY) }
                 throw cancelled
+            } catch (noGlasses: GlassesMicrophoneRequiredException) {
+                _level.value = 0f
+                log("Enrollment take refused: no glasses microphone")
+                _state.update {
+                    it.copy(phase = VoiceEnrollmentPhase.READY, glassesNeeded = true, microphone = EnrollmentMicrophone.PHONE)
+                }
             } catch (error: Exception) {
                 _level.value = 0f
                 log("Enrollment recording failed: ${error::class.simpleName}")
@@ -117,6 +133,9 @@ class VoiceEnrollmentController(
     fun cancelRecording() {
         recordingJob?.cancel()
     }
+
+    /** Closes the "connect your glasses" dialog without recording. */
+    fun dismissGlassesNeeded() = _state.update { it.copy(glassesNeeded = false) }
 
     /** Lets the user redo any finished phrase by tapping its indicator. */
     fun selectPhrase(index: Int) {

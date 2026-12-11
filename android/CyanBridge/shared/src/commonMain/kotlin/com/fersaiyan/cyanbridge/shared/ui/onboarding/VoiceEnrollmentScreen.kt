@@ -56,7 +56,8 @@ import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-enum class VoiceEnrollmentPhase { READY, LISTENING, CHECKING, DONE }
+/** CONNECTING: the take waits for the glasses' microphone (their Bluetooth link); LISTENING once it records. */
+enum class VoiceEnrollmentPhase { READY, CONNECTING, LISTENING, CHECKING, DONE }
 
 enum class VoiceEnrollmentMessage {
     NO_SPEECH, TOO_SHORT, CLIPPED, INCONSISTENT, ERROR, DONE_READY, DONE_MODEL_PENDING;
@@ -77,8 +78,10 @@ data class VoiceEnrollmentUiState(
     val errorDetail: String? = null,
     /** Android: questions sent to Tasker or the phone assistant are not checked; said under the description. */
     val unfilteredRoutesNote: Boolean = false,
-    /** The microphone the takes record with (the questions' one: the glasses' when connected); null: not said. */
+    /** The microphone the takes record with (the questions' one: the glasses'; PHONE: none connected); null: not said. */
     val microphone: com.fersaiyan.cyanbridge.ai.speaker.EnrollmentMicrophone? = null,
+    /** A take found no glasses microphone (enrollment never records with the phone's): ask to connect the glasses. */
+    val glassesNeeded: Boolean = false,
 )
 
 const val VOICE_ENROLLMENT_PHRASE_COUNT = 3
@@ -104,8 +107,11 @@ fun VoiceEnrollmentScreen(
     onSelectPhrase: (Int) -> Unit,
     onBack: () -> Unit,
     onNext: () -> Unit,
+    /** Closes the "connect your glasses" dialog; its other button records again ([onRecord]). */
+    onDismissGlassesNeeded: () -> Unit,
 ) {
     val done = state.phase == VoiceEnrollmentPhase.DONE
+    if (state.glassesNeeded && !done) GlassesNeededDialog(onRetry = onRecord, onDismiss = onDismissGlassesNeeded)
     Scaffold(contentWindowInsets = WindowInsets.safeDrawing) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 18.dp)) {
@@ -169,7 +175,7 @@ fun VoiceEnrollmentScreen(
                             stringResource(
                                 when (microphone) {
                                     com.fersaiyan.cyanbridge.ai.speaker.EnrollmentMicrophone.GLASSES -> Res.string.voice_enroll_mic_glasses
-                                    com.fersaiyan.cyanbridge.ai.speaker.EnrollmentMicrophone.PHONE -> Res.string.voice_enroll_mic_phone
+                                    com.fersaiyan.cyanbridge.ai.speaker.EnrollmentMicrophone.PHONE -> Res.string.voice_enroll_mic_connect
                                 },
                             ),
                             style = MaterialTheme.typography.bodyMedium,
@@ -409,6 +415,24 @@ private fun MessageCard(message: VoiceEnrollmentMessage, detail: String?) {
     }
 }
 
+/** Enrollment records only with the glasses' microphone: none was found, so ask to connect and wear them, then retry. */
+@OptIn(ExperimentalResourceApi::class)
+@Composable
+private fun GlassesNeededDialog(onRetry: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.voice_enroll_glasses_needed_title)) },
+        text = { Text(stringResource(Res.string.voice_enroll_glasses_needed_body)) },
+        confirmButton = {
+            TextButton(onRetry, Modifier.testTag("voice_enroll_glasses_retry")) {
+                Text(stringResource(Res.string.voice_enroll_glasses_needed_retry))
+            }
+        },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
+        modifier = Modifier.testTag("voice_enroll_glasses_needed"),
+    )
+}
+
 /**
  * Large pill that squishes into a squarer shape while pressed or listening, with a spring. Without
  * microphone access it is the "Allow microphone" action, so the step's next action is always on screen.
@@ -426,7 +450,8 @@ private fun RecordButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val listening = phase == VoiceEnrollmentPhase.LISTENING
+    val connecting = phase == VoiceEnrollmentPhase.CONNECTING
+    val listening = phase == VoiceEnrollmentPhase.LISTENING || connecting
     val checking = phase == VoiceEnrollmentPhase.CHECKING
     val corner by animateDpAsState(
         if (pressed || listening) 16.dp else 36.dp,
@@ -447,7 +472,7 @@ private fun RecordButton(
         } else ButtonDefaults.buttonColors(),
         modifier = modifier.fillMaxWidth().heightIn(min = 72.dp).testTag("voice_enroll_record"),
     ) {
-        if (checking) {
+        if (checking || connecting) {
             CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp, color = MaterialTheme.colorScheme.onPrimary)
             Spacer(Modifier.width(12.dp))
         } else {
@@ -458,6 +483,7 @@ private fun RecordButton(
             stringResource(
                 when {
                     checking -> Res.string.voice_enroll_checking
+                    connecting -> Res.string.voice_enroll_connecting
                     listening -> Res.string.voice_enroll_listening
                     askMicrophone -> Res.string.voice_enroll_mic_grant
                     !consentGiven -> Res.string.voice_enroll_agree_record

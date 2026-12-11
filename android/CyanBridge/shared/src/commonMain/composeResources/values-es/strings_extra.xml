@@ -478,7 +478,7 @@
     <string name="voice_enroll_checking">Comprobando tus frases…</string>
     <string name="voice_enroll_retry_no_speech">No se oyó nada. Inténtalo de nuevo hablando un poco más alto.</string>
     <string name="voice_enroll_retry_short">Demasiado corto. Di la frase completa.</string>
-    <string name="voice_enroll_retry_clipped">Demasiado alto. Aleja un poco el teléfono.</string>
+    <string name="voice_enroll_retry_clipped">Demasiado alto. Inténtalo de nuevo hablando un poco más bajo.</string>
     <string name="voice_enroll_retry_inconsistent">Esta sonó diferente. Repítela en un lugar tranquilo.</string>
     <string name="voice_enroll_error">Falló la grabación: %1$s</string>
     <string name="voice_enroll_done_ready">Listo. CyanBridge ahora responde solo a tu voz.</string>

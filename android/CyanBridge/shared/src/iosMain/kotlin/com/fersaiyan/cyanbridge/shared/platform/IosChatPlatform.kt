@@ -350,16 +350,19 @@ object IosChatPlatform {
     private fun preferredLanguageCode(): String =
         com.fersaiyan.cyanbridge.shared.speech.speechLanguage(platformLanguageTag()).ifEmpty { "en" }
 
-    /** HFP takes a moment to switch the route after setPreferredInput. */
-    /** HFP takes a moment to switch the route after setPreferredInput: waits for the chosen input (any HFP input when none was chosen). */
-    internal suspend fun awaitBluetoothInput() {
+    /**
+     * HFP takes a moment to switch the route after setPreferredInput: waits up to 2.5 s for the chosen input (any HFP
+     * input when none was chosen). False when it did not become the route's input.
+     */
+    internal suspend fun awaitBluetoothInput(): Boolean {
         val wanted = chosenGlassesInput
         repeat(25) {
             val inputs = routePorts(inputs = true)
-            if (inputs.any { it.type == GlassesHfpInput.HFP && (wanted == null || it.uid == wanted) }) return
+            if (inputs.any { it.type == GlassesHfpInput.HFP && (wanted == null || it.uid == wanted) }) return true
             delay(100L)
         }
         PlatformLogger.w(TAG, "Glasses microphone route did not become active (wanted uid=$wanted, route in=${routePorts(inputs = true)})")
+        return false
     }
 
     internal fun currentInputName(onlyBluetooth: Boolean = false): String? =

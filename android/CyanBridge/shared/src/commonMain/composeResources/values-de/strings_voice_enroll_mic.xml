@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="voice_enroll_mic_glasses">Aufnahme über das Mikrofon deiner Brille, dasselbe wie bei deinen Fragen. Trag die Brille, während du sprichst.</string>
-    <string name="voice_enroll_mic_phone">Aufnahme über das Handymikrofon: Es ist kein Brillenmikrofon verbunden. Für die beste Erkennung verbinde zuerst deine Brille und setz sie auf, denn deine Fragen werden über sie gehört.</string>
+    <string name="voice_enroll_mic_connect">Verbinde deine Brille und setz sie auf. Deine Stimme wird mit ihrem Mikrofon aufgenommen, dem deiner Fragen.</string>
+    <string name="voice_enroll_connecting">Brille wird verbunden…</string>
+    <string name="voice_enroll_glasses_needed_title">Brille verbinden</string>
+    <string name="voice_enroll_glasses_needed_body">Deine Stimme wird mit dem Mikrofon deiner Brille aufgenommen, nicht mit dem des Handys. Verbinde die Brille, setz sie auf und versuch es dann noch einmal.</string>
+    <string name="voice_enroll_glasses_needed_retry">Erneut versuchen</string>
 </resources>

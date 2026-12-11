@@ -53,11 +53,13 @@ data class RecordedPhrase(val pcm: ShortArray, val inputRoute: String) {
 /**
  * The microphone an enrollment take records with. Enrollment records where questions do (the channel is what the
  * score depends on: host 2026-12-11, questions over 8 kHz HFP scored 0.56-0.64 against a phone-mic template and
- * 0.72-0.79 against an HFP one): the glasses' microphone when they are connected, else the phone's.
+ * 0.72-0.79 against an HFP one): only the glasses' microphone. Profiles recorded earlier with the phone's are kept.
  */
 enum class EnrollmentMicrophone {
     /** The glasses' Bluetooth headset (HFP/SCO) microphone or their own audio stream. */
     GLASSES,
+
+    /** Only the phone's microphone is available: takes are refused ([GlassesMicrophoneRequiredException]). */
     PHONE,
     ;
 
@@ -70,3 +72,10 @@ enum class EnrollmentMicrophone {
         }
     }
 }
+
+/**
+ * Thrown by an enrollment recorder when no glasses microphone can record the take (none connected, or their Bluetooth
+ * microphone did not come up): enrollment never records with the phone's microphone, and the screen asks to connect
+ * and wear the glasses.
+ */
+class GlassesMicrophoneRequiredException : IllegalStateException("No glasses microphone is connected")

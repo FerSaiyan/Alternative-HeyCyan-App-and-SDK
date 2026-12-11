@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="voice_enroll_mic_glasses">正在用眼镜的麦克风录音，和你提问时用的是同一个。说话时请戴着眼镜。</string>
-    <string name="voice_enroll_mic_phone">没有连接眼镜麦克风，正在用手机麦克风录音。你的提问是通过眼镜听到的，为了更准确地识别，请先连接并戴上眼镜。</string>
+    <string name="voice_enroll_mic_connect">请连接并戴上眼镜。你的声音会用眼镜的麦克风录制，和你提问时用的是同一个。</string>
+    <string name="voice_enroll_connecting">正在连接眼镜…</string>
+    <string name="voice_enroll_glasses_needed_title">请连接眼镜</string>
+    <string name="voice_enroll_glasses_needed_body">你的声音要用眼镜的麦克风录制，而不是手机的。请连接并戴上眼镜，然后再试一次。</string>
+    <string name="voice_enroll_glasses_needed_retry">重试</string>
 </resources>

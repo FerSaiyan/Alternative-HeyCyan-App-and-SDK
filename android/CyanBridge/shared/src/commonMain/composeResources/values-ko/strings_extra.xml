@@ -478,7 +478,7 @@
     <string name="voice_enroll_checking">녹음을 확인하는 중…</string>
     <string name="voice_enroll_retry_no_speech">아무 소리도 들리지 않았어요. 조금 더 크게 말하며 다시 해 보세요.</string>
     <string name="voice_enroll_retry_short">너무 짧아요. 문장 전체를 말해 주세요.</string>
-    <string name="voice_enroll_retry_clipped">너무 커요. 휴대폰을 조금 멀리 두세요.</string>
+    <string name="voice_enroll_retry_clipped">너무 커요. 조금 더 작게 말하며 다시 해 보세요.</string>
     <string name="voice_enroll_retry_inconsistent">이 문장은 다르게 들렸어요. 조용한 곳에서 다시 말해 주세요.</string>
     <string name="voice_enroll_error">녹음 실패: %1$s</string>
     <string name="voice_enroll_done_ready">완료. 이제 CyanBridge가 내 목소리에만 답합니다.</string>

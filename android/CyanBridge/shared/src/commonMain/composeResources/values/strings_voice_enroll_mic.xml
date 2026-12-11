@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="voice_enroll_mic_glasses">Recording with your glasses' microphone, the one your questions use. Wear the glasses while you speak.</string>
-    <string name="voice_enroll_mic_phone">Recording with the phone's microphone: no glasses microphone is connected. For the best match, connect and wear your glasses first, since your questions are heard through them.</string>
+    <string name="voice_enroll_mic_connect">Connect and wear your glasses. Your voice is recorded with their microphone, the one your questions use.</string>
+    <string name="voice_enroll_connecting">Connecting to your glasses…</string>
+    <string name="voice_enroll_glasses_needed_title">Connect your glasses</string>
+    <string name="voice_enroll_glasses_needed_body">Your voice is recorded with your glasses' microphone, not the phone's. Connect your glasses, put them on, then try again.</string>
+    <string name="voice_enroll_glasses_needed_retry">Try again</string>
 </resources>

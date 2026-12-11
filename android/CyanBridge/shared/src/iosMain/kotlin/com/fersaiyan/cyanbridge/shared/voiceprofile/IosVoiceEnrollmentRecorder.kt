@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.voiceprofile
 
 import com.fersaiyan.cyanbridge.ai.speaker.EnrollmentMicrophone
+import com.fersaiyan.cyanbridge.ai.speaker.GlassesMicrophoneRequiredException
 import com.fersaiyan.cyanbridge.ai.speaker.RecordedPhrase
 import com.fersaiyan.cyanbridge.ai.speaker.SpeakerMath
 import com.fersaiyan.cyanbridge.ai.speaker.VoiceEnrollmentRecorderPort
@@ -9,6 +10,7 @@ import com.fersaiyan.cyanbridge.shared.audio.QuestionEndpoint
 import com.fersaiyan.cyanbridge.shared.platform.IosChatPlatform
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import platform.AVFAudio.AVAudioEngine
 import platform.AVFAudio.AVAudioSession
@@ -24,12 +26,14 @@ import platform.AVFAudio.currentRoute
 import kotlin.time.TimeSource
 
 /**
- * Records one enrollment phrase into memory (Android: VoiceEnrollmentRecorder) through the microphone a question uses
- * ([IosChatPlatform.configureRecordingSession], as IosVoiceQuestion): the glasses' Bluetooth (HFP) microphone when
- * they are connected, else the iPhone microphone. The channel is what the score depends on (host 2026-12-11: HFP
- * questions scored 0.56-0.64 against an iPhone-microphone template and 0.72-0.79 against an HFP one). 16 kHz mono
- * PCM16 through [IosPcm16Capture], and the question endpoint's voiced threshold. Returns null when no speech starts
- * within [onsetTimeoutMs]; a phrase ends after [silenceMs] of silence or at [maxMs].
+ * Records one enrollment phrase into memory (Android: VoiceEnrollmentRecorder) through the glasses microphone a question
+ * uses ([IosChatPlatform.configureRecordingSession], as IosVoiceQuestion): the glasses' Bluetooth (HFP) microphone.
+ * Never the iPhone's: when the session would record with it, or the HFP input does not become the route's input
+ * within 2.5 s, the take throws [GlassesMicrophoneRequiredException] and the screen asks to connect the glasses. The
+ * channel is what the score depends on (host 2026-12-11: HFP questions scored 0.56-0.64 against an iPhone-microphone
+ * template and 0.72-0.79 against an HFP one). 16 kHz mono PCM16 through [IosPcm16Capture], and the question
+ * endpoint's voiced threshold. Returns null when no speech starts within [onsetTimeoutMs]; a phrase ends after
+ * [silenceMs] of silence or at [maxMs].
  */
 @OptIn(ExperimentalForeignApi::class)
 internal class IosVoiceEnrollmentRecorder(
@@ -52,9 +56,18 @@ internal class IosVoiceEnrollmentRecorder(
 
     override suspend fun record(onLevel: (Float) -> Unit): RecordedPhrase? {
         check(IosChatPlatform.requestMicrophonePermission()) { "Microphone access is off" }
-        // The question's session: Play-and-record preferring the glasses' HFP microphone, else the iPhone's.
+        // The question's session: Play-and-record preferring the glasses' HFP microphone. Without it, no take.
         val source = IosChatPlatform.configureRecordingSession()
-        if (IosChatPlatform.isGlassesMicrophoneLabel(source)) IosChatPlatform.awaitBluetoothInput()
+        try {
+            if (!IosChatPlatform.isGlassesMicrophoneLabel(source) || !IosChatPlatform.awaitBluetoothInput()) {
+                throw GlassesMicrophoneRequiredException()
+            }
+            // The HFP link is silent for its first moments after the switch (Android: the question's 500 ms settle).
+            delay(HFP_SETTLE_MS)
+        } catch (notRecording: Throwable) {
+            IosChatPlatform.releaseAudioSession()
+            throw notRecording
+        }
 
         val capture = IosPcm16Capture(maxSamples = (SpeakerMath.SAMPLE_RATE * maxMs / 1000).toInt() + SpeakerMath.FRAME_SAMPLES)
         val chunks = Channel<ShortArray>(Channel.UNLIMITED)
@@ -76,6 +89,14 @@ internal class IosVoiceEnrollmentRecorder(
             error("Could not start the microphone")
         }
         val route = routeName()
+        if (EnrollmentMicrophone.of(route) == EnrollmentMicrophone.PHONE) {
+            // iOS moved the input back to the iPhone (the glasses' link dropped): not a glasses take.
+            engine.stop()
+            input.removeTapOnBus(0u)
+            chunks.close()
+            IosChatPlatform.releaseAudioSession()
+            throw GlassesMicrophoneRequiredException()
+        }
         try {
             val endpoint = QuestionEndpoint(onsetTimeoutMs = onsetTimeoutMs, silenceMs = silenceMs, resourceLimitMs = maxMs)
             val started = TimeSource.Monotonic.markNow()
@@ -122,5 +143,9 @@ internal class IosVoiceEnrollmentRecorder(
             AVAudioSessionPortHeadsetMic, AVAudioSessionPortUSBAudio -> "wired_headset"
             else -> port
         }
+    }
+
+    private companion object {
+        const val HFP_SETTLE_MS = 500L
     }
 }

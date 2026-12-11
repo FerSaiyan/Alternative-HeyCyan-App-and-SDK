@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="voice_enroll_mic_glasses">Запись идёт через микрофон очков — тот же, что и для ваших вопросов. Не снимайте очки, пока говорите.</string>
-    <string name="voice_enroll_mic_phone">Запись идёт через микрофон телефона: микрофон очков не подключён. Для лучшего распознавания сначала подключите и наденьте очки — ваши вопросы слышны через них.</string>
+    <string name="voice_enroll_mic_connect">Подключите и наденьте очки. Голос записывается через их микрофон — тот же, что и для ваших вопросов.</string>
+    <string name="voice_enroll_connecting">Подключение к очкам…</string>
+    <string name="voice_enroll_glasses_needed_title">Подключите очки</string>
+    <string name="voice_enroll_glasses_needed_body">Голос записывается через микрофон очков, а не телефона. Подключите очки, наденьте их и попробуйте ещё раз.</string>
+    <string name="voice_enroll_glasses_needed_retry">Повторить</string>
 </resources>

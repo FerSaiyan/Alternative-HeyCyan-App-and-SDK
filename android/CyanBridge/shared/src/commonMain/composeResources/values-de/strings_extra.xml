@@ -478,7 +478,7 @@
     <string name="voice_enroll_checking">Deine Sätze werden geprüft…</string>
     <string name="voice_enroll_retry_no_speech">Nichts gehört. Versuch es noch einmal und sprich etwas lauter.</string>
     <string name="voice_enroll_retry_short">Zu kurz. Sag den ganzen Satz.</string>
-    <string name="voice_enroll_retry_clipped">Zu laut. Halte das Telefon etwas weiter weg.</string>
+    <string name="voice_enroll_retry_clipped">Zu laut. Versuch es noch einmal und sprich etwas leiser.</string>
     <string name="voice_enroll_retry_inconsistent">Das klang anders. Sag es noch einmal an einem ruhigen Ort.</string>
     <string name="voice_enroll_error">Aufnahme fehlgeschlagen: %1$s</string>
     <string name="voice_enroll_done_ready">Fertig. CyanBridge antwortet jetzt nur deiner Stimme.</string>

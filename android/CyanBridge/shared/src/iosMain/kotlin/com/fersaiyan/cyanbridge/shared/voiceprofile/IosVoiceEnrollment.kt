@@ -115,5 +115,6 @@ internal fun IosVoiceEnrollmentScreen(stepIndex: Int?, stepCount: Int?, onBack: 
         onSelectPhrase = controller::selectPhrase,
         onBack = onBack,
         onNext = onNext,
+        onDismissGlassesNeeded = controller::dismissGlassesNeeded,
     )
 }

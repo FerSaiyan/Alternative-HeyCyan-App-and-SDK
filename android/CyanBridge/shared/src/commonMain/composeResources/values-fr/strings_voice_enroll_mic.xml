@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="voice_enroll_mic_glasses">Enregistrement avec le micro de vos lunettes, celui de vos questions. Portez les lunettes pendant que vous parlez.</string>
-    <string name="voice_enroll_mic_phone">Enregistrement avec le micro du téléphone : aucun micro de lunettes n'est connecté. Pour une meilleure reconnaissance, connectez et portez d'abord vos lunettes, car vos questions passent par elles.</string>
+    <string name="voice_enroll_mic_connect">Connectez vos lunettes et portez-les. Votre voix est enregistrée avec leur micro, celui de vos questions.</string>
+    <string name="voice_enroll_connecting">Connexion à vos lunettes…</string>
+    <string name="voice_enroll_glasses_needed_title">Connectez vos lunettes</string>
+    <string name="voice_enroll_glasses_needed_body">Votre voix est enregistrée avec le micro de vos lunettes, pas celui du téléphone. Connectez vos lunettes, portez-les, puis réessayez.</string>
+    <string name="voice_enroll_glasses_needed_retry">Réessayer</string>
 </resources>

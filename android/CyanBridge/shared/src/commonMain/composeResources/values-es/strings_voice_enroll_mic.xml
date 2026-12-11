@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="voice_enroll_mic_glasses">Grabando con el micrófono de tus gafas, el mismo de tus preguntas. Llévalas puestas mientras hablas.</string>
-    <string name="voice_enroll_mic_phone">Grabando con el micrófono del teléfono: no hay ningún micrófono de gafas conectado. Para un mejor reconocimiento, conecta y ponte tus gafas antes, porque tus preguntas se oyen a través de ellas.</string>
+    <string name="voice_enroll_mic_connect">Conecta tus gafas y póntelas. Tu voz se graba con su micrófono, el de tus preguntas.</string>
+    <string name="voice_enroll_connecting">Conectando con tus gafas…</string>
+    <string name="voice_enroll_glasses_needed_title">Conecta tus gafas</string>
+    <string name="voice_enroll_glasses_needed_body">Tu voz se graba con el micrófono de tus gafas, no con el del teléfono. Conecta las gafas, póntelas y vuelve a intentarlo.</string>
+    <string name="voice_enroll_glasses_needed_retry">Reintentar</string>
 </resources>

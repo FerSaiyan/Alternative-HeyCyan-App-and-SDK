@@ -57,6 +57,7 @@ class VoiceEnrollmentDestination : NavScreen() {
                 onSelectPhrase = viewModel::selectPhrase,
                 onBack = ::goBack,
                 onNext = ::goNext,
+                onDismissGlassesNeeded = viewModel::dismissGlassesNeeded,
             )
         }
     }

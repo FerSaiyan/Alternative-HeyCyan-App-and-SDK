@@ -478,7 +478,7 @@
     <string name="voice_enroll_checking">正在检查你的录音…</string>
     <string name="voice_enroll_retry_no_speech">没有听到声音。请稍微大声一点再试一次。</string>
     <string name="voice_enroll_retry_short">太短了。请说完整句话。</string>
-    <string name="voice_enroll_retry_clipped">声音太大。请把手机拿远一点。</string>
+    <string name="voice_enroll_retry_clipped">声音太大了。请稍微小声一点再试一次。</string>
     <string name="voice_enroll_retry_inconsistent">这句听起来不一样。请在安静的地方再说一遍。</string>
     <string name="voice_enroll_error">录音失败：%1$s</string>
     <string name="voice_enroll_done_ready">完成。CyanBridge 现在只回答你的声音。</string>

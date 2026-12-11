@@ -5,7 +5,9 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fersaiyan.cyanbridge.ai.speaker.EnrollmentInfo
+import com.fersaiyan.cyanbridge.ai.speaker.EnrollmentMicrophone
 import com.fersaiyan.cyanbridge.ai.speaker.EnrollmentQuality
+import com.fersaiyan.cyanbridge.ai.speaker.GlassesMicrophoneRequiredException
 import com.fersaiyan.cyanbridge.ai.speaker.PhraseIssue
 import com.fersaiyan.cyanbridge.ai.speaker.SpeakerMath
 import com.fersaiyan.cyanbridge.ai.speaker.SpeakerModelDownloads
@@ -49,7 +51,7 @@ class VoiceEnrollmentViewModel(application: Application) : AndroidViewModel(appl
         refreshMicrophone()
     }
 
-    /** Says which microphone the next take records with (the glasses' when connected, as questions use). */
+    /** Says which microphone the next take records with (the glasses', as questions use; PHONE: none connected). */
     fun refreshMicrophone() {
         viewModelScope.launch {
             val microphone = withContext(Dispatchers.IO) { runCatching { recorder.microphone() }.getOrNull() } ?: return@launch
@@ -69,10 +71,16 @@ class VoiceEnrollmentViewModel(application: Application) : AndroidViewModel(appl
         }
         val index = current.currentIndex
         recordingJob = viewModelScope.launch {
-            _state.update { it.copy(phase = VoiceEnrollmentPhase.LISTENING, message = null, errorDetail = null) }
+            // "Listening" only once the glasses' microphone records (their Bluetooth link takes a moment to come up).
+            _state.update { it.copy(phase = VoiceEnrollmentPhase.CONNECTING, message = null, errorDetail = null, glassesNeeded = false) }
             try {
-                val phrase = recorder.record(onLevel = { _level.value = it })
-                // The take says which microphone really recorded (a glasses route that failed falls back to the phone).
+                val phrase = recorder.record(onLevel = { level ->
+                    _level.value = level
+                    if (_state.value.phase == VoiceEnrollmentPhase.CONNECTING) {
+                        _state.update { if (it.phase == VoiceEnrollmentPhase.CONNECTING) it.copy(phase = VoiceEnrollmentPhase.LISTENING) else it }
+                    }
+                })
+                // The take says which glasses microphone recorded (their stream or their Bluetooth headset).
                 phrase?.microphone?.let { microphone -> _state.update { it.copy(microphone = microphone) } }
                 if (phrase == null) {
                     fail(VoiceEnrollmentMessage.NO_SPEECH)
@@ -91,6 +99,9 @@ class VoiceEnrollmentViewModel(application: Application) : AndroidViewModel(appl
             } catch (cancelled: CancellationException) {
                 _state.update { it.copy(phase = VoiceEnrollmentPhase.READY) }
                 throw cancelled
+            } catch (noGlasses: GlassesMicrophoneRequiredException) {
+                // Never the phone's microphone: ask to connect and wear the glasses, then try again.
+                _state.update { it.copy(phase = VoiceEnrollmentPhase.READY, glassesNeeded = true, microphone = EnrollmentMicrophone.PHONE) }
             } catch (error: Exception) {
                 Log.w(TAG, "Enrollment recording failed: ${error.javaClass.simpleName}")
                 _state.update {
@@ -107,6 +118,9 @@ class VoiceEnrollmentViewModel(application: Application) : AndroidViewModel(appl
     fun cancelRecording() {
         recordingJob?.cancel()
     }
+
+    /** Closes the "connect your glasses" dialog without recording. */
+    fun dismissGlassesNeeded() = _state.update { it.copy(glassesNeeded = false) }
 
     /** Lets the user redo any finished phrase by tapping its indicator. */
     fun selectPhrase(index: Int) {
