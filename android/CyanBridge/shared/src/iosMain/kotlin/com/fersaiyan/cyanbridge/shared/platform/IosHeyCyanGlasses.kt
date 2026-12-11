@@ -2,7 +2,6 @@ package com.fersaiyan.cyanbridge.shared.platform
 
 import com.fersaiyan.cyanbridge.ai.image.ImageThumbnailQuality
 import com.fersaiyan.cyanbridge.shared.assistant.QuestionPhotoDetail
-import com.fersaiyan.cyanbridge.shared.prefs.AssistantPrefs
 import com.fersaiyan.cyanbridge.shared.assistant.TranscriptVisionIntent
 import com.fersaiyan.cyanbridge.shared.ble.awaitGlassesControl
 import com.fersaiyan.cyanbridge.shared.ble.awaitThumbnailPacketRequest
@@ -475,18 +474,17 @@ internal class IosHeyCyanGlasses(
     override val canTakeAiPhoto: Boolean get() = vendor != null
 
     /**
-     * Live's stills: the AI thumbnail at the chosen thumbnail quality, at most Clearer (Android GeminiLiveVisionController:
-     * "so they land before the turn ends"). QCSDK's 512x384 AI photo took 7-9 s over Bluetooth and missed the turn's
-     * 6.5 s hold 3 times in 5 (2026-12-10 16:57): Gemini answered from the previous photo. Null on failure (Live then
-     * takes the AI photo) or with a low battery (each refused request makes the glasses say "battery low").
+     * Live's stills: always the Quick AI thumbnail (320x240), the size SMART questions use. Android caps Live at Clearer
+     * (GeminiLiveVisionController: "so they land before the turn ends"), but over iOS Bluetooth Clearer (640x480,
+     * 33-64 KB) took 12-23 s and missed the turn's 6.5 s hold 9 times in 13 (2026-12-11 16:43): Gemini answered from
+     * the previous photo. Quick (9-22 KB) arrives in 3.6-6 s from the request, as did QCSDK's 512x384 AI photo in 7-9 s
+     * (3 misses in 5, 2026-12-10). Null on failure (Live then takes the AI photo) or with a low battery (each refused
+     * request makes the glasses say "battery low").
      */
     override suspend fun captureLiveStill(): ByteArray? {
         val bridge = vendor ?: return null
         if (batteryLow || thumbnailFailures >= THUMBNAIL_FAILURES_TO_GIVE_UP) return null
-        val stored = AssistantPrefs.ImageQuestions.thumbnailQuality.get()
-        val chosen = ImageThumbnailQuality.entries.firstOrNull { it.sdkValue == stored } ?: ImageThumbnailQuality.CLEARER
-        val quality = if (chosen.sdkValue > ImageThumbnailQuality.CLEARER.sdkValue) ImageThumbnailQuality.CLEARER else chosen
-        return captureQuestionThumbnail(bridge, quality)?.also { thumbnailFailures = 0 } ?: run {
+        return captureQuestionThumbnail(bridge, QuestionPhotoDetail.FAST_QUALITY)?.also { thumbnailFailures = 0 } ?: run {
             thumbnailFailures++
             PlatformLogger.w(TAG, "Live still: thumbnail failed ($thumbnailFailures in a row); the AI photo instead")
             null
