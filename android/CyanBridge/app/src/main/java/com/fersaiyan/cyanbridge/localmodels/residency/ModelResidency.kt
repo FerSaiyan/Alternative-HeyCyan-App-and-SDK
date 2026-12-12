@@ -114,8 +114,12 @@ object ModelResidency {
             onGlassesLink(links.anyConnected, links.connectedSources.joinToString { it.name.lowercase() })
             GlassesConnectionService.sync(application, links)
         }
-        // Anything that loads a model (a question, the chat, a background job) starts the idle and memory checks.
-        LocalChatSessionManager.modelLoadedListener = { post(ResidencyEvent.Tick) }
+        // Anything that loads a model (a question, the chat, a background job) starts the idle and memory checks, and
+        // the wait of chat memory extraction queued while no model was loaded.
+        LocalChatSessionManager.modelLoadedListener = {
+            post(ResidencyEvent.Tick)
+            com.fersaiyan.cyanbridge.localagent.userfacts.DeferredChatMemory.arm(application)
+        }
         com.fersaiyan.cyanbridge.localmodels.session.ExclusiveModelHold.releasedListener = { post(ResidencyEvent.ExclusiveReleased) }
     }
 

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pro paywall: Google Play free-trial offers (shared ui/pro/ProTrialCopy, owner 2026-12-11). The trial
+         length and the price after it come from Play. The website emails the reminder 2 days before a Play
+         trial ends. pro_trial_gift shows only while the server grants the seasonal offer. -->
+    <plurals name="pro_trial_months">
+        <item quantity="other">%1$d 个月</item>
+    </plurals>
+    <plurals name="pro_trial_weeks">
+        <item quantity="other">%1$d 周</item>
+    </plurals>
+    <plurals name="pro_trial_days">
+        <item quantity="other">%1$d 天</item>
+    </plurals>
+    <string name="pro_trial_price_per_month">每月 %1$s</string>
+    <string name="pro_trial_price_per_year">每年 %1$s</string>
+    <string name="pro_trial_price_per_week">每周 %1$s</string>
+    <string name="pro_trial_then_price">免费 %1$s，之后%2$s</string>
+    <string name="pro_trial_gift">圣诞礼物：免费畅享 Pro %2$s %1$s</string>
+    <plurals name="pro_trial_start_months">
+        <item quantity="other">开始 %1$d 个月免费试用</item>
+    </plurals>
+    <string name="pro_trial_reminder">试用结束前 2 天，我们会发邮件提醒你。可随时在 Google Play 取消。</string>
+    <string name="pro_trial_free">免费 %1$s</string>
+    <plurals name="pro_trial_start_months_with">
+        <item quantity="other">通过 %2$s 开始 %1$d 个月免费试用</item>
+    </plurals>
+    <!-- When a website checkout (Asaas, Paddle) applies the trial; pro_trial_reminder is the Google Play-only one. -->
+    <string name="pro_trial_reminder_any">试用结束前 2 天，我们会发邮件提醒你。可随时取消。</string>
+</resources>

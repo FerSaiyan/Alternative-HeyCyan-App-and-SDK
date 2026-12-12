@@ -10,6 +10,7 @@ import com.fersaiyan.cyanbridge.shared.chat.ChatRepository
 import com.fersaiyan.cyanbridge.shared.chat.ChatRole
 import com.fersaiyan.cyanbridge.shared.chat.ChatThread
 import com.fersaiyan.cyanbridge.shared.chat.ChatThreadSummary
+import com.fersaiyan.cyanbridge.shared.chat.ChatTitles
 import com.fersaiyan.cyanbridge.shared.notes.NoteSource
 import com.fersaiyan.cyanbridge.shared.notes.NoteSummary
 import com.fersaiyan.cyanbridge.shared.persistence.ChatEntity
@@ -100,7 +101,12 @@ internal object SharedChatListSource : ChatListSource {
     val notesRevision = MutableStateFlow(0)
 
     override suspend fun threads(): List<ChatThreadSummary> = if (CyanBridgeServices.isInitialized()) {
-        SharedChatStore.listNonEmptyThreads().map { ChatThreadSummary(it.id, it.title, it.updatedAt) }
+        SharedChatStore.listNonEmptyThreads().map { thread ->
+            val title = ChatTitles.forDisplay(thread.title) {
+                CyanBridgeServices.chatRepository.getMessages(thread.id).firstOrNull { it.role == "user" }?.content
+            }
+            ChatThreadSummary(thread.id, title, thread.updatedAt)
+        }
     } else {
         emptyList()
     }
@@ -193,7 +199,7 @@ internal object SharedChatBackend : ChatThreadBackend {
     }
 
     /** Android: ChatMemoryAutoUpdater after every normal reply (candidate user facts and draft daily facts). */
-    override suspend fun onReplyStored(prompt: String, reply: String) {
+    override suspend fun onReplyStored(chatId: String, prompt: String, reply: String) {
         memoryUpdater?.extractAndStore(prompt, reply)
     }
 
@@ -221,8 +227,13 @@ internal object SharedChatBackend : ChatThreadBackend {
         return plugins.run(route, command) ?: reply
     }
 
-    override suspend fun textReply(prompt: String): String =
+    /** A one-off completion without chat history through the selected provider (daily review and memory extraction). */
+    private suspend fun textReply(prompt: String): String =
         CyanBridgeServices.chatAiService.chat(listOf(AiChatMessage("user", prompt))).message.content
+
+    /** Only where the host offers cloud titles ([SharedChatHooks.cloudTitle]: iOS with an active Pro plan). */
+    override suspend fun cloudTitle(prompt: String): Result<String> =
+        SharedChatHooks.cloudTitle?.invoke(prompt) ?: Result.failure(UnsupportedOperationException("No cloud titles"))
 
     // Replies are not streamed, so there is nothing to stop.
     override suspend fun cancelGeneration() = Unit

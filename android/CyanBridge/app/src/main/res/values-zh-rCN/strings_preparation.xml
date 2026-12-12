@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_model_gpu_moved_to_cpu">GPU 优化未能在这部手机上完成，因此该模型在 CPU 上运行。</string>
+    <string name="local_model_try_gpu_again">再次尝试 GPU</string>
+</resources>

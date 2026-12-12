@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="model_setup_title">Modèle d'IA local : %1$s</string>
+    <string name="model_setup_downloading">Téléchargement</string>
+    <string name="model_setup_verifying">Vérification du téléchargement</string>
+    <string name="model_setup_optimizing">Optimisation pour ce téléphone</string>
+    <string name="model_setup_failed">Échec du téléchargement</string>
+    <string name="model_setup_ready">Prêt</string>
+    <string name="model_setup_size_of">%1$s sur %2$s</string>
+    <string name="model_setup_mb">%1$s Mo</string>
+    <string name="model_setup_gb">%1$s Go</string>
+    <string name="model_setup_speed">%1$s Mo/s</string>
+    <string name="model_setup_eta_estimating">Calcul du temps restant…</string>
+    <string name="model_setup_eta_under_minute">Moins d'une minute</string>
+    <string name="model_setup_eta_minutes">Environ %1$d min restantes</string>
+    <string name="model_setup_eta_hours">Environ %1$d h %2$d min restantes</string>
+    <string name="model_setup_optimizing_detail">Environ %1$d min. Cela n'arrive qu'une fois.</string>
+    <string name="model_setup_optimizing_detail_again">Environ %1$d min, une fois après une mise à jour.</string>
+    <string name="model_setup_verifying_detail">Vérification que le fichier est complet.</string>
+    <string name="model_setup_failed_detail">Vérifiez votre connexion et réessayez.</string>
+    <string name="model_setup_ready_detail">Les réponses viennent maintenant de ce téléphone.</string>
+    <string name="model_setup_retry">Réessayer</string>
+    <string name="model_expect_title">À quoi s'attendre sur ce téléphone</string>
+    <string name="model_expect_download">Téléchargement : %1$s. La durée dépend de votre connexion.</string>
+    <string name="model_expect_download_time">Téléchargement : %1$s, environ %2$d min à votre vitesse actuelle.</string>
+    <string name="model_expect_prepare">Ensuite l'application l'optimise pour ce téléphone, une seule fois : environ %1$d min.</string>
+    <string name="model_expect_source_measured">Mesuré sur ce téléphone :</string>
+    <string name="model_expect_source_phone">Sur ce téléphone :</string>
+    <string name="model_expect_source_similar">Estimation approximative d'après des téléphones similaires :</string>
+    <string name="model_expect_times">réponses vocales en environ %1$d s, réponses avec photo en environ %2$d s.</string>
+    <string name="model_expect_times_voice">réponses vocales en environ %1$d s.</string>
+    <string name="model_expect_unknown">Ce téléphone n'a pas encore été mesuré. L'application le mesure pendant l'optimisation.</string>
+    <string name="model_expect_slow">C'est lent. Vous pouvez utiliser notre IA dans le cloud : %1$d questions gratuites par jour, et Gemini Live.</string>
+    <string name="model_expect_confirm">Télécharger</string>
+</resources>

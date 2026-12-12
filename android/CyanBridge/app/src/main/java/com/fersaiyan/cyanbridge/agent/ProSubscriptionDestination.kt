@@ -30,7 +30,6 @@ import com.fersaiyan.cyanbridge.shared.billing.OpenCheckoutUrl
 import com.fersaiyan.cyanbridge.shared.billing.OpenEmailVerificationLink
 import com.fersaiyan.cyanbridge.shared.billing.OpenProSettings
 import com.fersaiyan.cyanbridge.shared.billing.OpenStoreSubscriptions
-import com.fersaiyan.cyanbridge.shared.billing.PlayClickSound
 import com.fersaiyan.cyanbridge.shared.billing.PromptAccountEmail
 import com.fersaiyan.cyanbridge.shared.billing.ProSubscriptionLaunch
 import com.fersaiyan.cyanbridge.shared.billing.ProSubscriptionUiState
@@ -74,10 +73,6 @@ class ProSubscriptionDestination : NavScreen() {
                 restoreNotFoundEmail = screen.restoreNotFoundEmail,
                 restoreLogsSending = screen.restoreLogsSending,
                 onPlanSelected = viewModel::selectPlan,
-                onStartFreeTrial = {
-                    playClickSound()
-                    viewModel.subscribeToSelectedPlan()
-                },
                 onSubscribeWithGooglePlay = viewModel::subscribeWithStore,
                 onSubscribeOnWebsite = viewModel::subscribeOnWebsite,
                 onCheckoutUnavailable = viewModel::showCheckoutUnavailable,
@@ -153,7 +148,6 @@ class ProSubscriptionDestination : NavScreen() {
     private fun handleEffect(effect: ScreenEffect) {
         when (effect) {
             is PromptAccountEmail -> promptForEmail(effect)
-            PlayClickSound -> playClickSound()
             ReportActivated -> Unit // Nothing reads a result now that this is a screen.
             is OpenProSettings -> if (effect.deferred) {
                 // Post the navigation so the screen never finishes in the middle of onCreate.

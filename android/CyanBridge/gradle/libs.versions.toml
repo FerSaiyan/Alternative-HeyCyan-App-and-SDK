@@ -29,6 +29,8 @@ sqlite = "2.5.0"
 coroutines = "1.11.0"
 serialization = "1.7.3"
 atomicfu = "0.26.1"
+# Google Play In-App Review (the rate popup before a Play Store update, ui/RatePrompt).
+playReview = "2.0.2"
 
 [libraries]
 jetbrains-compose-runtime = { group = "org.jetbrains.compose.runtime", name = "runtime", version.ref = "compose-multiplatform" }
@@ -62,6 +64,7 @@ androidx-sqlite-bundled = { group = "androidx.sqlite", name = "sqlite-bundled", 
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "serialization" }
+play-review = { group = "com.google.android.play", name = "review", version.ref = "playReview" }
 kotlinx-atomicfu = { group = "org.jetbrains.kotlinx", name = "atomicfu", version.ref = "atomicfu" }
 
 [plugins]

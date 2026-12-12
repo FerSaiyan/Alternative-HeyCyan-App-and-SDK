@@ -41,6 +41,9 @@ object MemoryPrefs {
         val autoSaveDailyFacts = boolean("auto_save_daily_facts", true)
         val extractUserFactCandidates = boolean("extract_user_fact_candidates", true)
         val lastExtractAtMs = long("last_extract_at_ms", 0L)
+
+        /** Local model chat turns waiting for extraction (Android ChatMemoryQueue), a JSON array. */
+        val deferredQueueJson = string("deferred_queue_json", "[]")
     }
 
     /** `*` is the summary date. */

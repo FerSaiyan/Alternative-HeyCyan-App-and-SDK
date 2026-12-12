@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Setup's speed warning before a model download (shared ui/localmodels/SpeedWarningDialog, owner 2026-12-11):
+         shown instead of "What to expect" when a voice or photo answer would take over 10 s. -->
+    <string name="speed_warning_title">Este celular é lento para a IA no aparelho</string>
+    <string name="speed_warning_body">Neste celular, a IA do aparelho levaria cerca de %1$d segundos para responder depois que você termina de falar, e cerca de %2$d segundos quando precisa de uma foto. Você pode usar primeiro a nossa IA grátis na nuvem (%3$d perguntas grátis por dia, mais o Gemini Live) e a IA do celular depois disso, ou usar só a IA do celular, que funciona offline.</string>
+    <string name="speed_warning_use_cloud">Usar primeiro a IA grátis na nuvem</string>
+    <string name="speed_warning_use_local">Usar só a IA do celular</string>
+</resources>

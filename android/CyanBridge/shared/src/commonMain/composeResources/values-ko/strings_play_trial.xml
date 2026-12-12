@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pro paywall: Google Play free-trial offers (shared ui/pro/ProTrialCopy, owner 2026-12-11). The trial
+         length and the price after it come from Play. The website emails the reminder 2 days before a Play
+         trial ends. pro_trial_gift shows only while the server grants the seasonal offer. -->
+    <plurals name="pro_trial_months">
+        <item quantity="other">%1$d개월</item>
+    </plurals>
+    <plurals name="pro_trial_weeks">
+        <item quantity="other">%1$d주</item>
+    </plurals>
+    <plurals name="pro_trial_days">
+        <item quantity="other">%1$d일</item>
+    </plurals>
+    <string name="pro_trial_price_per_month">월 %1$s</string>
+    <string name="pro_trial_price_per_year">연 %1$s</string>
+    <string name="pro_trial_price_per_week">주 %1$s</string>
+    <string name="pro_trial_then_price">%1$s 무료, 이후 %2$s</string>
+    <string name="pro_trial_gift">크리스마스 선물: Pro %2$s %1$s 무료</string>
+    <plurals name="pro_trial_start_months">
+        <item quantity="other">%1$d개월 무료로 시작</item>
+    </plurals>
+    <string name="pro_trial_reminder">체험이 끝나기 2일 전에 이메일로 알려 드려요. Google Play에서 언제든 해지할 수 있어요.</string>
+    <string name="pro_trial_free">%1$s 무료</string>
+    <plurals name="pro_trial_start_months_with">
+        <item quantity="other">%2$s에서 %1$d개월 무료로 시작</item>
+    </plurals>
+    <!-- When a website checkout (Asaas, Paddle) applies the trial; pro_trial_reminder is the Google Play-only one. -->
+    <string name="pro_trial_reminder_any">체험이 끝나기 2일 전에 이메일로 알려 드려요. 언제든 해지할 수 있어요.</string>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Update popup: the release highlights the website sends (ui/VersionUpdateChecker). -->
+    <string name="update_whats_new">%1$s 新功能</string>
+    <!-- Rate popup before "Get it on Google Play" (ui/RatePrompt); no incentive (Google Play policy). -->
+    <string name="rate_prompt_title">喜欢 CyanBridge 吗？</string>
+    <string name="rate_prompt_body">好像每个月都有新眼镜推出。如果你喜欢这个应用，在 Google Play 上给我们评分会让我们非常开心。</string>
+    <string name="rate_prompt_rate">在 Google Play 上评分</string>
+    <string name="rate_prompt_later">稍后提醒我</string>
+</resources>

@@ -103,6 +103,8 @@ object LocalChatSessionManager {
     @Volatile private var tagCancelledRequestId: String? = null
     private var pendingHighPriorityRequests: Int = 0
     private var activeRequestPriority: LocalModelRequestPriority? = null
+    /** The running request is a queued background job ([YieldToUserRequests]): chat requests stop it too. */
+    private var activeRequestYields: Boolean = false
     private var lastGenerationCappedByMaxTokens: Boolean = false
     @Volatile private var state: LocalSessionState = LocalSessionState.ModelNotLoaded
     private val loadRequests = java.util.concurrent.atomic.AtomicInteger()
@@ -542,6 +544,8 @@ object LocalChatSessionManager {
                 try {
                     return run()
                 } catch (preempted: LocalGenerationPreemptedException) {
+                    // A queued background job gives up at once; its caller requeues it.
+                    if (kotlin.coroutines.coroutineContext[YieldToUserRequests.Key] != null) throw preempted
                     if (++attempt > preemptRetryLimit) throw preempted
                     Log.i(TAG, "LOW request stopped by a question; retrying after it (attempt $attempt)")
                 }
@@ -574,15 +578,19 @@ object LocalChatSessionManager {
     /** The LOW request a question stopped; its generateInternal turns the cancellation into a retry. */
     @Volatile private var preemptedRequestId: String? = null
 
-    /** A question is about to run: stop a running LOW generation (it is retried later). */
-    private suspend fun preemptLowGeneration() {
+    /**
+     * A question is about to run: stop a running LOW generation (it is retried later). With [onlyYielding] (a chat or
+     * other HIGH request) only a queued background job ([YieldToUserRequests]) is stopped.
+     */
+    private suspend fun preemptLowGeneration(onlyYielding: Boolean = false) {
         val llm = mutex.withLock {
             val id = activeRequestId
             if (id == null || activeRequestPriority != LocalModelRequestPriority.LOW) return
+            if (onlyYielding && !activeRequestYields) return
             preemptedRequestId = id
             engine
         } ?: return
-        Log.i(TAG, "Glasses question: stopping the running LOW generation")
+        Log.i(TAG, "${if (onlyYielding) "User request" else "Glasses question"}: stopping the running LOW generation")
         runCatching { llm.cancelGeneration() }
     }
 
@@ -655,6 +663,8 @@ object LocalChatSessionManager {
         if (requestPriority == LocalModelRequestPriority.QUESTION) {
             noteQuestionActivity()
             preemptLowGeneration()
+        } else if (requestPriority == LocalModelRequestPriority.HIGH) {
+            preemptLowGeneration(onlyYielding = true)
         }
 
         mutex.withLock {
@@ -685,6 +695,12 @@ object LocalChatSessionManager {
             return generationMutex.withLock {
                 mutex.withLock {
                     check(engine === llm && loadedModelId == modelId) { "Chat model changed while request was queued" }
+                    // A user request came while this queued job waited for the engine: it gives way before starting.
+                    if (requestPriority == LocalModelRequestPriority.LOW && pendingHighPriorityRequests > 0 &&
+                        kotlin.coroutines.coroutineContext[YieldToUserRequests.Key] != null
+                    ) {
+                        throw LocalGenerationPreemptedException()
+                    }
                     if (requestPriority.urgent) {
                         pendingHighPriorityRequests = (pendingHighPriorityRequests - 1).coerceAtLeast(0)
                         highPendingConsumed = true
@@ -692,6 +708,7 @@ object LocalChatSessionManager {
                     lastGenerationCappedByMaxTokens = false
                     activeRequestId = reqId
                     activeRequestPriority = requestPriority
+                    activeRequestYields = kotlin.coroutines.coroutineContext[YieldToUserRequests.Key] != null
                     activeRequestOwner = owner
                     activeRequestTag = requestTag
                     // A tagged caller stopped while this request waited for the engine (a plugin paused for a
@@ -777,6 +794,7 @@ object LocalChatSessionManager {
                 mutex.withLock {
                     activeRequestId = null
                     activeRequestPriority = null
+                    activeRequestYields = false
                     activeRequestOwner = null
                     activeRequestTag = null
                     if (tagCancelledRequestId == reqId) {
@@ -1096,5 +1114,8 @@ object LocalChatSessionManager {
 /** The loaded engine cannot keep a conversation across turns, so it cannot run a decide-once turn. */
 class DecideOnceUnsupportedException : IllegalStateException("Decide-once questions need a LiteRT-LM model")
 
-/** A LOW request was stopped for a glasses question ([LocalModelRequestPriority.QUESTION]); it is retried later. */
+/**
+ * A LOW request was stopped for a glasses question ([LocalModelRequestPriority.QUESTION]), or a queued background job
+ * ([YieldToUserRequests]) for any user request; the first is retried later, the second requeued by its caller.
+ */
 class LocalGenerationPreemptedException : IllegalStateException("Stopped for a glasses question")

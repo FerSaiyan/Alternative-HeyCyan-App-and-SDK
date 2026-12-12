@@ -33,7 +33,9 @@ import com.fersaiyan.cyanbridge.integrations.knowledge.ObsidianMarkdownCodec
 import com.fersaiyan.cyanbridge.integrations.knowledge.SafKnowledgeRepository
 import com.fersaiyan.cyanbridge.localagent.dailyfacts.DailyFactsReviewThreadStore
 import com.fersaiyan.cyanbridge.memoryvault.MemoryModeManager
+import com.fersaiyan.cyanbridge.shared.chat.ChatRole
 import com.fersaiyan.cyanbridge.shared.chat.ChatThreadSummary
+import com.fersaiyan.cyanbridge.shared.chat.ChatTitles
 import com.fersaiyan.cyanbridge.shared.notes.NoteSource
 import com.fersaiyan.cyanbridge.shared.notes.NoteSummary
 import com.fersaiyan.cyanbridge.shared.ui.chat.ChatAppearanceMenuDialog
@@ -314,7 +316,12 @@ class ChatListDestination : NavScreen() {
 
 /** Chats from [ChatStore], notes from Room and the connected Obsidian vault. */
 private class StoredChatList(private val context: Context) : ChatListSource {
-    override suspend fun threads() = ChatStore.listNonEmptyThreads().map { ChatThreadSummary(it.id, it.title, it.updatedAt) }
+    override suspend fun threads() = ChatStore.listNonEmptyThreads().map { thread ->
+        val title = ChatTitles.forDisplay(thread.title) {
+            ChatStore.listMessages(thread.id).firstOrNull { it.role == ChatRole.USER }?.content
+        }
+        ChatThreadSummary(thread.id, title, thread.updatedAt)
+    }
 
     override fun appNotes() = MyApplication.notesRepository.getAllNotes().map { notes ->
         notes.map {

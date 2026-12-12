@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="model_setup_title">Modelo de IA local: %1$s</string>
+    <string name="model_setup_downloading">Baixando</string>
+    <string name="model_setup_verifying">Verificando o download</string>
+    <string name="model_setup_optimizing">Otimizando para este celular</string>
+    <string name="model_setup_failed">Falha no download</string>
+    <string name="model_setup_ready">Pronto</string>
+    <string name="model_setup_size_of">%1$s de %2$s</string>
+    <string name="model_setup_mb">%1$s MB</string>
+    <string name="model_setup_gb">%1$s GB</string>
+    <string name="model_setup_speed">%1$s MB/s</string>
+    <string name="model_setup_eta_estimating">Calculando o tempo restante…</string>
+    <string name="model_setup_eta_under_minute">Menos de um minuto</string>
+    <string name="model_setup_eta_minutes">Faltam cerca de %1$d min</string>
+    <string name="model_setup_eta_hours">Faltam cerca de %1$d h %2$d min</string>
+    <string name="model_setup_optimizing_detail">Cerca de %1$d min. Isso só acontece uma vez.</string>
+    <string name="model_setup_optimizing_detail_again">Cerca de %1$d min, uma vez após atualizar o app.</string>
+    <string name="model_setup_verifying_detail">Conferindo se o arquivo está completo.</string>
+    <string name="model_setup_failed_detail">Verifique sua conexão e tente de novo.</string>
+    <string name="model_setup_ready_detail">As respostas agora vêm deste celular.</string>
+    <string name="model_setup_retry">Tentar de novo</string>
+    <string name="model_expect_title">O que esperar neste celular</string>
+    <string name="model_expect_download">Download: %1$s. O tempo depende da sua conexão.</string>
+    <string name="model_expect_download_time">Download: %1$s, cerca de %2$d min na sua velocidade atual.</string>
+    <string name="model_expect_prepare">Depois o app otimiza o modelo para este celular, só uma vez: cerca de %1$d min.</string>
+    <string name="model_expect_source_measured">Medido neste celular:</string>
+    <string name="model_expect_source_phone">Neste celular:</string>
+    <string name="model_expect_source_similar">Estimativa aproximada de celulares parecidos:</string>
+    <string name="model_expect_times">respostas de voz em cerca de %1$d s, respostas com foto em cerca de %2$d s.</string>
+    <string name="model_expect_times_voice">respostas de voz em cerca de %1$d s.</string>
+    <string name="model_expect_unknown">Este celular ainda não foi medido. O app mede durante a otimização.</string>
+    <string name="model_expect_slow">Isso é lento. Você pode usar nossa IA na nuvem: %1$d perguntas grátis por dia, e o Gemini Live.</string>
+    <string name="model_expect_confirm">Baixar</string>
+</resources>

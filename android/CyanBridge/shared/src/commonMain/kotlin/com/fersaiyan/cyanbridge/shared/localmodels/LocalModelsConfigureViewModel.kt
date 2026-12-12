@@ -27,6 +27,8 @@ data class LocalModelsOverview(
     val selectedModelName: String?,
     /** The weak-phone line (Android), or null when this phone isn't rated too slow and nothing was chosen. */
     val weakPhone: WeakPhoneUiState? = null,
+    /** The selected model's measured answer times on this phone (its speed check), or null before it ran. */
+    val phoneSpeed: PhoneSpeedLine? = null,
 )
 
 /**
@@ -108,6 +110,12 @@ interface LocalModelsPlatform {
     fun checkDownload(catalogId: String, huggingFaceToken: String): DownloadCheck?
     fun startDownload(catalogId: String, token: String?)
 
+    /**
+     * What to expect on this phone before [catalogIds] download (size, one-time optimization, answer times), shown
+     * before the download starts; null shows nothing. The last id is the model questions will use.
+     */
+    fun downloadExpectation(catalogIds: List<String>): ModelExpectation? = null
+
     /** The NPU/GPU choice to offer before downloading [catalogId], or null to download it as it is. */
     fun processorChoice(catalogId: String): ProcessorChoice? = null
 
@@ -130,6 +138,9 @@ interface LocalModelsPlatform {
 
     /** The weak-phone line's switch: true = free cloud questions (weak_phone_choice=cloud), false = the on-phone AI. */
     fun setWeakPhoneCloud(enabled: Boolean) = Unit
+
+    /** Restores the backend the selected model had before its GPU preparation moved it to the CPU. */
+    fun retryGpu() = Unit
 }
 
 /** Opens the platform's file picker for a model file. */
@@ -249,6 +260,13 @@ class LocalModelsConfigureViewModel(
                 platform.setWeakPhoneCloud(action.enabled)
                 publish()
             }
+            LocalModelsAction.RetryGpu -> {
+                platform.retryGpu()
+                generation = platform.loadGeneration()
+                hasUnsavedChanges = false
+                effects.send(ReportSettingsSaved)
+                publish()
+            }
         }
     }
 
@@ -307,6 +325,7 @@ class LocalModelsConfigureViewModel(
             installedModels = overview.installedModels,
             selectedInstalledModelId = overview.selectedModelId,
             weakPhone = overview.weakPhone,
+            phoneSpeed = overview.phoneSpeed,
             catalog = platform.catalog(generation.huggingFaceToken),
             catalogExpanded = platform.isSectionExpanded(LocalModelsSection.CATALOG),
             remoteServerExpanded = platform.isSectionExpanded(LocalModelsSection.REMOTE_SERVER),
@@ -388,19 +407,34 @@ class LocalModelsConfigureViewModel(
             effects.send(RequestDownloadNotifications)
         }
         val warnings = allowed.flatMap { it.warnings }.distinct()
-        if (warnings.isEmpty()) {
-            start()
-        } else {
-            viewModelScope.launch {
-                effects.send(
-                    ScreenDialog(
-                        title = getString(Res.string.i18n_localmodels_device_warning),
-                        message = warnings.joinToString("\n"),
-                        negative = DialogButton(getString(Res.string.action_cancel)),
-                        positive = DialogButton(getString(Res.string.i18n_localmodels_continue)) { start() },
-                    ),
-                )
+        val startAfterWarnings: () -> Unit = {
+            if (warnings.isEmpty()) {
+                start()
+            } else {
+                viewModelScope.launch {
+                    effects.send(
+                        ScreenDialog(
+                            title = getString(Res.string.i18n_localmodels_device_warning),
+                            message = warnings.joinToString("\n"),
+                            negative = DialogButton(getString(Res.string.action_cancel)),
+                            positive = DialogButton(getString(Res.string.i18n_localmodels_continue)) { start() },
+                        ),
+                    )
+                }
             }
+        }
+        // What to expect on this phone first (size, the one-time optimization, answer times), then the warnings.
+        val expectation = platform.downloadExpectation(catalogIds) ?: return startAfterWarnings()
+        viewModelScope.launch {
+            val texts = ModelExpectationText.texts(expectation)
+            effects.send(
+                ScreenDialog(
+                    title = texts.title,
+                    message = texts.message,
+                    negative = DialogButton(getString(Res.string.action_cancel)),
+                    positive = DialogButton(texts.confirm) { startAfterWarnings() },
+                ),
+            )
         }
     }
 

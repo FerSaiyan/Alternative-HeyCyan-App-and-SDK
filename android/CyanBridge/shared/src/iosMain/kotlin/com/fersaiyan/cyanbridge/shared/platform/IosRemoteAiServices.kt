@@ -310,6 +310,14 @@ internal object IosProRelay {
             "Error: ${it.message ?: "Pro relay failed"}"
         }
 
+    /** A new chat's title with the Pro Requests model; failures stay failures (never "Error: …" text). */
+    suspend fun title(prompt: String): Result<String> = client.chat(
+        chatId = null,
+        prompt = prompt,
+        messages = listOf(mapOf("role" to "user", "content" to prompt)),
+        modelOverride = IosProSettingsStore.requestsModel,
+    )
+
     suspend fun analyzeImage(imageData: ByteArray, prompt: String, mimeType: String, onDelta: ((String) -> Unit)? = null): String {
         val filename = if (mimeType.equals("image/png", ignoreCase = true)) "image.png" else "image.jpg"
         return client.imageQuery(

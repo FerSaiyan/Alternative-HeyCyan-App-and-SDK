@@ -8,7 +8,7 @@ import com.fersaiyan.cyanbridge.localmodels.engine.ChatTurn
 import com.fersaiyan.cyanbridge.localmodels.engine.SessionTurn
 import com.fersaiyan.cyanbridge.localmodels.engine.SessionUnavailableException
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelUnavailableException
-import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtModelProbe
+import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtMediaSupportCache
 import com.fersaiyan.cyanbridge.localmodels.session.LocalChatSessionManager
 import com.fersaiyan.cyanbridge.localmodels.session.LocalModelLoadDetails
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalModelSettingsRepository
@@ -148,25 +148,18 @@ class LocalModelsProvider {
         private const val TAG = "LocalModelsProvider"
 
         /**
-         * True when a spoken question can go to a local model as audio instead of through on-device
-         * STT, matching streamChat's choice of audio model: a LiteRT package with an audio encoder
-         * (0.16 cannot report modalities, so its packages count), or a Gemma 3n/4 GGUF with a
-         * projector. Text-only models (e.g. Qwen GGUFs) and remote servers keep STT.
+         * True when a spoken question can go to the selected local model as audio instead of through on-device STT:
+         * the decided capability ([LocalModelAudioInput]: catalog and runtime, the cached probe only for imported
+         * files). Runs on the main thread (AI button, wake word): it never opens or probes a model. Text-only models
+         * (Qwen) and remote servers keep STT.
          */
         fun hasLocalAudioModel(context: Context): Boolean {
             if (RemoteOpenAiPrefs.isActive(context)) return false
-            return LocalModelStorageRepository.listInstalled(context).any { model ->
-                when (LocalModelSettingsRepository.getForModel(context, model.id).modelRuntime) {
-                    LocalModelRuntime.LITERT ->
-                        runCatching { LiteRtModelProbe.mediaSupport(model.absolutePath) }.getOrNull()?.audio != false
-                    LocalModelRuntime.LLAMA_CPP -> LocalModelProjectorStore.get(context, model) != null &&
-                        GEMMA_AUDIO_FAMILY.containsMatchIn("${model.catalogId.orEmpty()} ${model.fileName}")
-                    else -> false
-                }
-            }
+            val installed = LocalModelStorageRepository.listInstalled(context)
+            val selectedId = LocalModelStorageRepository.getSelectedModelId(context)
+            val selected = installed.firstOrNull { it.id == selectedId } ?: installed.firstOrNull() ?: return false
+            return LocalModelAudioInput.hearsAudio(context, selected)
         }
-
-        private val GEMMA_AUDIO_FAMILY = Regex("gemma[-_]?(4|3n)", RegexOption.IGNORE_CASE)
     }
 
     /**
@@ -261,9 +254,11 @@ class LocalModelsProvider {
                 val candidates = LocalModelStorageRepository.listInstalled(context)
                 // A LiteRT package must carry the encoder the request needs: the v3 NPU builds are text-only, and
                 // sending them a photo or a recording failed ("Vision executor should not be null", 2.5.0).
+                // Audio: the decided capability (LocalModelAudioInput), never a probe at question time.
                 fun litertCan(model: com.fersaiyan.cyanbridge.localmodels.storage.InstalledLocalModel): Boolean {
-                    val media = runCatching { LiteRtModelProbe.mediaSupport(model.absolutePath) }.getOrNull() ?: return true
-                    return (imagePaths.isEmpty() || media.vision) && (audioPath.isNullOrBlank() || media.audio)
+                    if (!audioPath.isNullOrBlank() && !LocalModelAudioInput.hearsAudio(context, model)) return false
+                    if (imagePaths.isEmpty()) return true
+                    return LiteRtMediaSupportCache.mediaSupport(context, model.absolutePath)?.vision != false
                 }
                 fun mediaReady(model: com.fersaiyan.cyanbridge.localmodels.storage.InstalledLocalModel): Boolean {
                     val runtime = LocalModelSettingsRepository.getForModel(context, model.id).modelRuntime
@@ -532,8 +527,8 @@ class LocalModelsProvider {
             val settings = LocalModelSettingsRepository.getForModel(context, selected.id)
             if (settings.modelRuntime != LocalModelRuntime.LITERT) return@withContext false
             // streamChat sends the question to a model with both encoders; a text-only selection is not it.
-            val media = runCatching { LiteRtModelProbe.mediaSupport(selected.absolutePath) }.getOrNull()
-            if (media != null && !(media.vision && media.audio)) return@withContext false
+            if (!LocalModelAudioInput.hearsAudio(context, selected)) return@withContext false
+            if (LiteRtMediaSupportCache.mediaSupport(context, selected.absolutePath)?.vision == false) return@withContext false
             LocalChatSessionManager.ensureModelLoaded(
                 context = context,
                 model = selected,

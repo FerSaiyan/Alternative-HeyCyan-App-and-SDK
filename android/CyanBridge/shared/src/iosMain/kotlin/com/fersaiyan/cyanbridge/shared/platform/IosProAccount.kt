@@ -7,6 +7,7 @@ import com.fersaiyan.cyanbridge.shared.ai.RelayTicket
 import com.fersaiyan.cyanbridge.shared.billing.BillingProvider
 import com.fersaiyan.cyanbridge.shared.billing.ProAccount
 import com.fersaiyan.cyanbridge.shared.billing.ProAccountCredentials
+import com.fersaiyan.cyanbridge.shared.billing.ProCheckoutOffers
 import com.fersaiyan.cyanbridge.shared.billing.ProAccountEmail
 import com.fersaiyan.cyanbridge.shared.billing.ProAccountPlatform
 import com.fersaiyan.cyanbridge.shared.billing.ProAccountRelayClient
@@ -24,7 +25,6 @@ import com.fersaiyan.cyanbridge.shared.billing.ProModelCatalog
 import com.fersaiyan.cyanbridge.shared.billing.ProQuota
 import com.fersaiyan.cyanbridge.shared.billing.ProSettingsStore
 import com.fersaiyan.cyanbridge.shared.billing.ProSettingsToggles
-import com.fersaiyan.cyanbridge.shared.billing.ProTrialActivation
 import com.fersaiyan.cyanbridge.shared.billing.ProVerifyRequest
 import com.fersaiyan.cyanbridge.shared.billing.isActiveLocally
 import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
@@ -259,11 +259,6 @@ internal object IosProAccountPlatform : ProAccountPlatform {
         return blocking { client.createWebCheckout(plan, provider, returnUrl, changePlan) }
     }
 
-    override fun activateTrial(email: String): ProTrialActivation {
-        if (!IOS_WEB_CHECKOUT_ENABLED) return ProTrialActivation(ok = false, message = PURCHASES_OFF, expiresAtMs = 0L, plan = "none")
-        return blocking { client.activateTrial(email) }.getOrThrow()
-    }
-
     /** "Pro subscription not found" ▸ Send logs: a short report to the relay's /logs/submit. */
     override suspend fun sendRestoreFailureLogs(email: String): Result<String> = runCatching {
         val device = UIDevice.currentDevice
@@ -306,6 +301,9 @@ internal object IosProAccountPlatform : ProAccountPlatform {
     // ── Models, quota, beta ──
 
     override fun fetchQuota(model: String): Result<ProQuota> = blocking { client.fetchQuota(model) }
+
+    override fun fetchCheckoutOffers(): ProCheckoutOffers =
+        blocking { client.fetchCheckoutOffers() }.getOrDefault(ProCheckoutOffers())
 
     /** Also caches which models hear audio, for spoken glasses questions ([IosProSpokenModels]). */
     override fun fetchModelCatalog(): Result<ProModelCatalog> =

@@ -52,8 +52,6 @@ data class PromptAccountEmail(
     val onAccepted: (String) -> Unit,
 ) : ScreenEffect
 
-data object PlayClickSound : ScreenEffect
-
 /** Opens Pro settings: right away, or posted after the current frame when [deferred]. */
 data class OpenProSettings(val deferred: Boolean) : ScreenEffect
 data object ReportActivated : ScreenEffect
@@ -64,8 +62,8 @@ data class LaunchStorePurchase(val plan: String) : ScreenEffect
 data class ShowDonationIntro(val onOpen: () -> Unit, val onCancel: () -> Unit) : ScreenEffect
 
 /**
- * Pro checkout: plan choice, account email verification, free trial, store and website
- * checkout, restoring an existing subscription, donations and cancellation.
+ * Pro checkout: plan choice, account email verification, store and website checkout (with
+ * their free trials), restoring an existing subscription, donations and cancellation.
  */
 class ProSubscriptionViewModel(
     private val platform: ProAccountPlatform,
@@ -82,15 +80,20 @@ class ProSubscriptionViewModel(
     /** Status line; starts as the text the screen showed before any refresh. */
     private var statusText = "Not subscribed"
 
-    /** Plan picked on the screen (`free_trial`, `cheap`, `standard` or `max`); null until [onCreate]. */
+    /** Plan picked on the screen (`cheap`, `standard` or `max`); null until [onCreate]. */
     var checkedPlan: String? = null
         private set
+    /** The person (or the launch) chose [checkedPlan]; until then Cheap with its Play trial is preselected when listed. */
+    private var planChosen = false
     private var lastBillingError = ""
     private var changePlanRequested = false
     private var pendingEmailVerification = ""
     private var emailVerificationRefreshInFlight = false
     private var restoreExistingSubscriptionPending = false
     private var billingStarted = false
+    private var billingReady = false
+    private var checkoutOffers = ProCheckoutOffers()
+    private var checkoutOffersInFlight = false
     private var checkoutReturnInFlight = false
     private var onEmailCodeVerified: () -> Unit = {}
 
@@ -117,9 +120,12 @@ class ProSubscriptionViewModel(
         showCallbackMessage(launch.callbackMessage)
 
         if (checkedPlan == null) {
-            checkedPlan = "free_trial"
+            checkedPlan = DEFAULT_PLAN
             val requested = launch.initialPlan?.trim()?.lowercase()
-            if (requested in setOf("free_trial", "cheap", "max", "standard")) checkedPlan = requested
+            if (requested in PAID_PLANS) {
+                checkedPlan = requested
+                planChosen = true
+            }
         }
         changePlanRequested = launch.changePlan
         ui = ui.copy(googlePlayCheckoutAllowed = isGooglePlayCheckoutAllowed())
@@ -142,6 +148,8 @@ class ProSubscriptionViewModel(
     fun onResume() {
         updateStatusDisplay()
         refreshPurchaseStatusFromStore()
+        // Offers can change while away (a server-granted gift, a trial just used): what the screen shows is what is sold.
+        refreshCheckoutOffers()
         maybePromptPendingDonation()
         refreshPendingEmailVerification()
 
@@ -168,7 +176,9 @@ class ProSubscriptionViewModel(
 
     /** The plan the screen kept across recreation. */
     fun restoreCheckedPlan(plan: String) {
-        checkedPlan = plan
+        // A plan kept from an older version (the removed card-free trial) falls back to the default.
+        checkedPlan = plan.takeIf { it in PAID_PLANS } ?: DEFAULT_PLAN
+        planChosen = plan in PAID_PLANS
     }
 
     override fun onCleared() {
@@ -178,20 +188,10 @@ class ProSubscriptionViewModel(
     // ── Screen actions ──
 
     fun selectPlan(plan: String) {
-        checkedPlan = when (plan) {
-            "cheap", "standard", "max" -> plan
-            else -> "free_trial"
-        }
+        if (plan !in PAID_PLANS) return
+        checkedPlan = plan
+        planChosen = true
         refreshComposeState()
-    }
-
-    /** "Start free trial" (also the subscribe action for paid plans). */
-    fun subscribeToSelectedPlan() {
-        if (redirectToSettingsIfActive(showToast = true)) return
-        val plan = selectedPlan()
-        promptForSubscriptionEmail(plan) { email ->
-            if (plan == "free_trial") activateFreeTrial(email) else startStoreSubscriptionFlow(plan)
-        }
     }
 
     fun subscribeWithStore() {
@@ -201,11 +201,6 @@ class ProSubscriptionViewModel(
 
     fun subscribeOnWebsite(provider: BillingProvider) {
         val plan = selectedPlan()
-        if (plan == "free_trial") {
-            effects.send(PlayClickSound)
-            subscribeToSelectedPlan()
-            return
-        }
         val changePlan = changePlanRequested
         promptForSubscriptionEmail(plan) { launchWebCheckoutWithEmail(plan, provider, changePlan) }
     }
@@ -355,7 +350,7 @@ class ProSubscriptionViewModel(
 
     // ── Status ──
 
-    private fun selectedPlan(): String = checkedPlan ?: "standard"
+    private fun selectedPlan(): String = checkedPlan ?: DEFAULT_PLAN
 
     private fun showCallbackMessage(message: String?) {
         val msg = message.orEmpty().trim()
@@ -410,15 +405,10 @@ class ProSubscriptionViewModel(
     // ── Account email ──
 
     private fun promptForSubscriptionEmail(plan: String, onConfirmed: (String) -> Unit) {
-        val message = if (plan == "free_trial") {
-            Res.string.i18n_pro_email_hint_free_trial
-        } else {
-            Res.string.i18n_pro_email_hint_same_as_purchase
-        }
         localized {
             promptForAccountEmail(
                 title = getString(Res.string.i18n_pro_account_email),
-                message = getString(message),
+                message = getString(Res.string.i18n_pro_email_hint_same_as_purchase),
                 onConfirmed = onConfirmed,
             )
         }
@@ -528,62 +518,7 @@ class ProSubscriptionViewModel(
         }
     }
 
-    // ── Free trial and restore ──
-
-    private fun activateFreeTrial(emailHint: String = "") {
-        val finalEmail = platform.normalizeAccountEmail(emailHint.ifBlank { platform.accountEmail() })
-        if (!platform.isValidAccountEmail(finalEmail)) {
-            localized {
-                promptForAccountEmail(
-                    title = getString(Res.string.i18n_pro_account_email),
-                    message = getString(Res.string.i18n_pro_email_hint_free_trial),
-                ) { confirmedEmail -> activateFreeTrial(confirmedEmail) }
-            }
-            return
-        }
-
-        platform.setAccountEmail(finalEmail)
-        if (!platform.isAccountEmailVerified(finalEmail)) {
-            confirmAccountEmail(finalEmail) { activateFreeTrial(finalEmail) }
-            return
-        }
-        if (!platform.relayConfigured()) {
-            toast(Res.string.i18n_pro_server_not_configured)
-            return
-        }
-        toast(Res.string.i18n_pro_activating_free_trial)
-
-        viewModelScope.launch {
-            val result = withContext(io) { runCatching { platform.activateTrial(finalEmail) } }
-            result.onSuccess { trial ->
-                if (trial.ok && trial.expiresAtMs > platformCurrentTimeMillis()) {
-                    entitlement.plan = trial.plan
-                    entitlement.isSubscribed = true
-                    entitlement.expiresAt = trial.expiresAtMs
-                    entitlement.purchaseToken = "free_trial_${platformCurrentTimeMillis()}"
-                    entitlement.provider = "server_verified"
-                    entitlement.lastVerifiedAt = platformCurrentTimeMillis()
-                    val routeNote = platform.applyActivationRouting()
-                    val displayPlan = when (trial.plan) {
-                        "free_trial" -> getString(Res.string.i18n_pro_plan_free_trial_30_days)
-                        "cheap" -> "Cheap"
-                        "standard" -> "Standard"
-                        "max" -> "Max"
-                        else -> trial.plan
-                    }
-                    val note = if (routeNote.isBlank()) "" else " · $routeNote"
-                    toast("✓ ${trial.message} — $displayPlan$note", long = true)
-                    updateStatusDisplay()
-                    effects.send(ReportActivated)
-                    openSettingsAfterSubscribe()
-                } else {
-                    toast(trial.message, long = true)
-                }
-            }.onFailure { error ->
-                toast(getString(Res.string.i18n_pro_free_trial_failed, error.message.toString()), long = true)
-            }
-        }
-    }
+    // ── Restore ──
 
     private fun verifyRestoredProAccount(email: String) {
         toast("Checking for an active Pro subscription...")
@@ -671,6 +606,7 @@ class ProSubscriptionViewModel(
         store.start(object : ProStoreBilling.Listener {
             override fun onReady() {
                 viewModelScope.launch {
+                    billingReady = true
                     refreshPurchaseStatusFromStore()
                     refreshStoreOffers()
                 }
@@ -690,9 +626,36 @@ class ProSubscriptionViewModel(
     }
 
     private fun refreshStoreOffers() {
-        billing?.queryOffers { prices, purchasable ->
-            viewModelScope.launch { ui = ui.copy(playPriceLabels = prices, playCheckoutAvailablePlans = purchasable) }
+        billing?.queryOffers(checkoutOffers.play) { prices, purchasable, trials ->
+            viewModelScope.launch {
+                ui = ui.copy(playPriceLabels = prices, playCheckoutAvailablePlans = purchasable, playTrials = trials)
+                preselectPlayTrial()
+            }
         }
+    }
+
+    /** The server's trials for this account; Play offers are queried again with them. */
+    private fun refreshCheckoutOffers() {
+        if (checkoutOffersInFlight) return
+        checkoutOffersInFlight = true
+        viewModelScope.launch {
+            val offers = withContext(io) { runCatching { platform.fetchCheckoutOffers() }.getOrDefault(ProCheckoutOffers()) }
+            checkoutOffersInFlight = false
+            checkoutOffers = offers
+            val now = platformCurrentTimeMillis()
+            ui = ui.copy(webTrials = offers.web.filter { it.isLive(now) }.groupBy { it.plan }.mapValues { it.value.first() })
+            if (billingReady) refreshStoreOffers()
+        }
+    }
+
+    /**
+     * Until a plan is chosen, Cheap is preselected when Google Play sells it with its trial; otherwise the
+     * default plan stays (builds without Play reach the trials through the web checkouts).
+     */
+    private fun preselectPlayTrial() {
+        if (planChosen || ui.playTrialFor("cheap") == null) return
+        checkedPlan = "cheap"
+        ui = ui.copy(selectedPlan = selectedPlan())
     }
 
     private fun refreshPurchaseStatusFromStore() {
@@ -854,5 +817,8 @@ class ProSubscriptionViewModel(
 
     private companion object {
         const val DAY_MS = 24L * 60L * 60L * 1000L
+        /** The preselected plan when no store trial applies (the default before trials). */
+        const val DEFAULT_PLAN = "standard"
+        private val PAID_PLANS = setOf("cheap", "standard", "max")
     }
 }

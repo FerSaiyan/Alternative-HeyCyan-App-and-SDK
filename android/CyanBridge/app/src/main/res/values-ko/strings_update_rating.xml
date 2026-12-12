@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Update popup: the release highlights the website sends (ui/VersionUpdateChecker). -->
+    <string name="update_whats_new">%1$s의 새로운 기능</string>
+    <!-- Rate popup before "Get it on Google Play" (ui/RatePrompt); no incentive (Google Play policy). -->
+    <string name="rate_prompt_title">CyanBridge가 마음에 드세요?</string>
+    <string name="rate_prompt_body">매달 새로운 안경이 나오는 것 같아요. 앱이 마음에 드신다면 Google Play에서 평가해 주시면 정말 기쁠 거예요.</string>
+    <string name="rate_prompt_rate">Google Play에서 평가하기</string>
+    <string name="rate_prompt_later">나중에 알림</string>
+</resources>

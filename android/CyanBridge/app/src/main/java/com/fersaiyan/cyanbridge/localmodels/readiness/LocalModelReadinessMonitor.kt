@@ -10,6 +10,7 @@ import com.fersaiyan.cyanbridge.BuildConfig
 import com.fersaiyan.cyanbridge.localmodels.device.ModelLoadStorage
 import com.fersaiyan.cyanbridge.localmodels.engine.GpuWeightCache
 import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtCacheFiles
+import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtMediaSupportCache
 import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtNpuSupport
 import com.fersaiyan.cyanbridge.localmodels.engine.LocalVision
 import com.fersaiyan.cyanbridge.localmodels.remote.RemoteOpenAiPrefs
@@ -75,6 +76,11 @@ object LocalModelReadinessMonitor {
      * and questions don't wait for it: the model was prepared before.
      */
     fun onAppOpened(context: Context) {
+        // Question routing on the main thread reads media support from this cache only (filled on IO).
+        runCatching { LocalModelStorageRepository.listInstalled(context).forEach { LiteRtMediaSupportCache.prefetch(context, it) } }
+        // A preparation that died with the last process counts before deciding whether to prepare again.
+        runCatching { LocalModelStorageRepository.listInstalled(context).forEach { PreparationDeathGuard.checkAfterRestart(context, it) } }
+            .onFailure { Log.w(TAG, "Interrupted-preparation check failed", it) }
         runCatching { resumeOrPrepare(context) }.onFailure { Log.w(TAG, "Start-up model check failed", it) }
     }
 

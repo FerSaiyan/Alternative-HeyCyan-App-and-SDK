@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pro paywall: Google Play free-trial offers (shared ui/pro/ProTrialCopy, owner 2026-12-11). The trial
+         length and the price after it come from Play. The website emails the reminder 2 days before a Play
+         trial ends. pro_trial_gift shows only while the server grants the seasonal offer. -->
+    <plurals name="pro_trial_months">
+        <item quantity="one">%1$d mese</item>
+        <item quantity="other">%1$d mesi</item>
+    </plurals>
+    <plurals name="pro_trial_weeks">
+        <item quantity="one">%1$d settimana</item>
+        <item quantity="other">%1$d settimane</item>
+    </plurals>
+    <plurals name="pro_trial_days">
+        <item quantity="one">%1$d giorno</item>
+        <item quantity="other">%1$d giorni</item>
+    </plurals>
+    <string name="pro_trial_price_per_month">%1$s/mese</string>
+    <string name="pro_trial_price_per_year">%1$s/anno</string>
+    <string name="pro_trial_price_per_week">%1$s/settimana</string>
+    <string name="pro_trial_then_price">%1$s gratis, poi %2$s</string>
+    <string name="pro_trial_gift">Regalo di Natale: %1$s di Pro %2$s gratis</string>
+    <plurals name="pro_trial_start_months">
+        <item quantity="one">Inizia il mese gratis</item>
+        <item quantity="other">Inizia %1$d mesi gratis</item>
+    </plurals>
+    <string name="pro_trial_reminder">Ti scriveremo un'email 2 giorni prima della fine della prova. Disdici quando vuoi su Google Play.</string>
+    <string name="pro_trial_free">%1$s gratis</string>
+    <plurals name="pro_trial_start_months_with">
+        <item quantity="one">Inizia il mese gratis con %2$s</item>
+        <item quantity="other">Inizia %1$d mesi gratis con %2$s</item>
+    </plurals>
+    <!-- When a website checkout (Asaas, Paddle) applies the trial; pro_trial_reminder is the Google Play-only one. -->
+    <string name="pro_trial_reminder_any">Ti scriveremo un'email 2 giorni prima della fine della prova. Disdici quando vuoi.</string>
+</resources>

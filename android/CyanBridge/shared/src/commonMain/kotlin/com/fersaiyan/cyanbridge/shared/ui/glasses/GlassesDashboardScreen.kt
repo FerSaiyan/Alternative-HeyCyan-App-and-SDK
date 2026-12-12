@@ -107,6 +107,7 @@ import com.fersaiyan.cyanbridge.shared.glasses.GlassesAssistantMode
 import com.fersaiyan.cyanbridge.shared.glasses.AiWakeWordRoute
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardAction
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardUiState
+import com.fersaiyan.cyanbridge.shared.localmodels.ModelSetupStripUiState
 import com.fersaiyan.cyanbridge.shared.glasses.FirmwarePatchRequestUiState
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginShortcutAction
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginShortcutUiState
@@ -142,6 +143,10 @@ fun GlassesDashboardScreen(
     state: GlassesDashboardUiState,
     onAction: (GlassesDashboardAction) -> Unit,
     liveVideoSlot: @Composable () -> Unit = {},
+    /** The local model's download / optimization strip (ModelSetupProgressHub); null hides it. */
+    modelSetup: ModelSetupStripUiState? = null,
+    onModelSetupRetry: () -> Unit = {},
+    onModelSetupDismiss: () -> Unit = {},
 ) {
     var showWifiAdbConfirmation by remember { mutableStateOf(false) }
     var wifiAdbRiskAcknowledged by remember { mutableStateOf(false) }
@@ -280,6 +285,11 @@ fun GlassesDashboardScreen(
                 }
             }
             item { StatusCard(state) }
+            modelSetup?.let { setup ->
+                item(key = "model_setup") {
+                    ModelSetupCard(state = setup, onRetry = onModelSetupRetry, onDismiss = onModelSetupDismiss)
+                }
+            }
             if (state.transfer.isVisible) {
                 item {
                     TransferCard(
@@ -1736,7 +1746,7 @@ private fun AdvancedControls(
                         .heightIn(min = 48.dp),
                     shapes = ButtonDefaults.shapes(),
                 ) { Text(stringResource(Res.string.dashboard_dump_ota)) }
-                if (developerToolsExpanded) TextButton(
+                if (developerToolsExpanded && state.showPullOtaTest) TextButton(
                     onClick = { onAction(GlassesDashboardAction.TestPullOta) },
                     modifier = Modifier
                         .fillMaxWidth()

@@ -18,7 +18,7 @@ enum class WeakPhoneChoice(val key: String) {
 
 /**
  * Where [WeakPhoneChoice] was last set (pref question_routing/weak_phone_choice_source); unset = before 2026-12-08's
- * deferral or never chosen. Cloud chosen from either source defers the local model's load ([FreeCloudLoadDeferral]);
+ * deferral or never chosen. Cloud chosen from any source defers the local model's load ([FreeCloudLoadDeferral]);
  * unset does not.
  */
 enum class WeakPhoneChoiceSource(val key: String) {
@@ -27,6 +27,13 @@ enum class WeakPhoneChoiceSource(val key: String) {
 
     /** Settings > Local models' "Use free cloud questions" switch. */
     SETTINGS("settings"),
+
+    /**
+     * The speed warning before a setup download ([SpeedWarning], owner 2026-12-11): the same two answers as [POPUP],
+     * given before the model is on the phone; treated exactly like [POPUP] (stored apart only to tell them apart in
+     * diagnostics).
+     */
+    ONBOARDING("onboarding"),
     ;
 
     companion object {
@@ -61,7 +68,7 @@ object FreeCloudLoadDeferral {
 
     /** The local model's question-only loads wait (see the object's description). */
     fun defers(i: Inputs): Boolean =
-        (i.source == WeakPhoneChoiceSource.POPUP || i.source == WeakPhoneChoiceSource.SETTINGS) &&
+        i.source != null &&
             i.choice == WeakPhoneChoice.CLOUD &&
             !i.limitReachedToday &&
             !i.proActive && !i.remoteOpenAiActive && !i.taskerProvider &&
@@ -110,4 +117,20 @@ object WeakPhone {
 
     /** {ram}: the RAM tier in whole gigabytes (RamTier, e.g. 4). */
     fun ramGb(ramTierGb: Double): Int = ramTierGb.roundToInt().coerceAtLeast(1)
+}
+
+/**
+ * Setup's speed warning (owner 2026-12-11): before the chosen model downloads, a phone expected ([ModelExpectation],
+ * from this phone's speed check or the phone-speed table) to take over [THRESHOLD_MS] for a voice or a photo answer
+ * is offered free cloud AI first or the on-phone AI only, instead of "What to expect". Not asked once the weak-phone
+ * question was answered anywhere (the screen, Settings, an earlier setup).
+ */
+object SpeedWarning {
+    const val THRESHOLD_MS = 10_000L
+
+    fun shouldWarn(expectation: ModelExpectation?, choice: WeakPhoneChoice?): Boolean {
+        if (expectation == null || choice != null) return false
+        val voiceMs = expectation.voiceMs ?: return false
+        return voiceMs > THRESHOLD_MS || (expectation.photoMs ?: 0L) > THRESHOLD_MS
+    }
 }

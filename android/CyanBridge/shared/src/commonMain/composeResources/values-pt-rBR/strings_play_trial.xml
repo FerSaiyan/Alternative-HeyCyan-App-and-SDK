@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pro paywall: Google Play free-trial offers (shared ui/pro/ProTrialCopy, owner 2026-12-11). The trial
+         length and the price after it come from Play. The website emails the reminder 2 days before a Play
+         trial ends. pro_trial_gift shows only while the server grants the seasonal offer. -->
+    <plurals name="pro_trial_months">
+        <item quantity="one">%1$d mês</item>
+        <item quantity="other">%1$d meses</item>
+    </plurals>
+    <plurals name="pro_trial_weeks">
+        <item quantity="one">%1$d semana</item>
+        <item quantity="other">%1$d semanas</item>
+    </plurals>
+    <plurals name="pro_trial_days">
+        <item quantity="one">%1$d dia</item>
+        <item quantity="other">%1$d dias</item>
+    </plurals>
+    <string name="pro_trial_price_per_month">%1$s/mês</string>
+    <string name="pro_trial_price_per_year">%1$s/ano</string>
+    <string name="pro_trial_price_per_week">%1$s/semana</string>
+    <string name="pro_trial_then_price">%1$s grátis, depois %2$s</string>
+    <string name="pro_trial_gift">Presente de Natal: %1$s de Pro %2$s grátis</string>
+    <plurals name="pro_trial_start_months">
+        <item quantity="one">Começar o mês grátis</item>
+        <item quantity="other">Começar %1$d meses grátis</item>
+    </plurals>
+    <string name="pro_trial_reminder">Vamos te avisar por e-mail 2 dias antes do fim do teste. Cancele quando quiser no Google Play.</string>
+    <string name="pro_trial_free">%1$s grátis</string>
+    <plurals name="pro_trial_start_months_with">
+        <item quantity="one">Começar o mês grátis com %2$s</item>
+        <item quantity="other">Começar %1$d meses grátis com %2$s</item>
+    </plurals>
+    <!-- When a website checkout (Asaas, Paddle) applies the trial; pro_trial_reminder is the Google Play-only one. -->
+    <string name="pro_trial_reminder_any">Vamos te avisar por e-mail 2 dias antes do fim do teste. Cancele quando quiser.</string>
+</resources>

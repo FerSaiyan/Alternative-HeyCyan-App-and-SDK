@@ -110,6 +110,27 @@ object AgentPrefs {
          */
         val speedProbe = optionalStringFamily("speed_probe_*")
 
+        /**
+         * Media encoders in each LiteRT package (`*` is its path): "<size>|<mtime>|<audio>|<vision>", written off the
+         * main thread (localmodels/engine/LiteRtMediaSupportCache) so main-thread routing never opens the bundle.
+         */
+        val mediaSupport = optionalStringFamily("media_support_*")
+
+        /**
+         * A preparation is compiling each model (localmodels/readiness/PreparationDeathGuard): "<pid>|<backend>|<fingerprint>",
+         * written before the load and removed when it ends. Still set in a later process = that process died during it.
+         */
+        val preparing = optionalStringFamily("preparing_*")
+
+        /** Abnormal process deaths (ANR, crash, low memory...) during the preparation: "<count>|<fingerprint>". */
+        val preparationDeaths = optionalStringFamily("preparation_deaths_*")
+
+        /**
+         * The model was moved to the CPU after the GPU preparation died twice on this phone: "<previous backend>|<explicit>",
+         * restored by "Try GPU again" in its settings. Unset: no such move.
+         */
+        val cpuFallback = optionalStringFamily("cpu_fallback_*")
+
         /** GPU prompt-state persistence on this phone: "<decision key>|true" when restoring beat prefilling (PromptStateFiles). */
         val gpuStateRestore = optionalString("gpu_state_restore")
     }

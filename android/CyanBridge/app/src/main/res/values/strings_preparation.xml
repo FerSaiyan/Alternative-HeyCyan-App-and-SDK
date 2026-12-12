@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Local model settings: the model moved to the CPU after its GPU preparation died twice
+         (localmodels/readiness/PreparationDeathGuard). -->
+    <string name="local_model_gpu_moved_to_cpu">GPU optimization didn\'t finish on this phone, so this model runs on the CPU.</string>
+    <string name="local_model_try_gpu_again">Try GPU again</string>
+</resources>

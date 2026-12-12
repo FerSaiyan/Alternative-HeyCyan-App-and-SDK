@@ -18,6 +18,9 @@ object SharedChatHooks {
     var stopAudioRecording: (suspend () -> ByteArray?)? = null
     var audioMimeType: String = "audio/mp4"
 
+    /** A cloud title for a new chat; a failure (signed out, no plan, offline) titles it with its question. */
+    var cloudTitle: (suspend (prompt: String) -> Result<String>)? = null
+
     var copyText: ((String) -> Unit)? = null
     var shareText: ((String) -> Unit)? = null
 

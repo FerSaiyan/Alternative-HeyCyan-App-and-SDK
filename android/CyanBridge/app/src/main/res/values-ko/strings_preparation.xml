@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_model_gpu_moved_to_cpu">이 휴대폰에서 GPU 최적화가 완료되지 않아 이 모델은 CPU에서 실행돼요.</string>
+    <string name="local_model_try_gpu_again">GPU 다시 시도</string>
+</resources>

@@ -5,6 +5,10 @@ import com.fersaiyan.cyanbridge.localmodels.residency.ResidencyEvent
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelReadiness
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelReadinessInputs
 import com.fersaiyan.cyanbridge.shared.localmodels.ModelServicePhase
+import com.fersaiyan.cyanbridge.shared.localmodels.ModelSetupOutcome
+import com.fersaiyan.cyanbridge.shared.localmodels.ModelSetupPhase
+import com.fersaiyan.cyanbridge.shared.localmodels.ModelSetupProgressHub
+import com.fersaiyan.cyanbridge.shared.localmodels.ModelSetupSample
 import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
 
 /**
@@ -39,20 +43,46 @@ internal object IosLocalModelReadiness {
     fun downloadStarted(modelId: String) {
         phase = ModelServicePhase.Downloading(modelId, percent = null)
         lastFailure = null
+        strip(ModelSetupPhase.DOWNLOADING, modelId)
     }
 
-    fun progress(modelId: String, percent: Int?) {
+    fun progress(modelId: String, percent: Int?, received: Long? = null, expected: Long? = null) {
         if (phase is ModelServicePhase.Downloading) phase = ModelServicePhase.Downloading(modelId, percent)
+        strip(ModelSetupPhase.DOWNLOADING, modelId, received, expected?.takeIf { it > 0 })
     }
 
     fun verifying(modelId: String) {
         phase = ModelServicePhase.Verifying(modelId)
+        strip(ModelSetupPhase.VERIFYING, modelId)
+    }
+
+    /** The glasses dashboard's model strip (shared ModelSetupProgressHub, as on Android). iOS has no preparation step. */
+    private fun strip(
+        stripPhase: ModelSetupPhase?,
+        modelId: String,
+        received: Long? = null,
+        expected: Long? = null,
+        outcome: ModelSetupOutcome? = null,
+        retryable: Boolean = true,
+    ) {
+        ModelSetupProgressHub.publish(
+            ModelSetupSample(
+                phase = stripPhase,
+                modelId = modelId,
+                modelName = LocalModelCatalogRepository.findById(modelId)?.displayName ?: modelId,
+                downloadedBytes = received,
+                totalBytes = expected,
+                outcome = outcome,
+                retryable = retryable,
+            ),
+        )
     }
 
     /** iOS stopped the download (app closed from the app switcher): no failure to show, it restarts when the app opens. */
     fun downloadInterrupted(modelId: String) {
         phase = ModelServicePhase.Idle
         lastFailure = null
+        strip(null, modelId, outcome = ModelSetupOutcome.CANCELLED)
         PlatformLogger.i(TAG, "Download of $modelId interrupted -> ${current()}")
     }
 
@@ -60,6 +90,7 @@ internal object IosLocalModelReadiness {
     fun downloadFinished(modelId: String, failure: String?, retryable: Boolean = true) {
         phase = ModelServicePhase.Idle
         lastFailure = failure?.let { LocalModelReadiness.Failed(it, retryable) }
+        strip(null, modelId, outcome = if (failure == null) ModelSetupOutcome.SUCCESS else ModelSetupOutcome.FAILED, retryable = retryable)
         PlatformLogger.i(TAG, "Download of $modelId ${if (failure == null) "installed" else "failed: $failure"} -> ${current()}")
         if (failure == null) modelInstalled()
     }

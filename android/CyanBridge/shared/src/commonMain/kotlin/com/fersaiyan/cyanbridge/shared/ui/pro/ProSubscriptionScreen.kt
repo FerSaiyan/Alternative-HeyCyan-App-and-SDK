@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Redeem
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -60,11 +61,14 @@ import org.jetbrains.compose.resources.stringResource
 @OptIn(ExperimentalResourceApi::class)
 @Composable
 private fun planLabels(state: ProSubscriptionUiState) = buildList {
-    add("free_trial" to stringResource(Res.string.pro_free_trial))
     addAll(
         BillingCatalog.plans.map { plan ->
             val price = state.playPriceLabels[plan.id]
-            val label = price?.let { stringResource(Res.string.pro_google_play_price, it) }
+            val trial = state.playTrialFor(plan.id)
+            val webTrial = state.anyWebTrialFor(plan.id)
+            val label = trial?.let { trialHeadline(it) }
+                ?: webTrial?.let { trialFreeLabel(it.freeMonths) }
+                ?: price?.let { stringResource(Res.string.pro_google_play_price, it) }
                 ?: if (plan.id in state.playCheckoutAvailablePlans) {
                     stringResource(Res.string.pro_google_play_checkout_price)
                 } else {
@@ -82,7 +86,6 @@ fun ProSubscriptionScreen(
     restoreNotFoundEmail: String?,
     restoreLogsSending: Boolean,
     onPlanSelected: (String) -> Unit,
-    onStartFreeTrial: () -> Unit,
     onSubscribeWithGooglePlay: () -> Unit,
     onSubscribeOnWebsite: (BillingProvider) -> Unit,
     onCheckoutUnavailable: () -> Unit,
@@ -92,7 +95,7 @@ fun ProSubscriptionScreen(
     onDonate: () -> Unit,
     onCancelSubscription: () -> Unit,
     onBack: () -> Unit,
-    /** False hides plan choice, free trial and checkout (a host that may not sell, e.g. iOS with web checkout off). */
+    /** False hides plan choice and checkout (a host that may not sell, e.g. iOS with web checkout off). */
     showPurchaseOptions: Boolean = true,
     /** False drops Google Play from the checkout choices (hosts without store billing). */
     showStoreCheckout: Boolean = true,
@@ -131,6 +134,17 @@ fun ProSubscriptionScreen(
                                 onClick = { onPlanSelected(id) },
                                 label = { Text(label) },
                                 modifier = Modifier.fillMaxWidth(),
+                            )
+                            state.giftMonthsFor(id)?.let { months ->
+                                TrialGiftLine(trialGiftLine(months, BillingCatalog.plan(id).name), onClick = { onPlanSelected(id) })
+                            }
+                        }
+                        trialReminder(state, state.selectedPlan, showStoreCheckout)?.let { reminder ->
+                            Text(
+                                reminder,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("pro_trial_reminder"),
                             )
                         }
                     }
@@ -231,9 +245,7 @@ fun ProSubscriptionScreen(
                     if (showPurchaseOptions) Spacer(Modifier.width(8.dp))
                     if (showPurchaseOptions) Button(
                         onClick = {
-                            if (state.selectedPlan == "free_trial") {
-                                onStartFreeTrial()
-                            } else if (
+                            if (
                                 state.webCheckoutAvailable ||
                                     (
                                         state.selectedPlan in state.playCheckoutAvailablePlans &&
@@ -247,10 +259,13 @@ fun ProSubscriptionScreen(
                         },
                         shapes = ButtonDefaults.shapes(),
                     ) {
+                         // A trial label only when every checkout offered for the plan starts with the same trial.
+                         val sharedMonths = state.sharedTrialMonths(state.selectedPlan, showStoreCheckout)
                          Text(
-                             stringResource(
-                                 if (state.selectedPlan == "free_trial") Res.string.pro_start_free_trial else Res.string.pro_choose_checkout,
-                             ),
+                             when {
+                                 sharedMonths != null -> trialStartMonthsLabel(sharedMonths)
+                                 else -> stringResource(Res.string.pro_choose_checkout)
+                             },
                          )
                     }
                 }
@@ -334,6 +349,7 @@ private fun CheckoutChoiceDialog(
 ) {
     val plan = BillingCatalog.plan(state.selectedPlan)
     val playPrice = state.playPriceLabels[plan.id]
+    val playTrial = state.playTrialFor(plan.id)
     val playAvailable = plan.id in state.playCheckoutAvailablePlans && state.googlePlayCheckoutAllowed
     var selectedWebProvider by remember(plan.id) {
         mutableStateOf(BillingProvider.ASAAS.wireName)
@@ -361,6 +377,7 @@ private fun CheckoutChoiceDialog(
                      stringResource(Res.string.pro_monthly_renewal, plan.name),
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                state.giftMonthsFor(plan.id)?.let { months -> TrialGiftLine(trialGiftLine(months, plan.name)) }
                 if (state.webCheckoutAvailable) {
                      Text(stringResource(Res.string.pro_web_checkout), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     ProviderChoice(
@@ -385,13 +402,18 @@ private fun CheckoutChoiceDialog(
                         modifier = Modifier.fillMaxWidth(),
                         shapes = ButtonDefaults.shapes(),
                     ) {
-                         Text(stringResource(Res.string.pro_continue_provider, providerName(webProvider)))
+                         Text(
+                             state.webTrialFor(plan.id, webProvider)?.let { trialStartWithLabel(it.freeMonths, providerName(webProvider)) }
+                                 ?: stringResource(Res.string.pro_continue_provider, providerName(webProvider)),
+                         )
                     }
                 }
                 if (showStoreCheckout && (playAvailable || state.webCheckoutAvailable)) {
                      Text(stringResource(Res.string.pro_google_play), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 }
-                if (showStoreCheckout) Text(
+                if (showStoreCheckout && playTrial != null && playAvailable) {
+                    Text(trialHeadline(playTrial), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                } else if (showStoreCheckout) Text(
                     if (playPrice != null) {
                          stringResource(Res.string.pro_google_play_price_detail, playPrice)
                     } else if (!state.googlePlayCheckoutAllowed) {
@@ -410,11 +432,15 @@ private fun CheckoutChoiceDialog(
                 ) {
                     Text(
                         when {
+                             playAvailable && playTrial != null -> trialStartLabel(playTrial)
                              playAvailable -> stringResource(Res.string.pro_use_google_play)
                              !state.googlePlayCheckoutAllowed -> stringResource(Res.string.pro_use_web_checkout)
                              else -> stringResource(Res.string.pro_google_play_unavailable)
                         },
                     )
+                }
+                trialReminder(state, plan.id, showStoreCheckout)?.let { reminder ->
+                    Text(reminder, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
@@ -490,6 +516,38 @@ private fun formatUsd(amount: Double): String {
     val whole = cents / 100
     val fraction = (cents % 100).toString().padStart(2, '0')
     return "\$$whole.$fraction"
+}
+
+/** The trial reminder for [plan]: provider-neutral when a web trial applies, the Google Play one when only Play's does. */
+@OptIn(ExperimentalResourceApi::class)
+@Composable
+private fun trialReminder(state: ProSubscriptionUiState, plan: String, showStoreCheckout: Boolean = true): String? = when {
+    state.anyWebTrialFor(plan) != null -> stringResource(Res.string.pro_trial_reminder_any)
+    showStoreCheckout && state.playTrialFor(plan) != null -> stringResource(Res.string.pro_trial_reminder)
+    else -> null
+}
+
+/** The highlighted line for a server-granted gift offer, e.g. "Christmas gift: 2 months of Pro Standard free". */
+@Composable
+private fun TrialGiftLine(text: String, onClick: (() -> Unit)? = null) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("pro_trial_gift")
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(Icons.Outlined.Redeem, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        }
+    }
 }
 
 @Composable

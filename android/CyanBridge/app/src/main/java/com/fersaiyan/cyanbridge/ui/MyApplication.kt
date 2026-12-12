@@ -66,6 +66,10 @@ class MyApplication : Application(){
         // Which curated LiteRT-LM packages this build can run (Qwen3.5 needs 0.20.0+).
         com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogRepository.liteRtLmVersion = com.fersaiyan.cyanbridge.BuildConfig.LITERT_LM_VERSION
         if (isLocalModelBenchmarkWorkerProcess()) return
+        // The encrypted preference files open once per process (Keystore + Tink); open them here, off the main thread.
+        appScope.launch {
+            com.fersaiyan.cyanbridge.shared.prefs.SecurePreferences.warm(this@MyApplication, com.fersaiyan.cyanbridge.shared.prefs.AllPrefs.files)
+        }
         // Support reports: keep a crash's stack and recent events (chains to the existing handler).
         com.fersaiyan.cyanbridge.diagnostics.CrashRecorder.install(this)
         com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.info(
@@ -82,6 +86,8 @@ class MyApplication : Application(){
         com.fersaiyan.cyanbridge.localmodels.session.LocalChatSessionManager.modelUnloadedListener = {
             com.fersaiyan.cyanbridge.localmodels.readiness.LocalModelReadinessMonitor.onModelUnloaded(this)
         }
+        // The glasses dashboard's model download / optimization strip follows the download service.
+        com.fersaiyan.cyanbridge.localmodels.download.ModelSetupProgressFeed.install(this, appScope)
         initBle()
 
         // Keep the BLE control channel connected while the app process is alive.
@@ -245,7 +251,10 @@ class MyApplication : Application(){
         BleOperateManager.getInstance(this)
         BleOperateManager.getInstance().setApplication(this)
         BleOperateManager.getInstance().init()
-        val deviceFilter: IntentFilter = BleAction.getDeviceIntentFilter()
+        // Only the actions BluetoothReceiver handles: the vendor filter (BleAction.getDeviceIntentFilter) also adds
+        // SCREEN_ON/OFF, USER_PRESENT, TIME_TICK and others it ignores, each a main-thread dispatch (2.6.0 ANR on
+        // SCREEN_OFF while the main thread was starved).
+        val deviceFilter: IntentFilter = getDeviceIntentFilter()
         val deviceReceiver = BluetoothReceiver()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             registerReceiver(deviceReceiver, deviceFilter, RECEIVER_EXPORTED)
@@ -255,12 +264,13 @@ class MyApplication : Application(){
 
     }
 
-    fun getDeviceIntentFilter(): IntentFilter? {
+    private fun getDeviceIntentFilter(): IntentFilter {
         val intentFilter = IntentFilter()
         intentFilter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
         intentFilter.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
         intentFilter.addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
         intentFilter.addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+        intentFilter.addAction(BluetoothDevice.ACTION_FOUND)
         return intentFilter
     }
 

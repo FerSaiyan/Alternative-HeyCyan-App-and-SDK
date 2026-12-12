@@ -201,7 +201,6 @@
     <string name="pro_subscription_title">Pro 订阅</string>
     <string name="pro_intro">使用本地模型即可免费使用完整的 CyanBridge。Pro 为可选：云端 AI、自定义眼镜提示音和唤醒词。</string>
     <string name="pro_choose_plan">选择方案</string>
-    <string name="pro_free_trial">免费试用 - 30 天</string>
     <string name="pro_google_play_price">Google Play：%1$s</string>
     <string name="pro_google_play_checkout_price">Google Play 价格会在结账时显示</string>
     <string name="pro_choose_checkout_compare">选择结账方式以比较选项</string>

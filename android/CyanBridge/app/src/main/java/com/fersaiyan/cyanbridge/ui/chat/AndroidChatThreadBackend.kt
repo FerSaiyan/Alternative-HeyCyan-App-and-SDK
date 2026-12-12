@@ -9,8 +9,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.fersaiyan.cyanbridge.agent.LocalAgentPrefs
 import com.fersaiyan.cyanbridge.agent.ProSubscriptionAiPrefs
+import com.fersaiyan.cyanbridge.agent.ProSubscriptionPrefs
 import com.fersaiyan.cyanbridge.agent.ProSubscriptionRelayClient
+import com.fersaiyan.cyanbridge.agent.ProSubscriptionServerPrefs
 import com.fersaiyan.cyanbridge.ai.router.AiAssistantRouter
+import com.fersaiyan.cyanbridge.ai.router.CliRelayClient
 import com.fersaiyan.cyanbridge.chat.ChatStore
 import com.fersaiyan.cyanbridge.localagent.context.LocalAgentContextBuilder
 import com.fersaiyan.cyanbridge.localagent.dailyfacts.DailyFactsReviewChat
@@ -22,12 +25,15 @@ import com.fersaiyan.cyanbridge.localmodels.settings.LocalGenerationSettings
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalModelSettingsRepository
 import com.fersaiyan.cyanbridge.localmodels.storage.InstalledLocalModel
 import com.fersaiyan.cyanbridge.localmodels.storage.LocalModelStorageRepository
+import com.fersaiyan.cyanbridge.network.InternetRoute
 import com.fersaiyan.cyanbridge.plugins.PluginVoiceCommands
 import com.fersaiyan.cyanbridge.shared.chat.ChatMessage
+import com.fersaiyan.cyanbridge.shared.chat.ChatProviderKind
 import com.fersaiyan.cyanbridge.shared.chat.ChatRole
 import com.fersaiyan.cyanbridge.shared.plugins.PluginVoiceRoutes
 import com.fersaiyan.cyanbridge.shared.ui.chat.ChatReplyRequest
 import com.fersaiyan.cyanbridge.shared.ui.chat.ChatReplyStream
+import com.fersaiyan.cyanbridge.shared.settings.AgentProviderType
 import com.fersaiyan.cyanbridge.shared.ui.chat.ChatThreadBackend
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -142,14 +148,25 @@ internal class AndroidChatThreadBackend(private val context: Context) : ChatThre
         if (Looper.myLooper() == Looper.getMainLooper()) block() else mainHandler.post(block)
     }
 
-    override suspend fun textReply(prompt: String): String =
-        withContext(Dispatchers.IO) { AiAssistantRouter.textReply(context, prompt) }
+    /**
+     * Cloud titles only for a cloud chat of a signed-in, active Pro plan while online: never a free daily cloud
+     * question, and a relay failure stays a failure (no localized error text, no free-cloud offer).
+     */
+    override suspend fun cloudTitle(prompt: String): Result<String> = withContext(Dispatchers.IO) {
+        val ready = modelInfo().kind == ChatProviderKind.RELAY &&
+            ProSubscriptionPrefs.isActiveLocally(context) &&
+            ProSubscriptionServerPrefs.getApiToken(context).isNotBlank() &&
+            InternetRoute.network(context) != null
+        if (!ready) return@withContext Result.failure(IllegalStateException("Cloud titles need a signed-in Pro plan online"))
+        val pro = LocalAgentPrefs.getProviderType(context) == AgentProviderType.PRO_SUBSCRIPTION
+        CliRelayClient.voiceQuery(context, prompt, modelOverride = if (pro) ProSubscriptionAiPrefs.getTasksModel(context) else null)
+    }
 
     override suspend fun cancelGeneration() = AiAssistantRouter.cancelCurrentGeneration(context)
 
-    override suspend fun onReplyStored(prompt: String, reply: String) {
+    override suspend fun onReplyStored(chatId: String, prompt: String, reply: String) {
         withContext(Dispatchers.IO) {
-            ChatMemoryAutoUpdater.extractAndStore(context = context, userMessage = prompt, assistantReply = reply)
+            ChatMemoryAutoUpdater.extractAndStore(context = context, chatId = chatId, userMessage = prompt, assistantReply = reply)
         }
     }
 

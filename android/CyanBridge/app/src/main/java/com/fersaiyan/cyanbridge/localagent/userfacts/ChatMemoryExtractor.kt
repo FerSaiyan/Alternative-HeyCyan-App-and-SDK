@@ -1,7 +1,7 @@
 package com.fersaiyan.cyanbridge.localagent.userfacts
 
 import android.content.Context
-import com.fersaiyan.cyanbridge.ai.router.AiAssistantRouter
+import com.fersaiyan.cyanbridge.ai.router.BackgroundTextReply
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -12,21 +12,21 @@ object ChatMemoryExtractor {
         val candidateDailyFacts: List<String> = emptyList(),
     )
 
+    /**
+     * Candidate facts from chat [turns] (user message to assistant reply), one request for all of them. With
+     * [localOnly] (queued local model turns) the request never goes to the cloud: it is skipped instead.
+     */
     suspend fun extract(
         context: Context,
-        userMessage: String,
-        assistantReply: String,
+        turns: List<Pair<String, String>>,
         date: String,
+        localOnly: Boolean = false,
     ): Result<Extracted> {
         return runCatching {
-            val prompt = buildPrompt(
-                date = date,
-                userMessage = userMessage,
-                assistantReply = assistantReply,
-            )
+            val prompt = buildPrompt(date = date, turns = turns)
 
-            // Background extraction after a chat turn: LOW, so a glasses question stops it (retried after).
-            val raw = AiAssistantRouter.textReply(context, prompt, com.fersaiyan.cyanbridge.localmodels.provider.LocalModelRequestPriority.LOW)
+            // LOW, so a glasses question stops it (and a chat message too, for a queued job).
+            val raw = BackgroundTextReply.reply(context, prompt, localOnly = localOnly).getOrThrow()
             val obj = JSONObject(extractJsonObject(raw))
 
             fun arr(key: String): List<String> {
@@ -45,9 +45,12 @@ object ChatMemoryExtractor {
 
     private fun buildPrompt(
         date: String,
-        userMessage: String,
-        assistantReply: String,
+        turns: List<Pair<String, String>>,
     ): String {
+        val single = turns.size == 1
+        // A batch shares the room one exchange had.
+        val userChars = if (single) 2500 else 800
+        val replyChars = if (single) 1500 else 400
         return buildString {
             appendLine("You are a memory extraction module for a personal assistant app.")
             appendLine("Your job: extract CANDIDATE facts that were EXPLICITLY stated by the user.")
@@ -65,11 +68,15 @@ object ChatMemoryExtractor {
             appendLine("- If none, return empty arrays.")
             appendLine()
             appendLine("TODAY: $date")
-            appendLine("USER MESSAGE:")
-            appendLine(userMessage.trim().take(2500))
-            appendLine()
-            appendLine("ASSISTANT REPLY (context only; do NOT extract facts from it):")
-            appendLine(assistantReply.trim().take(1500))
+            turns.forEachIndexed { index, (userMessage, assistantReply) ->
+                val n = if (single) "" else " ${index + 1}"
+                if (index > 0) appendLine()
+                appendLine("USER MESSAGE$n:")
+                appendLine(userMessage.trim().take(userChars))
+                appendLine()
+                appendLine("ASSISTANT REPLY$n (context only; do NOT extract facts from it):")
+                appendLine(assistantReply.trim().take(replyChars))
+            }
         }
     }
 

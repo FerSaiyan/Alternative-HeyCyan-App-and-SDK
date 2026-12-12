@@ -365,7 +365,10 @@ class IosMeetingRecorder(
     /** Same prompt, parsing and note layout as Android's meeting notes. */
     private suspend fun summarize(title: String, transcript: String): String {
         val summarizer = ChatSummarizationService { prompt ->
-            chatAiService.chat(listOf(ChatMessage("user", prompt))).message.content
+            // The routed chat service answers a failure as "Error: …" text: never stored as the meeting's notes.
+            chatAiService.chat(listOf(ChatMessage("user", prompt))).message.content.also {
+                check(!com.fersaiyan.cyanbridge.shared.ai.ErrorReplyText.looksLikeError(it)) { it }
+            }
         }
         return SummaryMarkdownFormatter.format(summarizer.summarize(SummarizationRequest(transcript, hintTitle = title)))
     }

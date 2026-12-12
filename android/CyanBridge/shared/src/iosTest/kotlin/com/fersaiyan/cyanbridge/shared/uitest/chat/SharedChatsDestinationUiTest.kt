@@ -138,7 +138,7 @@ private object FakeBackend : ChatThreadBackend {
     override fun bubbleColors(): Pair<Int?, Int?> = null to null
     override suspend fun wallpaper(): ImageBitmap? = null
     override suspend fun reply(request: ChatReplyRequest, stream: ChatReplyStream?) = "ok"
-    override suspend fun textReply(prompt: String) = "Title"
+    override suspend fun cloudTitle(prompt: String) = Result.success("Title")
     override suspend fun cancelGeneration() = Unit
 }
 

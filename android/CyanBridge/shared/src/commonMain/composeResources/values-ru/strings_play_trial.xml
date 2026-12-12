@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pro paywall: Google Play free-trial offers (shared ui/pro/ProTrialCopy, owner 2026-12-11). The trial
+         length and the price after it come from Play. The website emails the reminder 2 days before a Play
+         trial ends. pro_trial_gift shows only while the server grants the seasonal offer. -->
+    <plurals name="pro_trial_months">
+        <item quantity="one">%1$d месяц</item>
+        <item quantity="few">%1$d месяца</item>
+        <item quantity="many">%1$d месяцев</item>
+        <item quantity="other">%1$d месяца</item>
+    </plurals>
+    <plurals name="pro_trial_weeks">
+        <item quantity="one">%1$d неделя</item>
+        <item quantity="few">%1$d недели</item>
+        <item quantity="many">%1$d недель</item>
+        <item quantity="other">%1$d недели</item>
+    </plurals>
+    <plurals name="pro_trial_days">
+        <item quantity="one">%1$d день</item>
+        <item quantity="few">%1$d дня</item>
+        <item quantity="many">%1$d дней</item>
+        <item quantity="other">%1$d дня</item>
+    </plurals>
+    <string name="pro_trial_price_per_month">%1$s/мес.</string>
+    <string name="pro_trial_price_per_year">%1$s/год</string>
+    <string name="pro_trial_price_per_week">%1$s/нед.</string>
+    <string name="pro_trial_then_price">%1$s бесплатно, затем %2$s</string>
+    <string name="pro_trial_gift">Праздничный подарок: %1$s Pro %2$s бесплатно</string>
+    <plurals name="pro_trial_start_months">
+        <item quantity="one">Начать %1$d бесплатный месяц</item>
+        <item quantity="few">Начать %1$d бесплатных месяца</item>
+        <item quantity="many">Начать %1$d бесплатных месяцев</item>
+        <item quantity="other">Начать %1$d бесплатного месяца</item>
+    </plurals>
+    <string name="pro_trial_reminder">Мы напомним по e-mail за 2 дня до конца пробного периода. Отменить можно в любой момент в Google Play.</string>
+    <string name="pro_trial_free">%1$s бесплатно</string>
+    <plurals name="pro_trial_start_months_with">
+        <item quantity="one">Начать %1$d бесплатный месяц через %2$s</item>
+        <item quantity="few">Начать %1$d бесплатных месяца через %2$s</item>
+        <item quantity="many">Начать %1$d бесплатных месяцев через %2$s</item>
+        <item quantity="other">Начать %1$d бесплатного месяца через %2$s</item>
+    </plurals>
+    <!-- When a website checkout (Asaas, Paddle) applies the trial; pro_trial_reminder is the Google Play-only one. -->
+    <string name="pro_trial_reminder_any">Мы напомним по e-mail за 2 дня до конца пробного периода. Отменить можно в любой момент.</string>
+</resources>

@@ -65,7 +65,6 @@ import com.fersaiyan.cyanbridge.shared.billing.OpenCheckoutUrl
 import com.fersaiyan.cyanbridge.shared.billing.OpenEmailVerificationLink
 import com.fersaiyan.cyanbridge.shared.billing.OpenProSettings
 import com.fersaiyan.cyanbridge.shared.billing.OpenStoreSubscriptions
-import com.fersaiyan.cyanbridge.shared.billing.PlayClickSound
 import com.fersaiyan.cyanbridge.shared.billing.PromptAccountEmail
 import com.fersaiyan.cyanbridge.shared.billing.ProSubscriptionLaunch
 import com.fersaiyan.cyanbridge.shared.billing.ProSubscriptionSettingsViewModel
@@ -168,7 +167,7 @@ internal fun IosProSubscriptionDestination(onBack: () -> Unit, onStartGeminiLive
             is StartGeminiLive -> onStartGeminiLive()
             is ShowDonationIntro -> effect.onCancel()
             is LaunchStorePurchase -> showMessage(UiMessage(storeUnavailable, long = true))
-            PlayClickSound, ReportActivated -> Unit
+            ReportActivated -> Unit
             else -> Unit
         }
     }
@@ -228,7 +227,6 @@ private fun IosProCheckoutPage(
         restoreNotFoundEmail = screen.restoreNotFoundEmail,
         restoreLogsSending = screen.restoreLogsSending,
         onPlanSelected = viewModel::selectPlan,
-        onStartFreeTrial = viewModel::subscribeToSelectedPlan,
         onSubscribeWithGooglePlay = viewModel::showCheckoutUnavailable,
         onSubscribeOnWebsite = viewModel::subscribeOnWebsite,
         onCheckoutUnavailable = viewModel::showCheckoutUnavailable,

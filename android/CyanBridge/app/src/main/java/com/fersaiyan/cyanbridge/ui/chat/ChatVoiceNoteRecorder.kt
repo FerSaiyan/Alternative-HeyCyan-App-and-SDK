@@ -12,21 +12,26 @@ import com.fersaiyan.cyanbridge.audio.PcmRecorder
 import com.fersaiyan.cyanbridge.shared.audio.AudioRoutePreference
 import com.fersaiyan.cyanbridge.shared.audio.AudioSessionRequest
 import com.fersaiyan.cyanbridge.shared.ui.chat.ChatVoiceRecorder
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Records a 16 kHz mono WAV voice note for the next chat message through the app's audio session. */
 internal class ChatVoiceNoteRecorder(private val context: Context) : ChatVoiceRecorder {
     private var audioRecorder: PcmRecorder? = null
     private var audioSession: AudioSessionHandle? = null
     private var worker: Thread? = null
+    /** Completed when the capture thread has closed the file and written the WAV header. */
+    private var captured: CompletableDeferred<Unit>? = null
     private var filePath: String? = null
 
-    @Volatile
-    private var recording = false
+    /** The running capture's flag; each capture has its own, so a new one can start while the last one finishes. */
+    private var recording: AtomicBoolean? = null
 
     override fun hasPermission() =
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -47,8 +52,17 @@ internal class ChatVoiceNoteRecorder(private val context: Context) : ChatVoiceRe
                 bufferBytes = { it.coerceAtLeast(SAMPLE_RATE_HZ) },
             )
             audioRecorder = recorder
-            recording = true
-            worker = Thread { capture(recorder, outFile) }.apply {
+            val running = AtomicBoolean(true)
+            recording = running
+            val done = CompletableDeferred<Unit>()
+            captured = done
+            worker = Thread {
+                try {
+                    capture(recorder, outFile, running)
+                } finally {
+                    done.complete(Unit)
+                }
+            }.apply {
                 name = "liteRt-audio-recorder"
                 isDaemon = true
                 start()
@@ -59,20 +73,21 @@ internal class ChatVoiceNoteRecorder(private val context: Context) : ChatVoiceRe
             audioSession?.close()
             audioSession = null
             worker = null
-            recording = false
+            captured = null
+            recording = null
             filePath = null
             false
         }
     }
 
-    private fun capture(recorder: PcmRecorder, outFile: File) {
+    private fun capture(recorder: PcmRecorder, outFile: File, running: AtomicBoolean) {
         var pcmBytesWritten = 0L
         val ioBuffer = ByteArray(recorder.minBufferBytes.coerceAtLeast(2048))
         runCatching {
             FileOutputStream(outFile).use { output ->
                 output.write(ByteArray(WAV_HEADER_BYTES))
                 recorder.start()
-                while (recording) {
+                while (running.get()) {
                     val read = recorder.read(ioBuffer, 0, ioBuffer.size)
                     if (read > 0) {
                         output.write(ioBuffer, 0, read)
@@ -92,18 +107,26 @@ internal class ChatVoiceNoteRecorder(private val context: Context) : ChatVoiceRe
         }
     }
 
+    /**
+     * Called on Main (the chat screen's send and record buttons): waits for the capture thread to finish the file by
+     * suspending, never by blocking (2.6.0 ANR: Thread.join here). The file is complete before it is returned.
+     */
     override suspend fun stop(keep: Boolean): String? {
         val recorder = audioRecorder
         audioRecorder = null
-        val thread = worker
         worker = null
+        val done = captured
+        captured = null
         val path = filePath
         filePath = null
-        recording = false
-        if (thread != null && thread.isAlive) runCatching { thread.join(1200L) }
-        recorder?.close()
-        audioSession?.close()
+        // Taken before suspending: a new recording started meanwhile keeps its own session.
+        val session = audioSession
         audioSession = null
+        recording?.set(false)
+        recording = null
+        if (done != null) withTimeoutOrNull(STOP_WAIT_MS) { done.await() }
+        recorder?.close()
+        session?.close()
 
         val audioFile = path?.let(::File) ?: return null
         if (keep && audioFile.exists() && audioFile.length() > WAV_HEADER_BYTES) return path
@@ -111,13 +134,22 @@ internal class ChatVoiceNoteRecorder(private val context: Context) : ChatVoiceRe
         return null
     }
 
+    /** A capture as [start] leaves it, without a microphone (tests). */
+    internal fun attachCaptureForTest(path: String, done: CompletableDeferred<Unit>) {
+        filePath = path
+        captured = done
+        recording = AtomicBoolean(true)
+    }
+
     override fun release() {
-        recording = false
+        recording?.set(false)
+        recording = null
         audioRecorder?.close()
         audioRecorder = null
         audioSession?.close()
         audioSession = null
         worker = null
+        captured = null
         filePath = null
     }
 
@@ -150,6 +182,8 @@ internal class ChatVoiceNoteRecorder(private val context: Context) : ChatVoiceRe
     private companion object {
         const val SAMPLE_RATE_HZ = 16_000
         const val WAV_HEADER_BYTES = 44
+        /** How long [stop] waits for the capture thread (it ends within one read, ~0.1 s, normally). */
+        const val STOP_WAIT_MS = 1_200L
     }
 }
 

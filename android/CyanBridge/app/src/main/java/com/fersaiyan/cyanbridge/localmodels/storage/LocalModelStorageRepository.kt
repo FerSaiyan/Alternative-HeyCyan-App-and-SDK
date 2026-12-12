@@ -122,6 +122,10 @@ object LocalModelStorageRepository {
 
     fun setSelectedModelId(context: Context, modelId: String?) {
         LocalModelRegistry.selectedModelId[context] = modelId
+        // Main-thread question routing reads the selected package's media support from this cache only.
+        listInstalled(context).firstOrNull { it.id == modelId }?.let {
+            com.fersaiyan.cyanbridge.localmodels.engine.LiteRtMediaSupportCache.prefetch(context, it)
+        }
     }
 
     fun resolveSelectedModel(context: Context): InstalledLocalModel? {

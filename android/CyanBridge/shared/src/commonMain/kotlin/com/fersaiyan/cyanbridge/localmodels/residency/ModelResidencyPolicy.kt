@@ -38,6 +38,12 @@ object ResidencyTimeouts {
      * and the answer (Device Run a35_5, 2026-12-07).
      */
     const val QUESTION_GRACE_MS: Long = 60_000L
+
+    /**
+     * Deferred background jobs on the loaded model (chat memory extraction) run this long after its last reply ended
+     * (finished, failed or stopped), before the disconnected idle unload (owner 2026-12-11).
+     */
+    const val BACKGROUND_JOB_IDLE_MS: Long = 5 * 60_000L
 }
 
 /**

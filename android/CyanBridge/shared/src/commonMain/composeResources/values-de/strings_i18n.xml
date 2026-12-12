@@ -231,7 +231,6 @@
     <string name="i18n_pro_email_verified_choose_plan">E-Mail bestätigt. Wählen Sie Ihren Tarif, um fortzufahren.</string>
     <string name="i18n_pro_invalid_code">Ungültiger Code</string>
     <string name="i18n_pro_already_active_opening_settings">Sie haben bereits einen aktiven Tarif %1$s. Einstellungen werden geöffnet.</string>
-    <string name="i18n_pro_email_hint_free_trial">Verwenden Sie eine gültige E-Mail-Adresse, damit Ihre kostenlose Testversion später auf einem anderen Gerät wiederhergestellt werden kann.</string>
     <string name="i18n_pro_email_hint_same_as_purchase">Verwenden Sie dieselbe E-Mail-Adresse wie bei Ihrem früheren Kauf, damit wir ein aktives Abo wiederherstellen können, statt erneut abzubuchen.</string>
     <string name="i18n_pro_account_email">Konto-E-Mail</string>
     <string name="i18n_pro_checking_account_verification">Kontobestätigung wird geprüft...</string>
@@ -242,9 +241,6 @@
     <string name="i18n_pro_unable_confirm_verification">Die Bestätigung konnte nicht abgeschlossen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.</string>
     <string name="i18n_pro_verification_not_confirmed">Die Bestätigung ist noch nicht abgeschlossen. Warten Sie einen Moment und versuchen Sie es dann erneut.</string>
     <string name="i18n_pro_server_not_configured">Server nicht konfiguriert.</string>
-    <string name="i18n_pro_activating_free_trial">Kostenlose Testversion wird aktiviert...</string>
-    <string name="i18n_pro_plan_free_trial_30_days">Kostenlose Testversion (30 Tage)</string>
-    <string name="i18n_pro_free_trial_failed">Kostenlose Testversion fehlgeschlagen: %1$s</string>
     <string name="i18n_pro_relay_account_email_mismatch">Das bestätigte Relay-Konto passt nicht zu dieser E-Mail-Adresse.</string>
     <string name="i18n_pro_restored_plan_active">Pro wiederhergestellt. Ihr Tarif %1$s ist aktiv.</string>
     <string name="i18n_pro_unable_restore_access">Pro-Zugang konnte nicht wiederhergestellt werden.</string>

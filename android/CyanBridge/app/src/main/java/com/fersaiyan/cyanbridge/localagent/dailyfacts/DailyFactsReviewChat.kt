@@ -2,6 +2,7 @@ package com.fersaiyan.cyanbridge.localagent.dailyfacts
 
 import android.content.Context
 import com.fersaiyan.cyanbridge.ai.router.AiAssistantRouter
+import com.fersaiyan.cyanbridge.ai.router.BackgroundTextReply
 import com.fersaiyan.cyanbridge.chat.ChatStore
 import com.fersaiyan.cyanbridge.localagent.daily.NightlyEnrichmentPrefs
 import com.fersaiyan.cyanbridge.localagent.dailyfacts.DailyFactsReviewProtocol.ReviewBatchItem
@@ -9,7 +10,6 @@ import com.fersaiyan.cyanbridge.localagent.memory.LocalAgentMemoryStore
 import com.fersaiyan.cyanbridge.localagent.userfacts.CandidateUserFactsStorage
 import com.fersaiyan.cyanbridge.localagent.userfacts.UserFactsStorage
 import com.fersaiyan.cyanbridge.localmodels.provider.LocalModelRequestPriority
-import com.fersaiyan.cyanbridge.localmodels.provider.LocalModelsProvider
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalModelSettingsRepository
 import com.fersaiyan.cyanbridge.memoryvault.MemoryModeManager
 import com.fersaiyan.cyanbridge.shared.chat.ChatRole
@@ -310,7 +310,8 @@ internal class DailyFactsReviewChat(
             appendLine("OUTPUT_TO_CONVERT:")
             appendLine(raw.take(4000))
         }
-        DailyFactsReviewProtocol.parseUpdate(chat.textReply(prompt))
+        // Runs while the user waits for the review reply: normal priority. A skip or failure keeps the queue as is.
+        DailyFactsReviewProtocol.parseUpdate(BackgroundTextReply.reply(context, prompt, LocalModelRequestPriority.HIGH).getOrThrow())
     }.getOrNull()
 
     private suspend fun attemptInferUpdateFromUserReply(date: String, userReply: String): DailyFactsReviewProtocol.AiUpdate? {
@@ -335,14 +336,9 @@ internal class DailyFactsReviewChat(
                 appendLine("USER_REPLY:")
                 appendLine(userReply.take(2000))
             }
-            // Only reached with the Local provider selected.
-            val inferenceRaw = LocalModelsProvider().streamChat(
-                context = context,
-                messages = listOf(mapOf("role" to "User", "content" to prompt)),
-                // The parse step runs behind the chat reply: background priority (owner 2026-12-07).
-                requestPriority = LocalModelRequestPriority.LOW,
-            )
-            DailyFactsReviewProtocol.parseUpdate(inferenceRaw)
+            // Only reached with the Local provider selected. The parse step runs behind the chat reply: background
+            // priority (owner 2026-12-07).
+            DailyFactsReviewProtocol.parseUpdate(BackgroundTextReply.reply(context, prompt, LocalModelRequestPriority.LOW).getOrThrow())
         }.getOrNull()
     }
 

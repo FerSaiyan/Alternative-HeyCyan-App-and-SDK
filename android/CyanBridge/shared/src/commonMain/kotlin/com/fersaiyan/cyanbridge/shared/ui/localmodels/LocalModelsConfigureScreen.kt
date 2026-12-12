@@ -73,6 +73,8 @@ import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelToggleField
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelsAction
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelsConfigureUiState
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelsSection
+import com.fersaiyan.cyanbridge.shared.localmodels.PhoneSpeedLine
+import com.fersaiyan.cyanbridge.shared.localmodels.WeakPhone
 import com.fersaiyan.cyanbridge.shared.ui.components.CyanBridgeTransferProgress
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -139,6 +141,10 @@ fun LocalModelsConfigureScreen(
                     Text(state.engineStatus, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     if (state.deviceSummary.isNotBlank()) SupportingText(state.deviceSummary)
                     SupportingText(state.selectedModelStatus)
+                    // The speed check's answer times; a too-slow phone has them in the weak-phone card instead.
+                    state.phoneSpeed?.takeIf { state.weakPhone?.text.isNullOrBlank() }?.let { speed ->
+                        SupportingText(phoneSpeedText(speed))
+                    }
                     if (state.installedModels.isNotEmpty()) {
                         ChoiceField(
                             label = stringResource(Res.string.i18n_localmodels_selected_model),
@@ -205,6 +211,11 @@ fun LocalModelsConfigureScreen(
                         },
                     )
                     SupportingText(generation.computeBackendNote)
+                    if (generation.retryGpuLabel.isNotBlank()) {
+                        TextButton(onClick = { onAction(LocalModelsAction.RetryGpu) }, shapes = ButtonDefaults.shapes()) {
+                            Text(generation.retryGpuLabel)
+                        }
+                    }
                     if (features.mtp) {
                         ChoiceField(
                             label = stringResource(Res.string.i18n_localmodels_mtp_acceleration),
@@ -717,4 +728,13 @@ private fun DialogIconBadge(content: @Composable () -> Unit) {
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
     }
+}
+
+/** "On this phone: voice answers in about X s, photo answers in about Y s." (WeakPhone rounding). */
+@Composable
+private fun phoneSpeedText(speed: PhoneSpeedLine): String {
+    val voice = WeakPhone.voiceSeconds(speed.voiceMs)
+    val times = speed.photoMs?.let { stringResource(Res.string.model_expect_times, voice, WeakPhone.photoSeconds(it)) }
+        ?: stringResource(Res.string.model_expect_times_voice, voice)
+    return stringResource(Res.string.model_expect_source_phone) + " " + times
 }

@@ -134,6 +134,9 @@ object IosChatPlatform {
         SharedChatHooks.audioMimeType = "audio/mp4"
         SharedChatHooks.copyText = { text -> UIPasteboard.generalPasteboard.string = text }
         SharedChatHooks.shareText = ::shareText
+        SharedChatHooks.cloudTitle = { prompt ->
+            if (IosProRouting.isActive) IosProRelay.title(prompt) else Result.failure(IllegalStateException("Cloud titles need Pro"))
+        }
     }
 
     suspend fun pickImage(): ByteArray? = suspendCancellableCoroutine { continuation ->

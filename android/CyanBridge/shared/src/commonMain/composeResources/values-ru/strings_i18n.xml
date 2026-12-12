@@ -231,7 +231,6 @@
     <string name="i18n_pro_email_verified_choose_plan">Адрес подтверждён. Выберите тариф, чтобы продолжить.</string>
     <string name="i18n_pro_invalid_code">Неверный код</string>
     <string name="i18n_pro_already_active_opening_settings">У вас уже есть активный тариф %1$s. Открываем настройки.</string>
-    <string name="i18n_pro_email_hint_free_trial">Укажите действующий адрес, чтобы позже восстановить бесплатный пробный период на другом устройстве.</string>
     <string name="i18n_pro_email_hint_same_as_purchase">Укажите тот же адрес, что и при прошлой покупке, чтобы мы восстановили активную подписку, а не списали оплату повторно.</string>
     <string name="i18n_pro_account_email">Адрес эл. почты аккаунта</string>
     <string name="i18n_pro_checking_account_verification">Проверяем подтверждение аккаунта...</string>
@@ -242,9 +241,6 @@
     <string name="i18n_pro_unable_confirm_verification">Не удалось завершить подтверждение. Проверьте подключение и повторите попытку.</string>
     <string name="i18n_pro_verification_not_confirmed">Подтверждение ещё не получено. Подождите немного и повторите попытку.</string>
     <string name="i18n_pro_server_not_configured">Сервер не настроен.</string>
-    <string name="i18n_pro_activating_free_trial">Активируем бесплатный пробный период...</string>
-    <string name="i18n_pro_plan_free_trial_30_days">Бесплатный пробный период (30 дней)</string>
-    <string name="i18n_pro_free_trial_failed">Не удалось активировать пробный период: %1$s</string>
     <string name="i18n_pro_relay_account_email_mismatch">Подтверждённый аккаунт ретранслятора не соответствует этому адресу.</string>
     <string name="i18n_pro_restored_plan_active">Pro восстановлен. Ваш тариф %1$s активен.</string>
     <string name="i18n_pro_unable_restore_access">Не удалось восстановить доступ Pro.</string>

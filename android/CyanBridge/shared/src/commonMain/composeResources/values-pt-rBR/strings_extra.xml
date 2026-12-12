@@ -201,7 +201,6 @@
     <string name="pro_subscription_title">Assinatura Pro</string>
     <string name="pro_intro">Use o CyanBridge gratuitamente com modelos locais. O Pro é opcional: IA na nuvem, sons e palavras de ativação personalizados para os óculos.</string>
     <string name="pro_choose_plan">Escolher um plano</string>
-    <string name="pro_free_trial">Teste grátis - 30 dias</string>
     <string name="pro_google_play_price">Google Play: %1$s</string>
     <string name="pro_google_play_checkout_price">O preço do Google Play aparece no checkout</string>
     <string name="pro_choose_checkout_compare">Escolha o checkout para comparar opções</string>

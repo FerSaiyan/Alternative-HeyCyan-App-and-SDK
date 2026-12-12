@@ -4,6 +4,7 @@ import android.app.Activity
 import androidx.activity.ComponentDialog
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -44,6 +45,15 @@ class VersionUpdateCheckerTest {
         assertFalse(VersionUpdateChecker.shouldOfferUpdate("2.5.0", "2.5.0", null))
         assertFalse(VersionUpdateChecker.shouldOfferUpdate("2.5.0", "2.5.0-debug", null))
         assertTrue(VersionUpdateChecker.shouldOfferUpdate("2.5.1", "2.5.0-debug", null))
+    }
+
+    @Test
+    fun highlightsAreShortNonBlankLinesAtMostFive() {
+        val json = org.json.JSONObject(
+            """{"version":"2.7.0","highlights":["  Faster answers ", "", 3, "b", "c", "d", "e", "f"],"highlights_lang":"pt"}""",
+        )
+        assertEquals(listOf("Faster answers", "b", "c", "d", "e"), VersionUpdateChecker.parseHighlights(json))
+        assertEquals(emptyList<String>(), VersionUpdateChecker.parseHighlights(org.json.JSONObject("""{"version":"2.7.0"}""")))
     }
 
     @Test

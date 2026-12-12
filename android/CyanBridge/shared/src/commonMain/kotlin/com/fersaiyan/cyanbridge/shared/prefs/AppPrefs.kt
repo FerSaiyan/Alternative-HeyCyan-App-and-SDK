@@ -203,6 +203,26 @@ object AppPrefs {
     object VersionCheck : PrefsFile("version_check") {
         val lastCheckTime = long("last_version_check_time", 0L)
         val remindedVersion = string("reminded_version", "")
+
+        /**
+         * The rate popup before "Get it on Google Play" (ui/RatePrompt): Google's review card was shown once (it never
+         * says whether the person rated), so the popup is not shown again.
+         */
+        val ratePromptReviewed = boolean("rate_prompt_reviewed", false)
+
+        /** "Remind me later" (or dismissed): when (epoch ms) and for which update; asked again at a later update after 14 days. */
+        val ratePromptSnoozedAt = long("rate_prompt_snoozed_at", 0L)
+        val ratePromptSnoozedVersion = string("rate_prompt_snoozed_version", "")
+    }
+
+    /**
+     * The phone-speed table from the website (/api/public/phone-speed, the phone_speed_db.json format; reader:
+     * localmodels/readiness/PhoneSpeedEstimates); the bundled asset is used until one is fetched.
+     */
+    object PhoneSpeed : PrefsFile("phone_speed") {
+        /** App version code that last fetched the table; it is fetched again only after an update. */
+        val fetchedVersion = long("fetched_version", 0L)
+        val payload = string("payload", "")
     }
 
     /** Cached vendor glasses scan-name catalogue from the website (hints only; see GlassesNameHints). */
@@ -294,7 +314,7 @@ object AppPrefs {
 
     val files: List<PrefsFile> = listOf(
         Main, IosOnboarding, Appearance, ChatAppearance, SharedChatAppearance, NoteTags, SharedSettings,
-        Analytics, DeviceProfile, VersionCheck, GlassesCatalog, GlassesCensus, RelayServer, MetaPermissionRequests, SettingsSections,
+        Analytics, DeviceProfile, VersionCheck, PhoneSpeed, GlassesCatalog, GlassesCensus, RelayServer, MetaPermissionRequests, SettingsSections,
         LocalModelsSections, MetaRegistration, Accessibility, AnswerHistory, MentraSdkDevice,
     )
 }

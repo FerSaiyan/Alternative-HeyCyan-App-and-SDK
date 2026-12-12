@@ -32,6 +32,8 @@ captures/
 !android/CyanBridge/training/laya_needle_dataset_sources_v1/catalog.json
 !android/CyanBridge/training/laya_needle_specialists_v1/*-summary.json
 !package.json
+# Expected answer times per phone (bench rows, no internal phones: scripts/localmodels/import_phone_speed_db.py).
+!android/CyanBridge/app/src/main/assets/phone_speed_db.json
 firmware_dump/
 
 # iOS

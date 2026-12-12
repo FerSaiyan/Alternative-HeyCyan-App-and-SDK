@@ -83,8 +83,8 @@ class PluginPromptSanityTest {
                 "- 15:00 Ran phone tests for photo questions\n- 19:00 Gym, 45 minutes")
         }
         case("chat_memory_facts") {
-            ChatMemoryExtractor.extract(context, "My sister Laura lives in Lisbon and I visit her every December.",
-                "That sounds lovely! December in Lisbon is mild.", "2026-12-07").getOrThrow().toString()
+            ChatMemoryExtractor.extract(context, listOf("My sister Laura lives in Lisbon and I visit her every December." to
+                "That sounds lovely! December in Lisbon is mild."), "2026-12-07").getOrThrow().toString()
         }
         val observation = LocalAgentObservation(System.currentTimeMillis(), "com.google.android.youtube",
             "YouTube home. Search button. Video: 'Lo-fi beats to relax'. Video: 'Cooking pasta in 10 minutes'. Shorts. Subscriptions.", null)

@@ -10,6 +10,8 @@ data class LocalModelsConfigureUiState(
     val selectedInstalledModelId: String? = null,
     /** Settings > Local models' weak-phone line; null hides it. */
     val weakPhone: WeakPhoneUiState? = null,
+    /** The selected model's measured answer times on this phone; null hides the line. */
+    val phoneSpeed: PhoneSpeedLine? = null,
     val catalog: List<LocalModelCatalogUiItem> = emptyList(),
     val catalogExpanded: Boolean = false,
     val remoteServerExpanded: Boolean = false,
@@ -66,6 +68,8 @@ data class LocalModelGenerationUiState(
     val computeBackendOptions: List<String> = emptyList(),
     val computeBackendIndex: Int = 0,
     val computeBackendNote: String = "",
+    /** "Try GPU again" after the model was moved to the CPU on this phone; blank = no such move. */
+    val retryGpuLabel: String = "",
     val mtpOptions: List<String> = emptyList(),
     val mtpIndex: Int = 0,
     val mtpSupported: Boolean? = null,
@@ -169,4 +173,5 @@ sealed interface LocalModelsAction {
     data object ShowStudioBridgeApiKeyHelp : LocalModelsAction
     data object SaveStudioBridge : LocalModelsAction
     data class SetWeakPhoneCloud(val enabled: Boolean) : LocalModelsAction
+    data object RetryGpu : LocalModelsAction
 }

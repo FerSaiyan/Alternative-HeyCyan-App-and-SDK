@@ -61,6 +61,8 @@ data class GlassesDashboardUiState(
     val showAdvancedDeviceVolume: Boolean = false,
     val showAdvancedImageQuality: Boolean = false,
     val showAdvancedDeveloperTools: Boolean = false,
+    /** The pull-mode OTA test (debug builds only; release builds refused it with a toast). */
+    val showPullOtaTest: Boolean = false,
     val showAdvancedOta: Boolean = false,
     /** The device-info button that opens the family's own firmware update screen (Mentra Live). */
     val showSdkFirmwareUpdate: Boolean = false,
@@ -401,6 +403,7 @@ fun GlassesDashboardUiState.withFamilyGating(
         showAdvancedDeviceVolume = model.isVisible(Action.ADVANCED_DEVICE_VOLUME),
         showAdvancedImageQuality = model.isVisible(Action.ADVANCED_IMAGE_QUALITY),
         showAdvancedDeveloperTools = model.isVisible(Action.ADVANCED_DEVELOPER_TOOLS),
+        showPullOtaTest = isDebugBuild && model.isVisible(Action.ADVANCED_DEVELOPER_TOOLS),
         showAdvancedOta = model.isVisible(Action.ADVANCED_OTA),
         showSdkFirmwareUpdate = model.isVisible(Action.ADVANCED_SDK_FIRMWARE_UPDATE),
         deviceInfoLabel = deviceInfoLabel.takeIf {

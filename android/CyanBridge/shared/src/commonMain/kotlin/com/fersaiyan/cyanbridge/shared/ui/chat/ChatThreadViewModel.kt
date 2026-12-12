@@ -16,6 +16,7 @@ import com.fersaiyan.cyanbridge.shared.chat.ChatRole
 import com.fersaiyan.cyanbridge.shared.chat.ChatThreadEvent
 import com.fersaiyan.cyanbridge.shared.chat.ChatThreadStateReducer
 import com.fersaiyan.cyanbridge.shared.chat.ChatThreadUiState
+import com.fersaiyan.cyanbridge.shared.chat.ChatTitles
 import com.fersaiyan.cyanbridge.shared.chat.DailySummaryProgressUiState
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelUnavailableException
 import com.fersaiyan.cyanbridge.shared.platform.PlatformLogger
@@ -74,12 +75,17 @@ interface ChatThreadBackend {
     /** The assistant reply to the newest user message of [ChatReplyRequest.chatId]. */
     suspend fun reply(request: ChatReplyRequest, stream: ChatReplyStream?): String
 
-    /** A one-off completion without chat history (thread titles). */
-    suspend fun textReply(prompt: String): String
+    /**
+     * A cloud model's title for a new cloud chat, asked with [prompt]. Only a success is used as the title;
+     * signed out, offline, no plan or any relay failure is a failure (never error text as a success), and the
+     * chat is then titled with its cropped first question. Local model chats never call this.
+     */
+    suspend fun cloudTitle(prompt: String): Result<String> = Result.failure(UnsupportedOperationException("No cloud titles"))
+
     suspend fun cancelGeneration()
 
-    /** Runs after a normal reply was stored (Android: memory extraction). */
-    suspend fun onReplyStored(prompt: String, reply: String) {}
+    /** Runs after a normal reply of [chatId] was stored (Android: memory extraction). */
+    suspend fun onReplyStored(chatId: String, prompt: String, reply: String) {}
     fun relayUnavailableHint(text: String): String? = null
 
     /** The question sent when only media is attached. */
@@ -213,8 +219,6 @@ class ChatThreadViewModel(
     private var refreshRequestId = 0L
     private var pendingRequests = 0
     private var localGenerationRunning = false
-    private var titleInProgress = false
-    private val queuedLocalPrompts = ArrayDeque<ChatReplyRequest>()
     private var recordingTimeout: Job? = null
     private var dailySummaryProgressJob: Job? = null
 
@@ -320,7 +324,7 @@ class ChatThreadViewModel(
         viewModelScope.launch {
             if (isRecording) stopRecording(keep = true)
             if (text.isNotEmpty() || hasMedia) {
-                send(text, queue = model.usesLocalModels && titleInProgress && !isReview)
+                send(text)
                 updateComposerText("")
             }
         }
@@ -367,7 +371,7 @@ class ChatThreadViewModel(
         }
     }
 
-    private fun send(text: String, queue: Boolean) {
+    private fun send(text: String) {
         val images = pendingImages
         val audio = pendingAudio
         val prompt = text.ifBlank { if (images.isNotEmpty() || audio != null) backend.mediaPrompt else "" }
@@ -382,13 +386,8 @@ class ChatThreadViewModel(
             }
             refreshMessages()
             val request = ChatReplyRequest(cid, prompt, images, audio, reviewConfig.takeIf { isReview })
-            if (queue) {
-                queuedLocalPrompts.addLast(request)
-                refreshModelBadge("Queued")
-                notify(getString(Res.string.i18n_chat_queued_sending))
-            } else {
-                startGeneration(request, requestTitle = isFirstMessage)
-            }
+            // Only typed text names the chat: a photo or voice note alone is sent with the media prompt.
+            startGeneration(request, titleQuestion = if (isFirstMessage) text else null)
         }
     }
 
@@ -401,7 +400,8 @@ class ChatThreadViewModel(
         created.id
     }
 
-    private fun startGeneration(request: ChatReplyRequest, requestTitle: Boolean, onFinished: (() -> Unit)? = null) {
+    /** With [titleQuestion] (the first message's text) the chat is titled once the reply is stored. */
+    private fun startGeneration(request: ChatReplyRequest, titleQuestion: String?) {
         viewModelScope.launch {
             requestStarted()
             val useLocalStreaming = backend.modelInfo().usesLocalModels
@@ -438,8 +438,8 @@ class ChatThreadViewModel(
                     }
                     repository.addMessage(request.chatId, ChatRole.ASSISTANT, stored, now())
                     reduce(ChatThreadEvent.GenerationFinished())
-                    if (requestTitle) generateTitle(request.chatId, request.prompt)
-                    viewModelScope.launch { backend.onReplyStored(request.prompt, stored) }
+                    if (titleQuestion != null) generateTitle(request.chatId, titleQuestion)
+                    viewModelScope.launch { backend.onReplyStored(request.chatId, request.prompt, stored) }
                 }
                 refreshMessages()
             } catch (_: CancellationException) {
@@ -466,7 +466,6 @@ class ChatThreadViewModel(
                 }
             } finally {
                 endGeneration()
-                onFinished?.invoke()
             }
         }
     }
@@ -520,34 +519,32 @@ class ChatThreadViewModel(
         override fun onMaxTokensReached() = onMaxTokens?.invoke() ?: Unit
     }
 
-    private fun generateTitle(chatId: String, firstUserPrompt: String) {
-        val usesLocalModels = backend.modelInfo().usesLocalModels
-        if (usesLocalModels) {
-            titleInProgress = true
-            refreshModelBadge("Choosing title...")
-        }
+    private fun generateTitle(chatId: String, question: String) {
         requestStarted()
         viewModelScope.launch {
             try {
-                val suggested = runCatching { backend.textReply(titlePrompt(firstUserPrompt)) }.getOrNull()
-                if (repository.updateThreadTitle(chatId, sanitizeThreadTitle(suggested, firstUserPrompt), now())) {
-                    refreshMessages()
-                }
+                if (repository.updateThreadTitle(chatId, threadTitle(question), now())) refreshMessages()
             } finally {
-                if (usesLocalModels) {
-                    titleInProgress = false
-                    refreshModelBadge("Ready")
-                    drainQueuedPrompts()
-                }
                 requestFinished()
             }
         }
     }
 
-    private fun drainQueuedPrompts() {
-        if (localGenerationRunning || titleInProgress) return
-        val next = queuedLocalPrompts.removeFirstOrNull() ?: return
-        startGeneration(next, requestTitle = false, onFinished = ::drainQueuedPrompts)
+    /**
+     * A local model chat (or one started without text) is titled with its cropped question: free, instant and
+     * offline. A cloud chat asks the cloud and falls back to the cropped question on any failure.
+     */
+    private suspend fun threadTitle(question: String): String {
+        if (question.isBlank() || backend.modelInfo().usesLocalModels) return ChatTitles.fromQuestion(question)
+        val cloud = try {
+            backend.cloudTitle(titlePrompt(question))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+        cloud.exceptionOrNull()?.let { PlatformLogger.i(TAG, "No cloud title (${it::class.simpleName}); using the question") }
+        return sanitizeThreadTitle(cloud.getOrNull(), question)
     }
 
     private fun requestStarted() {
@@ -620,7 +617,8 @@ class ChatThreadViewModel(
             val thread = repository.getThread(cid)
             val stored = repository.listMessages(cid)
             if (requestId != refreshRequestId || cid != chatId) return@launch
-            reduce(ChatThreadEvent.ThreadChanged(thread))
+            val firstQuestion = { stored.firstOrNull { it.role == ChatRole.USER }?.content }
+            reduce(ChatThreadEvent.ThreadChanged(thread?.let { it.copy(title = ChatTitles.forDisplay(it.title, firstQuestion)) }))
             reduce(
                 ChatThreadEvent.MessagesChanged(
                     stored.filterNot { it.role == ChatRole.ASSISTANT && it.content.startsWith(DAILY_REVIEW_DEBUG_PREFIX) },
@@ -679,7 +677,10 @@ class ChatThreadViewModel(
             appendLine(firstUserPrompt.trim())
         }
 
-        /** First line of the model's suggestion, cleaned to at most six words, else the prompt's. */
+        /**
+         * First line of the cloud's suggestion, cleaned to at most six words; [fallbackPrompt] cropped
+         * ([ChatTitles.fromQuestion]) when the suggestion is blank, a demo reply or an error text.
+         */
         fun sanitizeThreadTitle(candidate: String?, fallbackPrompt: String): String {
             val raw = candidate
                 ?.lineSequence()
@@ -695,12 +696,14 @@ class ChatThreadViewModel(
                 .trim()
             val normalized = raw.replace(Regex("\\s+"), " ").replace(Regex("[\\r\\n\\t]"), " ").trim()
             val looksLikeDemo = normalized.startsWith("Demo mode reply:", ignoreCase = true)
-            val clean = if (normalized.isBlank() || looksLikeDemo) fallbackPrompt else normalized
-            val words = clean.trim().trimEnd('.', '!', '?', ':', ';', ',')
+            if (normalized.isBlank() || looksLikeDemo || ChatTitles.looksLikeError(normalized)) {
+                return ChatTitles.fromQuestion(fallbackPrompt)
+            }
+            val words = normalized.trimEnd('.', '!', '?', ':', ';', ',')
                 .split(Regex("\\s+"))
                 .filter { it.isNotBlank() }
                 .take(6)
-            return words.joinToString(" ").trim().ifBlank { "New chat" }.take(48)
+            return words.joinToString(" ").trim().take(ChatTitles.MAX_LENGTH).ifBlank { ChatTitles.fromQuestion(fallbackPrompt) }
         }
     }
 }

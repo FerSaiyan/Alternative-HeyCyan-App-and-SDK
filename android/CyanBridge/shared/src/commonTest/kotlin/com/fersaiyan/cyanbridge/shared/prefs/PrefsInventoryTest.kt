@@ -98,6 +98,11 @@ class PrefsInventoryTest {
         device_profile/fw_update_awaiting_reconnect STRING ""
         version_check/last_version_check_time LONG 0
         version_check/reminded_version STRING ""
+        version_check/rate_prompt_reviewed BOOLEAN false
+        version_check/rate_prompt_snoozed_at LONG 0
+        version_check/rate_prompt_snoozed_version STRING ""
+        phone_speed/fetched_version LONG 0
+        phone_speed/payload STRING ""
         glasses_catalog/last_fetch LONG 0
         glasses_catalog/etag STRING ""
         glasses_catalog/payload STRING ""
@@ -197,6 +202,10 @@ class PrefsInventoryTest {
         local_models_registry/prepared_* LONG null
         local_models_registry/fingerprint_* STRING null
         local_models_registry/speed_probe_* STRING null
+        local_models_registry/media_support_* STRING null
+        local_models_registry/preparing_* STRING null
+        local_models_registry/preparation_deaths_* STRING null
+        local_models_registry/cpu_fallback_* STRING null
         local_models_registry/gpu_state_restore STRING null
         parakeet_transcription/encoder_fallback STRING null
         parakeet_transcription/opening_encoder STRING null
@@ -274,6 +283,7 @@ class PrefsInventoryTest {
         chat_memory_prefs/auto_save_daily_facts BOOLEAN true
         chat_memory_prefs/extract_user_fact_candidates BOOLEAN true
         chat_memory_prefs/last_extract_at_ms LONG 0
+        chat_memory_prefs/deferred_queue_json STRING "[]"
         daily_summary_prefs/last_generated_ts_* LONG 0
         daily_summary_prefs/last_capture_processed_ts_* LONG 0
         daily_summary_run_history/runs_json STRING "[]"

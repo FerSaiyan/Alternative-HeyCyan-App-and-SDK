@@ -8,7 +8,6 @@ import android.Manifest
 import android.app.Activity
 import android.bluetooth.BluetoothAdapter
 import android.content.BroadcastReceiver
-import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -91,7 +90,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import java.io.File
-import java.net.URL
 import kotlinx.coroutines.delay
 import android.provider.Settings
 import android.net.Uri
@@ -151,7 +149,6 @@ import com.fersaiyan.cyanbridge.ui.appearance.AppearancePreferences
 import com.fersaiyan.cyanbridge.ui.appearance.rememberAppearanceSettings
 import com.fersaiyan.cyanbridge.shared.ui.CyanBridgeApp
 import com.fersaiyan.cyanbridge.ui.theme.CyanBridgeTheme
-import android.content.ClipboardManager
 import com.meta.wearable.dat.core.Wearables
 import com.fersaiyan.cyanbridge.ai.questions.ExternalAssistantHandoff
 import com.fersaiyan.cyanbridge.ai.questions.GlassesQuestionHost

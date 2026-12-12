@@ -140,6 +140,33 @@ usual rules (residency warm, question-time preload).
 Noise: one A14 probe (probe-only session) came out 1.6x slower in every step (predicted voice 6.2 s, too_slow); the
 bench session's probe gave 3.8 s. Probes on a busy phone err towards slower classes.
 
+### What users see: dashboard strip and the download popup (2026-12-10)
+
+- Glasses dashboard: under the glasses status card, a strip follows `ModelDownloadForegroundService.state` (the same
+  state as the notification; `download/ModelSetupProgressFeed` -> shared `ModelSetupProgressHub`): Downloading (percent,
+  MB of total, smoothed speed, time left once stable for a few seconds), Checking, Optimizing for this phone (no byte
+  progress: indeterminate bar and "about N min" from `phone_speed_db.json` prepare_s), Failed with Retry, then Ready for
+  4 s. iOS feeds the same hub from `IosLocalModelReadiness` (no preparation step there).
+- Before a download (onboarding's model step, Settings > Local models): "What to expect on this phone" with the size,
+  download time (the last measured rate in this session, else "depends on your connection"), the one-time optimization
+  and answer times. Source order: this phone's speed check (`PhoneSpeed.verdict`) > `assets/phone_speed_db.json` matched
+  on Build.SOC_MANUFACTURER + SOC_MODEL, then Build.MODEL, then same backend + RAM tier (labelled a rough estimate) >
+  "measured while optimizing". Voice over 5 s (the too_slow rule) mentions free cloud questions. Settings shows the
+  selected model's measured times ("On this phone: ...") unless the weak-phone card shows them.
+- `phone_speed_db.json` never ships rows with `internal: true` (set by the bench pipeline, e.g. Google Tensor NPU rows;
+  Pixel GPU/CPU rows and other vendors' NPU rows may ship): import bench files with
+  `scripts/localmodels/import_phone_speed_db.py`; `PhoneSpeedDbAssetTest` fails if one is shipped and the parser drops them.
+- The website serves the same format at `{relay}/api/public/phone-speed` (measured rows plus rows predicted per chip and
+  RAM tier from public benchmark scores, `"basis": "predicted"`). `PhoneSpeedEstimates.refreshIfDue` fetches it at most
+  daily (onboarding's model step and every expectation read; never waited for), caches it in `phone_speed/payload`, and
+  falls back to the asset. Matching: exact chip, then the chip's base code (longest row code that prefixes the phone's,
+  `MT6789V/CD` -> `MT6789`, `MT6833GP` before `MT6833`; measured rows first in both), then Build.MODEL and similar
+  phones from measured rows only. Predicted rows read as a rough estimate.
+- Setup speed warning (owner 2026-12-11): when the expected voice or photo answer is over 10 s and the weak-phone
+  question has no answer yet, onboarding shows `SpeedWarningDialog` instead of "What to expect": "Use free cloud AI
+  first" (weak-phone choice cloud) or "Use only the on-phone AI" (local), source `onboarding` (defers like the popup);
+  the download goes ahead either way, the weak-phone screen does not ask again; closing it stores nothing.
+
 ### 4 GB phones: Qwen3.5 0.8B (LiteRT, vision) + speech-to-text vs Gemma 4 E2B (2026-12-08)
 
 Device Run, CompareTimelineTest S1-S6 (results in ~/nvme_tmp/compare-251-261/results, `2.6.1qwenpk_*`,

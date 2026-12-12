@@ -19,7 +19,6 @@ import com.fersaiyan.cyanbridge.shared.billing.ProModelOption
 import com.fersaiyan.cyanbridge.shared.billing.ProQuota
 import com.fersaiyan.cyanbridge.shared.billing.ProSettingsStore
 import com.fersaiyan.cyanbridge.shared.billing.ProSettingsToggles
-import com.fersaiyan.cyanbridge.shared.billing.ProTrialActivation
 import com.fersaiyan.cyanbridge.shared.prefs.AssistantPrefs
 import com.fersaiyan.cyanbridge.shared.prefs.ProPrefs
 import com.fersaiyan.cyanbridge.shared.prefs.edit
@@ -131,39 +130,7 @@ class AndroidProAccountPlatform(context: Context) : ProAccountPlatform {
         ProSubscriptionRelayClient.fetchAccountInfo(context).getOrThrow().apiToken.trim()
     }
 
-    override fun activateTrial(email: String): ProTrialActivation {
-        val token = serverToken()
-        check(token.isNotBlank()) { "Server account token unavailable" }
-
-        val conn = URL("${relayBaseUrl()}/pro/activate-trial").openConnection() as HttpURLConnection
-        conn.requestMethod = "POST"
-        conn.connectTimeout = 10000
-        conn.readTimeout = 15000
-        conn.setRequestProperty("Content-Type", "application/json")
-        conn.setRequestProperty("Authorization", "Bearer $token")
-        conn.doOutput = true
-        conn.outputStream.write(JSONObject().put("email", email).toString().toByteArray())
-
-        val code = conn.responseCode
-        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-        val responseBody = (stream ?: conn.inputStream).bufferedReader().use { it.readText() }
-        conn.disconnect()
-
-        if (code !in 200..299) {
-            val message = runCatching { JSONObject(responseBody).optString("error") }.getOrDefault("")
-                .ifBlank { runCatching { JSONObject(responseBody).optString("message") }.getOrDefault("") }
-                .ifBlank { "HTTP $code" }
-            throw IllegalStateException(message)
-        }
-
-        val json = JSONObject(responseBody)
-        return ProTrialActivation(
-            ok = json.optBoolean("ok", false),
-            message = json.optString("message", "Unknown response"),
-            expiresAtMs = json.optLong("expires_at_ms", 0L),
-            plan = json.optString("plan", "free_trial"),
-        )
-    }
+    override fun fetchCheckoutOffers() = CheckoutOffersClient.fetch(context)
 
     override suspend fun sendRestoreFailureLogs(email: String): Result<String> {
         val localStatus = ProSubscriptionVerifier.localStatus(context)

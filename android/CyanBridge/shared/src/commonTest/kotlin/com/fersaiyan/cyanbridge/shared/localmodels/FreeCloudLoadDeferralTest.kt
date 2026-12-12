@@ -32,6 +32,8 @@ class FreeCloudLoadDeferralTest {
         Case("Settings switch: cloud, Tasker provider", popupCloud.copy(source = WeakPhoneChoiceSource.SETTINGS, taskerProvider = true), false),
         Case("Settings switch: cloud, no model selected", popupCloud.copy(source = WeakPhoneChoiceSource.SETTINGS, readiness = LocalModelReadiness.NotSelected), false),
         Case("Settings switch: on-phone AI", popupCloud.copy(choice = WeakPhoneChoice.LOCAL, source = WeakPhoneChoiceSource.SETTINGS), false),
+        Case("setup speed warning: cloud (as the popup)", popupCloud.copy(source = WeakPhoneChoiceSource.ONBOARDING), true),
+        Case("setup speed warning: on-phone AI", popupCloud.copy(choice = WeakPhoneChoice.LOCAL, source = WeakPhoneChoiceSource.ONBOARDING), false),
         Case("cloud chosen before the source was recorded", popupCloud.copy(source = null), false),
         Case("Pro user who chose cloud on the popup", popupCloud.copy(proActive = true), false),
         Case("remote OpenAI server", popupCloud.copy(remoteOpenAiActive = true), false),

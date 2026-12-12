@@ -569,7 +569,6 @@ private fun SharedProSubscriptionDestination(
         restoreNotFoundEmail = null,
         restoreLogsSending = false,
         onPlanSelected = { plan -> state = state.copy(selectedPlan = plan) },
-        onStartFreeTrial = { reportUnavailableAction(ProSubscriptionAction.SUBSCRIBE) },
         onSubscribeWithGooglePlay = { reportUnavailableAction(ProSubscriptionAction.SUBSCRIBE) },
         onSubscribeOnWebsite = { reportUnavailableAction(ProSubscriptionAction.SUBSCRIBE) },
         onCheckoutUnavailable = { reportUnavailableAction(ProSubscriptionAction.SUBSCRIBE) },

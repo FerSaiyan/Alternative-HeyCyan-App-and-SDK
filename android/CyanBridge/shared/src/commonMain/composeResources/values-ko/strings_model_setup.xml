@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="model_setup_title">로컬 AI 모델: %1$s</string>
+    <string name="model_setup_downloading">다운로드 중</string>
+    <string name="model_setup_verifying">다운로드 확인 중</string>
+    <string name="model_setup_optimizing">이 휴대폰에 맞게 최적화 중</string>
+    <string name="model_setup_failed">다운로드 실패</string>
+    <string name="model_setup_ready">준비 완료</string>
+    <string name="model_setup_size_of">%2$s 중 %1$s</string>
+    <string name="model_setup_mb">%1$s MB</string>
+    <string name="model_setup_gb">%1$s GB</string>
+    <string name="model_setup_speed">%1$s MB/s</string>
+    <string name="model_setup_eta_estimating">남은 시간 계산 중…</string>
+    <string name="model_setup_eta_under_minute">1분 미만 남음</string>
+    <string name="model_setup_eta_minutes">약 %1$d분 남음</string>
+    <string name="model_setup_eta_hours">약 %1$d시간 %2$d분 남음</string>
+    <string name="model_setup_optimizing_detail">약 %1$d분. 한 번만 진행돼요.</string>
+    <string name="model_setup_optimizing_detail_again">약 %1$d분, 앱 업데이트 후 한 번.</string>
+    <string name="model_setup_verifying_detail">파일이 완전한지 확인하고 있어요.</string>
+    <string name="model_setup_failed_detail">연결을 확인하고 다시 시도해 주세요.</string>
+    <string name="model_setup_ready_detail">이제 이 휴대폰에서 답변해요.</string>
+    <string name="model_setup_retry">다시 시도</string>
+    <string name="model_expect_title">이 휴대폰에서 예상되는 사항</string>
+    <string name="model_expect_download">다운로드: %1$s. 걸리는 시간은 연결 상태에 따라 달라요.</string>
+    <string name="model_expect_download_time">다운로드: %1$s, 현재 속도로 약 %2$d분.</string>
+    <string name="model_expect_prepare">그다음 앱이 이 휴대폰에 맞게 한 번만 최적화해요: 약 %1$d분.</string>
+    <string name="model_expect_source_measured">이 휴대폰에서 측정:</string>
+    <string name="model_expect_source_phone">이 휴대폰:</string>
+    <string name="model_expect_source_similar">비슷한 휴대폰 기준 대략적인 예상:</string>
+    <string name="model_expect_times">음성 답변 약 %1$d초, 사진이 필요한 답변 약 %2$d초.</string>
+    <string name="model_expect_times_voice">음성 답변 약 %1$d초.</string>
+    <string name="model_expect_unknown">이 휴대폰은 아직 측정되지 않았어요. 앱이 최적화하는 동안 측정해요.</string>
+    <string name="model_expect_slow">느린 편이에요. 대신 클라우드 AI를 쓸 수 있어요: 하루 %1$d개의 무료 질문과 Gemini Live.</string>
+    <string name="model_expect_confirm">다운로드</string>
+</resources>

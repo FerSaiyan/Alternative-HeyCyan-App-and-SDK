@@ -1,7 +1,6 @@
 package com.fersaiyan.cyanbridge.localagent.daily
 
 import android.content.Context
-import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
@@ -22,9 +21,11 @@ object NightlyEnrichmentScheduler {
                     .setRequiresCharging(true)
                     .setRequiresBatteryNotLow(true)
                     .setRequiresStorageNotLow(true)
+                    // The phone is not in use: the local model's chat or glasses session is not live (an idle-mode
+                    // job takes no backoff criteria; a retry waits for the next idle window).
+                    .setRequiresDeviceIdle(true)
                     .build(),
             )
-            .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.MINUTES)
             .build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             UNIQUE_WORK,

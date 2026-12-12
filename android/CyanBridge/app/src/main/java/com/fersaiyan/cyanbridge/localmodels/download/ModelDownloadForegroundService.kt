@@ -17,7 +17,9 @@ import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogEntry
 import com.fersaiyan.cyanbridge.localmodels.engine.NpuCatalogVariants
 import com.fersaiyan.cyanbridge.localmodels.engine.NpuRuntimePrefetch
 import com.fersaiyan.cyanbridge.localmodels.engine.QnnSkels
+import com.fersaiyan.cyanbridge.localmodels.readiness.BackgroundThreadPriority
 import com.fersaiyan.cyanbridge.localmodels.readiness.LocalModelReadinessMonitor
+import com.fersaiyan.cyanbridge.localmodels.readiness.PreparationDeathGuard
 import com.fersaiyan.cyanbridge.localmodels.readiness.PreparationPlan
 import com.fersaiyan.cyanbridge.localmodels.session.LocalChatSessionManager
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalModelSettingsRepository
@@ -294,6 +296,7 @@ class ModelDownloadForegroundService : Service() {
             )
 
             Log.i(TAG, "Download complete: ${model.displayName}")
+            com.fersaiyan.cyanbridge.localmodels.engine.LiteRtMediaSupportCache.prefetch(this@ModelDownloadForegroundService, model)
             endDownload(modelId, DownloadResult(success = true, modelId = modelId, error = null))
             sendFinishedBroadcast(success = true, error = null)
             // No-op unless the NPU runtime download above failed: then retry in the background when online.
@@ -464,6 +467,9 @@ class ModelDownloadForegroundService : Service() {
         // Caches of models that are no longer installed (an old download, a replaced version) and an Adreno weight
         // cache this setup no longer uses: deleted before the new ones are written, so they don't pile up.
         runCatching { LiteRtCacheFiles.removeObsolete(this, LocalModelStorageRepository.listInstalled(this).map { File(it.absolutePath).name }) }
+        // A preparation of this model that died with its process: counted, and after two the GPU gives way to the CPU
+        // (before the fingerprint, which then has the new backend).
+        runCatching { PreparationDeathGuard.checkAfterRestart(this, model) }
         val fingerprint = LocalModelReadinessMonitor.fingerprint(this, model)
         var outcome: Boolean? = null
         // The same inputs as a question's load (LocalModelsProvider.prepareSelectedModel), so the caches written here
@@ -477,10 +483,17 @@ class ModelDownloadForegroundService : Service() {
         }
         val started = System.currentTimeMillis()
         val requestsBefore = LocalChatSessionManager.loadRequestCount()
+        runCatching { PreparationDeathGuard.begin(this, model, fingerprint) }
         return try {
-            val details = LocalChatSessionManager.ensureModelLoaded(this, model, catalogEntry, settings)
-            // The audio path's one-time start-up (~3 s on the first spoken question otherwise).
-            LocalChatSessionManager.warmUpAudio()
+            // The compile (and the audio warm-up) at background priority so the UI keeps the CPU on slow phones; it
+            // still starts right away. The speed probe below keeps normal priority so its timings stay honest.
+            val details = withContext(BackgroundThreadPriority()) {
+                LocalChatSessionManager.ensureModelLoaded(this@ModelDownloadForegroundService, model, catalogEntry, settings)
+                    .also {
+                        // The audio path's one-time start-up (~3 s on the first spoken question otherwise).
+                        LocalChatSessionManager.warmUpAudio()
+                    }
+            }
             // CPU + patched runtime: prime the spoken system turn once so its state is saved to disk
             // (PromptStateFiles); later loads restore it instead of prefilling.
             if (details.activeBackend == com.fersaiyan.cyanbridge.localmodels.settings.LocalComputeBackend.CPU &&
@@ -515,6 +528,7 @@ class ModelDownloadForegroundService : Service() {
             outcome = false
             false
         } finally {
+            PreparationDeathGuard.end(this, model)
             outcome?.let { LocalModelReadinessMonitor.recordPreparation(this, model, fingerprint, ok = it) }
             // Free the memory unless someone else asked for a model meanwhile, the model was loaded before the
             // preparation, or model residency keeps it; the compiled cache stays on disk.

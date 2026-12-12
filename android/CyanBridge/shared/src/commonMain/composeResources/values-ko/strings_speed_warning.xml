@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Setup's speed warning before a model download (shared ui/localmodels/SpeedWarningDialog, owner 2026-12-11):
+         shown instead of "What to expect" when a voice or photo answer would take over 10 s. -->
+    <string name="speed_warning_title">이 휴대폰은 기기 내 AI에 느려요</string>
+    <string name="speed_warning_body">이 휴대폰에서는 말을 마친 뒤 휴대폰 AI가 답하는 데 약 %1$d초, 사진이 필요하면 약 %2$d초가 걸려요. 먼저 무료 클라우드 AI(하루 무료 질문 %3$d회와 Gemini Live)를 쓰고 그다음 휴대폰 AI를 쓰거나, 오프라인에서도 작동하는 휴대폰 AI만 쓸 수 있어요.</string>
+    <string name="speed_warning_use_cloud">무료 클라우드 AI 먼저 사용</string>
+    <string name="speed_warning_use_local">휴대폰 AI만 사용</string>
+</resources>

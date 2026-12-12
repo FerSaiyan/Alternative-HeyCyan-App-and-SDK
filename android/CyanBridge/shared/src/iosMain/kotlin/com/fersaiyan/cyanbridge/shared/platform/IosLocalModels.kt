@@ -22,6 +22,7 @@ import com.fersaiyan.cyanbridge.shared.localmodels.InstalledModelUiItem
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelCatalogSearchUiState
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelCatalogUiItem
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelDownloadUiState
+import com.fersaiyan.cyanbridge.shared.localmodels.ModelSetupProgressHub
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelGenerationUiState
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalCacheBackend
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelOptionField
@@ -289,6 +290,8 @@ object IosLocalModels {
      * app in the background because a download ended) and before the interrupted-download checks; runs once.
      */
     fun attachBackgroundDownloads() {
+        // The glasses dashboard's model strip retries a failed download through the same gate as the Download button.
+        ModelSetupProgressHub.retryHandler = { id -> download(id) }
         if (downloadsAttached) return
         val bridge = ModelDownloadRegistry.bridge ?: return
         downloadsAttached = true
@@ -302,7 +305,7 @@ object IosLocalModels {
             if (downloadingId != modelId && !reattach(modelId)) return
             val name = downloadEntry?.displayName ?: modelId
             val percent = if (expected > 0) (received * 100 / expected).toInt().coerceIn(0, 100) else null
-            IosLocalModelReadiness.progress(modelId, percent)
+            IosLocalModelReadiness.progress(modelId, percent, received, expected)
             IosStatusPresence.downloadProgress(name, percent)
             showProgress(name, received, expected, percent)
         }
@@ -1476,7 +1479,7 @@ object IosLocalModels {
                 val expected = task.countOfBytesExpectedToReceive
                 val received = task.countOfBytesReceived
                 val percent = if (expected > 0) (received * 100 / expected).toInt() else null
-                IosLocalModelReadiness.progress(entry.id, percent)
+                IosLocalModelReadiness.progress(entry.id, percent, received, expected)
                 IosStatusPresence.downloadProgress(entry.displayName, percent)
                 showProgress(entry.displayName, received, expected, percent)
             }

@@ -231,7 +231,6 @@
     <string name="i18n_pro_email_verified_choose_plan">E-mail verificado. Escolha seu plano para continuar.</string>
     <string name="i18n_pro_invalid_code">Código inválido</string>
     <string name="i18n_pro_already_active_opening_settings">Você já tem um plano %1$s ativo. Abrindo as configurações.</string>
-    <string name="i18n_pro_email_hint_free_trial">Use um e-mail válido para que seu teste gratuito possa ser restaurado depois em outro dispositivo.</string>
     <string name="i18n_pro_email_hint_same_as_purchase">Use o mesmo e-mail da sua compra anterior para que possamos restaurar uma assinatura ativa em vez de cobrar novamente.</string>
     <string name="i18n_pro_account_email">E-mail da conta</string>
     <string name="i18n_pro_checking_account_verification">Verificando a confirmação da conta...</string>
@@ -242,9 +241,6 @@
     <string name="i18n_pro_unable_confirm_verification">Não foi possível confirmar a verificação. Verifique sua conexão e tente novamente.</string>
     <string name="i18n_pro_verification_not_confirmed">A verificação ainda não foi confirmada. Aguarde um momento e tente novamente.</string>
     <string name="i18n_pro_server_not_configured">Servidor não configurado.</string>
-    <string name="i18n_pro_activating_free_trial">Ativando o teste gratuito...</string>
-    <string name="i18n_pro_plan_free_trial_30_days">Teste gratuito (30 dias)</string>
-    <string name="i18n_pro_free_trial_failed">Falha no teste gratuito: %1$s</string>
     <string name="i18n_pro_relay_account_email_mismatch">A conta de relay verificada não corresponde a esse e-mail.</string>
     <string name="i18n_pro_restored_plan_active">Pro restaurado. Seu plano %1$s está ativo.</string>
     <string name="i18n_pro_unable_restore_access">Não foi possível restaurar o acesso Pro.</string>

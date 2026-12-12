@@ -20,7 +20,17 @@ import com.fersaiyan.cyanbridge.shared.ui.onboarding.onboardingRamTexts
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.onboardingStepTexts
 import com.fersaiyan.cyanbridge.localmodels.catalog.LocalModelCatalogRepository
 import com.fersaiyan.cyanbridge.localmodels.device.DeviceCapabilityService
+import com.fersaiyan.cyanbridge.localmodels.download.ModelDownloadForegroundService
 import com.fersaiyan.cyanbridge.localmodels.download.StarterModelDownload
+import com.fersaiyan.cyanbridge.localmodels.readiness.PhoneSpeedEstimates
+import com.fersaiyan.cyanbridge.localmodels.storage.LocalModelStorageRepository
+import com.fersaiyan.cyanbridge.shared.localmodels.ModelExpectation
+import com.fersaiyan.cyanbridge.shared.ui.localmodels.ModelExpectationDialog
+import com.fersaiyan.cyanbridge.shared.ui.localmodels.SpeedWarningDialog
+import com.fersaiyan.cyanbridge.localmodels.readiness.WeakPhoneNotice
+import com.fersaiyan.cyanbridge.shared.localmodels.SpeedWarning
+import com.fersaiyan.cyanbridge.shared.localmodels.WeakPhoneChoice
+import com.fersaiyan.cyanbridge.shared.localmodels.WeakPhoneChoiceSource
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.FeatureOnboardingScreen
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingChoice
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.starterModelChoices
@@ -35,6 +45,10 @@ class OnboardingFeatureDestination : NavScreen() {
     private var modelChoices = emptyList<OnboardingChoice>()
     private var deviceRamGb = 0.0
     private var showBluetoothSkipWarning by mutableStateOf(false)
+    /** "What to expect on this phone", shown before the chosen model downloads. */
+    private var pendingExpectation by mutableStateOf<ModelExpectation?>(null)
+    /** Instead of it, on a phone too slow for the model (SpeedWarning): free cloud AI first, or on-phone AI only. */
+    private var pendingSpeedWarning by mutableStateOf<ModelExpectation?>(null)
 
 
 
@@ -51,6 +65,8 @@ class OnboardingFeatureDestination : NavScreen() {
             ?.id
             ?: recommended?.id
         modelChoices = starterModelChoices(ramGb)
+        // The website's phone-speed table, fetched while the person reads the model step (daily at most).
+        if (featureIndex == LOCAL_MODEL_FEATURE_INDEX) PhoneSpeedEstimates.refreshIfDue(this)
         setupFeatureScreen()
     }
 
@@ -142,9 +158,11 @@ class OnboardingFeatureDestination : NavScreen() {
                         showBluetoothSkipWarning = true
                     } else {
                         if (featureIndex == LOCAL_MODEL_FEATURE_INDEX) {
-                            requestDownloadNotificationsThen {
-                                startSelectedModelDownload()
-                                goToFeature(featureIndex + 1)
+                            val expectation = selectedModelExpectation()
+                            when {
+                                SpeedWarning.shouldWarn(expectation, WeakPhoneNotice.choice(this)) -> pendingSpeedWarning = expectation
+                                expectation != null -> pendingExpectation = expectation
+                                else -> downloadAndContinue()
                             }
                         } else if (featureIndex == LAST_STEP_INDEX) {
                             finishOnboarding()
@@ -154,6 +172,31 @@ class OnboardingFeatureDestination : NavScreen() {
                     }
                 },
             )
+            pendingExpectation?.let { expectation ->
+                ModelExpectationDialog(
+                    expectation = expectation,
+                    onConfirm = {
+                        pendingExpectation = null
+                        downloadAndContinue()
+                    },
+                    onDismiss = { pendingExpectation = null },
+                )
+            }
+            pendingSpeedWarning?.let { expectation ->
+                // The weak-phone screen's answer (source ONBOARDING defers like its popup), so it does not ask again
+                // after the download; the download goes ahead either way. Closed without an answer: nothing stored.
+                val choose = { choice: WeakPhoneChoice ->
+                    pendingSpeedWarning = null
+                    WeakPhoneNotice.setChoice(this, choice, WeakPhoneChoiceSource.ONBOARDING)
+                    downloadAndContinue()
+                }
+                SpeedWarningDialog(
+                    expectation = expectation,
+                    onCloudFirst = { choose(WeakPhoneChoice.CLOUD) },
+                    onLocalOnly = { choose(WeakPhoneChoice.LOCAL) },
+                    onDismiss = { pendingSpeedWarning = null },
+                )
+            }
         }
     }
 
@@ -221,6 +264,21 @@ class OnboardingFeatureDestination : NavScreen() {
                 next()
             }
         })
+    }
+
+    private fun downloadAndContinue() {
+        requestDownloadNotificationsThen {
+            startSelectedModelDownload()
+            goToFeature(featureIndex + 1)
+        }
+    }
+
+    /** The popup's content for the chosen model; null when it is installed already, downloading, or no model was chosen. */
+    private fun selectedModelExpectation(): ModelExpectation? {
+        val entry = LocalModelCatalogRepository.findById(selectedModelId) ?: return null
+        if (LocalModelStorageRepository.findByCatalogId(this, entry.id) != null) return null
+        if (ModelDownloadForegroundService.isDownloading && ModelDownloadForegroundService.downloadingModelId == entry.id) return null
+        return runCatching { PhoneSpeedEstimates.expectation(this, listOf(entry.id)) }.getOrNull()
     }
 
     private fun startSelectedModelDownload() {

@@ -36,7 +36,27 @@ data class LocalModelCatalogEntry(
      * one cannot start on the phone's NPU, chat loads that one instead (LocalChatSessionManager).
      */
     val gpuBackupId: String? = null,
-)
+    /**
+     * The package hears a recording (an audio encoder is in it), so a spoken question goes to the model as audio
+     * instead of through speech-to-text. Decided here, not by opening the file at question time; per-SoC builds can
+     * override it ([NpuVariantSet.audioInput]). Only imported files without an entry are probed (off the main thread).
+     */
+    val audioInput: Boolean = false,
+) {
+    /**
+     * [audioInput] for the installed [fileName]: an NPU entry's per-SoC build decides (its set's override, else the
+     * entry's value); a file that matches none of its builds (an older text-only build) does not hear audio.
+     */
+    fun audioInputFor(fileName: String?): Boolean {
+        if (npuVariants.isEmpty()) return audioInput
+        val name = fileName?.trim().orEmpty()
+        val set = npuVariants.firstOrNull { set ->
+            val vendor = if (set.lowercaseSoc) set.vendor.lowercase() else set.vendor
+            name.startsWith("${set.filePrefix}_${vendor}_", ignoreCase = true)
+        } ?: return false
+        return set.audioInput ?: audioInput
+    }
+}
 
 /**
  * NPU builds compiled per SoC and hosted in a Hugging Face repo as
@@ -57,6 +77,8 @@ data class NpuVariantSet(
     /** Vendor token of the file name: Qualcomm, MediaTek, Google or Samsung. */
     val vendor: String = "Qualcomm",
     val socFileNames: Map<String, String> = emptyMap(),
+    /** Overrides the entry's [LocalModelCatalogEntry.audioInput] for these builds; null = the entry's value. */
+    val audioInput: Boolean? = null,
 )
 
 data class NpuVariantFile(val sha256: String?, val sizeBytes: Long)
@@ -136,6 +158,7 @@ object LocalModelCatalogRepository {
             gatedDownload = false,
             licenseTermsNote = "Use under Gemma model license terms.",
             enabled = true,
+            audioInput = true,
         ),
         LocalModelCatalogEntry(
             id = "gemma4-e4b-it-litert",
@@ -158,6 +181,7 @@ object LocalModelCatalogRepository {
             gatedDownload = false,
             licenseTermsNote = "Use under Gemma model license terms.",
             enabled = true,
+            audioInput = true,
         ),
         LocalModelCatalogEntry(
             id = "qwen3.5-0.8b-litert",
@@ -256,6 +280,8 @@ object LocalModelCatalogRepository {
             npuSupported = true,
             npuOnly = true,
             gpuBackupId = "gemma4-e2b-it-litert",
+            // The v3mm builds carry Google's Gemma 4 audio section; the Tensor G5 set overrides it (not verified).
+            audioInput = true,
             npuVariants = listOf(
                 // Calibration v3 (app prompts, 9 languages, 16k long context; text model device-tested 11-13/13 on
                 // 2026-11-22) + Google's Gemma 4 vision/audio sections (v3mm, 2026-11-23). Photo + voice questions
@@ -306,6 +332,8 @@ object LocalModelCatalogRepository {
                     filePrefix = "gemma-4-E2B-it",
                     revision = "b3ca0d2f076785a8f4b2219ddbd2bdb99954eae1",
                     vendor = "Google",
+                    // Not verified to carry an audio encoder: questions on it take speech-to-text.
+                    audioInput = false,
                     files = mapOf(
                         "Tensor G5" to NpuVariantFile(
                             sha256 = "af1082986639ecde7db95d91be6fe54f8b6b458104734c5bafc204e69d6852dc",

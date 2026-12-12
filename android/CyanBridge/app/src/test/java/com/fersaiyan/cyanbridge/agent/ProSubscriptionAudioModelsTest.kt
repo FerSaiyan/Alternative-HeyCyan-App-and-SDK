@@ -53,8 +53,10 @@ class ProSubscriptionAudioModelsTest {
         assertTrue(ProSubscriptionAiPrefs.questionsModelHearsAudio(context, freeCloud = false))
         ProSubscriptionAiPrefs.setRequestsModel(context, "openrouter/free")
         assertTrue(ProSubscriptionAiPrefs.questionsModelHearsAudio(context, freeCloud = false))
+        // The router hears audio even when the list leaves it out (or was never fetched): cloud "auto" is audio-capable.
         ProSubscriptionAiPrefs.saveAudioCapableModels(context, listOf("xiaomi/mimo-v2.6-flash"), nowMs = 2_000L)
-        assertFalse(ProSubscriptionAiPrefs.questionsModelHearsAudio(context, freeCloud = false))
+        assertTrue(ProSubscriptionAiPrefs.questionsModelHearsAudio(context, freeCloud = false))
+        assertTrue(ProSubscriptionAiPrefs.hearsAudio(audioCapableModels = null, questionsModel = "auto", freeCloud = false))
     }
 
     @Test
@@ -65,11 +67,11 @@ class ProSubscriptionAudioModelsTest {
         assertTrue(ProSubscriptionAiPrefs.questionsModelHearsAudio(context, freeCloud = true))
         // A paid plan with an unknown list keeps STT first.
         assertFalse(ProSubscriptionAiPrefs.questionsModelHearsAudio(context, freeCloud = false))
-        // Free cloud asks the router whatever model was picked earlier: the list decides once known.
+        // Free cloud asks the router whatever model was picked earlier, and the router always hears audio.
         ProSubscriptionAiPrefs.saveAudioCapableModels(context, listOf("cyanbridge/cheap"), nowMs = 1_000L)
         assertTrue(ProSubscriptionAiPrefs.questionsModelHearsAudio(context, freeCloud = true))
         ProSubscriptionAiPrefs.saveAudioCapableModels(context, listOf("google/gemini-3.7-flash"), nowMs = 2_000L)
-        assertFalse(ProSubscriptionAiPrefs.questionsModelHearsAudio(context, freeCloud = true))
+        assertTrue(ProSubscriptionAiPrefs.questionsModelHearsAudio(context, freeCloud = true))
         assertTrue(ProSubscriptionAiPrefs.questionsModelHearsAudio(context, freeCloud = false))
     }
 

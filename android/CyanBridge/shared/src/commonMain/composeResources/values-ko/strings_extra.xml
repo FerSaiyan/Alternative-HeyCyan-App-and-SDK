@@ -201,7 +201,6 @@
     <string name="pro_subscription_title">Pro 구독</string>
     <string name="pro_intro">로컬 모델로 CyanBridge를 완전히 무료로 사용하세요. Pro는 선택 사항입니다: 클라우드 AI, 맞춤 안경 소리와 호출어.</string>
     <string name="pro_choose_plan">요금제 선택</string>
-    <string name="pro_free_trial">무료 체험 - 30일</string>
     <string name="pro_google_play_price">Google Play: %1$s</string>
     <string name="pro_google_play_checkout_price">Google Play 가격은 결제 시 표시됩니다</string>
     <string name="pro_choose_checkout_compare">결제 방식을 선택하여 옵션 비교</string>

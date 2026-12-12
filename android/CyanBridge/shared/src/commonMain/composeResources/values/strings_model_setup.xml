@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Glasses dashboard strip: local model download / optimization progress (ModelSetupProgressHub). Drafts for owner review. -->
+    <string name="model_setup_title">Local AI model: %1$s</string>
+    <string name="model_setup_downloading">Downloading</string>
+    <string name="model_setup_verifying">Checking the download</string>
+    <string name="model_setup_optimizing">Optimizing for this phone</string>
+    <string name="model_setup_failed">Download failed</string>
+    <string name="model_setup_ready">Ready</string>
+    <string name="model_setup_size_of">%1$s of %2$s</string>
+    <string name="model_setup_mb">%1$s MB</string>
+    <string name="model_setup_gb">%1$s GB</string>
+    <string name="model_setup_speed">%1$s MB/s</string>
+    <string name="model_setup_eta_estimating">Estimating time left…</string>
+    <string name="model_setup_eta_under_minute">Less than a minute left</string>
+    <string name="model_setup_eta_minutes">About %1$d min left</string>
+    <string name="model_setup_eta_hours">About %1$d h %2$d min left</string>
+    <string name="model_setup_optimizing_detail">About %1$d min. This only happens once.</string>
+    <string name="model_setup_optimizing_detail_again">About %1$d min, once after an app update.</string>
+    <string name="model_setup_verifying_detail">Making sure the file is complete.</string>
+    <string name="model_setup_failed_detail">Check your connection and try again.</string>
+    <string name="model_setup_ready_detail">Answers now come from this phone.</string>
+    <string name="model_setup_retry">Retry</string>
+    <!-- Popup before a local model download (onboarding, Settings > Local models): ModelExpectationText. -->
+    <string name="model_expect_title">What to expect on this phone</string>
+    <string name="model_expect_download">Download: %1$s. How long it takes depends on your connection.</string>
+    <string name="model_expect_download_time">Download: %1$s, about %2$d min at your current speed.</string>
+    <string name="model_expect_prepare">Then the app optimizes it for this phone, only once: about %1$d min.</string>
+    <string name="model_expect_source_measured">Measured on this phone:</string>
+    <string name="model_expect_source_phone">On this phone:</string>
+    <string name="model_expect_source_similar">Rough estimate from similar phones:</string>
+    <string name="model_expect_times">voice answers in about %1$d s, photo answers in about %2$d s.</string>
+    <string name="model_expect_times_voice">voice answers in about %1$d s.</string>
+    <string name="model_expect_unknown">This phone hasn't been measured yet. The app measures it while optimizing.</string>
+    <string name="model_expect_slow">That is slow. You can use our cloud AI instead: %1$d free questions a day, and Gemini Live.</string>
+    <string name="model_expect_confirm">Download</string>
+</resources>

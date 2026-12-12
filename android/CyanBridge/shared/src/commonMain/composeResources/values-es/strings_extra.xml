@@ -201,7 +201,6 @@
     <string name="pro_subscription_title">Suscripcion Pro</string>
     <string name="pro_intro">Usa CyanBridge gratis con modelos locales. Pro es opcional: IA en la nube, sonidos y palabras de activación personalizados para tus gafas.</string>
     <string name="pro_choose_plan">Elegir un plan</string>
-    <string name="pro_free_trial">Prueba gratuita - 30 dias</string>
     <string name="pro_google_play_price">Google Play: %1$s</string>
     <string name="pro_google_play_checkout_price">El precio de Google Play se muestra al pagar</string>
     <string name="pro_choose_checkout_compare">Elige el checkout para comparar opciones</string>

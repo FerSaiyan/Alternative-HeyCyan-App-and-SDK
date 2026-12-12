@@ -56,6 +56,7 @@ class GlassesDashboardGatingTest {
                 showAdvancedDeviceVolume = Action.ADVANCED_DEVICE_VOLUME in visible,
                 showAdvancedImageQuality = Action.ADVANCED_IMAGE_QUALITY in visible,
                 showAdvancedDeveloperTools = Action.ADVANCED_DEVELOPER_TOOLS in visible,
+                showPullOtaTest = Action.ADVANCED_DEVELOPER_TOOLS in visible,
                 showAdvancedOta = Action.ADVANCED_OTA in visible,
                 showSdkFirmwareUpdate = Action.ADVANCED_SDK_FIRMWARE_UPDATE in visible,
                 deviceInfoLabel = sample.deviceInfoLabel.takeIf { deviceClass == DeviceClass.TUNEBUDS },
@@ -116,6 +117,7 @@ class GlassesDashboardGatingTest {
             livePreview = null,
         )
         assertEquals(LivePreviewUiState(), state.livePreview)
+        assertEquals(false, state.showPullOtaTest, "the pull-mode OTA test is debug-only")
     }
 
     /**

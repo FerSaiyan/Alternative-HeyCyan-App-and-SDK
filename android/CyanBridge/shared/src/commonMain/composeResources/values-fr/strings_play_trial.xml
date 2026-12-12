@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pro paywall: Google Play free-trial offers (shared ui/pro/ProTrialCopy, owner 2026-12-11). The trial
+         length and the price after it come from Play. The website emails the reminder 2 days before a Play
+         trial ends. pro_trial_gift shows only while the server grants the seasonal offer. -->
+    <plurals name="pro_trial_months">
+        <item quantity="one">%1$d mois</item>
+        <item quantity="other">%1$d mois</item>
+    </plurals>
+    <plurals name="pro_trial_weeks">
+        <item quantity="one">%1$d semaine</item>
+        <item quantity="other">%1$d semaines</item>
+    </plurals>
+    <plurals name="pro_trial_days">
+        <item quantity="one">%1$d jour</item>
+        <item quantity="other">%1$d jours</item>
+    </plurals>
+    <string name="pro_trial_price_per_month">%1$s/mois</string>
+    <string name="pro_trial_price_per_year">%1$s/an</string>
+    <string name="pro_trial_price_per_week">%1$s/semaine</string>
+    <string name="pro_trial_then_price">Gratuit pendant %1$s, puis %2$s</string>
+    <string name="pro_trial_gift">Cadeau de Noël : Pro %2$s gratuit pendant %1$s</string>
+    <plurals name="pro_trial_start_months">
+        <item quantity="one">Commencer le mois gratuit</item>
+        <item quantity="other">Commencer %1$d mois gratuits</item>
+    </plurals>
+    <string name="pro_trial_reminder">Nous vous enverrons un e-mail 2 jours avant la fin de l'essai. Annulez à tout moment sur Google Play.</string>
+    <string name="pro_trial_free">Gratuit pendant %1$s</string>
+    <plurals name="pro_trial_start_months_with">
+        <item quantity="one">Commencer le mois gratuit avec %2$s</item>
+        <item quantity="other">Commencer %1$d mois gratuits avec %2$s</item>
+    </plurals>
+    <!-- When a website checkout (Asaas, Paddle) applies the trial; pro_trial_reminder is the Google Play-only one. -->
+    <string name="pro_trial_reminder_any">Nous vous enverrons un e-mail 2 jours avant la fin de l'essai. Annulez à tout moment.</string>
+</resources>

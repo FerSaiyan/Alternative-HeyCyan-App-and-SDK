@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="model_setup_title">Локальная ИИ-модель: %1$s</string>
+    <string name="model_setup_downloading">Загрузка</string>
+    <string name="model_setup_verifying">Проверка загрузки</string>
+    <string name="model_setup_optimizing">Оптимизация для этого телефона</string>
+    <string name="model_setup_failed">Ошибка загрузки</string>
+    <string name="model_setup_ready">Готово</string>
+    <string name="model_setup_size_of">%1$s из %2$s</string>
+    <string name="model_setup_mb">%1$s МБ</string>
+    <string name="model_setup_gb">%1$s ГБ</string>
+    <string name="model_setup_speed">%1$s МБ/с</string>
+    <string name="model_setup_eta_estimating">Расчёт оставшегося времени…</string>
+    <string name="model_setup_eta_under_minute">Меньше минуты</string>
+    <string name="model_setup_eta_minutes">Осталось около %1$d мин</string>
+    <string name="model_setup_eta_hours">Осталось около %1$d ч %2$d мин</string>
+    <string name="model_setup_optimizing_detail">Около %1$d мин. Это нужно только один раз.</string>
+    <string name="model_setup_optimizing_detail_again">Около %1$d мин, один раз после обновления приложения.</string>
+    <string name="model_setup_verifying_detail">Проверка целостности файла.</string>
+    <string name="model_setup_failed_detail">Проверьте подключение и попробуйте снова.</string>
+    <string name="model_setup_ready_detail">Теперь ответы идут с этого телефона.</string>
+    <string name="model_setup_retry">Повторить</string>
+    <string name="model_expect_title">Чего ожидать на этом телефоне</string>
+    <string name="model_expect_download">Загрузка: %1$s. Время зависит от вашего подключения.</string>
+    <string name="model_expect_download_time">Загрузка: %1$s, около %2$d мин при текущей скорости.</string>
+    <string name="model_expect_prepare">Затем приложение один раз оптимизирует модель для этого телефона: около %1$d мин.</string>
+    <string name="model_expect_source_measured">Измерено на этом телефоне:</string>
+    <string name="model_expect_source_phone">На этом телефоне:</string>
+    <string name="model_expect_source_similar">Примерная оценка по похожим телефонам:</string>
+    <string name="model_expect_times">голосовые ответы примерно за %1$d с, ответы с фото примерно за %2$d с.</string>
+    <string name="model_expect_times_voice">голосовые ответы примерно за %1$d с.</string>
+    <string name="model_expect_unknown">Этот телефон ещё не измерен. Приложение измерит его во время оптимизации.</string>
+    <string name="model_expect_slow">Это медленно. Вместо этого можно использовать наш облачный ИИ: %1$d бесплатных вопросов в день и Gemini Live.</string>
+    <string name="model_expect_confirm">Скачать</string>
+</resources>

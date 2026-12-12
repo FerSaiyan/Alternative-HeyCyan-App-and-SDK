@@ -14,6 +14,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -30,7 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -106,6 +109,7 @@ object ExpressiveDialogs {
         neutral: Action? = null,
         cancelable: Boolean = true,
         onDismiss: (() -> Unit)? = null,
+        icon: ImageVector? = null,
         body: (@Composable () -> Unit)? = null,
     ): Handle? = show(activity, onDismiss) { close ->
         ExpressiveAlert(
@@ -117,6 +121,7 @@ object ExpressiveDialogs {
             cancelable = cancelable,
             close = close,
             body = body,
+            icon = icon,
         )
     }
 
@@ -260,11 +265,14 @@ fun ExpressiveAlert(
     cancelable: Boolean,
     close: () -> Unit,
     body: (@Composable () -> Unit)? = null,
+    /** Decorative header icon (the title says what the dialog is about, so TalkBack skips it). */
+    icon: ImageVector? = null,
 ) {
     AlertDialog(
         onDismissRequest = { if (cancelable) close() },
         properties = DialogProperties(dismissOnBackPress = cancelable, dismissOnClickOutside = cancelable),
-        title = title?.let { { Text(it) } },
+        icon = icon?.let { { Icon(it, contentDescription = null, tint = MaterialTheme.colorScheme.primary) } },
+        title = title?.let { { Text(it, textAlign = if (icon != null) TextAlign.Center else TextAlign.Unspecified) } },
         text = if (message == null && body == null) null else {
             {
                 Column(

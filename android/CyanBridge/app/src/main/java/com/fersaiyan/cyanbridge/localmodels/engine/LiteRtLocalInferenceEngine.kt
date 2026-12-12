@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.localmodels.engine
 
+import com.fersaiyan.cyanbridge.localmodels.provider.LocalModelAudioInput
 import android.content.Context
 import android.util.Log
 import com.fersaiyan.cyanbridge.BuildConfig
@@ -421,7 +422,7 @@ class LiteRtLocalInferenceEngine(private val context: Context = MyApplication.CO
         speculativeDecoding: Boolean?,
     ): Engine {
         // Text-only bundles (custom exports, fine-tunes) must not get media backends.
-        val media = runCatching { LiteRtModelProbe.mediaSupport(modelPath) }.getOrNull()
+        val media = LiteRtMediaSupportCache.mediaSupport(context, modelPath)
         val vision = visionBackend?.takeIf { media?.vision != false }
         val audio = audioBackend?.takeIf { media?.audio != false }
         audioEncoderReady = audio == null || vision == null
@@ -461,6 +462,8 @@ class LiteRtLocalInferenceEngine(private val context: Context = MyApplication.CO
                 ExperimentalFlags.enableSpeculativeDecoding = previous
             }
         }
+        // Question routing reads this: a load without the audio encoder keeps spoken questions on speech-to-text.
+        LocalModelAudioInput.recordEngineLoad(modelPath, withAudio = audio != null)
         if (media != null || (vision == null && audio == null)) return created
         // The runtime could not report modalities (0.16): media backends initialize
         // but a text-only bundle fails on the first conversation. Probe once, cheaply.
@@ -829,7 +832,7 @@ class LiteRtLocalInferenceEngine(private val context: Context = MyApplication.CO
     suspend fun warmUpAudio() = operationMutex.withLock {
         val (llm, path) = mutex.withLock { engine to modelPath }
         if (llm == null || path == null) return@withLock
-        if (runCatching { LiteRtModelProbe.mediaSupport(path) }.getOrNull()?.audio == false) return@withLock
+        if (LiteRtMediaSupportCache.mediaSupport(context, path)?.audio == false) return@withLock
         primeAudioEncoder(llm)
     }
 
@@ -894,7 +897,7 @@ class LiteRtLocalInferenceEngine(private val context: Context = MyApplication.CO
         val started = System.currentTimeMillis()
         // A probe turn next to a primed GPU spare would copy the KV cache on every switch; the spare is primed again after.
         mutex.withLock { closeSpareLocked() }
-        val media = runCatching { LiteRtModelProbe.mediaSupport(path) }.getOrNull()
+        val media = LiteRtMediaSupportCache.mediaSupport(context, path)
         val hearsAudio = media?.audio != false
         val withVision = hasVisionBackend && media?.vision != false
         val sampler = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0, seed = 0)

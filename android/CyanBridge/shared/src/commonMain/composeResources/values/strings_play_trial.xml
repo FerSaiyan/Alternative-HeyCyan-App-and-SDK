@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pro paywall: Google Play free-trial offers (shared ui/pro/ProTrialCopy, owner 2026-12-11). The trial
+         length and the price after it come from Play. The website emails the reminder 2 days before a Play
+         trial ends. pro_trial_gift shows only while the server grants the seasonal offer. -->
+    <plurals name="pro_trial_months">
+        <item quantity="one">%1$d month</item>
+        <item quantity="other">%1$d months</item>
+    </plurals>
+    <plurals name="pro_trial_weeks">
+        <item quantity="one">%1$d week</item>
+        <item quantity="other">%1$d weeks</item>
+    </plurals>
+    <plurals name="pro_trial_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="pro_trial_price_per_month">%1$s/month</string>
+    <string name="pro_trial_price_per_year">%1$s/year</string>
+    <string name="pro_trial_price_per_week">%1$s/week</string>
+    <string name="pro_trial_then_price">%1$s free, then %2$s</string>
+    <string name="pro_trial_gift">Christmas gift: %1$s of Pro %2$s free</string>
+    <plurals name="pro_trial_start_months">
+        <item quantity="one">Start free month</item>
+        <item quantity="other">Start %1$d free months</item>
+    </plurals>
+    <string name="pro_trial_reminder">We'll email you 2 days before your trial ends. Cancel anytime on Google Play.</string>
+    <string name="pro_trial_free">%1$s free</string>
+    <plurals name="pro_trial_start_months_with">
+        <item quantity="one">Start free month with %2$s</item>
+        <item quantity="other">Start %1$d free months with %2$s</item>
+    </plurals>
+    <!-- When a website checkout (Asaas, Paddle) applies the trial; pro_trial_reminder is the Google Play-only one. -->
+    <string name="pro_trial_reminder_any">We'll email you 2 days before your trial ends. Cancel anytime.</string>
+</resources>

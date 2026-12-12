@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="model_setup_title">本地 AI 模型：%1$s</string>
+    <string name="model_setup_downloading">正在下载</string>
+    <string name="model_setup_verifying">正在检查下载</string>
+    <string name="model_setup_optimizing">正在为这部手机优化</string>
+    <string name="model_setup_failed">下载失败</string>
+    <string name="model_setup_ready">已就绪</string>
+    <string name="model_setup_size_of">%1$s / %2$s</string>
+    <string name="model_setup_mb">%1$s MB</string>
+    <string name="model_setup_gb">%1$s GB</string>
+    <string name="model_setup_speed">%1$s MB/s</string>
+    <string name="model_setup_eta_estimating">正在估算剩余时间…</string>
+    <string name="model_setup_eta_under_minute">不到一分钟</string>
+    <string name="model_setup_eta_minutes">还剩约 %1$d 分钟</string>
+    <string name="model_setup_eta_hours">还剩约 %1$d 小时 %2$d 分钟</string>
+    <string name="model_setup_optimizing_detail">约 %1$d 分钟。只需进行一次。</string>
+    <string name="model_setup_optimizing_detail_again">约 %1$d 分钟，应用更新后进行一次。</string>
+    <string name="model_setup_verifying_detail">正在确认文件完整。</string>
+    <string name="model_setup_failed_detail">请检查网络连接后重试。</string>
+    <string name="model_setup_ready_detail">现在由这部手机回答。</string>
+    <string name="model_setup_retry">重试</string>
+    <string name="model_expect_title">在这部手机上的预期</string>
+    <string name="model_expect_download">下载：%1$s。所需时间取决于你的网络。</string>
+    <string name="model_expect_download_time">下载：%1$s，按当前速度约 %2$d 分钟。</string>
+    <string name="model_expect_prepare">之后应用会为这部手机优化一次：约 %1$d 分钟。</string>
+    <string name="model_expect_source_measured">在这部手机上实测：</string>
+    <string name="model_expect_source_phone">在这部手机上：</string>
+    <string name="model_expect_source_similar">根据类似手机的粗略估计：</string>
+    <string name="model_expect_times">语音回答约 %1$d 秒，需要照片的回答约 %2$d 秒。</string>
+    <string name="model_expect_times_voice">语音回答约 %1$d 秒。</string>
+    <string name="model_expect_unknown">这部手机还没有测量过。应用会在优化时测量。</string>
+    <string name="model_expect_slow">这比较慢。你可以改用我们的云端 AI：每天 %1$d 个免费问题，以及 Gemini Live。</string>
+    <string name="model_expect_confirm">下载</string>
+</resources>

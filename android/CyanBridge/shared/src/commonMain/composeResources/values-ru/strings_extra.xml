@@ -201,7 +201,6 @@
     <string name="pro_subscription_title">Подписка Pro</string>
     <string name="pro_intro">Используйте CyanBridge бесплатно с локальными моделями. Pro необязательна: облачный ИИ, свои звуки очков и слова активации.</string>
     <string name="pro_choose_plan">Выберите план</string>
-    <string name="pro_free_trial">Бесплатный пробный период — 30 дней</string>
     <string name="pro_google_play_price">Google Play: %1$s</string>
     <string name="pro_google_play_checkout_price">Цена Google Play отображается при оплате</string>
     <string name="pro_choose_checkout_compare">Выберите способ оплаты для сравнения вариантов</string>

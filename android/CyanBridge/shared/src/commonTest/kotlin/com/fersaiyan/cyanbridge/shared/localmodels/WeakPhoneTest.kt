@@ -63,4 +63,16 @@ class WeakPhoneTest {
         assertEquals(local, WeakPhoneChoice.fromKey("local"))
         assertNull(WeakPhoneChoice.fromKey(""))
     }
+
+    @Test
+    fun setupWarnsWhenAVoiceOrPhotoAnswerTakesOverTenSeconds() {
+        val e = ModelExpectation(modelName = "Gemma 4 E2B", downloadBytes = 2_600_000_000, voiceMs = 3_900, photoMs = 16_400)
+        assertTrue(SpeedWarning.shouldWarn(e, choice = null))
+        assertTrue(SpeedWarning.shouldWarn(e.copy(voiceMs = 10_500, photoMs = null), choice = null))
+        assertFalse(SpeedWarning.shouldWarn(e.copy(photoMs = 10_000), choice = null))
+        // Answered already (weak-phone screen, Settings, an earlier setup) or nothing known: "What to expect" instead.
+        assertFalse(SpeedWarning.shouldWarn(e, cloud))
+        assertFalse(SpeedWarning.shouldWarn(e.copy(voiceMs = null, photoMs = null), null))
+        assertFalse(SpeedWarning.shouldWarn(null, null))
+    }
 }

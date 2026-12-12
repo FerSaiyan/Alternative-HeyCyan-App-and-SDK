@@ -10,6 +10,10 @@ object PlaySubscriptionCatalog {
         val productId: String,
         val basePlanId: String,
         val offerId: String?,
+        /** A free-trial offer whose eligibility Play decides: used whenever Play lists it. */
+        val trialOfferId: String? = null,
+        /** A free-trial offer whose eligibility the server decides: used only while the server grants it. */
+        val promoOfferId: String? = null,
     )
 
     private val entries = listOf(
@@ -18,18 +22,24 @@ object PlaySubscriptionCatalog {
             productId = BuildConfig.PRO_CHEAP_SKU.trim(),
             basePlanId = BuildConfig.PRO_CHEAP_BASE_PLAN_ID.trim(),
             offerId = BuildConfig.PRO_CHEAP_OFFER_ID.trim().ifBlank { null },
+            trialOfferId = BuildConfig.PRO_CHEAP_TRIAL_OFFER_ID.trim().ifBlank { null },
+            promoOfferId = BuildConfig.PRO_CHEAP_PROMO_OFFER_ID.trim().ifBlank { null },
         ),
         SubscriptionOffer(
             plan = "standard",
             productId = BuildConfig.PRO_STANDARD_SKU.trim(),
             basePlanId = BuildConfig.PRO_STANDARD_BASE_PLAN_ID.trim(),
             offerId = BuildConfig.PRO_STANDARD_OFFER_ID.trim().ifBlank { null },
+            trialOfferId = BuildConfig.PRO_STANDARD_TRIAL_OFFER_ID.trim().ifBlank { null },
+            promoOfferId = BuildConfig.PRO_STANDARD_PROMO_OFFER_ID.trim().ifBlank { null },
         ),
         SubscriptionOffer(
             plan = "max",
             productId = BuildConfig.PRO_MAX_SKU.trim(),
             basePlanId = BuildConfig.PRO_MAX_BASE_PLAN_ID.trim(),
             offerId = BuildConfig.PRO_MAX_OFFER_ID.trim().ifBlank { null },
+            trialOfferId = BuildConfig.PRO_MAX_TRIAL_OFFER_ID.trim().ifBlank { null },
+            promoOfferId = BuildConfig.PRO_MAX_PROMO_OFFER_ID.trim().ifBlank { null },
         ),
     ).filter { it.productId.isNotBlank() }
 

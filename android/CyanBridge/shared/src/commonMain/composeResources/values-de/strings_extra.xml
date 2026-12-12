@@ -222,7 +222,6 @@
     <string name="pro_subscription_title">Pro-Abonnement</string>
     <string name="pro_intro">CyanBridge kann mit lokalen Modellen vollständig kostenlos genutzt werden. Pro ist optional: Cloud-KI, eigene Brillentöne und Aktivierungswörter.</string>
     <string name="pro_choose_plan">Tarif auswählen</string>
-    <string name="pro_free_trial">Kostenlose Testversion - 30 Tage</string>
     <string name="pro_google_play_price">Google Play: %1$s</string>
     <string name="pro_google_play_checkout_price">Google-Play-Preis wird beim Bezahlen angezeigt</string>
     <string name="pro_choose_checkout_compare">Checkout auswählen, um Optionen zu vergleichen</string>

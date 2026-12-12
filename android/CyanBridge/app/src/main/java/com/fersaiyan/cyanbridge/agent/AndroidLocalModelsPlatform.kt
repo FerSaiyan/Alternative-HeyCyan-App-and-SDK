@@ -11,6 +11,7 @@ import com.fersaiyan.cyanbridge.localmodels.device.DeviceSnapshot
 import com.fersaiyan.cyanbridge.localmodels.download.ModelDownloadForegroundService
 import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtLocalInferenceEngine
 import com.fersaiyan.cyanbridge.localmodels.engine.NpuCatalogVariants
+import com.fersaiyan.cyanbridge.localmodels.readiness.PreparationDeathGuard
 import com.fersaiyan.cyanbridge.localmodels.remote.RemoteOpenAiClient
 import com.fersaiyan.cyanbridge.localmodels.remote.RemoteOpenAiPrefs
 import com.fersaiyan.cyanbridge.localmodels.session.LocalChatSessionManager
@@ -86,8 +87,13 @@ class AndroidLocalModelsPlatform(context: Context) : LocalModelsPlatform {
             selectedModelId = selected?.id,
             selectedModelName = selected?.displayName,
             weakPhone = weakPhoneLine(selected),
+            phoneSpeed = selected?.let { com.fersaiyan.cyanbridge.localmodels.readiness.PhoneSpeed.verdict(context, it.id) }
+                ?.let { com.fersaiyan.cyanbridge.shared.localmodels.PhoneSpeedLine(it.voiceMs, it.photoMs) },
         )
     }
+
+    override fun downloadExpectation(catalogIds: List<String>): com.fersaiyan.cyanbridge.shared.localmodels.ModelExpectation? =
+        runCatching { com.fersaiyan.cyanbridge.localmodels.readiness.PhoneSpeedEstimates.expectation(context, catalogIds) }.getOrNull()
 
     /** The weak-phone line (owner 2026-12-08) for a phone rated too slow for [selected], or once a choice was made. */
     private fun weakPhoneLine(selected: InstalledLocalModel?): WeakPhoneUiState? {
@@ -198,11 +204,15 @@ class AndroidLocalModelsPlatform(context: Context) : LocalModelsPlatform {
     override fun describeGeneration(draft: LocalModelGenerationUiState): LocalModelGenerationUiState {
         val selected = selectedModel()
         val mtpSupport = mtpSupportFor(selected, draft.runtime)
+        // The GPU preparation died twice on this phone and moved the model to the CPU (PreparationDeathGuard).
+        val movedToCpu = selected != null && draft.backend == LocalComputeBackend.CPU && PreparationDeathGuard.movedToCpu(context, selected.id)
         val templateOptions = listOf("Auto (catalog default)") + PromptTemplateRegistry.templates.map { "${it.label} (${it.id})" }
         return draft.copy(
             computeBackendOptions = LocalComputeBackend.entries.map { it.label },
             computeBackendIndex = draft.backend.ordinal.coerceAtLeast(0),
-            computeBackendNote = backendNote(draft.backend, draft.runtime, selected),
+            computeBackendNote = if (movedToCpu) context.getString(com.fersaiyan.cyanbridge.R.string.local_model_gpu_moved_to_cpu)
+                else backendNote(draft.backend, draft.runtime, selected),
+            retryGpuLabel = if (movedToCpu) context.getString(com.fersaiyan.cyanbridge.R.string.local_model_try_gpu_again) else "",
             mtpOptions = LocalMtpMode.entries.map { it.label },
             mtpIndex = draft.mtpMode.ordinal,
             mtpSupported = mtpSupport,
@@ -254,7 +264,13 @@ class AndroidLocalModelsPlatform(context: Context) : LocalModelsPlatform {
         )
         LocalModelSettingsRepository.saveForModel(context, model.id, settings)
         LocalMtpSettingsRepository.setMode(context, model.id, draft.mtpMode)
+        // Another backend picked after the GPU preparation moved the model to the CPU: that note no longer applies.
+        if (draft.backend != LocalComputeBackend.CPU) PreparationDeathGuard.forget(context, model.id)
         return true
+    }
+
+    override fun retryGpu() {
+        selectedModel()?.let { PreparationDeathGuard.retryGpu(context, it.id) }
     }
 
     override fun loadRemote() = RemoteInferenceUiState(

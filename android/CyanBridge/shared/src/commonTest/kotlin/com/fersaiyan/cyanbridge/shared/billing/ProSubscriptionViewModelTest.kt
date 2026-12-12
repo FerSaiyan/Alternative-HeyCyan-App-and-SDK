@@ -38,7 +38,7 @@ class ProSubscriptionViewModelTest {
         }
 
     @Test
-    fun requestedPlanIsSelectedAndUnknownChoicesFallBackToTheTrial() = runTest(dispatcher) {
+    fun requestedPlanIsSelectedAndUnknownChoicesAreIgnored() = runTest(dispatcher) {
         val vm = viewModel(mutableListOf())
 
         assertTrue(vm.onCreate(ProSubscriptionLaunch(initialPlan = " MAX ")))
@@ -46,7 +46,9 @@ class ProSubscriptionViewModelTest {
         assertEquals("Not subscribed · No active subscription", vm.state.value.ui.status)
 
         vm.selectPlan("enterprise")
-        assertEquals("free_trial", vm.state.value.ui.selectedPlan)
+        assertEquals("max", vm.state.value.ui.selectedPlan)
+        vm.selectPlan("free_trial")
+        assertEquals("max", vm.state.value.ui.selectedPlan, "the card-free trial is no longer offered")
     }
 
     @Test
@@ -62,6 +64,64 @@ class ProSubscriptionViewModelTest {
         assertEquals(1, billing.acknowledged)
         assertTrue(ShowMessage(UiMessage("✓ Subscribed to Standard ($5.00 per month) · Switched provider to Pro Subscription", long = true)) in effects)
         assertEquals(listOf(ReportActivated, OpenProSettings(deferred = false)), effects.takeLast(2))
+    }
+
+    @Test
+    fun storeTrialsReachTheScreenAndRefreshWhenItReturns() = runTest(dispatcher) {
+        val grant = ProPlayOfferGrant("standard", "pro_standard", "pro-standard", "xmas", 2, Long.MAX_VALUE)
+        val webTrial = ProWebTrial("cheap", 1, setOf(BillingProvider.ASAAS), endsAtMs = null)
+        platform.checkoutOffers = ProCheckoutOffers(listOf(grant), listOf(webTrial, ProWebTrial("max", 1, setOf(BillingProvider.PADDLE), endsAtMs = 1L)))
+        val vm = viewModel(mutableListOf())
+        vm.onCreate(ProSubscriptionLaunch(initialPlan = "standard"))
+        vm.onResume()
+        assertEquals(0, billing.offerQueries, "no store query before billing is ready")
+
+        val gift = ProStoreTrial(2, ProPeriodUnit.MONTH, "$5.00", ProPeriodUnit.MONTH, gift = true)
+        billing.trials = mapOf("standard" to gift)
+        billing.listener.onReady()
+        assertEquals(mapOf("standard" to gift), vm.state.value.ui.playTrials)
+        assertEquals(listOf(grant), billing.lastGrants, "the server's grants reach the store")
+
+        vm.onResume()
+        assertEquals(mapOf("cheap" to webTrial), vm.state.value.ui.webTrials, "ended web trials are dropped")
+        billing.trials = emptyMap()
+        vm.onResume()
+        assertEquals(emptyMap(), vm.state.value.ui.playTrials)
+    }
+
+    @Test
+    fun cheapWithItsPlayTrialIsPreselectedUntilAPlanIsChosen() = runTest(dispatcher) {
+        val vm = viewModel(mutableListOf())
+        vm.onCreate(ProSubscriptionLaunch())
+        assertEquals("standard", vm.state.value.ui.selectedPlan, "the non-trial default until the store answers")
+
+        billing.purchasable = setOf("cheap", "standard")
+        billing.trials = mapOf("cheap" to ProStoreTrial(1, ProPeriodUnit.MONTH, "$1.00", ProPeriodUnit.MONTH))
+        billing.listener.onReady()
+        assertEquals("cheap", vm.state.value.ui.selectedPlan)
+
+        val chosen = viewModel(mutableListOf())
+        chosen.onCreate(ProSubscriptionLaunch(initialPlan = "max"))
+        billing.listener.onReady()
+        assertEquals("max", chosen.state.value.ui.selectedPlan, "a chosen plan stays")
+    }
+
+    @Test
+    fun withoutAPlayTrialOrAStoreTheDefaultPlanStays() = runTest(dispatcher) {
+        val nothing = viewModel(mutableListOf())
+        billing.purchasable = emptySet()
+        nothing.onCreate(ProSubscriptionLaunch())
+        billing.listener.onReady()
+        assertEquals("standard", nothing.state.value.ui.selectedPlan)
+
+        val noStore = ProSubscriptionViewModel(platform, null, dispatcher)
+        noStore.onCreate(ProSubscriptionLaunch())
+        assertEquals("standard", noStore.state.value.ui.selectedPlan)
+
+        val restored = ProSubscriptionViewModel(platform, null, dispatcher)
+        restored.restoreCheckedPlan("free_trial")
+        restored.onCreate(ProSubscriptionLaunch())
+        assertEquals("standard", restored.state.value.ui.selectedPlan, "a kept card-free trial selection falls back")
     }
 
     @Test
@@ -253,8 +313,20 @@ private class FakeStoreBilling : ProStoreBilling {
         this.listener = listener
     }
 
-    override fun queryOffers(onResult: (Map<String, String>, Set<String>) -> Unit) =
-        onResult(mapOf("standard" to "$5.00 per month"), setOf("standard"))
+    var trials = emptyMap<String, ProStoreTrial>()
+    var offerQueries = 0
+
+    var purchasable = setOf("standard")
+    var lastGrants = emptyList<ProPlayOfferGrant>()
+
+    override fun queryOffers(
+        grants: List<ProPlayOfferGrant>,
+        onResult: (Map<String, String>, Set<String>, Map<String, ProStoreTrial>) -> Unit,
+    ) {
+        offerQueries++
+        lastGrants = grants
+        onResult(mapOf("standard" to "$5.00 per month"), purchasable, trials)
+    }
 
     override fun queryActivePurchases(onResult: (List<ProStorePurchase>) -> Unit) = onResult(purchases)
     override fun acknowledge(purchase: ProStorePurchase) {
@@ -303,7 +375,8 @@ private class FakeProAccountPlatform : ProAccountPlatform {
     override fun verifyEmailCode(code: String) = Result.success(Unit)
     override fun cancelSubscription() = Result.success(ProCancelResult(false, "none", 0L, "Cancelled"))
     override fun createWebCheckout(plan: String, provider: BillingProvider, changePlan: Boolean) = Result.success("https://pay")
-    override fun activateTrial(email: String) = ProTrialActivation(false, "No trial", 0L, "free_trial")
+    var checkoutOffers = ProCheckoutOffers()
+    override fun fetchCheckoutOffers() = checkoutOffers
     override suspend fun sendRestoreFailureLogs(email: String) = Result.success("log-1")
     override fun createDonation(amount: String, email: String) = ProDonation("https://invoice", "https://status", amount)
     override fun checkDonation(donation: ProDonation) = ProDonationStatus(false, "Donation pending.")

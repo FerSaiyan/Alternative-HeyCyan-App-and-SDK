@@ -28,7 +28,8 @@ import java.util.Collections
 
 /**
  * Glasses questions first (owner 2026-12-07): a QUESTION request stops a running LOW generation, runs, and the LOW
- * request is retried after it, outside the question's follow-up window. HIGH work is not stopped.
+ * request is retried after it, outside the question's follow-up window. HIGH work is not stopped. A queued background job
+ * ([YieldToUserRequests]) is also stopped by a chat message and is not retried.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [34], application = android.app.Application::class)
@@ -111,6 +112,18 @@ class LocalChatSessionPriorityTest {
         assertEquals("reply chat", high.await())
         assertEquals("reply question", question.await())
         assertEquals(listOf("start chat", "end chat", "start question", "end question"), engine.log.toList())
+    }
+
+    @Test fun aChatMessageStopsAQueuedJobWhichGivesUpAtOnce() = runBlocking(Dispatchers.Default) {
+        val job = async { runCatching { kotlinx.coroutines.withContext(YieldToUserRequests) { ask("memory", LocalModelRequestPriority.LOW) } } }
+        awaitRunning("memory")
+        val chat = async { ask("chat", LocalModelRequestPriority.HIGH) }
+        awaitRunning("chat")
+        engine.release.complete(Unit)
+        assertEquals("reply chat", chat.await())
+        // Stopped, not run again after the chat reply: its caller requeues it.
+        assertTrue(job.await().exceptionOrNull() is LocalGenerationPreemptedException)
+        assertEquals(listOf("start memory", "cancelled memory", "start chat", "end chat"), engine.log.toList())
     }
 
     @Test fun lowWorkWaitsOutTheQuestionsFollowUpWindow() = runBlocking(Dispatchers.Default) {

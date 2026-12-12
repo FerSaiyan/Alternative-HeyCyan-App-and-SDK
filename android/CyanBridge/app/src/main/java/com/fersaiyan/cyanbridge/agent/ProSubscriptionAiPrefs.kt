@@ -110,13 +110,13 @@ object ProSubscriptionAiPrefs {
         nowMs - Ai.audioCapableModelsAtMs[context] > AUDIO_MODELS_MAX_AGE_MS
 
     /**
-     * True when the questions model can hear a recording, so glasses questions go to the relay as
-     * audio. Unknown (never fetched) means false for a paid plan: on-device STT first, as before.
+     * True when the questions model can hear a recording, so glasses questions go to the relay as audio.
      *
-     * Free cloud questions ([freeCloud], FreeCloudRoute) always ask the cheap router
-     * ([questionsModelForRequest]), which hears audio: while the relay's list is unknown (fetched without waiting
-     * at the question's start) they count it as audio-capable. Unknown used to mean "not audio" there, which sent
-     * the first free cloud voice question's recording to the local model and loaded it (moto g05 2026-12-08, bug B).
+     * The cloud models router ("auto", the default, and the model free cloud questions always ask
+     * ([freeCloud], FreeCloudRoute, [questionsModelForRequest])) hears audio: it counts as audio-capable whatever the
+     * relay's list says, so its questions never wait for that list or take speech-to-text (unknown used to mean "not
+     * audio", which sent the first free cloud voice question to the local model: moto g05 2026-12-08, bug B). A
+     * model picked by name hears audio when the relay lists it; unknown (never fetched) keeps speech-to-text first.
      */
     fun questionsModelHearsAudio(
         context: Context,
@@ -133,8 +133,7 @@ object ProSubscriptionAiPrefs {
         // "auto" (the default) and both router ids are the cheap models router; it hears audio when
         // the server lists it under either id.
         val router = model == DEFAULT_MODEL || model in CHEAP_ROUTER_MODELS
-        val ids = audioCapableModels ?: return freeCloud && router
-        if (router) return CHEAP_ROUTER_MODELS.any { it in ids }
-        return model in ids
+        if (router) return true
+        return audioCapableModels?.contains(model) == true
     }
 }

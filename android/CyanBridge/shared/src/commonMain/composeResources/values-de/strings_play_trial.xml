@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pro paywall: Google Play free-trial offers (shared ui/pro/ProTrialCopy, owner 2026-12-11). The trial
+         length and the price after it come from Play. The website emails the reminder 2 days before a Play
+         trial ends. pro_trial_gift shows only while the server grants the seasonal offer. -->
+    <plurals name="pro_trial_months">
+        <item quantity="one">%1$d Monat</item>
+        <item quantity="other">%1$d Monate</item>
+    </plurals>
+    <plurals name="pro_trial_weeks">
+        <item quantity="one">%1$d Woche</item>
+        <item quantity="other">%1$d Wochen</item>
+    </plurals>
+    <plurals name="pro_trial_days">
+        <item quantity="one">%1$d Tag</item>
+        <item quantity="other">%1$d Tage</item>
+    </plurals>
+    <string name="pro_trial_price_per_month">%1$s/Monat</string>
+    <string name="pro_trial_price_per_year">%1$s/Jahr</string>
+    <string name="pro_trial_price_per_week">%1$s/Woche</string>
+    <string name="pro_trial_then_price">%1$s kostenlos, danach %2$s</string>
+    <string name="pro_trial_gift">Weihnachtsgeschenk: %1$s Pro %2$s kostenlos</string>
+    <plurals name="pro_trial_start_months">
+        <item quantity="one">Gratismonat starten</item>
+        <item quantity="other">%1$d Gratismonate starten</item>
+    </plurals>
+    <string name="pro_trial_reminder">Wir erinnern dich 2 Tage vor Ende des Tests per E-Mail. Jederzeit bei Google Play kündbar.</string>
+    <string name="pro_trial_free">%1$s kostenlos</string>
+    <plurals name="pro_trial_start_months_with">
+        <item quantity="one">Gratismonat mit %2$s starten</item>
+        <item quantity="other">%1$d Gratismonate mit %2$s starten</item>
+    </plurals>
+    <!-- When a website checkout (Asaas, Paddle) applies the trial; pro_trial_reminder is the Google Play-only one. -->
+    <string name="pro_trial_reminder_any">Wir erinnern dich 2 Tage vor Ende des Tests per E-Mail. Jederzeit kündbar.</string>
+</resources>

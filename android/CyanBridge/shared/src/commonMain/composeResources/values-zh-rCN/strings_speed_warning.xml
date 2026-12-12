@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Setup's speed warning before a model download (shared ui/localmodels/SpeedWarningDialog, owner 2026-12-11):
+         shown instead of "What to expect" when a voice or photo answer would take over 10 s. -->
+    <string name="speed_warning_title">这部手机运行本机 AI 较慢</string>
+    <string name="speed_warning_body">在这部手机上，你说完话后，手机上的 AI 大约需要 %1$d 秒才能回答，需要照片时大约需要 %2$d 秒。你可以先使用我们的免费云端 AI（每天 %3$d 个免费问题，外加 Gemini Live），之后再用手机上的 AI；也可以只使用手机上的 AI，它可以离线工作。</string>
+    <string name="speed_warning_use_cloud">先使用免费云端 AI</string>
+    <string name="speed_warning_use_local">只使用手机上的 AI</string>
+</resources>

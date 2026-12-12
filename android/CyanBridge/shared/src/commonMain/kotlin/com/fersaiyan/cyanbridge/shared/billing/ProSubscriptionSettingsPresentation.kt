@@ -16,7 +16,7 @@ fun unavailableProSubscriptionStatus(action: ProSubscriptionAction): String = wh
 /** Platform-neutral summary state for the subscription checkout screen. */
 data class ProSubscriptionUiState(
     val status: String = "Not subscribed",
-    val selectedPlan: String = "free_trial",
+    val selectedPlan: String = "standard",
     val webCheckoutAvailable: Boolean = false,
     val isSubscribed: Boolean = false,
     /** Localized Google Play labels queried for each configured subscription offer. */
@@ -25,7 +25,49 @@ data class ProSubscriptionUiState(
     val playCheckoutAvailablePlans: Set<String> = emptySet(),
     /** Web subscriptions can only be changed through a web checkout session. */
     val googlePlayCheckoutAllowed: Boolean = true,
-)
+    /** Plans whose Google Play purchase starts with a free trial now. */
+    val playTrials: Map<String, ProStoreTrial> = emptyMap(),
+    /** Plans whose website checkout starts with a free trial now (for the listed providers). */
+    val webTrials: Map<String, ProWebTrial> = emptyMap(),
+) {
+    /** [plan]'s Play trial when its Google Play checkout can be used now. */
+    fun playTrialFor(plan: String): ProStoreTrial? =
+        playTrials[plan]?.takeIf { googlePlayCheckoutAllowed && plan in playCheckoutAvailablePlans }
+
+    /** [plan]'s web trial with [provider] when web checkout is offered. */
+    fun webTrialFor(plan: String, provider: BillingProvider): ProWebTrial? =
+        webTrials[plan]?.takeIf { webCheckoutAvailable && provider in it.providers }
+
+    /** [plan]'s web trial when web checkout is offered and an offered provider applies it. */
+    fun anyWebTrialFor(plan: String): ProWebTrial? = WEB_PROVIDERS.firstNotNullOfOrNull { webTrialFor(plan, it) }
+
+    /** A Christmas-style gift (Play promo or web campaign) applies to [plan]. */
+    fun giftMonthsFor(plan: String): Int? =
+        playTrialFor(plan)?.takeIf { it.gift }?.freeMonths() ?: anyWebTrialFor(plan)?.takeIf { it.gift }?.freeMonths
+
+    /**
+     * The free months every checkout offered for [plan] starts with, or null when one has no trial or
+     * they differ. [storeOffered]: the host shows Google Play checkout.
+     */
+    fun sharedTrialMonths(plan: String, storeOffered: Boolean): Int? {
+        val months = buildList {
+            if (storeOffered && plan in playCheckoutAvailablePlans && googlePlayCheckoutAllowed) add(playTrialFor(plan)?.freeMonths())
+            if (webCheckoutAvailable) WEB_PROVIDERS.forEach { add(webTrialFor(plan, it)?.freeMonths) }
+        }
+        return months.firstOrNull()?.takeIf { first -> months.all { it == first } }
+    }
+
+    private companion object {
+        val WEB_PROVIDERS = listOf(BillingProvider.ASAAS, BillingProvider.PADDLE)
+    }
+}
+
+/** The free length in months (years count as 12), or null for day or week trials. */
+fun ProStoreTrial.freeMonths(): Int? = when (freeUnit) {
+    ProPeriodUnit.MONTH -> freeCount
+    ProPeriodUnit.YEAR -> freeCount * 12
+    else -> null
+}
 
 /** Platform-neutral presentation state for the subscription settings screen. */
 data class ProSubscriptionSettingsUiState(

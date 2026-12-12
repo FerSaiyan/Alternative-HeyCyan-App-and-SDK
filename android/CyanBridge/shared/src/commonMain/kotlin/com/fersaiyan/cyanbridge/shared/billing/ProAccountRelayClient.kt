@@ -209,18 +209,6 @@ class ProAccountRelayClient(
         checkoutUrl
     }
 
-    /** POST /pro/activate-trial {email}. */
-    suspend fun activateTrial(email: String): Result<ProTrialActivation> = attempt {
-        ensureToken()
-        val json = postJson("/pro/activate-trial", buildJsonObject { put("email", email) })
-        ProTrialActivation(
-            ok = json.optBoolean("ok", false),
-            message = json.optString("message", "Unknown response"),
-            expiresAtMs = json.optLong("expires_at_ms", 0L),
-            plan = json.optString("plan", "free_trial"),
-        )
-    }
-
     // ── Models, quota, beta ──
 
     /**
@@ -298,6 +286,15 @@ class ProAccountRelayClient(
         throw lastError ?: IllegalStateException("Beta cloud interest endpoint unavailable")
     }
 
+    /** GET /api/pro/play-offers (short timeout): Play offers and web trials granted to this account. */
+    suspend fun fetchCheckoutOffers(): Result<ProCheckoutOffers> = attempt {
+        if (credentials.apiToken.isBlank()) return@attempt ProCheckoutOffers()
+        val response = transport.execute(
+            HttpRequest("GET", endpoint("/api/pro/play-offers"), authHeaders(), null, OFFERS_TIMEOUT_MS, OFFERS_TIMEOUT_MS),
+        )
+        if (!response.isSuccessful) ProCheckoutOffers() else parseProCheckoutOffers(response.body)
+    }
+
     // ── HTTP ──
 
     private suspend fun ensureToken(): String {
@@ -353,6 +350,7 @@ class ProAccountRelayClient(
 
         private const val CONNECT_TIMEOUT_MS = 7000
         private const val READ_TIMEOUT_MS = 15000
+        private const val OFFERS_TIMEOUT_MS = 3500
         private val SIX_DIGITS = Regex("^[0-9]{6}$")
         private val QUOTA_PATHS = listOf("/pro/quota", "/quota", "/usage/quota")
         private val BETA_PATHS = listOf(

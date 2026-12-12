@@ -60,13 +60,6 @@ data class ProCancelResult(
     val message: String,
 )
 
-data class ProTrialActivation(
-    val ok: Boolean,
-    val message: String,
-    val expiresAtMs: Long,
-    val plan: String,
-)
-
 data class ProDonation(
     val invoiceUrl: String,
     val statusUrl: String,
@@ -141,7 +134,6 @@ interface ProAccountPlatform {
     fun verifyEmailCode(code: String): Result<Unit>
     fun cancelSubscription(): Result<ProCancelResult>
     fun createWebCheckout(plan: String, provider: BillingProvider, changePlan: Boolean): Result<String>
-    fun activateTrial(email: String): ProTrialActivation
     suspend fun sendRestoreFailureLogs(email: String): Result<String>
 
     fun createDonation(amount: String, email: String): ProDonation
@@ -154,6 +146,9 @@ interface ProAccountPlatform {
     fun fetchQuota(model: String): Result<ProQuota>
     fun fetchModelCatalog(): Result<ProModelCatalog>
     fun registerBetaCloudInterest(): Result<ProBetaSignup>
+
+    /** GET /api/pro/play-offers with a short timeout; no account or any failure means no offers. Blocks. */
+    fun fetchCheckoutOffers(): ProCheckoutOffers = ProCheckoutOffers()
 }
 
 /**
@@ -169,8 +164,15 @@ interface ProStoreBilling {
 
     fun start(listener: Listener)
 
-    /** Localized price labels by plan, and the plans whose configured offer can be bought. */
-    fun queryOffers(onResult: (prices: Map<String, String>, purchasablePlans: Set<String>) -> Unit)
+    /**
+     * Localized price labels by plan, the plans whose configured offer can be bought, and the free
+     * trials the store will apply when a plan is bought now. [grants]: the server's promotional
+     * offers (developer-determined eligibility), the only ones of that kind the store may use.
+     */
+    fun queryOffers(
+        grants: List<ProPlayOfferGrant>,
+        onResult: (prices: Map<String, String>, purchasablePlans: Set<String>, trials: Map<String, ProStoreTrial>) -> Unit,
+    )
 
     /** Reports the store's current purchases; failed queries report nothing. */
     fun queryActivePurchases(onResult: (List<ProStorePurchase>) -> Unit)
@@ -181,6 +183,22 @@ interface ProStoreBilling {
     fun launchPurchase(host: Any, plan: String)
     fun destroy()
 }
+
+/** A store billing period unit (ISO-8601 D, W, M, Y). */
+enum class ProPeriodUnit { DAY, WEEK, MONTH, YEAR }
+
+/**
+ * A free trial the store applies when a plan is bought now: [freeCount] [freeUnit]s free, then
+ * [recurringPrice] (the store's localized price) every [recurringUnit] (null when the store's
+ * period is unusual). [gift]: a seasonal offer the server granted, not the store's new-customer trial.
+ */
+data class ProStoreTrial(
+    val freeCount: Int,
+    val freeUnit: ProPeriodUnit,
+    val recurringPrice: String,
+    val recurringUnit: ProPeriodUnit?,
+    val gift: Boolean = false,
+)
 
 data class ProStorePurchase(
     val purchased: Boolean,

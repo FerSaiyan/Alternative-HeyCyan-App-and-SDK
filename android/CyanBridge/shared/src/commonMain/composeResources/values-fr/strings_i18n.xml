@@ -231,7 +231,6 @@
     <string name="i18n_pro_email_verified_choose_plan">E-mail vérifié. Choisissez votre formule pour continuer.</string>
     <string name="i18n_pro_invalid_code">Code non valide</string>
     <string name="i18n_pro_already_active_opening_settings">Vous avez déjà une formule %1$s active. Ouverture des paramètres.</string>
-    <string name="i18n_pro_email_hint_free_trial">Utilisez une adresse e-mail valide afin de pouvoir restaurer votre essai gratuit plus tard sur un autre appareil.</string>
     <string name="i18n_pro_email_hint_same_as_purchase">Utilisez la même adresse e-mail que lors de votre achat précédent afin que nous puissions restaurer un abonnement actif au lieu de vous facturer à nouveau.</string>
     <string name="i18n_pro_account_email">E-mail du compte</string>
     <string name="i18n_pro_checking_account_verification">Vérification du compte en cours...</string>
@@ -242,9 +241,6 @@
     <string name="i18n_pro_unable_confirm_verification">Impossible de confirmer la vérification. Vérifiez votre connexion et réessayez.</string>
     <string name="i18n_pro_verification_not_confirmed">La vérification n’est pas encore confirmée. Patientez un instant, puis réessayez.</string>
     <string name="i18n_pro_server_not_configured">Serveur non configuré.</string>
-    <string name="i18n_pro_activating_free_trial">Activation de l’essai gratuit...</string>
-    <string name="i18n_pro_plan_free_trial_30_days">Essai gratuit (30 jours)</string>
-    <string name="i18n_pro_free_trial_failed">Échec de l’essai gratuit : %1$s</string>
     <string name="i18n_pro_relay_account_email_mismatch">Le compte relais vérifié ne correspond pas à cette adresse e-mail.</string>
     <string name="i18n_pro_restored_plan_active">Pro restauré. Votre formule %1$s est active.</string>
     <string name="i18n_pro_unable_restore_access">Impossible de restaurer l’accès Pro.</string>

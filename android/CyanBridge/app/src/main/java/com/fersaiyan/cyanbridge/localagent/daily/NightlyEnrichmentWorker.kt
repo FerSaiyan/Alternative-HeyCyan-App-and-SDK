@@ -13,6 +13,7 @@ import com.fersaiyan.cyanbridge.localagent.dailyfacts.DailyFactsStorage
 import com.fersaiyan.cyanbridge.localagent.dailysummary.DailySummaryGenerator
 import com.fersaiyan.cyanbridge.localagent.memory.LocalAgentMemoryStore
 import com.fersaiyan.cyanbridge.localagent.userfacts.CandidateUserFactsStorage
+import com.fersaiyan.cyanbridge.localagent.userfacts.DeferredChatMemory
 import com.fersaiyan.cyanbridge.memoryvault.MemoryModeManager
 import com.fersaiyan.cyanbridge.notes.NightlyEnrichmentDeferredException
 import com.fersaiyan.cyanbridge.notes.NightlyNoteEnricher
@@ -39,6 +40,11 @@ class NightlyEnrichmentWorker(
             }
 
             NightlyNoteEnricher.run(applicationContext) { powerEligible(CONTINUE_BATTERY_PERCENT) }
+
+            // Chat memory extraction still queued (the model was unloaded before its idle wait ended).
+            if (DeferredChatMemory.drain(applicationContext, allowLoad = true) == DeferredChatMemory.DrainResult.YIELDED) {
+                throw NightlyEnrichmentDeferredException()
+            }
 
             val hasScreenInput = MemoryModeManager.isScreenOcrCaptureEnabled(applicationContext) &&
                 LocalAgentMemoryStore.screenCaptureLastUpdatedAtMs(applicationContext, sourceDate) > 0L

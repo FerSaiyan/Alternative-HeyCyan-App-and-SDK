@@ -12,19 +12,32 @@ import androidx.activity.ComponentDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.fersaiyan.cyanbridge.ai.router.AiProviderPrefs
 import com.fersaiyan.cyanbridge.R
@@ -58,7 +71,7 @@ object VersionUpdateChecker {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val relayUrl = AiProviderPrefs.getRelayBaseUrl(context)
-                val url = java.net.URL("$relayUrl/version/latest")
+                val url = java.net.URL("$relayUrl/version/latest?lang=${updateLanguage(context)}")
                 val connection = url.openConnection() as java.net.HttpURLConnection
                 connection.requestMethod = "GET"
                 connection.connectTimeout = 5000
@@ -75,10 +88,11 @@ object VersionUpdateChecker {
                     val githubUrl = json.optString("github_url", "").ifBlank {
                         json.optString("githubUrl", "")
                     }
+                    val highlights = parseHighlights(json)
 
                     withContext(Dispatchers.Main) {
                         if (latestVersion.isNotBlank()) {
-                            checkAndShowUpdateDialog(context, latestVersion, playStoreUrl, githubUrl)
+                            checkAndShowUpdateDialog(context, latestVersion, playStoreUrl, githubUrl, highlights)
                         }
                     }
                 }
@@ -94,6 +108,7 @@ object VersionUpdateChecker {
         latestVersion: String,
         playStoreUrl: String,
         githubUrl: String,
+        highlights: List<String>,
     ) {
         val currentVersion = try {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
@@ -104,9 +119,28 @@ object VersionUpdateChecker {
         val remindedVersion = AppPrefs.VersionCheck.remindedVersion[context]
 
         if (shouldOfferUpdate(latestVersion, currentVersion, remindedVersion)) {
-            showUpdateDialog(context, latestVersion, playStoreUrl, githubUrl)
+            showUpdateDialog(context, latestVersion, playStoreUrl, githubUrl, highlights)
         }
     }
+
+    /** The website localizes the highlights for these; any other app language asks for English. */
+    private val HIGHLIGHT_LANGUAGES = setOf("en", "pt", "es", "de", "fr", "it", "zh", "ko", "ru")
+
+    /** The language the app shows (its own setting, else the system's), as `lang` for /version/latest. */
+    internal fun updateLanguage(context: Context): String {
+        val language = context.resources.configuration.locales[0]?.language.orEmpty().lowercase()
+        return if (language in HIGHLIGHT_LANGUAGES) language else "en"
+    }
+
+    /** The release's short highlights (already localized by the website); at most [MAX_HIGHLIGHTS], blanks dropped. */
+    internal fun parseHighlights(json: org.json.JSONObject): List<String> {
+        val array = json.optJSONArray("highlights") ?: return emptyList()
+        return (0 until array.length())
+            .mapNotNull { index -> (array.opt(index) as? String)?.trim()?.takeIf { it.isNotEmpty() } }
+            .take(MAX_HIGHLIGHTS)
+    }
+
+    private const val MAX_HIGHLIGHTS = 5
 
     /**
      * Only a strictly newer release is offered: a build ahead of the server's latest (2.5.0 before its release is
@@ -127,6 +161,7 @@ object VersionUpdateChecker {
         latestVersion: String,
         playStoreUrl: String,
         githubUrl: String = "",
+        highlights: List<String> = emptyList(),
     ) {
         val activity = context as? Activity ?: return
         if (activity.isFinishing || activity.isDestroyed) return
@@ -147,12 +182,14 @@ object VersionUpdateChecker {
                         VersionUpdateDialogContent(
                             currentVersion = currentVersion,
                             latestVersion = latestVersion,
+                            highlights = highlights,
                             onPlayStore = {
                                 val target = playStoreUrl.ifBlank {
                                     "https://play.google.com/store/apps/details?id=com.fersaiyan.cyanbridge"
                                 }
-                                openPlayStore(context, target)
                                 dialog.dismiss()
+                                // The rate popup first when it is due; every way out of it opens the store.
+                                RatePrompt.beforePlayStore(activity, latestVersion) { openPlayStore(context, target) }
                             },
                             onDownload = {
                                 try {
@@ -213,10 +250,48 @@ object VersionUpdateChecker {
         }
     }
 
+    /** "What's new in {version}" and the release's highlights, one check-marked line each; the list scrolls. */
+    @Composable
+    private fun ReleaseHighlights(version: String, highlights: List<String>) {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    stringResource(R.string.update_whats_new, version),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Column(
+                    modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    highlights.forEach { line ->
+                        Row(verticalAlignment = Alignment.Top) {
+                            Icon(
+                                Icons.Rounded.CheckCircle,
+                                // Decorative: each line is read as its own text.
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 1.dp).size(18.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Composable
     private fun VersionUpdateDialogContent(
         currentVersion: String,
         latestVersion: String,
+        highlights: List<String>,
         onPlayStore: () -> Unit,
         onDownload: () -> Unit,
         onLater: () -> Unit,
@@ -231,6 +306,7 @@ object VersionUpdateChecker {
                     stringResource(R.string.compose_update_version_summary, currentVersion, latestVersion),
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                if (highlights.isNotEmpty()) ReleaseHighlights(latestVersion, highlights)
                 FilledTonalButton(onClick = onPlayStore, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(R.string.compose_update_get_play_store))
                 }

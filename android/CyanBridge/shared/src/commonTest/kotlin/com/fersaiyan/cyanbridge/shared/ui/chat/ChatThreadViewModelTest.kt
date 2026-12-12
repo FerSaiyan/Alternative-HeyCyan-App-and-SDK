@@ -84,6 +84,9 @@ class ChatThreadViewModelTest {
         assertEquals("Please analyze the attached media.\n[Attached voice note]", repository.messages.first().content)
         assertEquals("voice.wav", backend.requests.single().audioPath)
         assertNull(vm.attachments.label)
+        // No typed text to name the chat: the default title, not the media prompt and no cloud title.
+        assertEquals("New chat", repository.threads.single().title)
+        assertTrue(backend.titlePrompts.isEmpty())
     }
 
     @Test
@@ -126,9 +129,40 @@ class ChatThreadViewModelTest {
     }
 
     @Test
+    fun localModelChatsAreTitledWithTheCroppedQuestionWithoutTheCloud() = runTest {
+        backend.model = ChatModelInfo(ChatProviderKind.LOCAL, modelName = "Gemma")
+        val vm = viewModel()
+        vm.updateComposerText("How do I keep my sourdough starter alive while I travel for two weeks?\nThanks")
+        vm.onPrimaryAction()
+
+        assertEquals("How do I keep my sourdough starter alive while…", repository.threads.single().title)
+        assertTrue(backend.titlePrompts.isEmpty())
+    }
+
+    @Test
+    fun aFailedOrErrorCloudTitleFallsBackToTheQuestion() = runTest {
+        val replies = listOf(
+            Result.failure(IllegalStateException("Cloud titles need a signed-in Pro plan online")),
+            Result.success("Relay error: Unable to resolve host"),
+            Result.success("Authentication failed. Please sign in again."),
+            Result.success("  "),
+        )
+        for (reply in replies) {
+            val repository = MemoryChatRepository()
+            backend.cloudTitle = reply
+            val vm = ChatThreadViewModel(repository, backend, recorder, now = { 1_000L }).apply { openOnce(ChatThreadArgs()) }
+            vm.updateComposerText("what is the capital of France")
+            vm.onPrimaryAction()
+
+            assertEquals("what is the capital of France", repository.threads.single().title, "cloud title $reply")
+            assertFalse(vm.isThinking)
+        }
+    }
+
+    @Test
     fun threadTitlesAreTrimmedToSixWords() {
         assertEquals("One two three four five six", ChatThreadViewModel.sanitizeThreadTitle("Title: One two three four five six seven.", "x"))
-        assertEquals("fallback prompt", ChatThreadViewModel.sanitizeThreadTitle("Demo mode reply: hi", "fallback prompt?"))
+        assertEquals("fallback prompt?", ChatThreadViewModel.sanitizeThreadTitle("Demo mode reply: hi", "fallback prompt?"))
     }
 }
 
@@ -136,7 +170,9 @@ private class FakeChatBackend : ChatThreadBackend {
     var model = ChatModelInfo(ChatProviderKind.RELAY, "auto")
     var streamThenCancel = false
     var failWith: Throwable? = null
+    var cloudTitle = Result.success("Capital of France")
     val requests = mutableListOf<ChatReplyRequest>()
+    val titlePrompts = mutableListOf<String>()
 
     override fun modelInfo() = model
     override fun bubbleColors(): Pair<Int?, Int?> = null to null
@@ -153,7 +189,7 @@ private class FakeChatBackend : ChatThreadBackend {
         return "Paris"
     }
 
-    override suspend fun textReply(prompt: String) = "Capital of France"
+    override suspend fun cloudTitle(prompt: String) = cloudTitle.also { titlePrompts += prompt }
     override suspend fun cancelGeneration() = Unit
 }
 

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Setup's speed warning before a model download (shared ui/localmodels/SpeedWarningDialog, owner 2026-12-11):
+         shown instead of "What to expect" when a voice or photo answer would take over 10 s. -->
+    <string name="speed_warning_title">Dieses Telefon ist langsam für KI auf dem Gerät</string>
+    <string name="speed_warning_body">Auf diesem Telefon bräuchte die KI auf dem Telefon etwa %1$d Sekunden, um zu antworten, nachdem du fertig gesprochen hast, und etwa %2$d Sekunden, wenn sie ein Foto braucht. Du kannst zuerst unsere kostenlose Cloud-KI nutzen (%3$d kostenlose Fragen pro Tag, dazu Gemini Live) und danach die KI auf dem Telefon, oder nur die KI auf dem Telefon, die auch offline funktioniert.</string>
+    <string name="speed_warning_use_cloud">Zuerst kostenlose Cloud-KI</string>
+    <string name="speed_warning_use_local">Nur die KI auf dem Telefon</string>
+</resources>

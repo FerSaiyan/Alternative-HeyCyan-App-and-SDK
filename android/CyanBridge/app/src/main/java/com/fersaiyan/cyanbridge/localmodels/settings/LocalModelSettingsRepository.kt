@@ -97,6 +97,14 @@ object LocalModelSettingsRepository {
                 .put("model_runtime", settings.modelRuntime.name),
         )
         LocalModelSettings.settingsByModel[context] = all.toString()
+        // An imported file switched to LiteRT: its audio input is probed now, on IO, not at its first question.
+        if (settings.modelRuntime == LocalModelRuntime.LITERT && LocalModelCatalogRepository.findById(modelId) == null) {
+            runCatching {
+                com.fersaiyan.cyanbridge.localmodels.storage.LocalModelStorageRepository.listInstalled(context)
+                    .firstOrNull { it.id == modelId }
+                    ?.let { com.fersaiyan.cyanbridge.localmodels.engine.LiteRtMediaSupportCache.prefetch(context, it) }
+            }
+        }
     }
 
     fun clearForModel(context: Context, modelId: String) {

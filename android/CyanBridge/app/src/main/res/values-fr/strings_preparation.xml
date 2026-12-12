@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_model_gpu_moved_to_cpu">L\'optimisation GPU n\'a pas abouti sur ce téléphone, ce modèle tourne donc sur le CPU.</string>
+    <string name="local_model_try_gpu_again">Réessayer le GPU</string>
+</resources>

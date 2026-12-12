@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Setup's speed warning before a model download (shared ui/localmodels/SpeedWarningDialog, owner 2026-12-11):
+         shown instead of "What to expect" when a voice or photo answer would take over 10 s. -->
+    <string name="speed_warning_title">This phone is slow for on-phone AI</string>
+    <string name="speed_warning_body">On this phone, the on-phone AI would take about %1$d seconds to answer after you finish speaking, and about %2$d seconds when it needs a photo. You can use our free cloud AI first (%3$d free questions a day, plus Gemini Live) and the on-phone AI after that, or use only the on-phone AI, which works offline.</string>
+    <string name="speed_warning_use_cloud">Use free cloud AI first</string>
+    <string name="speed_warning_use_local">Use only the on-phone AI</string>
+</resources>

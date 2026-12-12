@@ -204,6 +204,16 @@ android {
         def proCheapOfferId = project.findProperty("PRO_CHEAP_OFFER_ID") ?: ""
         def proStandardOfferId = project.findProperty("PRO_STANDARD_OFFER_ID") ?: ""
         def proMaxOfferId = project.findProperty("PRO_MAX_OFFER_ID") ?: ""
+        // Free-trial offers (PlayOfferSelection). TRIAL: Play decides eligibility (e.g. new customers) and
+        // lists the offer only to eligible buyers, so it is used whenever listed. PROMO: developer-determined
+        // eligibility (Play lists it to everyone), used only while GET /api/pro/play-offers grants it.
+        // Never put a developer-determined offer in a TRIAL id.
+        def proCheapTrialOfferId = project.findProperty("PRO_CHEAP_TRIAL_OFFER_ID") ?: "trial-1-month"
+        def proStandardTrialOfferId = project.findProperty("PRO_STANDARD_TRIAL_OFFER_ID") ?: ""
+        def proMaxTrialOfferId = project.findProperty("PRO_MAX_TRIAL_OFFER_ID") ?: ""
+        def proCheapPromoOfferId = project.findProperty("PRO_CHEAP_PROMO_OFFER_ID") ?: ""
+        def proStandardPromoOfferId = project.findProperty("PRO_STANDARD_PROMO_OFFER_ID") ?: "xmas-2026-trial-2-months"
+        def proMaxPromoOfferId = project.findProperty("PRO_MAX_PROMO_OFFER_ID") ?: ""
         def proMonthlySku = project.findProperty("PRO_MONTHLY_SKU") ?: "pro_monthly"
         def proYearlySku = project.findProperty("PRO_YEARLY_SKU") ?: "pro_yearly"
         def proVerifyUrl = project.findProperty("PRO_SUB_VERIFY_URL") ?: ""
@@ -219,6 +229,12 @@ android {
         buildConfigField "String", "PRO_CHEAP_OFFER_ID", "\"${proCheapOfferId}\""
         buildConfigField "String", "PRO_STANDARD_OFFER_ID", "\"${proStandardOfferId}\""
         buildConfigField "String", "PRO_MAX_OFFER_ID", "\"${proMaxOfferId}\""
+        buildConfigField "String", "PRO_CHEAP_TRIAL_OFFER_ID", "\"${proCheapTrialOfferId}\""
+        buildConfigField "String", "PRO_STANDARD_TRIAL_OFFER_ID", "\"${proStandardTrialOfferId}\""
+        buildConfigField "String", "PRO_MAX_TRIAL_OFFER_ID", "\"${proMaxTrialOfferId}\""
+        buildConfigField "String", "PRO_CHEAP_PROMO_OFFER_ID", "\"${proCheapPromoOfferId}\""
+        buildConfigField "String", "PRO_STANDARD_PROMO_OFFER_ID", "\"${proStandardPromoOfferId}\""
+        buildConfigField "String", "PRO_MAX_PROMO_OFFER_ID", "\"${proMaxPromoOfferId}\""
         buildConfigField "String", "PRO_MONTHLY_SKU", "\"${proMonthlySku}\""
         buildConfigField "String", "PRO_YEARLY_SKU", "\"${proYearlySku}\""
         buildConfigField "String", "PRO_SUB_VERIFY_URL", "\"${proVerifyUrl}\""
@@ -430,6 +446,8 @@ dependencies {
     implementation files('libs/libvlc-cyan-3.7.7.aar')
     implementation "androidx.security:security-crypto:1.1.0-alpha06"
     implementation 'com.android.billingclient:billing-ktx:8.1.0'
+    // In-App Review: Google's rating card before the Play Store opens for an update (ui/RatePrompt).
+    implementation(libs.play.review)
     implementation "androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.0"
     // viewModel() for screens that obtain their shared ViewModel while composing.
     implementation(libs.jetbrains.lifecycle.viewmodel.compose)

@@ -222,7 +222,6 @@
     <string name="pro_subscription_title">Pro subscription</string>
     <string name="pro_intro">Use CyanBridge completely free with local models. Pro is optional: cloud AI, custom glasses sounds and wake words.</string>
     <string name="pro_choose_plan">Choose a plan</string>
-    <string name="pro_free_trial">Free trial - 30 days</string>
     <string name="pro_google_play_price">Google Play: %1$s</string>
     <string name="pro_google_play_checkout_price">Google Play price shown at checkout</string>
     <string name="pro_choose_checkout_compare">Choose checkout to compare options</string>
