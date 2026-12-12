@@ -12,7 +12,7 @@ On-phone AI is **free and unlimited**: it runs on your phone, works offline and 
 [![GitHub stars](https://img.shields.io/github/stars/FerSaiyan/Alternative-HeyCyan-App-and-SDK?style=flat)](https://github.com/FerSaiyan/Alternative-HeyCyan-App-and-SDK/stargazers)
 
 [**Get it on Google Play**](https://play.google.com/store/apps/details?id=com.fersaiyan.cyanbridge) ·
-[**Get it on iPhone (TestFlight)**](https://testflight.apple.com/join/q2U3kqeP) ·
+[**Download on the App Store**](https://apps.apple.com/us/app/cyanbridge/id6828121274) ·
 [Website](https://cyanbridgelabs.com/) ·
 [Compatible glasses](https://cyanbridgelabs.com/smart-glasses/compatibility)
 
@@ -63,7 +63,7 @@ What each tool can do depends on your glasses' camera, microphone and display.
 
 CyanBridge for iPhone is fully working, with on-phone AI, Gemini Live and your glasses. The built-in tools are being brought over from Android one by one.
 
-Install Apple's TestFlight app, then [**join CyanBridge on TestFlight**](https://testflight.apple.com/join/q2U3kqeP).
+[**Download CyanBridge on the App Store**](https://apps.apple.com/us/app/cyanbridge/id6828121274).
 
 ## Install on Android
 
