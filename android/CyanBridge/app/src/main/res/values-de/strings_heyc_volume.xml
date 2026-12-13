@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="heyc_volume_title">Lautstärke der Brillen-Sprachansagen</string>
+    <string name="heyc_volume_info">Musik: %1$d/%2$d\nAnruf: %3$d/%4$d\nSystem: %5$d/%6$d\nModus: %7$d</string>
+    <string name="heyc_volume_system">Systemlautstärke: %1$d/%2$d</string>
+    <string name="heyc_volume_apply">Anwenden</string>
+    <string name="heyc_volume_close">Schließen</string>
+    <string name="heyc_volume_busy">Ein anderer Vorgang mit der Brille läuft bereits.</string>
+    <string name="heyc_volume_disconnected">Die Verbindung zur Brille wurde geändert. Verbinden Sie sie erneut und versuchen Sie es noch einmal.</string>
+    <string name="heyc_volume_read_failed">Die Lautstärke konnte nicht von der Brille gelesen werden. Verbinden Sie sie vor dem nächsten Versuch erneut.</string>
+    <string name="heyc_volume_range_changed">Der Lautstärkebereich hat sich geändert. Öffnen Sie Lautstärke erneut und versuchen Sie es noch einmal.</string>
+    <string name="heyc_volume_readback_failed">Die Lautstärke wurde gesendet. Verbinden Sie die Brille erneut und lesen Sie die Einstellung noch einmal aus.</string>
+    <string name="heyc_volume_reported">Angeforderte Systemlautstärke: %1$d. Von der Brille gemeldet: %2$d/%3$d</string>
+    <string name="heyc_volume_adjusted_phone">Die Brille hat das Schreiben der Systemlautstärke ignoriert, daher wurde die Bluetooth-Medienlautstärke des Telefons für die Brille auf %1$d/%2$d eingestellt.</string>
+    <string name="heyc_volume_ignored">Die Brille hat das Schreiben der Systemlautstärke ignoriert (weiterhin %1$d/%2$d). Da die Medienwiedergabe nicht an die Brille geleitet wird, wurde die Lautstärke von Telefon oder Ohrhörern nicht geändert.</string>
+    <string name="heyc_volume_prompt_toggle">Sprachansagen: Ein/Aus</string>
+    <string name="heyc_volume_prompt_on">Sprachansagen eingeschaltet</string>
+    <string name="heyc_volume_prompt_off">Sprachansagen ausgeschaltet</string>
+    <string name="heyc_volume_unchanged">Die Brille meldet bereits diese Lautstärke.</string>
+    <string name="heyc_volume_reading">Brillenlautstärke wird gelesen…</string>
+    <string name="heyc_volume_fixed">Diese Brille meldet keine anpassbare Systemlautstärke.</string>
+    <string name="heyc_volume_call">Anruflautstärke: %1$d/%2$d</string>
+    <string name="heyc_volume_call_fixed">Die Anruflautstärke ist bei dieser Brille festgelegt.</string>
+    <string name="heyc_volume_call_ok">Die Brille meldet Anruflautstärke %1$d/%2$d.</string>
+    <string name="heyc_volume_call_ignored">Die Brille hat das Schreiben der Anruflautstärke ignoriert (weiter %1$d/%2$d).</string>
+    <string name="heyc_volume_no_read">Die Lautstärke konnte nicht gelesen werden. Sprachansagen können weiterhin geändert werden.</string>
+</resources>

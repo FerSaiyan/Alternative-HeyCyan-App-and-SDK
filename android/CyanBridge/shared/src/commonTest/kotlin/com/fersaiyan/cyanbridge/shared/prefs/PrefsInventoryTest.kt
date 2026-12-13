@@ -326,6 +326,7 @@ class PrefsInventoryTest {
         meeting_capture/device_class STRING null
         meeting_capture/last_timer_sec LONG null
         media_sync_warnings/official_heycyan_warning_suppressed BOOLEAN false
+        heycyan_prompt_sound/on_* BOOLEAN true
         adaptive_p2p_sync_profiles/*.preferred_route STRING null
         adaptive_p2p_sync_profiles/*.preferred_warmup_ms LONG null
         adaptive_p2p_sync_profiles/*.candidate_route STRING null

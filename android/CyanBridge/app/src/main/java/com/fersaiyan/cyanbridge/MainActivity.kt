@@ -1739,41 +1739,16 @@ class MainActivity : AppCompatActivity() {
                 }
                 //Glasses volume change event
                 0x12 -> {
-                    //Music volume
-                    //Minimum volume
-                    response.loadData[8].toInt()
-                    //Maximum volume
-                    response.loadData[9].toInt()
-                    //Current volume
-                    response.loadData[10].toInt()
-
-                    //Incoming call volume
-                    //Minimum volume
-                    response.loadData[12].toInt()
-                    //Maximum volume
-                    response.loadData[13].toInt()
-                    //Current volume
-                    response.loadData[14].toInt()
-
-                    //Glasses system volume
-                    //Minimum volume
-                    response.loadData[16].toInt()
-                    //Maximum volume
-                    response.loadData[17].toInt()
-                    //Current volume
-                    response.loadData[18].toInt()
-
-                    //Current volume mode
-                    val mode = response.loadData[19].toInt()
-
-                    runOnUiThread {
-                        Toast.makeText(
-                            this@MainActivity,
-                            "Volume changed (mode=$mode)",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                    if (response.loadData.size >= 20) {
+                        val mode = response.loadData[19].toInt() and 0xff
+                        runOnUiThread {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Volume changed (mode=$mode)",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     }
-
                 }
                 // Glasses report WiFi IP for data download
                 0x08 -> {

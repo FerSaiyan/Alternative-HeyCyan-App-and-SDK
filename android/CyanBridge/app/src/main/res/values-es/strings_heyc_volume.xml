@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="heyc_volume_title">Volumen de avisos de voz de las gafas</string>
+    <string name="heyc_volume_info">Música: %1$d/%2$d\nLlamada: %3$d/%4$d\nSistema: %5$d/%6$d\nModo: %7$d</string>
+    <string name="heyc_volume_system">Volumen del sistema: %1$d/%2$d</string>
+    <string name="heyc_volume_apply">Aplicar</string>
+    <string name="heyc_volume_close">Cerrar</string>
+    <string name="heyc_volume_busy">Hay otra operación de las gafas en curso.</string>
+    <string name="heyc_volume_disconnected">Cambió la conexión de las gafas. Vuelve a conectarlas e inténtalo de nuevo.</string>
+    <string name="heyc_volume_read_failed">No se pudo leer el volumen de las gafas. Vuelve a conectarlas antes de intentarlo de nuevo.</string>
+    <string name="heyc_volume_range_changed">El rango de volumen cambió. Abre Volumen e inténtalo de nuevo.</string>
+    <string name="heyc_volume_readback_failed">Se envió el volumen. Vuelve a conectar las gafas y lee el ajuste de nuevo.</string>
+    <string name="heyc_volume_reported">Volumen del sistema solicitado: %1$d. Valor informado por las gafas: %2$d/%3$d</string>
+    <string name="heyc_volume_adjusted_phone">Las gafas ignoraron la escritura del volumen del sistema, por lo que el volumen multimedia Bluetooth del teléfono para las gafas se ajustó a %1$d/%2$d.</string>
+    <string name="heyc_volume_ignored">Las gafas ignoraron la escritura del volumen del sistema (sigue en %1$d/%2$d). El audio multimedia no está dirigido a las gafas, así que no se cambió el volumen del teléfono ni de los auriculares.</string>
+    <string name="heyc_volume_prompt_toggle">Avisos de voz: activar/desactivar</string>
+    <string name="heyc_volume_prompt_on">Avisos de voz activados</string>
+    <string name="heyc_volume_prompt_off">Avisos de voz desactivados</string>
+    <string name="heyc_volume_unchanged">Las gafas ya informan ese volumen.</string>
+    <string name="heyc_volume_reading">Leyendo el volumen de las gafas…</string>
+    <string name="heyc_volume_fixed">Estas gafas no informan un volumen del sistema ajustable.</string>
+    <string name="heyc_volume_call">Volumen de llamadas: %1$d/%2$d</string>
+    <string name="heyc_volume_call_fixed">El volumen de llamadas es fijo en estas gafas.</string>
+    <string name="heyc_volume_call_ok">Las gafas informan volumen de llamadas %1$d/%2$d.</string>
+    <string name="heyc_volume_call_ignored">Las gafas ignoraron la escritura del volumen de llamadas (sigue en %1$d/%2$d).</string>
+    <string name="heyc_volume_no_read">No se pudo leer el volumen. Los avisos de voz aún pueden cambiarse.</string>
+</resources>
