@@ -39,16 +39,16 @@
 			<true/>
 		</dict>
 		<key>AppLinkURLScheme</key>
-		<string>cyanbridge://</string>
+		<string>https://cyanbridgelabs.com/wearables</string>
 		<key>ClientToken</key>
-		<string></string>
+		<string>AR|1057183300587462|77e92a3d9f02778279c80f220a2d81a2</string>
 		<key>CrashReporting</key>
 		<dict>
 			<key>OptOut</key>
 			<true/>
 		</dict>
 		<key>MetaAppID</key>
-		<string>0</string>
+		<string>1057183300587462</string>
 		<key>TeamID</key>
 		<string>$(DEVELOPMENT_TEAM)</string>
 	</dict>

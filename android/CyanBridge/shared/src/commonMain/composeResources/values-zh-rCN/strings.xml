@@ -62,6 +62,8 @@
     <string name="meta_setup_email_step_4">4. 返回这里并点按“注册”。</string>
     <string name="meta_setup_open_form">打开访问申请表</string>
     <string name="meta_setup_register">注册</string>
+    <string name="meta_setup_age_confirm">我已年满 18 岁</string>
+    <string name="meta_setup_age_required">年满 18 岁才能连接 Meta 眼镜。</string>
     <string name="meta_setup_register_again">重新注册</string>
     <string name="meta_setup_dev_mode_lost">CyanBridge 已不再连接到 Meta AI。可能是开发者模式被关闭了。请在 Meta AI 中重新开启，然后点按“重新注册”。</string>
     <string name="meta_setup_disconnected_invite">CyanBridge 已不再连接到 Meta AI。请保持开发者模式关闭，然后点按“重新注册”。</string>

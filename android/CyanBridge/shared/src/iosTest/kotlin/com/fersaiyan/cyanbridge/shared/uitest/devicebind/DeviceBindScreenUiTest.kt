@@ -127,7 +127,7 @@ class DeviceBindScreenUiTest {
         runOnIdle { assertTrue(confirmed) }
     }
 
-    /** Hosts without Meta support (the iOS build, metaGlassesEnabled = false) offer no Meta chip in the type picker. */
+    /** Hosts without Meta support (a build that registers no Meta bridge) offer no Meta chip in the type picker. */
     @Test
     fun typePickerHidesMetaWithoutMetaSupport() = runComposeUiTest {
         val device = ScannedDevice(

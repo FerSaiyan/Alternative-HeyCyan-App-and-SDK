@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.ai.image.ImageThumbnailQuality
 import com.fersaiyan.cyanbridge.shared.assistant.QuestionPhotoDetail
 import com.fersaiyan.cyanbridge.shared.assistant.TranscriptVisionIntent
 import com.fersaiyan.cyanbridge.shared.ble.awaitGlassesControl
@@ -115,6 +116,9 @@ private const val QUESTION_PHOTO_BUDGET_MS = 40_000L
 
 /** Pause after releasing the glasses' AI voice mode before asking for the photo (as onGlassesAiVoice). */
 private const val AI_MODE_RELEASE_SETTLE_MS = 300L
+
+/** Releases asked for before a photo when the glasses refuse (they then keep streaming their microphone). */
+private const val AI_MODE_RELEASE_TRIES = 3
 
 /**
  * The AI thumbnail downloaded by the app ([IosHeyCyanGlasses.captureQuestionThumbnail], Android's way): the pause
@@ -471,6 +475,24 @@ internal class IosHeyCyanGlasses(
 
     override val canTakeAiPhoto: Boolean get() = vendor != null
 
+    /**
+     * Live's stills: always the Quick AI thumbnail (320x240), the size SMART questions use. Android caps Live at Clearer
+     * (GeminiLiveVisionController: "so they land before the turn ends"), but over iOS Bluetooth Clearer (640x480,
+     * 33-64 KB) took 12-23 s and missed the turn's 6.5 s hold 9 times in 13 (2026-12-11 16:43): Gemini answered from
+     * the previous photo. Quick (9-22 KB) arrives in 3.6-6 s from the request, as did QCSDK's 512x384 AI photo in 7-9 s
+     * (3 misses in 5, 2026-12-10). Null on failure (Live then takes the AI photo) or with a low battery (each refused
+     * request makes the glasses say "battery low").
+     */
+    override suspend fun captureLiveStill(): ByteArray? {
+        val bridge = vendor ?: return null
+        if (batteryLow || thumbnailFailures >= THUMBNAIL_FAILURES_TO_GIVE_UP) return null
+        return captureQuestionThumbnail(bridge, QuestionPhotoDetail.FAST_QUALITY)?.also { thumbnailFailures = 0 } ?: run {
+            thumbnailFailures++
+            PlatformLogger.w(TAG, "Live still: thumbnail failed ($thumbnailFailures in a row); the AI photo instead")
+            null
+        }
+    }
+
     /** The AI-speak modes, the release of the glasses' AI mode around an answer and SMART question photos. */
     override val assistantHooks: AssistantGlassesHooks
         get() = vendor?.let {
@@ -737,8 +759,10 @@ internal class IosHeyCyanGlasses(
      * glasses' "photo taken" notify 0x02, then the thumbnail packet by packet over big-data 0xFD
      * ([downloadThumbnail]). Null on any failure (the caller takes QCSDK's AI photo).
      */
-    private suspend fun captureQuestionThumbnail(bridge: VendorGlassesBridge): ByteArray? {
-        val quality = QuestionPhotoDetail.FAST_QUALITY
+    private suspend fun captureQuestionThumbnail(
+        bridge: VendorGlassesBridge,
+        quality: ImageThumbnailQuality = QuestionPhotoDetail.FAST_QUALITY,
+    ): ByteArray? {
         val startedAt = platformElapsedRealtimeMillis()
         fun elapsed() = platformElapsedRealtimeMillis() - startedAt
         val taken = CompletableDeferred<Unit>()
@@ -926,9 +950,18 @@ internal class IosHeyCyanGlasses(
         }
     }
 
+    /**
+     * Leaves the glasses' AI voice mode before a photo. A refusal comes back at once, and the glasses then keep streaming
+     * their microphone, which slows the photo to 11-12 s or stalls it (5 of 14 photo questions, 2026-12-11 17:20-17:29;
+     * all 9 accepted releases gave a 5-7 s photo): asked again up to [AI_MODE_RELEASE_TRIES] times.
+     */
     private suspend fun releaseAiModeForPhoto(bridge: VendorGlassesBridge) {
-        QcsdkAssistantHooks(bridge).releaseAiMode()
-        delay(AI_MODE_RELEASE_SETTLE_MS)
+        for (attempt in 1..AI_MODE_RELEASE_TRIES) {
+            val released = QcsdkAssistantHooks(bridge).releaseAiMode()
+            delay(AI_MODE_RELEASE_SETTLE_MS)
+            if (released) return
+            PlatformLogger.w(ASSISTANT_TAG, "AI-mode release refused before a photo (try $attempt of $AI_MODE_RELEASE_TRIES)")
+        }
     }
 
     /** True when [bytes] is the photo a SMART spoken question waits for, or a late one it gave up on. */

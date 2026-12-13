@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -44,6 +46,13 @@ class MetaSetupChoiceViewModel(private val store: MetaRegistrationStore) : ViewM
         private set
     var recordedPath by mutableStateOf(store.path)
         private set
+    var ageConfirmed by mutableStateOf(store.ageConfirmed)
+        private set
+
+    fun confirmAge(confirmed: Boolean) {
+        store.ageConfirmed = confirmed
+        ageConfirmed = confirmed
+    }
 
     fun choose(choice: MetaSetupChoice) {
         store.choice = choice
@@ -54,6 +63,7 @@ class MetaSetupChoiceViewModel(private val store: MetaRegistrationStore) : ViewM
     fun refresh() {
         choice = store.choice
         recordedPath = store.path
+        ageConfirmed = store.ageConfirmed
     }
 }
 
@@ -73,6 +83,8 @@ fun MetaSetupChoiceSection(
     onChoiceChanged: (MetaSetupChoice) -> Unit = {},
     /** The platform's recorded path: it can change while the phase stays REGISTERED (written once Meta AI returns). */
     recordedPath: MetaRegistrationPath? = null,
+    /** The 18+ confirmation changed; Register stays disabled until it is ticked. */
+    onAgeConfirmedChanged: (Boolean) -> Unit = {},
 ) {
     val viewModel = rememberScreenViewModel("meta_setup_choice") { MetaSetupChoiceViewModel(PrefsMetaRegistrationStore()) }
     LaunchedEffect(phase, recordedPath) { viewModel.refresh() }
@@ -100,6 +112,10 @@ fun MetaSetupChoiceSection(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(stringResource(Res.string.meta_setup_choice_title), fontWeight = FontWeight.SemiBold)
+            AgeConfirmationRow(viewModel.ageConfirmed) { confirmed ->
+                viewModel.confirmAge(confirmed)
+                onAgeConfirmedChanged(confirmed)
+            }
             if (presentation.showDeveloperModeLost) {
                 Text(
                     stringResource(
@@ -109,7 +125,12 @@ fun MetaSetupChoiceSection(
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.testTag("meta_setup_dev_mode_lost"),
                 )
-                Button(onClick = onRegister, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shapes = ButtonDefaults.shapes()) {
+                Button(
+                    onClick = onRegister,
+                    enabled = viewModel.ageConfirmed,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shapes = ButtonDefaults.shapes(),
+                ) {
                     Text(stringResource(Res.string.meta_setup_register_again))
                 }
             }
@@ -167,6 +188,7 @@ fun MetaSetupChoiceSection(
             if (presentation.canRegister) {
                 Button(
                     onClick = onRegister,
+                    enabled = viewModel.ageConfirmed,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("meta_setup_register"),
                     shapes = ButtonDefaults.shapes(),
                 ) {
@@ -217,6 +239,32 @@ private fun ChoiceRow(
             Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
             Text(
                 stringResource(detail),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** "I'm at least 18 years old" (Terms of Use); the whole row toggles the checkbox. */
+@Composable
+private fun AgeConfirmationRow(confirmed: Boolean, onChange: (Boolean) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .toggleable(value = confirmed, role = Role.Checkbox, onValueChange = onChange)
+                .testTag("meta_setup_age_confirm"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Checkbox(checked = confirmed, onCheckedChange = null)
+            Text(stringResource(Res.string.meta_setup_age_confirm), style = MaterialTheme.typography.bodyLarge)
+        }
+        if (!confirmed) {
+            Text(
+                stringResource(Res.string.meta_setup_age_required),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

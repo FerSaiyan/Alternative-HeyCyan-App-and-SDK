@@ -4,11 +4,13 @@ import Foundation
 /// Registers the glasses SDK bridges this build links (see SdkGlassesBridge.kt) before the shared
 /// Compose controller starts. MoYoung needs ios/scripts/fetch_moyoung_sdk.sh and a device build.
 enum SdkGlassesSetup {
-    /// Meta glasses stay out of the 2.5.1 App Store build: the toolkit runs in developer mode
-    /// (MWDAT MetaAppID 0) and its `com.meta.ar.wearable` accessory protocol was removed from
-    /// Info.plist (App Review requires an MFi authorization for declared protocols). To bring Meta
-    /// back: production MetaAppID/client token, the protocol in Info.plist, then set this to true.
-    static let metaGlassesEnabled = false
+    /// Meta glasses use the production MetaAppID, client token and the
+    /// https://cyanbridgelabs.com/wearables Universal Link (Info.plist + Associated Domains), as on
+    /// Android: the setup card offers "I use Developer Mode" (Meta AI's Developer Mode) or the
+    /// production path (Meta release channel now, everyone once Meta approves the app). The build
+    /// declares no `com.meta.ar.wearable` accessory protocol: App Review would ask for Meta's MFi
+    /// authorization.
+    static let metaGlassesEnabled = true
 
     static func register() {
         #if canImport(CRPSmartGlasses)

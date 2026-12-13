@@ -457,6 +457,11 @@ class MetaRaybanManager private constructor(context: Context) {
         // A stalled REGISTERING is not a registration in progress: Meta AI already returned.
         val phase = if (_registrationStalled.value) com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationPhase.NOT_REGISTERED
         else current.toMetaRegistrationPhase()
+        if (!registrationStore.ageConfirmed) {
+            // Terms of Use: 18+. The pairing screen and dashboard ask for it before Register.
+            recordWarning("registration", "Not starting registration: the 18+ confirmation is not ticked")
+            return
+        }
         if (!registrationTracker.beginRegistration(phase)) {
             recordInfo("registration", "Not starting registration while $current")
             return

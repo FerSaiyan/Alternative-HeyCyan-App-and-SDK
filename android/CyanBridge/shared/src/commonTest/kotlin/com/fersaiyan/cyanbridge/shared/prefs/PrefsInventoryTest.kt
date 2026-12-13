@@ -116,6 +116,7 @@ class PrefsInventoryTest {
         local_models_sections/section_* BOOLEAN false
         meta_registration/setup_choice STRING "NONE"
         meta_registration/recorded_path STRING "UNKNOWN"
+        meta_registration/age_confirmed BOOLEAN false
         cyanbridge_accessibility/vision_assistance_choice STRING "UNSET"
         cyanbridge_accessibility/usage_purpose STRING null
         assistant_answer_history/answers_json STRING "[]"

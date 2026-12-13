@@ -608,7 +608,7 @@ private fun ChatNavigationBar(onDestinationSelected: (AppDestination) -> Unit) {
     )
 }
 
-/** Photo attached to a message (image questions); tap opens it full screen. */
+/** Photo attached to a message (image questions); tap opens it full screen ([ChatPhotoViewer]). */
 @Composable
 private fun ChatBubbleImage(relativePath: String) {
     val path = PlatformFilePaths.dataDirectory() + "/" + relativePath
@@ -616,6 +616,8 @@ private fun ChatBubbleImage(relativePath: String) {
         value = SharedMediaHooks.loadImage?.invoke(path)
     }
     val image = bitmap ?: return
+    var fullScreen by remember(path) { mutableStateOf(false) }
+    if (fullScreen) ChatPhotoViewer(image, path, onClose = { fullScreen = false })
     Image(
         bitmap = image,
         contentDescription = null,
@@ -624,6 +626,6 @@ private fun ChatBubbleImage(relativePath: String) {
             .fillMaxWidth()
             .aspectRatio((image.width.toFloat() / image.height).coerceIn(0.6f, 1.8f))
             .heightIn(max = 280.dp)
-            .clickable { SharedMediaHooks.openMedia?.invoke(path) },
+            .clickable { fullScreen = true },
     )
 }

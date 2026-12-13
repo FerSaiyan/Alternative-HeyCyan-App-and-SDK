@@ -56,16 +56,20 @@ class MetaDatSdkMockTest {
     private val store = PrefsMetaRegistrationStore()
     private var savedChoice = MetaSetupChoice.NONE
     private var savedPath = MetaRegistrationPath.UNKNOWN
+    private var savedAgeConfirmed = false
 
     @Before fun saveRegistrationPrefs() {
         savedChoice = store.choice
         savedPath = store.path
+        savedAgeConfirmed = store.ageConfirmed
+        store.ageConfirmed = true
     }
 
     @After fun tearDown() {
         reset()
         store.choice = savedChoice
         store.path = savedPath
+        store.ageConfirmed = savedAgeConfirmed
     }
 
     private fun reset() = InstrumentationRegistry.getInstrumentation().runOnMainSync {

@@ -62,6 +62,8 @@
     <string name="meta_setup_email_step_4">4. Torna qui e tocca Registra.</string>
     <string name="meta_setup_open_form">Apri il modulo di accesso</string>
     <string name="meta_setup_register">Registra</string>
+    <string name="meta_setup_age_confirm">Ho almeno 18 anni</string>
+    <string name="meta_setup_age_required">Devi avere almeno 18 anni per collegare gli occhiali Meta.</string>
     <string name="meta_setup_register_again">Registra di nuovo</string>
     <string name="meta_setup_dev_mode_lost">CyanBridge non è più collegato in Meta AI. Probabilmente la modalità sviluppatore è stata disattivata. Riattivala in Meta AI, poi tocca Registra di nuovo.</string>
     <string name="meta_setup_disconnected_invite">CyanBridge non è più collegato in Meta AI. Lascia disattivata la modalità sviluppatore e tocca Registra di nuovo.</string>

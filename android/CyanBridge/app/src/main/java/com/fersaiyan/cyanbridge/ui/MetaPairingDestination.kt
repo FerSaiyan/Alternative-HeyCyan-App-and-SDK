@@ -101,6 +101,8 @@ data class MetaPairingScreenState(
     val registrationStalled: Boolean = false,
     val registrationPath: com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationPath =
         com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationPath.UNKNOWN,
+    /** "I'm at least 18 years old" is ticked (Terms of Use); registering waits for it. */
+    val ageConfirmed: Boolean = false,
 ) {
     val androidPermissionsGranted: Boolean
         get() = androidCameraGranted && nearbyDevicesGranted
@@ -127,6 +129,7 @@ data class MetaPairingScreenState(
             !metaAiInstalled -> "Install Meta AI"
             metaAccessState == MetaAccessState.NEEDS_META_INVITE -> "Request Meta access"
             needsGlassesPairedInMetaAi -> "Pair glasses in Meta AI"
+            !ageConfirmed && (registrationStalled || !isRegistered) -> META_AGE_CONFIRM_LABEL
             registrationStalled -> "Register again"
             !isRegistered -> "Register CyanBridge in Meta AI"
             availableDeviceCount == 0 -> "Refresh glasses connection"
@@ -136,6 +139,9 @@ data class MetaPairingScreenState(
             else -> "Test AI image question"
         }
 }
+
+/** The main button's label while registration waits for the 18+ confirmation. */
+internal const val META_AGE_CONFIRM_LABEL = "Confirm you're 18 or older above"
 
 internal data class MetaSetupPrompt(val title: String, val message: String)
 
@@ -254,6 +260,7 @@ class MetaPairingDestination : NavScreen() {
                 onRegister = ::registerFromSetupChoice,
                 onSetupChoiceChanged = { manager.onSetupChoiceChanged(); refreshState() },
                 onUpdateGlasses = ::openGlassesUpdate,
+                onAgeConfirmedChanged = { refreshState(checkGlassesCamera = false) },
             )
         }
         observeManager()
@@ -334,6 +341,7 @@ class MetaPairingDestination : NavScreen() {
             noMetaGlassesBonded = manager.metaGlassesBondedToPhone() == false,
             registrationStalled = manager.registrationStalled.value,
             registrationPath = manager.registrationPath.value,
+            ageConfirmed = com.fersaiyan.cyanbridge.shared.glasses.PrefsMetaRegistrationStore().ageConfirmed,
         )
         if (checkGlassesCamera && screenState.androidPermissionsGranted && screenState.initialized && screenState.deviceConnected &&
             !requestingGlassesCameraPermission) {
@@ -395,6 +403,8 @@ class MetaPairingDestination : NavScreen() {
             !screenState.metaAiInstalled -> openMetaAi()
             screenState.metaAccessState == MetaAccessState.NEEDS_META_INVITE -> openBetaAccess()
             screenState.needsGlassesPairedInMetaAi -> openMetaAi()
+            !screenState.isRegistered && !screenState.ageConfirmed ->
+                Toast.makeText(this, "Tick \"I'm at least 18 years old\" to register CyanBridge.", Toast.LENGTH_LONG).show()
             !screenState.isRegistered -> manager.startRegistration(activity)
             !screenState.deviceConnected && screenState.availableDeviceCount > 0 -> openMetaAi()
             screenState.availableDeviceCount == 0 -> {
@@ -537,6 +547,7 @@ fun MetaPairingScreen(
     onRegister: () -> Unit = onPrimaryAction,
     onSetupChoiceChanged: (MetaSetupChoice) -> Unit = {},
     onUpdateGlasses: () -> Unit = onRetryPairing,
+    onAgeConfirmedChanged: (Boolean) -> Unit = {},
 ) {
     var showInitialPairingNotice by androidx.compose.runtime.remember {
         mutableStateOf(true)
@@ -674,6 +685,7 @@ fun MetaPairingScreen(
                     onRequestAccess = onRequestAccess,
                     onChoiceChanged = onSetupChoiceChanged,
                     recordedPath = state.registrationPath,
+                    onAgeConfirmedChanged = onAgeConfirmedChanged,
                 )
             }
             item {

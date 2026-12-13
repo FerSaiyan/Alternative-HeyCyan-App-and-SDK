@@ -88,7 +88,7 @@ if (localPropertiesFile.exists()) {
 }
 def testAbi = providers.gradleProperty("testAbi").orNull
 // Meta Wearables DAT: on Maven Central since 1.0 (no GitHub Packages token). 1.1.0 = 2026-11-20.
-def metaDatVersion = "1.1.0"
+def metaDatVersion = "1.1.1"
 // LiteRT-LM runtime line. 0.18.0 adds EmbeddingEngine (EmbeddingGemma 2 text/audio)
 // and ModelInfo; version-specific calls live in src/litertlm<version>/java.
 // Default 0.20.0 since 2026-11-24 (owner decision, for Qwen3.5 LiteRT-LM): same LiteRT 2.4.0 + QAIRT 2.52 NPU stack

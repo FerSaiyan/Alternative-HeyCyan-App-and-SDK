@@ -269,6 +269,9 @@ object AppPrefs {
 
         /** A MetaRegistrationPath name: the path Meta AI took on the last registration. */
         val recordedPath = string("recorded_path", "UNKNOWN")
+
+        /** The user confirmed on the Meta setup that they are at least 18 (Terms of Use); required to register. */
+        val ageConfirmed = boolean("age_confirmed", false)
     }
 
     /** Expanded sections of Settings (reader: ui/SettingsDestination); `*` is the section key. */

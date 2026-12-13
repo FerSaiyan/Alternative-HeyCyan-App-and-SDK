@@ -227,9 +227,11 @@ object PluginVoiceCommands {
     /** Runs [command] for [route]'s plugin; null when [route] is not a plugin's. */
     suspend fun run(route: SpokenRoute, command: PluginCommand?, host: PluginVoiceHost): PluginVoiceReply? {
         val plugin = PluginVoiceRoutes.of(route) ?: return null
+        // A running plugin always stops by voice, even one switched off in Plugins or not supported any more.
+        val stopsRunning = command == PluginCommand.Stop && host.isRunning(plugin)
         return when {
-            !host.isEnabled(plugin.pluginId) -> PluginVoiceReply.TurnOnFirst(plugin)
-            !host.isSupported(plugin.pluginId) -> PluginVoiceReply.Unsupported(plugin)
+            !stopsRunning && !host.isEnabled(plugin.pluginId) -> PluginVoiceReply.TurnOnFirst(plugin)
+            !stopsRunning && !host.isSupported(plugin.pluginId) -> PluginVoiceReply.Unsupported(plugin)
             command == null -> PluginVoiceReply.NoTask(plugin)
             else -> try {
                 act(plugin, command, host)

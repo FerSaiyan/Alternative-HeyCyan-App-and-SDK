@@ -159,7 +159,7 @@ class MetaPairingScreenTest {
             Row(ready.copy(metaAccessState = MetaAccessState.NEEDS_META_INVITE), "Meta access required", "Request access", "access"),
             Row(ready.copy(registrationState = MetaRaybanManager.RegistrationState.REGISTERED, availableDeviceCount = 1,
                 lastError = "startSession: The Meta wearable requires a firmware update"), "Glasses update required", "Update in Meta AI", "update"),
-            Row(ready.copy(registrationState = MetaRaybanManager.RegistrationState.REGISTERING, registrationStalled = true,
+            Row(ready.copy(registrationState = MetaRaybanManager.RegistrationState.REGISTERING, registrationStalled = true, ageConfirmed = true,
                 lastError = "registration: Meta AI returned without finishing registration (still REGISTERING after 20 s)"),
                 "Meta AI didn't finish registering CyanBridge", "Register again", "retry"),
         ).forEach { row ->
@@ -173,5 +173,8 @@ class MetaPairingScreenTest {
         // Stalled REGISTERING: the main button is usable again.
         composeRule.onNodeWithTag("meta_pairing_screen").performScrollToNode(hasTestTag("meta_pairing_primary_action"))
         composeRule.onNodeWithTag("meta_pairing_primary_action").assertIsEnabled().assert(hasText("Register again"))
+        // Without the 18+ confirmation the button asks for it instead of registering.
+        composeRule.runOnIdle { state.value = state.value.copy(ageConfirmed = false) }
+        composeRule.onNodeWithTag("meta_pairing_primary_action").assert(hasText(META_AGE_CONFIRM_LABEL))
     }
 }

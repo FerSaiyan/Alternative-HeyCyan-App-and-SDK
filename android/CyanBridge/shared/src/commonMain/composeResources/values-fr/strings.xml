@@ -62,6 +62,8 @@
     <string name="meta_setup_email_step_4">4. Reviens ici et touche Enregistrer.</string>
     <string name="meta_setup_open_form">Ouvrir le formulaire d’accès</string>
     <string name="meta_setup_register">Enregistrer</string>
+    <string name="meta_setup_age_confirm">J'ai au moins 18 ans</string>
+    <string name="meta_setup_age_required">Tu dois avoir au moins 18 ans pour connecter des lunettes Meta.</string>
     <string name="meta_setup_register_again">Enregistrer à nouveau</string>
     <string name="meta_setup_dev_mode_lost">CyanBridge n’est plus connecté dans Meta AI. Le mode développeur a sans doute été désactivé. Réactive-le dans Meta AI, puis touche Enregistrer à nouveau.</string>
     <string name="meta_setup_disconnected_invite">CyanBridge n’est plus connecté dans Meta AI. Laisse le mode développeur désactivé et touche Enregistrer à nouveau.</string>

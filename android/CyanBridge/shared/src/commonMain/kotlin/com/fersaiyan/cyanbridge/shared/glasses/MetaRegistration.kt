@@ -41,6 +41,8 @@ sealed interface MetaRegistrationEvent {
 interface MetaRegistrationStore {
     var choice: MetaSetupChoice
     var path: MetaRegistrationPath
+    /** The user confirmed they are at least 18; registration with Meta AI waits for it. */
+    var ageConfirmed: Boolean
 }
 
 /** [MetaRegistrationStore] on the typed preferences ([AppPrefs.MetaRegistration]). */
@@ -54,6 +56,10 @@ class PrefsMetaRegistrationStore : MetaRegistrationStore {
     override var path: MetaRegistrationPath
         get() = enumOr(prefs[AppPrefs.MetaRegistration.recordedPath], MetaRegistrationPath.UNKNOWN)
         set(value) { prefs[AppPrefs.MetaRegistration.recordedPath] = value.name }
+
+    override var ageConfirmed: Boolean
+        get() = prefs[AppPrefs.MetaRegistration.ageConfirmed]
+        set(value) { prefs[AppPrefs.MetaRegistration.ageConfirmed] = value }
 
     private inline fun <reified E : Enum<E>> enumOr(name: String, fallback: E): E =
         enumValues<E>().firstOrNull { it.name == name } ?: fallback
