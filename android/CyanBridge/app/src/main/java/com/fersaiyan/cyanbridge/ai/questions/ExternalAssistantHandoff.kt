@@ -154,15 +154,32 @@ internal class ExternalAssistantHandoff(
 
         stopGlassesAiAudio("phone-assistant voice command")
 
-        try {
-            context.startActivity(Intent(Intent.ACTION_VOICE_COMMAND).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            })
-        } catch (e: Exception) {
-            Log.e("AIHijack", "Failed to trigger phone assistant: ${e.message}")
-            env.runOnUiThread {
-                Toast.makeText(context, "No phone assistant is configured", Toast.LENGTH_SHORT).show()
+        val targets = phoneAssistantLaunchTargets(DefaultAssistantResolver.packageName(context)) { action, packageName ->
+            Intent(action).apply {
+                if (packageName != null) setPackage(packageName)
+            }.resolveActivity(context.packageManager) != null
+        }
+
+        var lastError: Exception? = null
+        for (target in targets) {
+            try {
+                context.startActivity(Intent(target.action).apply {
+                    if (target.packageName != null) setPackage(target.packageName)
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                })
+                return
+            } catch (e: Exception) {
+                lastError = e
+                Log.w(
+                    "AIHijack",
+                    "Phone assistant launch failed for action=${target.action} pkg=${target.packageName}: ${e.message}",
+                )
             }
+        }
+
+        Log.e("AIHijack", "Failed to trigger phone assistant: ${lastError?.message}")
+        env.runOnUiThread {
+            Toast.makeText(context, "No phone assistant is configured", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -345,3 +362,29 @@ internal class ExternalAssistantHandoff(
         fun aiEventAction(appPackageName: String): String = "$appPackageName.AI_EVENT"
     }
 }
+
+internal data class PhoneAssistantLaunchTarget(
+    val action: String,
+    val packageName: String?,
+)
+
+internal fun phoneAssistantLaunchTargets(
+    defaultAssistantPackage: String?,
+    canResolve: (action: String, packageName: String?) -> Boolean,
+): List<PhoneAssistantLaunchTarget> = buildList {
+    val pkg = defaultAssistantPackage?.takeIf { it.isNotBlank() && it != "android" }
+    if (pkg != null) {
+        if (canResolve(Intent.ACTION_ASSIST, pkg)) {
+            add(PhoneAssistantLaunchTarget(Intent.ACTION_ASSIST, pkg))
+        }
+        if (canResolve(Intent.ACTION_VOICE_COMMAND, pkg)) {
+            add(PhoneAssistantLaunchTarget(Intent.ACTION_VOICE_COMMAND, pkg))
+        }
+    }
+    add(PhoneAssistantLaunchTarget(Intent.ACTION_VOICE_COMMAND, null))
+}
+
+internal fun resolvePhoneAssistantLaunchTarget(
+    defaultAssistantPackage: String?,
+    canResolve: (action: String, packageName: String?) -> Boolean,
+): PhoneAssistantLaunchTarget = phoneAssistantLaunchTargets(defaultAssistantPackage, canResolve).first()
