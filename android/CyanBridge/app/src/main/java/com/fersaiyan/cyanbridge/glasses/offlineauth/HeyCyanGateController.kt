@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *  - [onHeyCyanConnected]: once per (re)connect, query the capability and — only if the unit reports
  *    device-auth/bind required — run the offline unlock. A unit that advertises no requirement is left
  *    untouched (NOT_REQUIRED), so ordinary glasses are undisturbed.
- *  - [onGatedNak]: reactive path. When a gated command (0x41/0x45) gets the 1-byte `03` NAK, run the
+ *  - [onGatedNak]: reactive path. When a gated command (0x41/0x45/0x51/0x52) gets the 1-byte `03` NAK, run the
  *    unlock and, on success, retry that command exactly once.
  *
  * Enabled by DEFAULT ([enabled] = true). The `offline_native_auth_enabled` preference remains as a

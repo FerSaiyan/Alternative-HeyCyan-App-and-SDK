@@ -9,7 +9,7 @@ package com.fersaiyan.cyanbridge.shared.devices
 object HeyCyanNameHints {
     /** Case-sensitive prefixes, as the vendor apps match them. The server catalogue may replace these. */
     val BUILTIN: List<String> = listOf(
-        "2502", "A06", "A07", "A08", "ABG-01", "AG01", "AG08", "AG1", "AHENOD", "AI · Miku", "AI-G", "AI007", "AIG-0",
+        "2502", "A06", "A07", "A08", "ABG-01", "AG-A1", "AG01", "AG08", "AG1", "AHENOD", "AI · Miku", "AI-G", "AI007", "AIG-0",
         "AIMB-G", "AIMB-G2pro", "AIRMARS-AI02-X01", "AITOPIA", "AIWOX", "AIWR", "AIigator G11", "AJ-DV01", "AJ02",
         "AM01", "AM18", "AR500", "ARMODD GL", "AUDGEAR", "AWEI GL3", "AX01", "AZBV", "Aimé G1", "Aligator", "Anko4",
         "Auriq", "BAQUEANO", "BE610", "BK-A", "BM001", "BOMANLON", "BRGAD0672", "BROOKLYN", "BV100", "BV200", "BV400",
@@ -30,9 +30,9 @@ object HeyCyanNameHints {
         "OWS-3016", "O_E02", "O_E03", "P02", "PBL See", "PBL SeeQ", "PFMC49 PRO", "PG01", "PJ14", "POV One", "PROCER",
         "PT-BRILLE", "PW-LOVANNI", "Pangolin 3", "Pow-AICM", "Procer", "Q01", "Q02", "QC0", "QGlasses", "QK-SG01",
         "QS-01", "R01 Pro", "RG-W92", "ROLBATCH", "RY-01", "RaySee", "Run-S1", "Ry-02", "Ry01", "S-10", "S0bast",
-        "S10", "S11", "S336", "SA60", "SANVNET", "SC-601G", "SG02", "SKY A2", "SMARTVIEW", "SPT366", "SPYAIG",
+        "S10", "S11", "S336", "SA60", "SANVNET", "SC-601G", "SG02", "SKY A1", "SKY A2", "SKY AI", "SMARTVIEW", "SPT366", "SPYAIG",
         "ST-AG01", "STN STRIDE", "STP666", "SUNWE-V01", "SV400", "SVI01", "SZ-2502", "SZ2502", "SenseWear",
-        "Sky Smart Glass", "Sobast", "SpeakyAI", "Sportconnect", "T03", "TF-GL05", "TITMO", "TSÍ V",
+        "Sky AI", "Sky Smart Glass", "Sobast", "SpeakyAI", "Sportconnect", "T03", "TF-GL05", "TITMO", "TSÍ V",
         "Titan AI Vision", "Trusmi AG01-01", "U610", "UDOKI CA-610", "UG-C2 plus", "UNOKI", "V03", "V06", "V07",
         "VC01", "VETO", "VG08", "VIS0", "VIS06", "VK2049 Pro", "VOLT", "VS01", "VX2", "Valore", "Veyra",
         "Vi sion Armor", "Vision Pro M14", "Vizo", "W AI 3", "W01", "W610", "W610T", "W611Pro", "W630T", "W640T",

@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.glasses.offlineauth
 
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
@@ -44,5 +45,17 @@ class HeyCyanAuthRawChannelReassemblyTest {
         val rcsp = hex("fedcba00") + ByteArray(16) { it.toByte() }
         assertNull(HeyCyanAuthRawChannel.reassemble(capReply.copyOfRange(0, 20)))
         assertArrayEquals(rcsp, HeyCyanAuthRawChannel.reassemble(rcsp))
+    }
+
+    @Test
+    fun detectsGatedOneByteNaksIncludingVolumeAndPromptSound() {
+        for (cmd in listOf(0x41, 0x45, 0x51, 0x52)) {
+            val frame = HeyCyanAuthProtocol.bcFrame(cmd, byteArrayOf(0x03))
+            assertEquals(cmd, HeyCyanAuthRawChannel.detectNak(frame))
+        }
+        // Real captured 0x51 NAK vs normal 20-byte 0x51 volume snapshot reply.
+        assertEquals(0x51, HeyCyanAuthRawChannel.detectNak(hex("bc510100ff4103")))
+        val normalVolumeReply = hex("bc511400f08d01010010000200100f0300100a03000000000000")
+        assertNull(HeyCyanAuthRawChannel.detectNak(normalVolumeReply))
     }
 }
