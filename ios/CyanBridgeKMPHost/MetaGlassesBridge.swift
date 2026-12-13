@@ -413,13 +413,17 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
         frameLock.unlock()
     }
 
+    /// The newest video frame and its age in seconds.
+    private func newestFrame() -> (VideoFrame?, TimeInterval) {
+        frameLock.lock()
+        defer { frameLock.unlock() }
+        return (latestFrame, Date().timeIntervalSince(latestFrameAt))
+    }
+
     /// Answers the pending photo with the newest video frame, waiting up to 3 s for one under a second old.
     private func finishWithLiveFrame() async {
         for _ in 0..<30 {
-            frameLock.lock()
-            let frame = latestFrame
-            let age = Date().timeIntervalSince(latestFrameAt)
-            frameLock.unlock()
+            let (frame, age) = newestFrame()
             if let frame, age < 1, let jpeg = frame.makeUIImage()?.jpegData(compressionQuality: 0.8) {
                 return finishPhoto(jpeg, "")
             }
