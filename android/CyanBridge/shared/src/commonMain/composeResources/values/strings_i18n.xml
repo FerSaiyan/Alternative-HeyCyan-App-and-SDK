@@ -782,4 +782,8 @@
     <string name="i18n_knowledge_create_folder_failed">Could not create the Obsidian vault folder.</string>
     <string name="i18n_knowledge_create_managed_folder_failed">Could not create the CyanBridge folder in the Obsidian vault.</string>
     <string name="i18n_knowledge_write_failed">Could not write the Obsidian note.</string>
+    <string name="i18n_meta_switch_title">Switch from %1$s to Meta Ray-Ban?</string>
+    <string name="i18n_meta_switch_message">CyanBridge is set up for your %1$s glasses%2$s. Meta Ray-Ban glasses pair through the Meta AI app and are named “Ray-Ban Meta…” or “Oakley Meta…”. If you switch, CyanBridge stops connecting to your %1$s glasses until you select them again.</string>
+    <string name="i18n_meta_switch_confirm">Set up Meta Ray-Ban</string>
+    <string name="i18n_meta_switch_keep">Keep %1$s</string>
 </resources>

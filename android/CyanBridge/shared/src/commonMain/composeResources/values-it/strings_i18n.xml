@@ -782,4 +782,8 @@
     <string name="i18n_knowledge_create_folder_failed">Impossibile creare la cartella del vault Obsidian.</string>
     <string name="i18n_knowledge_create_managed_folder_failed">Impossibile creare la cartella CyanBridge nel vault Obsidian.</string>
     <string name="i18n_knowledge_write_failed">Impossibile scrivere la nota Obsidian.</string>
+    <string name="i18n_meta_switch_title">Passare da %1$s a Meta Ray-Ban?</string>
+    <string name="i18n_meta_switch_message">CyanBridge è configurato per i tuoi occhiali %1$s%2$s. Gli occhiali Meta Ray-Ban si abbinano tramite l’app Meta AI e si chiamano “Ray-Ban Meta…” o “Oakley Meta…”. Se cambi, CyanBridge smette di collegarsi ai tuoi occhiali %1$s finché non li selezioni di nuovo.</string>
+    <string name="i18n_meta_switch_confirm">Configura Meta Ray-Ban</string>
+    <string name="i18n_meta_switch_keep">Mantieni %1$s</string>
 </resources>

@@ -782,4 +782,8 @@
     <string name="i18n_knowledge_create_folder_failed">Не удалось создать папку хранилища Obsidian.</string>
     <string name="i18n_knowledge_create_managed_folder_failed">Не удалось создать папку CyanBridge в хранилище Obsidian.</string>
     <string name="i18n_knowledge_write_failed">Не удалось записать заметку Obsidian.</string>
+    <string name="i18n_meta_switch_title">Перейти с %1$s на Meta Ray-Ban?</string>
+    <string name="i18n_meta_switch_message">CyanBridge настроен для ваших очков %1$s%2$s. Очки Meta Ray-Ban подключаются через приложение Meta AI и называются «Ray-Ban Meta…» или «Oakley Meta…». Если переключиться, CyanBridge перестанет подключаться к очкам %1$s, пока вы снова их не выберете.</string>
+    <string name="i18n_meta_switch_confirm">Настроить Meta Ray-Ban</string>
+    <string name="i18n_meta_switch_keep">Оставить %1$s</string>
 </resources>

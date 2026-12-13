@@ -122,6 +122,7 @@ object IosGeminiLive {
 
     /** The glasses' own fast still for Live (HeyCyan: the AI thumbnail); null or failing: [camera]'s AI photo. */
     @Volatile private var liveStill: (suspend () -> ByteArray?)? = null
+    @Volatile private var stillsEnded: (() -> Unit)? = null
     private var mirrorJob: Job? = null
     private var statusJob: Job? = null
     private var logJob: Job? = null
@@ -155,6 +156,8 @@ object IosGeminiLive {
         deviceClass: DeviceClass? = null,
         openingShot: Deferred<ByteArray?>? = null,
         stillProvider: (suspend () -> ByteArray?)? = null,
+        /** The session ended: the glasses release what [stillProvider] kept open (Meta: the camera video). */
+        onStillsEnded: (() -> Unit)? = null,
     ): Boolean {
         val running = engine
         val handed = openingPhoto?.toOpeningPhoto(openingPrompt) ?: openingShot?.let { shot ->
@@ -194,6 +197,7 @@ object IosGeminiLive {
         val glassesAudio = if (glassesMic) IosLiveGlassesAudio() else null
         camera = imageProvider?.let { LiveGlassesPhotoSource(it) }
         liveStill = stillProvider
+        stillsEnded = onStillsEnded
         val chosen = if (glassesMic && current.vision.mode != LiveVisionMode.OFF) {
             current.copy(vision = current.vision.copy(mode = LiveVisionMode.AFTER_SPEECH))
         } else {
@@ -332,6 +336,8 @@ object IosGeminiLive {
                         sessionOpen = false
                         camera = null
                         liveStill = null
+                        stillsEnded?.invoke()
+                        stillsEnded = null
                         endBackgroundTask()
                     }
                 }

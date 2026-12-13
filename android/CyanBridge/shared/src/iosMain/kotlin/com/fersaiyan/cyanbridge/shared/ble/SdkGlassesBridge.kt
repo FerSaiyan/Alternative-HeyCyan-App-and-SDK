@@ -87,6 +87,16 @@ object SdkGlassesActions {
     const val META_OPEN_META_AI = "meta_open_meta_ai"
     const val META_DIAGNOSTICS = "meta_diagnostics"
 
+    /**
+     * Meta: keep the camera video open for Gemini Live; while it runs, [SdkGlassesBridge.captureAiPhoto] answers with
+     * its latest frame (Android GeminiLiveVisionController.startMetaLiveFrames). Stop closes it.
+     */
+    const val META_LIVE_VIDEO_START = "meta_live_video_start"
+    const val META_LIVE_VIDEO_STOP = "meta_live_video_stop"
+
+    /** Meta: Meta AI's firmware or glasses-app update page, whichever the glasses asked for (Android openGlassesUpdate). */
+    const val META_OPEN_UPDATE = "meta_open_update"
+
     /** Mentra display glasses: show the argument (one wrapped screen) / clear the display. */
     const val DISPLAY_TEXT = "display_text"
     const val CLEAR_DISPLAY = "clear_display"

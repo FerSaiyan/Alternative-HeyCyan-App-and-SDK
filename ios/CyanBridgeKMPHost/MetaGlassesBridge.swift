@@ -25,6 +25,18 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
     private var pendingPhoto: SdkPhotoCallback?
     private var lastError = ""
 
+    /// Gemini Live's camera video (Android GeminiLiveVisionController.startMetaLiveFrames): while it is open,
+    /// captureAiPhoto answers with its latest frame instead of taking a photo.
+    private var liveCamera: MWDATCamera.Camera?
+    private let liveTokens = ListenerTokenBag()
+    private let frameLock = NSLock()
+    private var latestFrame: VideoFrame?
+    private var latestFrameAt = Date.distantPast
+
+    /// The update Meta asked for (firmware or the glasses app), opened by META_OPEN_UPDATE.
+    private enum GlassesUpdate { case firmware, glassesApp }
+    private var pendingUpdate: GlassesUpdate?
+
     private override init() {
         super.init()
     }
@@ -83,6 +95,7 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
     }
 
     func disconnect() {
+        closeLiveVideo()
         camera?.stop()
         camera = nil
         session?.stop()
@@ -96,6 +109,10 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
     func captureAiPhoto(completion: SdkPhotoCallback) {
         pendingPhoto?.onResult(data: nil, message: "Replaced by a new photo request")
         pendingPhoto = completion
+        if liveCamera != nil {
+            Task { @MainActor in await self.finishWithLiveFrame() }
+            return
+        }
         Task { @MainActor in
             do {
                 try await self.ensureStartedSession()
@@ -131,6 +148,13 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
             completion.onResult(success: true, value: "")
         case SdkGlassesActions.shared.META_DIAGNOSTICS:
             completion.onResult(success: true, value: diagnostics())
+        case SdkGlassesActions.shared.META_LIVE_VIDEO_START:
+            startLiveVideo(completion: completion)
+        case SdkGlassesActions.shared.META_LIVE_VIDEO_STOP:
+            closeLiveVideo()
+            completion.onResult(success: true, value: "")
+        case SdkGlassesActions.shared.META_OPEN_UPDATE:
+            openGlassesUpdate(completion: completion)
         default:
             completion.onResult(success: false, value: "Meta glasses do not support \(action) on iOS")
         }
@@ -201,6 +225,16 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
         let name = devices.lazy.compactMap { Wearables.shared.deviceForIdentifier($0)?.nameOrId() }.first ?? ""
         listener?.onStatus(key: SdkGlassesStatus.shared.META_DEVICE_COUNT, value: String(devices.count))
         listener?.onStatus(key: SdkGlassesStatus.shared.META_DEVICE_NAME, value: name)
+        // Firmware too old for the toolkit: the shared pairing issue offers "Update in Meta AI" (Android openGlassesUpdate).
+        let needsFirmware = devices.contains { identifier in
+            guard let device = Wearables.shared.deviceForIdentifier(identifier) else { return false }
+            if case .deviceUpdateRequired = device.compatibility() { return true }
+            return false
+        }
+        if needsFirmware && pendingUpdate == nil {
+            pendingUpdate = .firmware
+            report(error: "device_update_required: the glasses need a firmware update in Meta AI")
+        }
     }
 
     // MARK: - Device session
@@ -216,7 +250,7 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
                 Task { @MainActor in self?.onSessionState(state) }
             }.store(in: sessionTokens)
             newSession.errorPublisher.listen { [weak self] error in
-                Task { @MainActor in self?.report(error: error.localizedDescription) }
+                Task { @MainActor in self?.onSessionError(error) }
             }.store(in: sessionTokens)
             listener?.onConnectionChanged(state: SdkConnectionState.shared.CONNECTING, label: "Connecting to Meta glasses")
             try newSession.start()
@@ -233,6 +267,7 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
             listener?.onConnectionChanged(state: SdkConnectionState.shared.CONNECTED, label: "Meta glasses connected")
             finishConnect(success: true, message: deviceClassName)
         case .stopped:
+            closeLiveVideo()
             sessionTokens.clear()
             session = nil
             camera = nil
@@ -296,6 +331,130 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
         completion?.onResult(data: data, message: message)
     }
 
+    // MARK: - Live video
+
+    /// Opens the camera video Gemini Live takes its stills from (Android: MEDIUM quality, 24 fps).
+    private func startLiveVideo(completion: SdkTextCallback) {
+        guard liveCamera == nil else { return completion.onResult(success: true, value: "") }
+        Task { @MainActor in
+            do {
+                try await self.ensureStartedSession()
+                if try await Wearables.shared.checkPermissionStatus(.camera) != .granted {
+                    guard try await Wearables.shared.requestPermission(.camera) == .granted else {
+                        return completion.onResult(success: false, value: "Camera access for CyanBridge was not allowed in Meta AI")
+                    }
+                }
+                try self.openLiveCamera(completion: completion)
+            } catch {
+                completion.onResult(success: false, value: error.localizedDescription)
+            }
+        }
+    }
+
+    private func openLiveCamera(completion: SdkTextCallback) throws {
+        guard let session else { throw BridgeError("The Meta glasses are not connected") }
+        if pendingPhoto != nil { finishPhoto(nil, "Live video started") }
+        camera?.stop()
+        camera = nil
+        let config = StreamConfiguration(videoCodec: .raw, resolution: .medium, frameRate: 24)
+        guard let newCamera = try session.addCamera(config: config) else {
+            throw BridgeError("Could not open the Meta glasses camera")
+        }
+        liveCamera = newCamera
+        let stream = newCamera.stream
+        var answered = false
+        let answer: (Bool, String) -> Void = { success, message in
+            guard !answered else { return }
+            answered = true
+            completion.onResult(success: success, value: message)
+        }
+        stream.statePublisher.listen { [weak self] state in
+            Task { @MainActor in
+                guard let self, self.liveCamera === newCamera else { return }
+                if state == .streaming {
+                    answer(true, "")
+                } else if state == .stopped {
+                    answer(false, "The Meta camera video stopped")
+                    self.closeLiveVideo()
+                }
+            }
+        }.store(in: liveTokens)
+        stream.videoFramePublisher.listen { [weak self] frame in
+            self?.store(frame: frame)
+        }.store(in: liveTokens)
+        stream.errorPublisher.listen { [weak self] error in
+            Task { @MainActor in
+                answer(false, error.localizedDescription)
+                self?.report(error: error.localizedDescription)
+            }
+        }.store(in: liveTokens)
+        stream.start()
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 12_000_000_000)
+            guard !answered else { return }
+            answer(false, "The Meta camera video did not start")
+            if self.liveCamera === newCamera { self.closeLiveVideo() }
+        }
+    }
+
+    private func closeLiveVideo() {
+        liveTokens.clear()
+        liveCamera?.stop()
+        liveCamera = nil
+        frameLock.lock()
+        latestFrame = nil
+        frameLock.unlock()
+    }
+
+    private func store(frame: VideoFrame) {
+        frameLock.lock()
+        latestFrame = frame
+        latestFrameAt = Date()
+        frameLock.unlock()
+    }
+
+    /// Answers the pending photo with the newest video frame, waiting up to 3 s for one under a second old.
+    private func finishWithLiveFrame() async {
+        for _ in 0..<30 {
+            frameLock.lock()
+            let frame = latestFrame
+            let age = Date().timeIntervalSince(latestFrameAt)
+            frameLock.unlock()
+            if let frame, age < 1, let jpeg = frame.makeUIImage()?.jpegData(compressionQuality: 0.8) {
+                return finishPhoto(jpeg, "")
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        finishPhoto(nil, "The Meta camera video sent no frame")
+    }
+
+    // MARK: - Updates
+
+    private func onSessionError(_ error: DeviceSessionError) {
+        if case .datAppOnTheGlassesUpdateRequired = error {
+            pendingUpdate = .glassesApp
+            return report(error: "dat_app_on_the_glasses_update_required: the glasses app needs an update in Meta AI")
+        }
+        report(error: error.localizedDescription)
+    }
+
+    /// Meta AI's update page for what the glasses asked for; nothing when no update is pending.
+    private func openGlassesUpdate(completion: SdkTextCallback) {
+        guard let update = pendingUpdate else { return completion.onResult(success: true, value: "") }
+        Task { @MainActor in
+            do {
+                switch update {
+                case .firmware: try await Wearables.shared.openFirmwareUpdate()
+                case .glassesApp: try await Wearables.shared.openDATGlassesAppUpdate()
+                }
+                self.pendingUpdate = nil
+                completion.onResult(success: true, value: "")
+            } catch {
+                completion.onResult(success: false, value: error.localizedDescription)
+            }
+        }
+    }
+
     private func finishConnect(success: Bool, message: String) {
         let completion = pendingConnect
         pendingConnect = nil
@@ -313,6 +472,8 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
             "Registration: \(Wearables.shared.registrationState)",
             "Devices: \(devices.isEmpty ? "none" : devices.joined(separator: ", "))",
             "Session: \(session.map { "\($0.state)" } ?? "none")",
+            "Live video: \(liveCamera == nil ? "off" : "on")",
+            "Pending update: \(pendingUpdate.map { "\($0)" } ?? "none")",
             "Last error: \(lastError.isEmpty ? "none" : lastError)",
         ].joined(separator: "\n")
     }

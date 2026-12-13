@@ -34,6 +34,7 @@ import com.fersaiyan.cyanbridge.shared.devices.ScanEvidenceStrength
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
+import com.fersaiyan.cyanbridge.shared.devices.DeviceProfile
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
 import com.fersaiyan.cyanbridge.shared.devices.ScannedDevice
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueProtocol
@@ -334,6 +335,7 @@ internal class IosAppController {
             deviceClass = selectedDeviceClass.takeIf { it != DeviceClass.UNKNOWN },
             openingShot = wakeShot,
             stillProvider = selectedDevice.takeIf { it.canTakeAiPhoto }?.let { device -> suspend { device.captureLiveStill() } },
+            onStillsEnded = selectedDevice.let { device -> { device.endLiveStills() } },
         )
     }
 
@@ -898,9 +900,44 @@ internal class IosAppController {
         }
     }
 
-    /** Meta glasses pair through the Meta AI app, not a BLE scan (Android: MetaPairingActivity). */
+    /**
+     * Meta glasses pair through the Meta AI app, not a BLE scan (Android: MetaPairingActivity). Other glasses already set
+     * up are replaced only once the user confirms (Android DeviceBindDestination.pairMetaGlassesFromButton).
+     */
     fun pairMetaGlasses() {
-        pairSdkGlasses(DeviceClass.META_RAYBAN, "Meta glasses")
+        scope.launch {
+            val saved = deviceProfileRepository.getAll().maxByOrNull { it.lastConnectedAt }
+            val savedClass = saved?.selectedClass?.let { value -> DeviceClass.entries.firstOrNull { it.name == value } }
+            val family = PairingScanCheck.savedGlassesBeforeMetaSetup(
+                saved?.let { profile ->
+                    DeviceProfile(
+                        macAddress = profile.macAddress,
+                        advertisedName = profile.advertisedName,
+                        detectedClass = DeviceClass.entries.firstOrNull { it.name == profile.detectedClass } ?: DeviceClass.UNKNOWN,
+                        selectedClass = savedClass ?: DeviceClass.UNKNOWN,
+                        userOverridden = profile.userOverridden,
+                    )
+                },
+                metaProfileId = DeviceClass.META_RAYBAN.name,
+            )
+            if (family != null) {
+                val label = if (family == DeviceClass.HEY_CYAN) "HeyCyan / AQC" else family.displayName()
+                val name = saved?.advertisedName?.takeIf { it.isNotBlank() }?.let { " \"$it\"" }.orEmpty()
+                PlatformLogger.i(ASSISTANT_TAG, "Meta setup asked while $family glasses are set up; asking first")
+                val switch = IosMediaPlatform.confirm(
+                    title = getString(Res.string.i18n_meta_switch_title, label),
+                    message = getString(Res.string.i18n_meta_switch_message, label, name),
+                    confirmTitle = getString(Res.string.i18n_meta_switch_confirm),
+                    cancelTitle = getString(Res.string.i18n_meta_switch_keep, label),
+                )
+                if (!switch) {
+                    PlatformLogger.i(ASSISTANT_TAG, "Kept $family glasses instead of Meta setup")
+                    return@launch
+                }
+                PlatformLogger.i(ASSISTANT_TAG, "Switching from $family glasses to Meta setup")
+            }
+            pairSdkGlasses(DeviceClass.META_RAYBAN, "Meta glasses")
+        }
     }
 
     /** [identifier] empty: the SDK connects to the first glasses it finds (Meta pairs in the Meta AI app). */
