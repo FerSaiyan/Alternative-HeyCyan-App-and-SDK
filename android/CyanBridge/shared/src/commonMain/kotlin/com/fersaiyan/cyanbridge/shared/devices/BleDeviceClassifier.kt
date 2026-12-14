@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.devices
 
 import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraSdkModel
+import com.fersaiyan.cyanbridge.shared.devices.njy.NjyProtocol
 
 /**
  * Platform-neutral port of the Android app's DeviceClassifier heuristics so iOS
@@ -14,6 +15,7 @@ object BleDeviceClassifier {
     private const val MYVU_GATT_SERVICE_UUID = "00000bd1-0000-1000-8000-00805f9b34fb"
     private const val MEMOMIND_GM_SERVICE_UUID = "fb349b5f-8000-0080-0010-002020000000"
     private const val MOYOUNG_SERVICE_UUID = "0000fea8-0000-1000-8000-00805f9b34fb"
+    private const val NJY_SERVICE_UUID = NjyProtocol.SERVICE_UUID
     private val TUNEBUDS_COMPANY_IDS = setOf(0x475A, 0x455A, 0x535A, 0x4D5A)
 
     /** Meta glasses advertise company 0x01AB (Meta Platforms, Inc.) and service 0xFD5F (Bluetooth SIG registries). */
@@ -76,6 +78,7 @@ object BleDeviceClassifier {
             MYVU_GATT_SERVICE_UUID in uuids || MYVU_ADVERTISED_SERVICE_UUID in uuids -> DeviceClass.MEIZU_MYVU
             MEMOMIND_GM_SERVICE_UUID in uuids -> DeviceClass.MEMOMIND
             MOYOUNG_SERVICE_UUID in uuids -> DeviceClass.MOYOUNG_W620
+            NJY_SERVICE_UUID in uuids -> DeviceClass.NJY
             else -> null
         }
     }
@@ -178,6 +181,7 @@ object BleDeviceClassifier {
         if (MYVU_ADVERTISED_SERVICE_UUID in uuids || MYVU_GATT_SERVICE_UUID in uuids) return DeviceClass.MEIZU_MYVU
         if (MEMOMIND_GM_SERVICE_UUID in uuids) return DeviceClass.MEMOMIND
         if (MOYOUNG_SERVICE_UUID in uuids) return DeviceClass.MOYOUNG_W620
+        if (NJY_SERVICE_UUID in uuids) return DeviceClass.NJY
         if (heyCyanUuids.any { it in uuids }) return DeviceClass.HEY_CYAN
         if (manufacturerCompanyIds.any(TUNEBUDS_COMPANY_IDS::contains)) return DeviceClass.TUNEBUDS
 
@@ -188,6 +192,7 @@ object BleDeviceClassifier {
 
         if (name.isEmpty()) return DeviceClass.UNKNOWN
 
+        if (isNjyName(name)) return DeviceClass.NJY
         if (isMentraLiveName(name)) return DeviceClass.MENTRA_LIVE
         MentraSdkModel.forAdvertisedName(name)?.let { return it.deviceClass }
         if (lower.contains("eyevue")) return DeviceClass.EYEVUE
@@ -218,6 +223,14 @@ object BleDeviceClassifier {
         }
         return DeviceClass.UNKNOWN
     }
+
+    private val NJY_NAME = Regex("""^W AI (?:3 Pro|4)(?![A-Za-z0-9])""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Microwear glasses managed by MActive Pro ("W AI 3 Pro_1A2B", "W AI 4"). The plain "W AI 3" is a HeyCyan model,
+     * so the Pro has to be matched before the HeyCyan name hints.
+     */
+    fun isNjyName(name: String): Boolean = NJY_NAME.containsMatchIn(name.trim())
 
     private val HEY_CYAN_MODEL_NAME = Regex("""^(?:M02S?|A02S)_|^CY \d{2}_""")
 

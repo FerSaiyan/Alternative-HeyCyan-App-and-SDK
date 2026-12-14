@@ -396,7 +396,10 @@ internal class IosAppController {
             DeviceClass.MEIZU_MYVU -> otherGlasses.meizuDevice
             DeviceClass.MEMOMIND -> memoMindGlasses
             DeviceClass.GENERIC_AUDIO -> genericAudioGlasses
-            DeviceClass.UNKNOWN -> unknownGlasses
+            // The Microwear W AI (NJY) adapter is Android-only so far.
+            DeviceClass.NJY,
+            DeviceClass.UNKNOWN,
+            -> unknownGlasses
         }
 
     fun debugPhotoCycle() {

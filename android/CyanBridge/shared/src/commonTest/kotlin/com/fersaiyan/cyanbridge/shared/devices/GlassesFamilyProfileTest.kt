@@ -69,7 +69,7 @@ class GlassesFamilyProfileTest {
         assertEquals(
             setOf(
                 DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.TUNEBUDS, DeviceClass.MOYOUNG_W620,
-                DeviceClass.MENTRA_LIVE,
+                DeviceClass.MENTRA_LIVE, DeviceClass.NJY,
             ),
             classesWith(GlassesCapability.MEDIA_SYNC),
         )

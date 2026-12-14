@@ -75,6 +75,7 @@ private val consumerProtocolChoices = listOf(
     DeviceClass.EYEVUE,
     DeviceClass.TUNEBUDS,
     DeviceClass.MOYOUNG_W620,
+    DeviceClass.NJY,
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalResourceApi::class)
@@ -310,6 +311,7 @@ fun DeviceBindScreen(
                                     DeviceClass.EYEVUE,
                                     DeviceClass.TUNEBUDS,
                                     DeviceClass.MOYOUNG_W620,
+                                    DeviceClass.NJY,
                                     DeviceClass.HEY_CYAN,
                                     -> hint
                                     else -> DeviceClass.HEY_CYAN

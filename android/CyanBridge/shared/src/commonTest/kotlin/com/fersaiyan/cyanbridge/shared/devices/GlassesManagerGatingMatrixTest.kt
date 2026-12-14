@@ -76,6 +76,12 @@ class GlassesManagerGatingMatrixTest {
             Action.MEMOMIND_CONTROLS,
             Action.STATUS_BATTERY,
         ),
+        DeviceClass.NJY to setOf(
+            Action.MEETING_CAPTURE,
+            Action.NJY_CONTROLS,
+            Action.STATUS_BATTERY,
+            Action.STATUS_STORAGE,
+        ),
         DeviceClass.EVEN_G1 to setOf(Action.MEETING_CAPTURE, Action.MENTRA_DISPLAY_CONTROLS, Action.STATUS_BATTERY),
         DeviceClass.EVEN_G2 to setOf(Action.MEETING_CAPTURE, Action.MENTRA_DISPLAY_CONTROLS, Action.STATUS_BATTERY),
         DeviceClass.MENTRA_DISPLAY to setOf(Action.MEETING_CAPTURE, Action.MENTRA_DISPLAY_CONTROLS, Action.STATUS_BATTERY),

@@ -12,6 +12,7 @@ import com.fersaiyan.cyanbridge.devices.meizumyvu.MeizuMyvuManager
 import com.fersaiyan.cyanbridge.devices.memomind.MemoMindManager
 import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620Manager
 import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620State
+import com.fersaiyan.cyanbridge.devices.njy.NjyManager
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsLiveForegroundService
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsLivePreviewManager
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager
@@ -76,6 +77,7 @@ internal class DeviceManagerRegistry(
     var moyoungW620Manager: MoyoungW620Manager? = null
         private set
     private var moyoungW620UiJob: Job? = null
+    private var njyUiJob: Job? = null
     var eyevueLivePreviewManager: EyevueLivePreviewManager? = null
         private set
     private var eyevueLivePreviewUiJob: Job? = null
@@ -229,6 +231,17 @@ internal class DeviceManagerRegistry(
                 moyoungW620UiJob = activity.lifecycleScope.launch {
                     manager.state.collect { moyoung ->
                         if (isSelected(DeviceClass.MOYOUNG_W620)) listener().onMoyoungW620StateChanged(moyoung)
+                    }
+                }
+            }
+        }
+
+    fun getOrCreateNjyManager(): NjyManager =
+        NjyManager.getInstance(activity).also { manager ->
+            if (njyUiJob == null) {
+                njyUiJob = activity.lifecycleScope.launch {
+                    manager.state.collect {
+                        if (isSelected(DeviceClass.NJY)) listener().onSelectedGlassesStateChanged()
                     }
                 }
             }

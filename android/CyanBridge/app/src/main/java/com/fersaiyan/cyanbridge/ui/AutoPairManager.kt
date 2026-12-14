@@ -14,6 +14,7 @@ import com.fersaiyan.cyanbridge.devices.meizumyvu.MeizuMyvuManager
 import com.fersaiyan.cyanbridge.devices.memomind.MemoMindManager
 import com.fersaiyan.cyanbridge.devices.mentra.MentraLiveManager
 import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620Manager
+import com.fersaiyan.cyanbridge.devices.njy.NjyManager
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraSdkModel
@@ -132,6 +133,13 @@ object AutoPairManager {
                         continue
                     }
                 }
+                if (selectedClass == DeviceClass.NJY) {
+                    if (NjyManager.getInstance(appContext).isConnected()) {
+                        backoffMs = 5_000L
+                        delay(20_000L)
+                        continue
+                    }
+                }
                 if (connected && selectedClass == DeviceClass.HEY_CYAN) {
                     scheduleHeyCyanMaximumDurations()
                     backoffMs = 5_000L
@@ -215,6 +223,14 @@ object AutoPairManager {
                 return
             }
             MoyoungW620Manager.getInstance(context).connect(mac)
+            return
+        }
+        if (DeviceProfileStore.selectedClass(context) == DeviceClass.NJY) {
+            if (suppressAutoReconnect) {
+                Log.d(TAG, "Skipping Microwear W AI reconnect ($reason): suppressed")
+                return
+            }
+            NjyManager.getInstance(context).connect(mac)
             return
         }
         if (DeviceProfileStore.selectedClass(context) == DeviceClass.MEMOMIND) {
@@ -391,6 +407,12 @@ object AutoPairManager {
             MoyoungW620Manager.getInstance(context).connect(address, profile.advertisedName)
             return true
         }
+        if (profile?.selectedClass == DeviceClass.NJY) {
+            val address = profile.macAddress.takeIf { it.isNotBlank() } ?: return false
+            Log.i(TAG, "Auto-pair ($reason): Microwear W AI BLE $address")
+            NjyManager.getInstance(context).connect(address, profile.advertisedName)
+            return true
+        }
 
         val mac = getTargetMac(context)
         if (mac.isNullOrBlank()) {
@@ -440,6 +462,10 @@ object AutoPairManager {
         }
         if (DeviceProfileStore.selectedClass(context) == DeviceClass.MOYOUNG_W620) {
             MoyoungW620Manager.getInstance(context).connect(mac)
+            return true
+        }
+        if (DeviceProfileStore.selectedClass(context) == DeviceClass.NJY) {
+            NjyManager.getInstance(context).connect(mac)
             return true
         }
 

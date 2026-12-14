@@ -80,6 +80,7 @@ fun localizedDestinationLabel(destination: AppDestination): String = stringResou
 fun localizedDeviceClass(deviceClass: DeviceClass): String {
     if (deviceClass == DeviceClass.MENTRA_LIVE) return "Mentra Live"
     if (deviceClass == DeviceClass.MEMOMIND) return "MemoMind"
+    if (deviceClass == DeviceClass.NJY) return deviceClass.displayName()
     // Product names of the Mentra SDK display glasses, not translated.
     if (MentraSdkModel.isDisplayGlasses(deviceClass)) return deviceClass.displayName()
     return stringResource(
@@ -92,6 +93,7 @@ fun localizedDeviceClass(deviceClass: DeviceClass): String {
             DeviceClass.MENTRA_LIVE -> Res.string.device_class_unknown
             DeviceClass.MEIZU_MYVU -> Res.string.device_class_meizu_myvu
             DeviceClass.MEMOMIND,
+            DeviceClass.NJY,
             DeviceClass.EVEN_G1,
             DeviceClass.EVEN_G2,
             DeviceClass.MENTRA_DISPLAY,

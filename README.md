@@ -39,6 +39,7 @@ On-phone AI is **free and unlimited**: it runs on your phone, works offline and 
 | **NIMO** and **Xingyi AR99** *(experimental, via MentraOS)* | Answers, text and notifications on the display, microphone |
 | **MemoMind** *(experimental)* | Early support |
 | **Meizu MYVU / Star Air**, **MoYoung / W620** | Early support |
+| **Microwear W AI 3 Pro** *(experimental)* | Photo, video and audio capture, battery, media sync |
 
 See the full, up-to-date list on the [compatibility page](https://cyanbridgelabs.com/smart-glasses/compatibility).
 

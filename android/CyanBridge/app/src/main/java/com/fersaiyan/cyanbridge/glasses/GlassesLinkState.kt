@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
  * in the background too:
  * - HeyCyan SDK families (HeyCyan, AQC Prism Pro and the other HeyCyan-protocol glasses): MyBluetoothReceiver
  * - EyeVue (GATT), TuneBuds (SPP), MemoMind (SPP), MYVU, Mentra Live / display glasses (Mentra SDK: Even G1/G2,
- *   Nimo, ...), Meta DAT, MoYoung: their managers' state flows ([follow])
+ *   Nimo, ...), Meta DAT, MoYoung, Microwear W AI (NJY): their managers' state flows ([follow])
  *
  * Model residency and the glasses foreground service ([com.fersaiyan.cyanbridge.glasses.GlassesConnectionService])
  * listen to it ([listener]).
@@ -27,7 +27,7 @@ object GlassesLinkState {
 
     /** Where a link report comes from; [ownsForegroundService]: the family already runs a connection service. */
     enum class Source(val ownsForegroundService: Boolean) {
-        HEYCYAN(false), EYEVUE(false), TUNEBUDS(false), MEMOMIND(false), MOYOUNG(false), META(false),
+        HEYCYAN(false), EYEVUE(false), TUNEBUDS(false), MEMOMIND(false), MOYOUNG(false), META(false), NJY(false),
         MYVU(true), MENTRA(true),
 
         /** Instrumentation (simulated connect on Device Run). */

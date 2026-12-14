@@ -126,6 +126,7 @@ internal class AndroidGlassesDevices(context: GlassesDeviceContext) {
         DeviceClass.META_RAYBAN to lazy { MetaRaybanGlasses(context) },
         DeviceClass.MEIZU_MYVU to lazy { MeizuMyvuGlasses(context) },
         DeviceClass.MEMOMIND to lazy { MemoMindGlasses(context) },
+        DeviceClass.NJY to lazy { NjyGlasses(context) },
         DeviceClass.MENTRA_LIVE to lazy { MentraLiveGlasses(context) },
         DeviceClass.EVEN_G1 to lazy { MentraDisplayGlasses(context, GlassesFamilyProfiles.evenG1) },
         DeviceClass.EVEN_G2 to lazy { MentraDisplayGlasses(context, GlassesFamilyProfiles.evenG2) },

@@ -46,7 +46,7 @@ object GlassesFinder {
         data object AskType : ConnectStep
     }
 
-    private val HEY_CYAN_PROTOCOLS = setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.TUNEBUDS, DeviceClass.MOYOUNG_W620)
+    private val HEY_CYAN_PROTOCOLS = setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.TUNEBUDS, DeviceClass.MOYOUNG_W620, DeviceClass.NJY)
 
     fun connectStep(device: ScannedDevice): ConnectStep = when (val type = device.effectiveSelectedClass()) {
         in HEY_CYAN_PROTOCOLS -> ConnectStep.Protocol(type)
@@ -61,6 +61,7 @@ object GlassesFinder {
         DeviceClass.EYEVUE,
         DeviceClass.TUNEBUDS,
         DeviceClass.MOYOUNG_W620,
+        DeviceClass.NJY,
         DeviceClass.GENERIC_AUDIO,
     )
 }
