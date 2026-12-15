@@ -67,11 +67,6 @@ configurations.configureEach {
     // Full protobuf includes GeneratedMessageLite and is required by the MoYoung SDK's
     // GeneratedMessage classes. Do not package Meta DAT's duplicate javalite runtime.
     exclude group: 'com.google.protobuf', module: 'protobuf-javalite'
-    resolutionStrategy {
-        // Compose Foundation 1.13 needs androidx.core 1.19 (compile SDK 37).
-        force 'androidx.core:core:1.19.0'
-        force 'androidx.core:core-ktx:1.19.0'
-    }
 }
 
 def keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -407,11 +402,10 @@ dependencies {
     implementation "com.mentraglass:lc3Lib:3.5.0-dev.1493"
     implementation files("libs/glasses_sdk_20250723_v01.aar")
     implementation files("libs/moyoung_glasses_sdk_0.0.7_20260624.aar")
-    implementation "com.google.protobuf:protobuf-java:4.29.3"
+    implementation "com.google.protobuf:protobuf-java:4.37.0"
+    implementation(libs.androidx.core)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
-    implementation("androidx.core:core:1.19.0")
-    implementation("androidx.core:core-ktx:1.19.0")
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.ui)
@@ -425,10 +419,10 @@ dependencies {
     // loads handlers from the app classloader, not the separate androidTest APK.
     debugImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
 
-    implementation("com.google.android.material:material:1.12.0")
-    implementation "androidx.browser:browser:1.8.0"
+    implementation("com.google.android.material:material:1.14.0")
+    implementation "androidx.browser:browser:1.10.0"
     // MemoMind Web plugins: origin-scoped message listener, document-start script, binary message ports.
-    implementation "androidx.webkit:webkit:1.14.0"
+    implementation "androidx.webkit:webkit:1.18.0"
     // Mentra miniapps: the background layer runs in QuickJS (Apache-2.0, QuickJS MIT), as in
     // Mentra's own Android host. 1.0.3 is the last release built with Kotlin 2.3 / coroutines 1.10.
     implementation "io.github.dokar3:quickjs-kt-android:1.0.3"
@@ -448,13 +442,13 @@ dependencies {
     implementation 'com.android.billingclient:billing-ktx:8.1.0'
     // In-App Review: Google's rating card before the Play Store opens for an update (ui/RatePrompt).
     implementation(libs.play.review)
-    implementation "androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.0"
+    implementation(libs.androidx.lifecycle.viewmodel.ktx)
     // viewModel() for screens that obtain their shared ViewModel while composing.
     implementation(libs.jetbrains.lifecycle.viewmodel.compose)
-    implementation "androidx.work:work-runtime-ktx:2.9.1"
+    implementation "androidx.work:work-runtime-ktx:2.12.0"
     // LiteRT-LM's Flow streaming API requires the newer coroutine ABI.
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0"
-    implementation "com.google.android.gms:play-services-location:21.3.0"
+    implementation "com.google.android.gms:play-services-location:21.4.0"
     // Official upstream llama.cpp/libmtmd, including image and audio input.
     implementation project(":llama-runtime")
 
@@ -530,14 +524,13 @@ dependencies {
     implementation("com.google.ai.edge.litert:litert-gpu:$walkingAidLiteRt")
 
     // Chapter 2 storage
-    def room_version = "2.7.0"
-    implementation "androidx.room:room-runtime:$room_version"
-    implementation "androidx.room:room-ktx:$room_version"
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
 
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.12.2'
     testImplementation 'androidx.test:core:1.7.0'
-    testImplementation "androidx.room:room-testing:$room_version"
+    testImplementation(libs.androidx.room.testing)
 
     implementation("com.meta.wearable:mwdat-core:${metaDatVersion}")
     implementation("com.meta.wearable:mwdat-camera:${metaDatVersion}")
