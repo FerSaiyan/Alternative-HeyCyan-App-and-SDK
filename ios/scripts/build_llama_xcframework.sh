@@ -6,7 +6,7 @@
 # usage: ios/scripts/build_llama_xcframework.sh [llama.cpp tag]
 set -euo pipefail
 
-TAG="${1:-b12359}"
+TAG="${1:-v1.1.1}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="$ROOT/LocalModels/Frameworks/llama.xcframework"
 WORK="${TMPDIR:-/tmp}/cyanbridge-llama-$TAG"

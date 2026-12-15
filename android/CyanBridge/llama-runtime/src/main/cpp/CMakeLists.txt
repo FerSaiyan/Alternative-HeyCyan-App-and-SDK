@@ -46,15 +46,15 @@ set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)
 set(LLAMA_SUBPROCESS OFF CACHE BOOL "" FORCE)
 set(MTMD_VIDEO OFF CACHE BOOL "" FORCE)
 
-# Official llama.cpp + libmtmd (v1.0.0); pin both revision and archive digest.
+# Official llama.cpp + libmtmd (v1.1.1); pin both revision and archive digest.
 if(CYAN_LLAMA_SOURCE_DIR)
     set(llama_upstream_SOURCE_DIR "${CYAN_LLAMA_SOURCE_DIR}")
     add_subdirectory("${llama_upstream_SOURCE_DIR}" llama-upstream)
 else()
     include(FetchContent)
     FetchContent_Declare(llama_upstream
-        URL https://codeload.github.com/ggml-org/llama.cpp/tar.gz/b1b770d90d94cad9e9ea5b993bdbc383a522fb28
-        URL_HASH SHA256=ae8556670b17c25931cd39eb7c95617650eaf6091bbcff206750583ddde1acb4)
+        URL https://codeload.github.com/ggml-org/llama.cpp/tar.gz/1579b02545274244eb159d204218d8dfab37baf0
+        URL_HASH SHA256=4dbb399c78926173db017bf6305c2293193d6701def327ecb886790ec8016862)
     FetchContent_MakeAvailable(llama_upstream)
 endif()
 add_subdirectory("${llama_upstream_SOURCE_DIR}/tools/mtmd" mtmd)
