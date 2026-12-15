@@ -68,9 +68,7 @@
 -keep class com.google.protobuf.** { *; }
 -keep class com.dokar.** { *; }
 -keep class io.github.jaredmdobson.** { *; }
--keep class com.chad.library.** { *; }
 -keep class com.hjq.** { *; }
--keep class com.xiasuhuei321.** { *; }
 
 # Native methods anywhere keep their names.
 -keepclasseswithmembernames,includedescriptorclasses class * { native <methods>; }
