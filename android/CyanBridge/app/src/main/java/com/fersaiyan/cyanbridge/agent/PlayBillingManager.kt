@@ -64,7 +64,7 @@ class PlayBillingManager(
             Log.i(
                 TAG,
                 "purchase update response=${result.responseCode} message=${result.debugMessage} " +
-                    "products=${purchases.orEmpty().flatMap { it.products }}",
+                    "products=${purchases.orEmpty().flatMap { purchase -> purchase.productsList.map { it.productId } }}",
             )
             if (result.responseCode == BillingClient.BillingResponseCode.OK && !purchases.isNullOrEmpty()) {
                 onPurchasesUpdated(purchases)

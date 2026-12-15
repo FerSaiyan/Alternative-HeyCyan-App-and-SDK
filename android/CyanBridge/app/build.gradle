@@ -445,7 +445,7 @@ dependencies {
     // transitive androidx deps (annotation, collection, core, lifecycle) the app already has.
     implementation files('libs/libvlc-cyan-3.7.7.aar')
     implementation "androidx.security:security-crypto:1.1.0-alpha06"
-    implementation 'com.android.billingclient:billing-ktx:8.1.0'
+    implementation 'com.android.billingclient:billing-ktx:9.2.1'
     // In-App Review: Google's rating card before the Play Store opens for an update (ui/RatePrompt).
     implementation(libs.play.review)
     implementation "androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.0"
