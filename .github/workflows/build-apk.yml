@@ -39,9 +39,10 @@ jobs:
         working-directory: android/CyanBridge
     env:
       ABI: ${{ inputs.abi || 'arm64-v8a' }}
-      # Without META_GITHUB_TOKEN the build skips the optional Meta Ray-Ban SDK.
-      META_GITHUB_TOKEN: ''
-      GITHUB_TOKEN: ''
+      # The app sources need Meta's Wearables DAT SDK, served from GitHub Packages, which
+      # requires a token. Add a repository secret META_GITHUB_TOKEN: a classic personal
+      # access token with only the read:packages scope.
+      META_GITHUB_TOKEN: ${{ secrets.META_GITHUB_TOKEN }}
     steps:
       - name: Free disk space
         # The runner starts with ~14 GB free; the Android + llama.cpp build needs more.
@@ -54,6 +55,13 @@ jobs:
           large-packages: false
           docker-images: true
           swap-storage: false
+
+      - name: Check the Meta SDK token
+        run: |
+          if [ -z "$META_GITHUB_TOKEN" ]; then
+            echo "::error::Missing secret META_GITHUB_TOKEN (classic token with read:packages). Settings > Secrets and variables > Actions > New repository secret."
+            exit 1
+          fi
 
       - name: Check out source
         uses: actions/checkout@v4
