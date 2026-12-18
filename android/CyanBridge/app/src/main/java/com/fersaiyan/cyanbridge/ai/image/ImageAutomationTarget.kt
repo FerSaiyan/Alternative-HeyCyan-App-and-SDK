@@ -9,6 +9,7 @@ enum class ImageAutomationTarget(
     val wireName: String,
     val label: String,
     val packageNames: List<String>,
+    val sharePackageNames: List<String> = packageNames,
     val requiredProfileVersion: String?,
     val imageAutomationSupported: Boolean,
 ) {
@@ -18,6 +19,10 @@ enum class ImageAutomationTarget(
         packageNames = listOf(
             ExternalImageAutomationIntents.GEMINI_PACKAGE,
             ExternalImageAutomationIntents.GEMINI_ALTERNATE_PACKAGE,
+        ),
+        sharePackageNames = listOf(
+            ExternalImageAutomationIntents.GEMINI_ALTERNATE_PACKAGE,
+            ExternalImageAutomationIntents.GEMINI_PACKAGE,
         ),
         requiredProfileVersion = TaskerImageProfileCompatibility.GEMINI_PROFILE_VERSION,
         imageAutomationSupported = true,

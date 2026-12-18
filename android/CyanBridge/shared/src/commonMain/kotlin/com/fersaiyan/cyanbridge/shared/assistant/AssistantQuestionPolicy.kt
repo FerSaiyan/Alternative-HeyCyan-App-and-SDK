@@ -81,6 +81,7 @@ object AssistantQuestionRouting {
         spokenProvider: () -> AgentProviderType,
         mediaProvider: () -> AgentProviderType,
     ): AgentProviderType? = when {
+        route == GlassesAssistantRoute.PHONE_ASSISTANT -> null
         recordedQuestion -> spokenProvider()
         route == GlassesAssistantRoute.LOCAL -> AgentProviderType.LOCAL_AGENT
         route == GlassesAssistantRoute.PRO || route == GlassesAssistantRoute.TASKER_EXTERNAL_UI -> mediaProvider()

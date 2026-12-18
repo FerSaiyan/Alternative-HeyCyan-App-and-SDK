@@ -7,16 +7,27 @@ import android.provider.Settings
 
 /** Resolves Android's selected assistant independently of CyanBridge's selected image target. */
 object DefaultAssistantResolver {
-    fun packageName(context: Context): String? {
-        ComponentName.unflattenFromString(
-            Settings.Secure.getString(
-                context.contentResolver,
-                "voice_interaction_service",
-            ),
-        )?.packageName?.let { return it }
+    private const val ANDROID_SYSTEM_PACKAGE = "android"
 
-        return Intent(Intent.ACTION_VOICE_COMMAND)
-            .resolveActivity(context.packageManager)
-            ?.packageName
+    fun packageName(context: Context): String? {
+        secureSettingPackage(context, "voice_interaction_service")?.let { return it }
+        secureSettingPackage(context, "assistant")?.let { return it }
+        resolvedActivityPackage(context, Intent.ACTION_ASSIST)?.let { return it }
+        return resolvedActivityPackage(context, Intent.ACTION_VOICE_COMMAND)
     }
+
+    private fun secureSettingPackage(context: Context, settingKey: String): String? =
+        runCatching {
+            ComponentName.unflattenFromString(
+                Settings.Secure.getString(context.contentResolver, settingKey),
+            )?.packageName?.takeUnless { it.isBlank() || it == ANDROID_SYSTEM_PACKAGE }
+        }.getOrNull()
+
+    private fun resolvedActivityPackage(context: Context, action: String): String? =
+        runCatching {
+            Intent(action)
+                .resolveActivity(context.packageManager)
+                ?.packageName
+                ?.takeUnless { it.isBlank() || it == ANDROID_SYSTEM_PACKAGE }
+        }.getOrNull()
 }

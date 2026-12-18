@@ -29,6 +29,18 @@ class ImageAutomationTargetTest {
         assertEquals(ImageAutomationTarget.CHATGPT, target)
         assertTrue(target.imageAutomationSupported)
         assertTrue(TaskerImageProfileCompatibility.supports(target, "chatgpt", "chatgpt-v1"))
+        assertEquals(listOf(ExternalImageAutomationIntents.CHATGPT_PACKAGE), target.sharePackageNames)
+    }
+
+    @Test
+    fun geminiPrefersDedicatedGeminiPackageForImageShares() {
+        assertEquals(
+            listOf(
+                ExternalImageAutomationIntents.GEMINI_ALTERNATE_PACKAGE,
+                ExternalImageAutomationIntents.GEMINI_PACKAGE,
+            ),
+            ImageAutomationTarget.GEMINI.sharePackageNames,
+        )
     }
 
     @Test

@@ -62,7 +62,9 @@ object ExternalAssistantAutomationPolicy {
 object ExternalAssistantAutomationInspector {
     fun inspect(context: Context): ExternalAssistantAutomationCapability {
         val target = ImageAutomationTarget.forDefaultAssistant(DefaultAssistantResolver.packageName(context))
-        val targetPackage = target.packageNames.firstOrNull { isPackageInstalled(context, it) }
+        val targetPackage = target.sharePackageNames.firstOrNull {
+            isPackageInstalled(context, it) && canResolveImageShare(context, it)
+        } ?: target.packageNames.firstOrNull { isPackageInstalled(context, it) }
         val environment = TaskerEnvironmentInspector.inspect(context)
         val importedVersion = target.requiredProfileVersion?.let {
             TaskerImageProfileStore.version(context, target.wireName)

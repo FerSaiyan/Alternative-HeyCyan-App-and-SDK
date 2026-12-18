@@ -411,10 +411,16 @@ internal class ImageQuestionFlow(
                 }
             }
             // External assistant apps own response playback and their own conversation UI.
+            val handoffAudioPath = if (externalAutomation) {
+                captured?.audioPath?.let { File(it).delete() }
+                null
+            } else {
+                captured?.audioPath
+            }
             triggerAssistantImageQuery(
                 imagePath = imagePath,
                 userQuestion = initialQuestion,
-                audioPath = captured?.audioPath,
+                audioPath = handoffAudioPath,
                 source = source,
                 onReplySpoken = if (externalAutomation) null else ::offerFollowUp,
             )
@@ -520,7 +526,7 @@ internal class ImageQuestionFlow(
         )
         val resolvedPrompt = resolvePrompt(userQuestion)
 
-        val externalReason = if (audioPath == null) external.imageAutomationUnsupportedReason() else null
+        val externalReason = if (audioPath == null || external.usesExternalAssistantUi()) external.imageAutomationUnsupportedReason() else null
         if (externalReason != null) {
             audioPath?.let { File(it).delete() }
             Toast.makeText(context, externalReason, Toast.LENGTH_LONG).show()
@@ -551,6 +557,7 @@ internal class ImageQuestionFlow(
 
         Log.i("AIHijack", "Handing image query to external assistant: $imagePath")
         try {
+            audioPath?.let { File(it).delete() }
             stopGlassesAiAudio("image-query command")
             external.handOffImage(
                 imagePath = imagePath,
