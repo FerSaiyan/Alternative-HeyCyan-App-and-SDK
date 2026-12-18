@@ -122,7 +122,8 @@ jobs:
           retention-days: 30
 
       - name: Run focused unit tests
-        if: ${{ inputs.run_tests != false }}
+        # Push events have no inputs; run the tests there too.
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests }}
         continue-on-error: true
         run: >
           ./gradlew :app:testDebugUnitTest -PtestAbi="$ABI"
