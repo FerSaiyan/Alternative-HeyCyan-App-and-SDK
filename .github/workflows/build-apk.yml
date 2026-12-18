@@ -57,6 +57,8 @@ jobs:
           swap-storage: false
 
       - name: Check the Meta SDK token
+        # Runs before checkout, so it cannot use the android/CyanBridge default directory.
+        working-directory: .
         run: |
           if [ -z "$META_GITHUB_TOKEN" ]; then
             echo "::error::Missing secret META_GITHUB_TOKEN (classic token with read:packages). Settings > Secrets and variables > Actions > New repository secret."
