@@ -29,6 +29,7 @@ import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueManager
+import com.fersaiyan.cyanbridge.devices.njy.NjyManager
 import com.fersaiyan.cyanbridge.glasses.GlassesSessionCoordinator
 import com.fersaiyan.cyanbridge.localmodels.provider.LocalModelsProvider
 import com.fersaiyan.cyanbridge.localmodels.readiness.ProOfferNotice
@@ -497,12 +498,19 @@ internal class GlassesQuestions private constructor(context: Context) : Question
     // Around a question
     // ---------------------------------------------------------------------------------------------
 
-    /** Tells HeyCyan glasses to stop their own AI audio before the app answers. */
+    /** Tells the glasses to stop their own AI audio before the app answers (HeyCyan command, or the family's own). */
     fun stopGlassesAiAudio(source: String) {
         if (DeviceProfileStore.selectedClass(appContext) == DeviceClass.META_RAYBAN) {
             // Meta audio is managed by DAT/Android audio routing; never send Oudmon
             // command bytes to a Meta wearable.
             Log.d("AIHijack", "Skipping HeyCyan AI-audio stop for Meta ($source)")
+            return
+        }
+        if (DeviceProfileStore.selectedClass(appContext) == DeviceClass.NJY) {
+            // These glasses never answer the HeyCyan command, and the unanswered command would block the next
+            // media sync until Bluetooth reconnects. They have their own frames for this.
+            Log.d("AIHijack", "Stopping the assistant of the Microwear glasses ($source)")
+            NjyManager.getInstance(appContext).stopAssistant()
             return
         }
         if (guard.isGlassesCommandBlocked(source)) return

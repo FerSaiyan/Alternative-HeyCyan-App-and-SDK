@@ -65,6 +65,8 @@ class GlassesNetworkOwnershipSourceTest {
                 "GlassesLinkClient.EYEVUE_WIFI",
             "src/main/java/com/fersaiyan/cyanbridge/devices/tunebuds/TuneBudsP2pTransport.kt" to
                 "GlassesLinkClient.TUNEBUDS_WIFI_DIRECT",
+            "src/main/java/com/fersaiyan/cyanbridge/devices/njy/NjyP2pTransport.kt" to
+                "GlassesLinkClient.NJY_WIFI_DIRECT",
             "src/main/java/com/fersaiyan/cyanbridge/devices/mentra/MentraHotspotNetwork.kt" to
                 "GlassesLinkClient.MENTRA_GALLERY",
             "src/main/java/com/fersaiyan/cyanbridge/devices/mentra/MentraLiveStreamConnection.kt" to

@@ -41,6 +41,8 @@ internal fun GlassesDashboardUiState.withIosFamilyGating(
         showMetaRaybanControls = gated.showMetaRaybanControls,
         showMeizuMyvuControls = gated.showMeizuMyvuControls,
         showMemoMindControls = gated.showMemoMindControls,
+        // The Microwear W AI adapter is Android-only so far.
+        showNjyControls = false,
         // The iOS host does not implement the Mentra display panel's actions (and has no notification listener).
         showMentraDisplayControls = false,
         showCaptureSettings = heyCyan && gated.showCaptureSettings,

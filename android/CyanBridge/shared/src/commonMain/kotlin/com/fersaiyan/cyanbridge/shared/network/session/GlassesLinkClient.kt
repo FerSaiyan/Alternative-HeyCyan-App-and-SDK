@@ -34,6 +34,7 @@ enum class GlassesLinkClient(
     HEYCYAN_HOTSPOT_SYNC("HeyCyan / AQC hotspot media sync", DeviceClass.HEY_CYAN),
     EYEVUE_WIFI("Eyevue Wi-Fi transport", DeviceClass.EYEVUE),
     TUNEBUDS_WIFI_DIRECT("TuneBuds Wi-Fi Direct transport", DeviceClass.TUNEBUDS),
+    NJY_WIFI_DIRECT("Microwear W AI Wi-Fi Direct media sync", DeviceClass.NJY),
 
     /** The phone joins the glasses' own hotspot (access point, no group) to download the gallery. */
     MENTRA_GALLERY("Mentra Live gallery download", DeviceClass.MENTRA_LIVE),

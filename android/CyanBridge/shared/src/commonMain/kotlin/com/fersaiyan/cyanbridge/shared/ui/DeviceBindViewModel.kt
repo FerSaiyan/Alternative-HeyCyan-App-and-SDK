@@ -98,6 +98,7 @@ class DeviceBindViewModel : ViewModel() {
             DeviceClass.EYEVUE,
             DeviceClass.TUNEBUDS,
             DeviceClass.MOYOUNG_W620,
+            DeviceClass.NJY,
         )
 
         /**

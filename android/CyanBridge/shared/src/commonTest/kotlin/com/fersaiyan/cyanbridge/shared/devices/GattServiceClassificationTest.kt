@@ -40,4 +40,20 @@ class GattServiceClassificationTest {
         assertNull(BleDeviceClassifier.classifyByGattServices(listOf(deviceInformation, "6e40fff0-b5a3-f393-e0a9-e50e24dcca9e")))
         assertNull(BleDeviceClassifier.classifyByGattServices(emptyList()))
     }
+
+    @Test
+    fun microwearWAiGlassesAreRecognisedByTheirNjyService() {
+        val njyService = "000001ff-3c17-d293-8e48-14fe2e4da212"
+        val jieLiOtaService = "0000ae00-0000-1000-8000-00805f9b34fb"
+
+        assertEquals(DeviceClass.NJY, BleDeviceClassifier.classifyByGattServices(listOf(deviceInformation, njyService, jieLiOtaService)))
+        assertEquals(DeviceClass.NJY, BleDeviceClassifier.guessDeviceClass("W AI 3 Pro_1A2B", emptyList()))
+        assertEquals(DeviceClass.NJY, BleDeviceClassifier.guessDeviceClass("W AI 4", emptyList()))
+    }
+
+    @Test
+    fun plainWAi3IsNotTakenForTheProModel() {
+        assertEquals(false, BleDeviceClassifier.isNjyName("W AI 3"))
+        assertEquals(false, BleDeviceClassifier.isNjyName("W AI 3_1234"))
+    }
 }

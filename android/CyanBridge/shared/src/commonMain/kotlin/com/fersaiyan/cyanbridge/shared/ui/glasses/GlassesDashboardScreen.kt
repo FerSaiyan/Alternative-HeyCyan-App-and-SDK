@@ -352,6 +352,10 @@ fun GlassesDashboardScreen(
                 item { MemoMindControls(state.memoMind, onAction) }
                 item { GlassesAssistantControls(state, onAction) }
             }
+            if (state.showNjyControls) {
+                item { NjyControls(state, onAction) }
+                item { GlassesAssistantControls(state, onAction) }
+            }
             if (state.showMentraDisplayControls) {
                 item { MentraDisplayControls(state.mentraDisplay, onAction) }
             }
@@ -948,11 +952,34 @@ private fun CoreGlassesControls(
 }
 
 /** Photo, video, audio and media count of HeyCyan, EyeVue and TuneBuds glasses. */
+/** Microwear W AI: capture on the glasses and the Wi-Fi Direct sync that brings the files to the phone. */
+@Composable
+private fun NjyControls(
+    state: GlassesDashboardUiState,
+    onAction: (GlassesDashboardAction) -> Unit,
+) {
+    Column(
+        modifier = Modifier.testTag("dashboard_njy_controls"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        MediaControls(state, onAction)
+        ActionButton(
+            label = stringResource(Res.string.dashboard_sync_wifi),
+            onClick = { onAction(GlassesDashboardAction.StartSync) },
+            style = ActionButtonStyle.Primary,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
 @Composable
 private fun MediaControls(
     state: GlassesDashboardUiState,
     onAction: (GlassesDashboardAction) -> Unit,
 ) {
+    // Families that report their recording state turn the button into Stop while it runs.
+    val reportsRecording = state.showTuneBudsControls || state.showNjyControls
+
     Column(
         modifier = Modifier.testTag("dashboard_media_controls"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -961,7 +988,7 @@ private fun MediaControls(
         ActionRow(
             primaryLabel = stringResource(Res.string.dashboard_photo),
             onPrimary = { onAction(GlassesDashboardAction.CapturePhoto) },
-            secondaryLabel = if (state.showTuneBudsControls && state.isVideoRecording) {
+            secondaryLabel = if (reportsRecording && state.isVideoRecording) {
                 stringResource(Res.string.dashboard_stop)
             } else {
                 stringResource(Res.string.dashboard_video)
@@ -969,7 +996,7 @@ private fun MediaControls(
             onSecondary = { onAction(GlassesDashboardAction.ToggleVideo) },
         )
         ActionRow(
-            primaryLabel = if (state.showTuneBudsControls && state.isAudioRecording) {
+            primaryLabel = if (reportsRecording && state.isAudioRecording) {
                 stringResource(Res.string.dashboard_stop)
             } else {
                 stringResource(Res.string.dashboard_audio)

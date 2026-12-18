@@ -42,6 +42,7 @@ object PairingScanCheck {
         DeviceClass.MOYOUNG_W620,
         DeviceClass.MEIZU_MYVU,
         DeviceClass.MEMOMIND,
+        DeviceClass.NJY,
     )
 
     /** Families checked with the GATT probe when the scan cannot confirm them. */
@@ -50,6 +51,7 @@ object PairingScanCheck {
         DeviceClass.EYEVUE,
         DeviceClass.TUNEBUDS,
         DeviceClass.MOYOUNG_W620,
+        DeviceClass.NJY,
     )
 
     fun evidence(

@@ -14,6 +14,7 @@ object GlassesManagerGating {
         META_RAYBAN_REGISTRATION,
         MEIZU_MYVU_CONTROLS,
         MEMOMIND_CONTROLS,
+        NJY_CONTROLS,
         MENTRA_DISPLAY_CONTROLS,
         EYEVUE_CONTROLS,
         TUNEBUDS_CONTROLS,
@@ -59,6 +60,7 @@ object GlassesManagerGating {
             }
             GlassesControlPanel.MEIZU_MYVU -> visible.add(Action.MEIZU_MYVU_CONTROLS)
             GlassesControlPanel.MEMOMIND -> visible.add(Action.MEMOMIND_CONTROLS)
+            GlassesControlPanel.NJY -> visible.add(Action.NJY_CONTROLS)
             GlassesControlPanel.MENTRA_DISPLAY -> visible.add(Action.MENTRA_DISPLAY_CONTROLS)
             GlassesControlPanel.NONE -> Unit
         }

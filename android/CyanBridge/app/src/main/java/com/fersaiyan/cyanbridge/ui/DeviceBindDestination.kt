@@ -40,6 +40,7 @@ import com.fersaiyan.cyanbridge.devices.mentra.MentraLiveManager
 import com.fersaiyan.cyanbridge.devices.meizumyvu.MeizuMyvuManager
 import com.fersaiyan.cyanbridge.devices.memomind.MemoMindManager
 import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620Manager
+import com.fersaiyan.cyanbridge.devices.njy.NjyManager
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager
 import com.fersaiyan.cyanbridge.devices.ScannedDevice
 import com.fersaiyan.cyanbridge.devices.mergeRowFor
@@ -476,6 +477,12 @@ class DeviceBindDestination : NavScreen() {
             DeviceClass.MOYOUNG_W620 -> {
                 MoyoungW620Manager.getInstance(this).connect(device.macAddress, device.advertisedName)
                 Toast.makeText(this@DeviceBindDestination, "Connecting as MoYoung / W620.", Toast.LENGTH_SHORT).show()
+                finish()
+            }
+
+            DeviceClass.NJY -> {
+                NjyManager.getInstance(this).connect(device.macAddress, device.advertisedName)
+                Toast.makeText(this@DeviceBindDestination, "Connecting to Microwear W AI.", Toast.LENGTH_SHORT).show()
                 finish()
             }
 

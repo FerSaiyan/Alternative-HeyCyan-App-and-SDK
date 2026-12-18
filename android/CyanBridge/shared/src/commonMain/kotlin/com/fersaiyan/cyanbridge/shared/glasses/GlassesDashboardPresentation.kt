@@ -69,6 +69,7 @@ data class GlassesDashboardUiState(
     val showMetaRaybanControls: Boolean = false,
     val showMeizuMyvuControls: Boolean = false,
     val showMemoMindControls: Boolean = false,
+    val showNjyControls: Boolean = false,
     /** The Mentra SDK display-glasses panel (Android; the iOS host does not implement its actions). */
     val showMentraDisplayControls: Boolean = false,
     val advancedExpanded: Boolean = false,
@@ -419,6 +420,7 @@ fun GlassesDashboardUiState.withFamilyGating(
         showMetaRaybanControls = model.isVisible(Action.META_RAYBAN_CONTROLS),
         showMeizuMyvuControls = model.isVisible(Action.MEIZU_MYVU_CONTROLS),
         showMemoMindControls = model.isVisible(Action.MEMOMIND_CONTROLS),
+        showNjyControls = model.isVisible(Action.NJY_CONTROLS),
         showMentraDisplayControls = model.isVisible(Action.MENTRA_DISPLAY_CONTROLS),
         showBattery = showBattery,
         showStorage = showStorage,

@@ -26,7 +26,7 @@ class GlassesConnectionServiceRulesTest {
         // Mentra's SDK and MYVU run their own connection service: no second notification.
         assertFalse(mentraOnly.needsConnectionService)
         assertFalse(links.report(Source.MENTRA, false)!!.anyConnected)
-        for (s in listOf(Source.EYEVUE, Source.TUNEBUDS, Source.MEMOMIND, Source.MOYOUNG, Source.META)) {
+        for (s in listOf(Source.EYEVUE, Source.TUNEBUDS, Source.MEMOMIND, Source.MOYOUNG, Source.META, Source.NJY)) {
             assertTrue("$s", GlassesLinks().report(s, true)!!.needsConnectionService)
         }
         assertFalse(GlassesLinks().report(Source.MYVU, true)!!.needsConnectionService)

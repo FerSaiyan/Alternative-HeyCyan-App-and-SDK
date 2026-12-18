@@ -68,6 +68,7 @@ class GlassesDashboardGatingTest {
                 showMetaRaybanControls = deviceClass == DeviceClass.META_RAYBAN,
                 showMeizuMyvuControls = deviceClass == DeviceClass.MEIZU_MYVU,
                 showMemoMindControls = deviceClass == DeviceClass.MEMOMIND,
+                showNjyControls = deviceClass == DeviceClass.NJY,
                 showMentraDisplayControls = Action.MENTRA_DISPLAY_CONTROLS in visible,
                 showBattery = Action.STATUS_BATTERY in visible,
                 showStorage = Action.STATUS_STORAGE in visible,

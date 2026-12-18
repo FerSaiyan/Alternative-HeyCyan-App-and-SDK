@@ -13,6 +13,9 @@ enum class GlassesControlPanel {
     MEIZU_MYVU,
     MEMOMIND,
 
+    /** Microwear W AI glasses: capture buttons and Wi-Fi Direct media sync. */
+    NJY,
+
     /** Display glasses over the Mentra SDK (G1, G2, Mentra Display, NIMO, AR99): test text and notifications. */
     MENTRA_DISPLAY,
 }
@@ -393,6 +396,28 @@ object GlassesFamilyProfiles {
         capabilities = setOf(GlassesCapability.PHOTO_CAPTURE),
     )
 
+    /**
+     * Microwear W AI 3 Pro / W AI 4 over the NJY protocol: battery, media counts and Wi-Fi Direct media sync.
+     * Its panel also has the shutter and recording buttons, but PHOTO_CAPTURE stays undeclared: a photo stays on
+     * the glasses until a sync, so camera plugins and image questions cannot use it. Storage shows media counts.
+     * The AI voice channel of MActive Pro is not implemented, so audio is plain Bluetooth headset audio.
+     */
+    val njy = GlassesFamilyProfile(
+        deviceClass = DeviceClass.NJY,
+        capabilities = setOf(
+            GlassesCapability.MEDIA_COUNT,
+            GlassesCapability.MEDIA_SYNC,
+            GlassesCapability.BATTERY_STATUS,
+            GlassesCapability.STORAGE_STATUS,
+            GlassesCapability.MICROPHONE_AUDIO,
+            GlassesCapability.SPEAKER_AUDIO,
+        ),
+        controlPanel = GlassesControlPanel.NJY,
+        audio = bluetoothHeadsetAudio,
+        cameraUnavailableReason =
+            "Microwear W AI photos stay on the glasses until a media sync, so the app cannot use them right away.",
+    )
+
     val all: List<GlassesFamilyProfile> = listOf(
         heyCyan,
         eyevue,
@@ -402,6 +427,7 @@ object GlassesFamilyProfiles {
         mentraLive,
         meizuMyvu,
         memoMind,
+        njy,
         evenG1,
         evenG2,
         mentraDisplay,

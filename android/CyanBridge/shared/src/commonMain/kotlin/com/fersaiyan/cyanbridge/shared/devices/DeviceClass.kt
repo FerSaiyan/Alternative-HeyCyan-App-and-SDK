@@ -9,6 +9,7 @@ enum class DeviceClass {
     MENTRA_LIVE,
     MEIZU_MYVU,
     MEMOMIND,
+    NJY,
 
     // Display glasses driven by the Mentra Bluetooth SDK (see devices/mentra/MentraSdkGlasses).
     EVEN_G1,
@@ -28,6 +29,7 @@ enum class DeviceClass {
         MENTRA_LIVE -> "Mentra Live"
         MEIZU_MYVU -> "Meizu MYVU / Star Air"
         MEMOMIND -> "MemoMind"
+        NJY -> "Microwear W AI (NJY)"
         EVEN_G1 -> "Even Realities G1"
         EVEN_G2 -> "Even Realities G2"
         MENTRA_DISPLAY -> "Mentra Display"
