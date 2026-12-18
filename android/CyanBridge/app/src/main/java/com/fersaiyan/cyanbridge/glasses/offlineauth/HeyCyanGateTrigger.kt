@@ -18,6 +18,8 @@ object HeyCyanGateTrigger {
 
     private val controller = HeyCyanGateController()
     private var activityRef: WeakReference<Activity> = WeakReference(null)
+    @Volatile private var connected = false
+    @Volatile private var connectJob: kotlinx.coroutines.Job? = null
     @Volatile private var promptHandle: ExpressiveDialogs.Handle? = null
     @Volatile private var resultHandle: ExpressiveDialogs.Handle? = null
 
@@ -65,17 +67,22 @@ object HeyCyanGateTrigger {
         scope: CoroutineScope,
         onSettled: (OfflineUnlockResult) -> Unit = {},
     ) {
+        connected = true
         activityRef = WeakReference(activity)
         controller.onConnectionReset()
         HeyCyanAuthRawChannel.setNakListener { cmd -> onGatedNak(cmd, scope) }
         val connectedAt = android.os.SystemClock.uptimeMillis()
-        scope.launch {
+        connectJob?.cancel()
+        connectJob = scope.launch {
             awaitNotifications(connectedAt)
             val result = controller.onHeyCyanConnected(
                 prompt = { showPrompt(activity) },
                 onResult = { dismissPromptAndReport(activity, it) },
             )
             Log.i(TAG, "connect-time gate unlock result=$result")
+            if (connected && HeyCyanKeepAliveHeartbeat.shouldStartKeepAlive(result)) {
+                HeyCyanKeepAliveHeartbeat.onHeyCyanUnlocked(scope)
+            }
             onSettled(result)
         }
     }
@@ -97,6 +104,10 @@ object HeyCyanGateTrigger {
     private const val NOTIFY_WAIT_MS = 10_000L
 
     fun onHeyCyanDisconnected() {
+        connected = false
+        connectJob?.cancel()
+        connectJob = null
+        HeyCyanKeepAliveHeartbeat.onHeyCyanDisconnected()
         controller.onConnectionReset()
         HeyCyanAuthRawChannel.setNakListener(null)
         syncRetry = null
@@ -108,12 +119,15 @@ object HeyCyanGateTrigger {
         val activity = activityRef.get()
         val retry = syncRetry
         scope.launch {
-            controller.onGatedNak(
+            val result = controller.onGatedNak(
                 cmdId = cmdId,
                 prompt = { activity?.let { showPrompt(it) } },
                 onResult = { activity?.let { a -> dismissPromptAndReport(a, it) } },
                 retry = retry,
             )
+            if (connected && HeyCyanKeepAliveHeartbeat.shouldStartKeepAlive(result)) {
+                HeyCyanKeepAliveHeartbeat.onHeyCyanUnlocked(scope)
+            }
         }
     }
 

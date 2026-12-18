@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="heyc_volume_title">Volume des invites vocales des lunettes</string>
+    <string name="heyc_volume_info">Musique : %1$d/%2$d\nAppel : %3$d/%4$d\nSystème : %5$d/%6$d\nMode : %7$d</string>
+    <string name="heyc_volume_system">Volume système : %1$d/%2$d</string>
+    <string name="heyc_volume_apply">Appliquer</string>
+    <string name="heyc_volume_close">Fermer</string>
+    <string name="heyc_volume_busy">Une autre opération des lunettes est en cours.</string>
+    <string name="heyc_volume_disconnected">La connexion des lunettes a changé. Reconnectez-les et réessayez.</string>
+    <string name="heyc_volume_read_failed">Impossible de lire le volume des lunettes. Reconnectez-les avant de réessayer.</string>
+    <string name="heyc_volume_range_changed">La plage de volume a changé. Ouvrez Volume et réessayez.</string>
+    <string name="heyc_volume_readback_failed">Le volume a été envoyé. Reconnectez les lunettes et relisez le réglage.</string>
+    <string name="heyc_volume_reported">Volume système demandé : %1$d. Valeur signalée par les lunettes : %2$d/%3$d</string>
+    <string name="heyc_volume_adjusted_phone">Les lunettes ont ignoré l’écriture du volume système ; le volume multimédia Bluetooth du téléphone pour les lunettes a donc été réglé sur %1$d/%2$d.</string>
+    <string name="heyc_volume_ignored">Les lunettes ont ignoré l’écriture du volume système (toujours à %1$d/%2$d). Le son multimédia n’étant pas routé vers les lunettes, le volume du téléphone ou des écouteurs n’a pas été modifié.</string>
+    <string name="heyc_volume_prompt_toggle">Invites vocales : activer/désactiver</string>
+    <string name="heyc_volume_prompt_on">Invites vocales activées</string>
+    <string name="heyc_volume_prompt_off">Invites vocales désactivées</string>
+    <string name="heyc_volume_unchanged">Les lunettes signalent déjà ce volume.</string>
+    <string name="heyc_volume_reading">Lecture du volume des lunettes…</string>
+    <string name="heyc_volume_fixed">Ces lunettes ne signalent pas de volume système réglable.</string>
+    <string name="heyc_volume_call">Volume des appels : %1$d/%2$d</string>
+    <string name="heyc_volume_call_fixed">Le volume des appels est fixe sur ces lunettes.</string>
+    <string name="heyc_volume_call_ok">Les lunettes signalent un volume d’appels de %1$d/%2$d.</string>
+    <string name="heyc_volume_call_ignored">Les lunettes ont ignoré l’écriture du volume des appels (toujours %1$d/%2$d).</string>
+    <string name="heyc_volume_no_read">Impossible de lire le volume. Les invites vocales restent modifiables.</string>
+</resources>

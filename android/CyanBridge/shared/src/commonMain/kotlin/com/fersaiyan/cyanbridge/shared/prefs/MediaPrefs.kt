@@ -33,6 +33,11 @@ object MediaPrefs {
         val officialHeyCyanWarningSuppressed = boolean("official_heycyan_warning_suppressed", false)
     }
 
+    /** Last commanded HeyCyan voice-prompt switch (0x52) per lowercase glasses address; the switch has no read-back. */
+    object HeyCyanPromptSound : PrefsFile("heycyan_prompt_sound") {
+        val on = booleanFamily("on_*", true)
+    }
+
     /** `*` is a hashed phone + glasses profile key. */
     object AdaptiveP2pProfiles : PrefsFile("adaptive_p2p_sync_profiles") {
         val preferredRoute = optionalStringFamily("*.preferred_route")
@@ -84,7 +89,7 @@ object MediaPrefs {
     }
 
     val files: List<PrefsFile> = listOf(
-        GlassesMedia, AutoAudioCapture, MeetingCapture, SyncWarnings, AdaptiveP2pProfiles, MoyoungW620,
-        ExternalImageAutomation, TaskerImageProfile, MentraBroadcast, VideoFontCache,
+        GlassesMedia, AutoAudioCapture, MeetingCapture, SyncWarnings, HeyCyanPromptSound, AdaptiveP2pProfiles,
+        MoyoungW620, ExternalImageAutomation, TaskerImageProfile, MentraBroadcast, VideoFontCache,
     )
 }

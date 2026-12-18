@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="heyc_volume_title">Volume dos avisos de voz dos óculos</string>
+    <string name="heyc_volume_info">Música: %1$d/%2$d\nChamada: %3$d/%4$d\nSistema: %5$d/%6$d\nModo: %7$d</string>
+    <string name="heyc_volume_system">Volume do sistema: %1$d/%2$d</string>
+    <string name="heyc_volume_apply">Aplicar</string>
+    <string name="heyc_volume_close">Fechar</string>
+    <string name="heyc_volume_busy">Outra operação dos óculos está em andamento.</string>
+    <string name="heyc_volume_disconnected">A conexão dos óculos mudou. Reconecte e tente novamente.</string>
+    <string name="heyc_volume_read_failed">Não foi possível ler o volume dos óculos. Reconecte-os antes de tentar novamente.</string>
+    <string name="heyc_volume_range_changed">A faixa de volume mudou. Abra Volume e tente novamente.</string>
+    <string name="heyc_volume_readback_failed">O volume foi enviado. Reconecte os óculos e leia a configuração novamente.</string>
+    <string name="heyc_volume_reported">Volume do sistema solicitado: %1$d. Valor informado pelos óculos: %2$d/%3$d</string>
+    <string name="heyc_volume_adjusted_phone">Os óculos ignoraram a gravação do volume do sistema, então o volume de mídia Bluetooth do celular para os óculos foi definido para %1$d/%2$d.</string>
+    <string name="heyc_volume_ignored">Os óculos ignoraram a gravação do volume do sistema (ainda %1$d/%2$d). O áudio de mídia não está direcionado para os óculos, portanto o volume do celular ou dos fones não foi alterado.</string>
+    <string name="heyc_volume_prompt_toggle">Avisos de voz: ligar/desligar</string>
+    <string name="heyc_volume_prompt_on">Avisos de voz ativados</string>
+    <string name="heyc_volume_prompt_off">Avisos de voz desativados</string>
+    <string name="heyc_volume_unchanged">Os óculos já informam esse volume.</string>
+    <string name="heyc_volume_reading">Lendo o volume dos óculos…</string>
+    <string name="heyc_volume_fixed">Estes óculos não informam um volume do sistema ajustável.</string>
+    <string name="heyc_volume_call">Volume de chamadas: %1$d/%2$d</string>
+    <string name="heyc_volume_call_fixed">O volume de chamadas é fixo nestes óculos.</string>
+    <string name="heyc_volume_call_ok">Os óculos informam volume de chamadas %1$d/%2$d.</string>
+    <string name="heyc_volume_call_ignored">Os óculos ignoraram a gravação do volume de chamadas (ainda %1$d/%2$d).</string>
+    <string name="heyc_volume_no_read">Não foi possível ler o volume. Os avisos de voz ainda podem ser alterados.</string>
+</resources>

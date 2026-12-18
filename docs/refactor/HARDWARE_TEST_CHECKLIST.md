@@ -78,6 +78,13 @@ Dashboard dispatch was ported one-to-one. Families without their own transport s
 - Tasker `camera` and `data_download`.
 - Plugin shortcut SYNC.
 
+**SKY A1 (AG-A1) name hint, volume/prompt dialog and gate keep-alive**
+
+- [ ] Scan/bind a SKY A1 (`SKY A1` / `AG-A1` / `SKY AI`) and verify it resolves as `HEY_CYAN` without manual override.
+- [ ] In Advanced → Device info, record firmware versions. Open Volume, record music/call/system levels, adjust system volume while glasses are NOT the active A2DP media output (confirm earbuds/phone speaker volume is untouched), then repeat with glasses as active A2DP output (confirm fallback or readback report). Adjust call volume slider and confirm readback persists.
+- [ ] Toggle Voice prompts on/off (`0x52`) in Volume, reopen Volume and reconnect to verify the toggled state persists per device address; also verify the prompt-only dialog fallback when `0x51` cannot be read (and that no dialog opens when disconnected or busy).
+- [ ] After gate unlock, leave the glasses idle past the firmware idle timeout and trigger a gated command (`0x41` camera/media count or `0x51` volume) to confirm the 5 s `0x45` keep-alive prevented gate re-lock (and confirm media sync / OTA pauses heartbeats cleanly).
+
 **Eyevue**
 - Photo, video and audio toggles. The Count toast ("Media count: N").
 - Sync and stop.

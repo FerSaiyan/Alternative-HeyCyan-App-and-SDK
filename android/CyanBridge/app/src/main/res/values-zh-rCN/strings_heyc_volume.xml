@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="heyc_volume_title">眼镜语音提示音量</string>
+    <string name="heyc_volume_info">音乐：%1$d/%2$d\n通话：%3$d/%4$d\n系统：%5$d/%6$d\n模式：%7$d</string>
+    <string name="heyc_volume_system">系统音量：%1$d/%2$d</string>
+    <string name="heyc_volume_apply">应用</string>
+    <string name="heyc_volume_close">关闭</string>
+    <string name="heyc_volume_busy">另一项眼镜操作正在进行中。</string>
+    <string name="heyc_volume_disconnected">眼镜连接已变更。请重新连接后再试。</string>
+    <string name="heyc_volume_read_failed">无法读取眼镜音量。请重新连接眼镜后再试。</string>
+    <string name="heyc_volume_range_changed">音量范围已变更。请重新打开音量设置后再试。</string>
+    <string name="heyc_volume_readback_failed">音量已发送。请重新连接眼镜后再次读取设置。</string>
+    <string name="heyc_volume_reported">请求的系统音量：%1$d。眼镜返回：%2$d/%3$d</string>
+    <string name="heyc_volume_adjusted_phone">眼镜忽略了系统音量写入，因此已将手机用于眼镜的蓝牙媒体音量设为 %1$d/%2$d。</string>
+    <string name="heyc_volume_ignored">眼镜忽略了系统音量写入（仍为 %1$d/%2$d）。当前媒体音频未输出到眼镜，因此未更改手机或耳机音量。</string>
+    <string name="heyc_volume_prompt_toggle">语音提示：开/关</string>
+    <string name="heyc_volume_prompt_on">已开启语音提示</string>
+    <string name="heyc_volume_prompt_off">已关闭语音提示</string>
+    <string name="heyc_volume_unchanged">眼镜当前已是该音量。</string>
+    <string name="heyc_volume_reading">正在读取眼镜音量…</string>
+    <string name="heyc_volume_fixed">此眼镜未报告可调节的系统音量。</string>
+    <string name="heyc_volume_call">通话音量：%1$d/%2$d</string>
+    <string name="heyc_volume_call_fixed">此眼镜的通话音量不可调节。</string>
+    <string name="heyc_volume_call_ok">眼镜报告的通话音量为 %1$d/%2$d。</string>
+    <string name="heyc_volume_call_ignored">眼镜忽略了通话音量写入（仍为 %1$d/%2$d）。</string>
+    <string name="heyc_volume_no_read">无法读取音量设置。仍可更改语音提示。</string>
+</resources>

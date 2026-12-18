@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="heyc_volume_title">Громкость голосовых подсказок очков</string>
+    <string name="heyc_volume_info">Музыка: %1$d/%2$d\nВызов: %3$d/%4$d\nСистема: %5$d/%6$d\nРежим: %7$d</string>
+    <string name="heyc_volume_system">Системная громкость: %1$d/%2$d</string>
+    <string name="heyc_volume_apply">Применить</string>
+    <string name="heyc_volume_close">Закрыть</string>
+    <string name="heyc_volume_busy">Выполняется другая операция с очками.</string>
+    <string name="heyc_volume_disconnected">Соединение с очками изменилось. Подключите их заново и повторите попытку.</string>
+    <string name="heyc_volume_read_failed">Не удалось прочитать громкость очков. Подключите их заново перед повторной попыткой.</string>
+    <string name="heyc_volume_range_changed">Диапазон громкости изменился. Откройте «Громкость» и повторите попытку.</string>
+    <string name="heyc_volume_readback_failed">Громкость отправлена. Переподключите очки и прочитайте настройку снова.</string>
+    <string name="heyc_volume_reported">Запрошенная системная громкость: %1$d. Очки сообщили: %2$d/%3$d</string>
+    <string name="heyc_volume_adjusted_phone">Очки проигнорировали запись системной громкости, поэтому громкость Bluetooth-медиа телефона для очков установлена на %1$d/%2$d.</string>
+    <string name="heyc_volume_ignored">Очки проигнорировали запись системной громкости (по-прежнему %1$d/%2$d). Медиазвук не выводится на очки, поэтому громкость телефона или наушников не изменена.</string>
+    <string name="heyc_volume_prompt_toggle">Голосовые подсказки: вкл/выкл</string>
+    <string name="heyc_volume_prompt_on">Голосовые подсказки включены</string>
+    <string name="heyc_volume_prompt_off">Голосовые подсказки выключены</string>
+    <string name="heyc_volume_unchanged">Очки уже сообщают эту громкость.</string>
+    <string name="heyc_volume_reading">Чтение громкости очков…</string>
+    <string name="heyc_volume_fixed">Эти очки не сообщают о регулируемой системной громкости.</string>
+    <string name="heyc_volume_call">Громкость звонка: %1$d/%2$d</string>
+    <string name="heyc_volume_call_fixed">На этих очках громкость звонка неизменяемая.</string>
+    <string name="heyc_volume_call_ok">Очки сообщают о громкости звонка %1$d/%2$d.</string>
+    <string name="heyc_volume_call_ignored">Очки проигнорировали запись громкости звонка (по-прежнему %1$d/%2$d).</string>
+    <string name="heyc_volume_no_read">Не удалось считать громкость. Голосовые подсказки всё ещё можно изменить.</string>
+</resources>
