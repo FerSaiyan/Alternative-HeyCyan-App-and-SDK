@@ -6,6 +6,8 @@
 
 CyanBridge connects your AI smart glasses to the assistant you choose. Ask what you're looking at, translate a conversation, caption speech, take meeting notes and sync your photos and videos, on **Android and iPhone**.
 
+CyanBridge helps **blind and visually impaired** people use camera smart glasses: it describes what is in front of you, reads text aloud and warns about obstacles, with AI that can run privately on your phone, even offline. [Accessible mode](https://cyanbridgelabs.com/accessibility/ai-glasses) works with TalkBack and VoiceOver.
+
 On-phone AI is **free and unlimited**: it runs on your phone, works offline and keeps your questions private. When you want more, CyanBridge Pro adds cloud AI, and new subscribers can **try it free for a month**.
 
 [![Latest release](https://img.shields.io/github/v/release/FerSaiyan/Alternative-HeyCyan-App-and-SDK)](https://github.com/FerSaiyan/Alternative-HeyCyan-App-and-SDK/releases/latest)
