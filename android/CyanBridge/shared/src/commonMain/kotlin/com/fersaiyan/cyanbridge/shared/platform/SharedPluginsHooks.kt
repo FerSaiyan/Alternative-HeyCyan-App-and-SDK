@@ -67,4 +67,7 @@ interface NativePluginSettingsPlatform : NativePluginHost {
 
 object SharedPluginsHooks {
     var platform: SharedPluginsPlatform? = null
+
+    /** The Plugins tab shows "coming soon" and no plugin runs or is offered by voice (iOS 2.6.1). */
+    var comingSoon: Boolean = false
 }

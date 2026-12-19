@@ -495,12 +495,56 @@ internal class IosOtherGlasses(
 
         override val canTakeAiPhoto: Boolean get() = sdkBridge != null
 
+        /** Meta: Live's camera video is open ([captureLiveStill]) / failed to open in this Live session. */
+        private var liveVideoOpen = false
+        private var liveVideoFailed = false
+
+        /**
+         * Meta (Android GeminiLiveVisionController.startMetaLiveFrames): Live opens the glasses' camera video once and
+         * takes each turn's still from it, with no photo per turn. Null for the other SDK glasses, or when the video
+         * does not open (Live then asks for the AI photo, as before).
+         */
+        override suspend fun captureLiveStill(): ByteArray? {
+            if (profile.deviceClass != DeviceClass.META_RAYBAN || liveVideoFailed) return null
+            val bridge = sdkBridge ?: return null
+            if (!liveVideoOpen) {
+                val opened = bridge.awaitPerform(SdkGlassesActions.META_LIVE_VIDEO_START)
+                if (opened.isFailure) {
+                    liveVideoFailed = true
+                    PlatformLogger.w(TAG, "Meta Live video did not open (${opened.exceptionOrNull()?.message}); Live takes photos")
+                    return null
+                }
+                liveVideoOpen = true
+                PlatformLogger.i(TAG, "Meta Live video open: each turn's still is its latest frame")
+            }
+            return bridge.awaitAiPhoto()
+                .onFailure { PlatformLogger.w(TAG, "Meta Live frame failed: ${it.message}") }
+                .getOrNull()?.toKotlinBytes()
+        }
+
+        override fun endLiveStills() {
+            liveVideoFailed = false
+            if (!liveVideoOpen) return
+            liveVideoOpen = false
+            val bridge = sdkBridge ?: return
+            scope.launch {
+                bridge.awaitPerform(SdkGlassesActions.META_LIVE_VIDEO_STOP)
+                PlatformLogger.i(TAG, "Meta Live video closed")
+            }
+        }
+
         /** The Meta panel: registration through the Meta AI app, and the diagnostics sheet. */
         override fun handlePanelAction(action: GlassesDashboardAction): Boolean {
             if (profile.controlPanel != GlassesControlPanel.META_RAYBAN) return false
             if (action == GlassesDashboardAction.MetaRegister || action == GlassesDashboardAction.MetaOpenPairing) {
                 // Never register while registered or between states (it resets Meta's dev-mode value).
                 val phase = host.dashboard.metaRayban.registrationPhase
+                // Registered: the pairing issue's "Update in Meta AI" (Android's pairing screen opens Meta AI's update
+                // page). The bridge opens the update the glasses asked for, and does nothing without one.
+                if (action == GlassesDashboardAction.MetaOpenPairing && phase == MetaRegistrationPhase.REGISTERED) {
+                    perform(action, SdkGlassesActions.META_OPEN_UPDATE)
+                    return true
+                }
                 if (!metaTracker.beginRegistration(phase)) {
                     PlatformLogger.i(TAG, "Not starting Meta registration while $phase")
                     return true

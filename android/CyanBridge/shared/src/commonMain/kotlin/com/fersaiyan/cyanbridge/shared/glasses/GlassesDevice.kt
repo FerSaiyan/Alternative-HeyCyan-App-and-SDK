@@ -49,6 +49,12 @@ interface GlassesDevice {
 
     suspend fun requestAiPhoto(): Boolean = aiPhoto?.requestAiPhoto() ?: false
 
+    /**
+     * A Gemini Live still the app downloads itself, faster than [requestAiPhoto]'s photo (HeyCyan: the AI thumbnail, as
+     * Android's GeminiLiveVisionController). Null when the family has none or it failed: Live then asks for the photo.
+     */
+    suspend fun captureLiveStill(): ByteArray? = null
+
     fun connect() = connection.reconnect()
 
     fun disconnect() = connection.disconnect()

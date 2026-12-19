@@ -778,4 +778,8 @@
     <string name="i18n_knowledge_create_folder_failed">无法创建 Obsidian 库文件夹。</string>
     <string name="i18n_knowledge_create_managed_folder_failed">无法在 Obsidian 库中创建 CyanBridge 文件夹。</string>
     <string name="i18n_knowledge_write_failed">无法写入 Obsidian 笔记。</string>
+    <string name="i18n_meta_switch_title">要从 %1$s 切换到 Meta Ray-Ban 吗？</string>
+    <string name="i18n_meta_switch_message">CyanBridge 当前为你的 %1$s 眼镜%2$s设置。Meta Ray-Ban 眼镜通过 Meta AI 应用配对，名称为“Ray-Ban Meta…”或“Oakley Meta…”。切换后，CyanBridge 将不再连接你的 %1$s 眼镜，直到你重新选择它们。</string>
+    <string name="i18n_meta_switch_confirm">设置 Meta Ray-Ban</string>
+    <string name="i18n_meta_switch_keep">保留 %1$s</string>
 </resources>

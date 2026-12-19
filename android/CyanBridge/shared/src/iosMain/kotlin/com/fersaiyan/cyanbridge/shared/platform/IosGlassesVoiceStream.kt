@@ -68,14 +68,31 @@ internal object IosGlassesVoiceStream {
     private var task: SFSpeechRecognitionTask? = null
     private val pcmFormat by lazy { AVAudioFormat(commonFormat = AVAudioPCMFormatInt16, sampleRate = SAMPLE_RATE.toDouble(), channels = 1u, interleaved = true) }
 
-    /** The question: its PCM and the words recognised while it was spoken (blank when none came). */
-    class Question(val pcm: ShortArray, val words: String)
+    /**
+     * The question: its PCM and the words recognised while it was spoken (blank when none came). [openedFresh]: the
+     * stream was opened for it, so it starts with the glasses' beep.
+     */
+    class Question(val pcm: ShortArray, val words: String, val openedFresh: Boolean = false) {
+        /** The PCM a model hears: without the opening beep (about 0.9 s, then digital silence) of a fresh stream. */
+        fun speechPcm(): ShortArray {
+            if (!openedFresh) return pcm
+            val skip = (SAMPLE_RATE * BEEP_SKIP_MS / 1000).toInt()
+            return if (pcm.size > skip) pcm.copyOfRange(skip, pcm.size) else ShortArray(0)
+        }
+    }
+
+    /** Gemini Live's microphone with the screen off ([openContinuous]): every PCM16 packet goes there, no endpoint. */
+    private var continuousSink: ((ByteArray) -> Unit)? = null
 
     /** PCM16 from the host while capturing. */
     fun onPcm(data: NSData) {
         if (!isCapturing) return
         val bytes = ByteArray(data.length.toInt())
         if (bytes.isNotEmpty()) bytes.usePinned { memcpy(it.addressOf(0), data.bytes, data.length) }
+        continuousSink?.let { sink ->
+            sink(bytes)
+            return
+        }
         val count = bytes.size / 2
         for (i in 0 until count) {
             samples += ((bytes[2 * i].toInt() and 0xFF) or (bytes[2 * i + 1].toInt() shl 8)).toShort()
@@ -108,6 +125,7 @@ internal object IosGlassesVoiceStream {
         val started = platformElapsedRealtimeMillis()
         // "Hey Cyan" puts the glasses in speech-recognition mode themselves: use that stream when it is there (one beep).
         var opened = useWakeStream && listenToWakeStream(glasses)
+        val usedWakeStream = opened
         // Otherwise open it: right after "Hey Cyan" the glasses may still be busy (~150 ms or more): QCSDK refuses a
         // new mode while one is in flight (2026-11-29: "glasses mode -1" 3 ms after the request). Ask again briefly.
         for (attempt in 1..START_ATTEMPTS) {
@@ -147,15 +165,57 @@ internal object IosGlassesVoiceStream {
             if ((endedBy == "no speech" || endedBy == "stream stalled") && liveText.isBlank()) return null
             val words = finishRecognition()
             IosQuestionLatency.step(if (words.isBlank()) "live words: none" else "live words ready")
-            return Question(pcm, words)
+            return Question(pcm, words, openedFresh = !usedWakeStream)
         } finally {
             cancelRecognition()
             glasses.stopVoiceStream { }
             // Their late "AI mic opened" notify is still not a wake word, but the question goes on at once.
             scope.launch {
                 delay(LATE_EVENT_GUARD_MS)
-                isCapturing = false
+                if (continuousSink == null) isCapturing = false
             }
+        }
+    }
+
+    /**
+     * Opens the glasses' microphone stream for a whole Gemini Live session (screen off): 16 kHz mono PCM16 to [onPcm]
+     * until [closeContinuous], with no endpoint or length limit. The host keeps it alive with the voice heartbeat.
+     * False when there are no such glasses or they refused it.
+     */
+    suspend fun openContinuous(onPcm: (ByteArray) -> Unit): Boolean {
+        val glasses = bridge?.invoke() ?: return false
+        samples.clear()
+        chunks = 0
+        continuousSink = onPcm
+        isCapturing = true
+        var opened = false
+        for (attempt in 1..START_ATTEMPTS) {
+            opened = suspendCancellableCoroutine { continuation ->
+                glasses.startVoiceStream { ok -> if (continuation.isActive) continuation.resume(ok) }
+            }
+            PlatformLogger.i(TAG, "Glasses microphone stream for Live (try $attempt): accepted=$opened")
+            if (opened) break
+            delay(START_RETRY_MS)
+        }
+        if (!opened && IosQuestionPhotoPrefetch.awaitWakePhoto(WAKE_PHOTO_WAIT_MS)) {
+            opened = suspendCancellableCoroutine { continuation ->
+                glasses.startVoiceStream { ok -> if (continuation.isActive) continuation.resume(ok) }
+            }
+            PlatformLogger.i(TAG, "Glasses microphone stream for Live after the wake photo: accepted=$opened")
+        }
+        if (!opened) closeContinuous()
+        return opened
+    }
+
+    /** Ends [openContinuous]'s stream. Idempotent. */
+    fun closeContinuous() {
+        if (continuousSink == null) return
+        continuousSink = null
+        bridge?.invoke()?.stopVoiceStream { }
+        PlatformLogger.i(TAG, "Glasses microphone stream for Live closed")
+        scope.launch {
+            delay(LATE_EVENT_GUARD_MS)
+            if (continuousSink == null) isCapturing = false
         }
     }
 

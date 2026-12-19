@@ -23,6 +23,9 @@ internal interface IosGlassesDevice : GlassesDevice {
 
     /** The display that shows assistant answers, for profiles with [GlassesFamilyProfile.showsAssistantAnswers]. */
     val answerDisplay: GlassesDeviceAdapter? get() = null
+
+    /** Gemini Live ended: release what [captureLiveStill] kept open for it (Meta: the camera video). */
+    fun endLiveStills() = Unit
 }
 
 /**
