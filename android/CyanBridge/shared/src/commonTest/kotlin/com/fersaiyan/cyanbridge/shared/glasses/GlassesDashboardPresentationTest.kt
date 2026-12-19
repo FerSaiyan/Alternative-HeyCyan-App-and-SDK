@@ -34,12 +34,14 @@ class GlassesDashboardPresentationTest {
     }
 
     @Test
-    fun wakeWordRouteIsDashboardOwnedAndDefaultsToVoice() {
-        assertEquals(AiWakeWordRoute.VOICE_QUESTION, GlassesDashboardUiState().aiWakeWordRoute)
+    fun wakeWordRouteIsDashboardOwnedAndDefaultsToThePhotoQuestion() {
+        assertEquals(AiWakeWordRoute.IMAGE_QUESTION, GlassesDashboardUiState().aiWakeWordRoute)
+        assertEquals(AiWakeWordRoute.IMAGE_QUESTION, AiWakeWordRoute.fromRaw(null))
+        assertEquals(AiWakeWordRoute.VOICE_QUESTION, AiWakeWordRoute.fromRaw("VOICE_QUESTION"))
         assertEquals(
             AiWakeWordRoute.IMAGE_QUESTION,
             GlassesDashboardAction.SetAiWakeWordRoute(AiWakeWordRoute.IMAGE_QUESTION).route,
         )
-        assertEquals(AiWakeWordRoute.VOICE_QUESTION, AiWakeWordRoute.fromRaw("unsupported"))
+        assertEquals(AiWakeWordRoute.IMAGE_QUESTION, AiWakeWordRoute.fromRaw("unsupported"))
     }
 }

@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		CB7100022F00000100CB0001 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = CB7100012F00000100CB0001 /* InfoPlist.strings */; };
 		CB5000022F00000100CB0001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CB5000012F00000100CB0001 /* Assets.xcassets */; };
+		CB7200022F00000100CB0001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = CB7200012F00000100CB0001 /* PrivacyInfo.xcprivacy */; };
 		760D69932E9EE75A00FFE27F /* WiFiTransferManager.h in Headers */ = {isa = PBXBuildFile; fileRef = 760D69922E9EE75A00FFE27F /* WiFiTransferManager.h */; };
 		760D69952E9EE76400FFE27F /* GlassesFrameworkTypes.h in Headers */ = {isa = PBXBuildFile; fileRef = 760D69942E9EE76400FFE27F /* GlassesFrameworkTypes.h */; };
 		760D69972E9EE77000FFE27F /* WiFiTransferManager.m in Sources */ = {isa = PBXBuildFile; fileRef = 760D69962E9EE77000FFE27F /* WiFiTransferManager.m */; };
@@ -107,6 +108,7 @@
 		CB7100092F00000100CB0001 /* ko */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ko; path = ko.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		CB71000A2F00000100CB0001 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		CB5000012F00000100CB0001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		CB7200012F00000100CB0001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		760D69922E9EE75A00FFE27F /* WiFiTransferManager.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WiFiTransferManager.h; sourceTree = "<group>"; };
 		760D69942E9EE76400FFE27F /* GlassesFrameworkTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GlassesFrameworkTypes.h; sourceTree = "<group>"; };
 		760D69962E9EE77000FFE27F /* WiFiTransferManager.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = WiFiTransferManager.m; sourceTree = "<group>"; };
@@ -312,6 +314,7 @@
 				CB7000052F00000100CB0001 /* CyanStatusAttributes.swift */,
 				CB20000D2F00000100CB0001 /* CyanBridgeKMPHost.entitlements */,
 				CB5000012F00000100CB0001 /* Assets.xcassets */,
+				CB7200012F00000100CB0001 /* PrivacyInfo.xcprivacy */,
 				CB7100012F00000100CB0001 /* InfoPlist.strings */,
 			);
 			path = CyanBridgeKMPHost;
@@ -516,6 +519,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				CB5000022F00000100CB0001 /* Assets.xcassets in Resources */,
+				CB7200022F00000100CB0001 /* PrivacyInfo.xcprivacy in Resources */,
 				CB7100022F00000100CB0001 /* InfoPlist.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -572,7 +576,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\n# CRPSmartGlasses (MoYoung) and the dynamic frameworks it links are iPhone-only; see ios/scripts/fetch_moyoung_sdk.sh.\nSRC=\"$SRCROOT/Vendor/MoYoung/Frameworks\"\nif [ \"$PLATFORM_NAME\" != \"iphoneos\" ] || [ ! -d \"$SRC/CRPSmartGlasses.framework\" ]; then exit 0; fi\nDEST=\"$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH\"\nmkdir -p \"$DEST\"\nfor fw in CRPSmartGlasses SpeexKit AFNetworking SwiftProtobuf; do\n  rsync -a --delete --exclude Headers --exclude PrivateHeaders --exclude Modules \"$SRC/$fw.framework/\" \"$DEST/$fw.framework/\"\n  # SpeexKit ships an arm64e slice built with an old SDK, which App Store Connect rejects.\n  if lipo -archs \"$DEST/$fw.framework/$fw\" | grep -qw arm64e; then\n    lipo -remove arm64e \"$DEST/$fw.framework/$fw\" -output \"$DEST/$fw.framework/$fw\"\n  fi\n  if [ -n \"${EXPANDED_CODE_SIGN_IDENTITY:-}\" ]; then\n    codesign --force --sign \"$EXPANDED_CODE_SIGN_IDENTITY\" --preserve-metadata=identifier \"$DEST/$fw.framework\"\n  fi\ndone\n";
+			shellScript = "set -e\n# CRPSmartGlasses (MoYoung) and the dynamic frameworks it links are iPhone-only; see ios/scripts/fetch_moyoung_sdk.sh.\nSRC=\"$SRCROOT/Vendor/MoYoung/Frameworks\"\nif [ \"$PLATFORM_NAME\" != \"iphoneos\" ] || [ ! -d \"$SRC/CRPSmartGlasses.framework\" ]; then exit 0; fi\nDEST=\"$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH\"\nmkdir -p \"$DEST\"\nfor fw in CRPSmartGlasses SpeexKit AFNetworking SwiftProtobuf; do\n  rsync -a --delete --exclude Headers --exclude PrivateHeaders --exclude Modules \"$SRC/$fw.framework/\" \"$DEST/$fw.framework/\"\n  # SpeexKit ships an arm64e slice built with an old SDK, which App Store Connect rejects.\n  if lipo -archs \"$DEST/$fw.framework/$fw\" | grep -qw arm64e; then\n    lipo -remove arm64e \"$DEST/$fw.framework/$fw\" -output \"$DEST/$fw.framework/$fw\"\n  fi\n  # AFNetworking is on Apple's list of SDKs that need their own privacy manifest (ITMS-91061); 4.0.1 predates them.\n  # It tracks nothing, collects nothing and calls no required-reason API.\n  if [ \"$fw\" = AFNetworking ] && [ ! -f \"$DEST/$fw.framework/PrivacyInfo.xcprivacy\" ]; then\n    printf '%s\\n' '<?xml version=\"1.0\" encoding=\"UTF-8\"?>' '<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">' '<plist version=\"1.0\"><dict><key>NSPrivacyTracking</key><false/><key>NSPrivacyTrackingDomains</key><array/><key>NSPrivacyCollectedDataTypes</key><array/><key>NSPrivacyAccessedAPITypes</key><array/></dict></plist>' > \"$DEST/$fw.framework/PrivacyInfo.xcprivacy\"\n  fi\n  if [ -n \"${EXPANDED_CODE_SIGN_IDENTITY:-}\" ]; then\n    codesign --force --sign \"$EXPANDED_CODE_SIGN_IDENTITY\" --preserve-metadata=identifier \"$DEST/$fw.framework\"\n  fi\ndone\n";
 		};
 		CT3000082F00000100CT0001 /* Build CyanBridgeShared */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -944,7 +948,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = CyanBridgeKMPHost/CyanBridgeKMPHost.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 43;
 				DEFINES_MODULE = YES;
 				DEVELOPMENT_TEAM = MZ7DJZ88T2;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -967,7 +971,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.6.0;
+				MARKETING_VERSION = 2.6.1;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -1002,7 +1006,7 @@
 				CODE_SIGN_STYLE = Manual;
 				CODE_SIGN_IDENTITY = "Apple Distribution";
 				PROVISIONING_PROFILE_SPECIFIER = "CyanBridge App Store";
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 43;
 				DEFINES_MODULE = YES;
 				DEVELOPMENT_TEAM = MZ7DJZ88T2;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -1025,7 +1029,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.6.0;
+				MARKETING_VERSION = 2.6.1;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -1236,7 +1240,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 43;
 				DEFINES_MODULE = YES;
 				DEVELOPMENT_TEAM = KLQJU6QJ96;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -1260,7 +1264,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.6.0;
+				MARKETING_VERSION = 2.6.1;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -1322,7 +1326,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 43;
 				DEVELOPMENT_TEAM = MZ7DJZ88T2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = CyanStatusWidget/Info.plist;
@@ -1334,7 +1338,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 2.6.0;
+				MARKETING_VERSION = 2.6.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.fersaiyan.cyanbridge.StatusWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1348,7 +1352,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 43;
 				DEVELOPMENT_TEAM = KLQJU6QJ96;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = CyanStatusWidget/Info.plist;
@@ -1360,7 +1364,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 2.6.0;
+				MARKETING_VERSION = 2.6.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.murilosampaio.cyanbridge.kmp.free.StatusWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1374,7 +1378,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 43;
 				DEVELOPMENT_TEAM = MZ7DJZ88T2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = CyanStatusWidget/Info.plist;
@@ -1386,7 +1390,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 2.6.0;
+				MARKETING_VERSION = 2.6.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.fersaiyan.cyanbridge.StatusWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

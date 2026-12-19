@@ -20,6 +20,7 @@ class SpokenQuestionSelectionTest {
         localLoaded: Boolean = false,
         localAudio: Boolean = false,
         photoEveryQuestion: Boolean = false,
+        glassesMic: Boolean = false,
     ) = SpokenPathInputs(
         enabled = enabled,
         inBackground = background,
@@ -32,9 +33,19 @@ class SpokenQuestionSelectionTest {
         localModelLoaded = localLoaded,
         localModelHearsAudio = localAudio,
         photoEveryQuestion = photoEveryQuestion,
+        glassesMicInBackground = glassesMic,
     )
 
     private fun path(inputs: SpokenPathInputs) = SpokenQuestionSelection.choose(inputs).path
+
+    @Test
+    fun screenOffWithTheGlassesMicrophoneOnlyProAudioLeavesTheTranscript() {
+        assertEquals(SpokenQuestionPath.AUDIO_PRO, path(inputs(background = true, glassesMic = true, pro = true, proAudio = true)))
+        // The on-device model needs the GPU, which iOS refuses in the background.
+        assertEquals(SpokenQuestionPath.TRANSCRIPT, path(inputs(background = true, glassesMic = true, local = true, localLoaded = true, localAudio = true)))
+        assertEquals(SpokenQuestionPath.TRANSCRIPT, path(inputs(background = true, glassesMic = true, pro = true, proAudio = false)))
+        assertEquals(SpokenQuestionPath.TRANSCRIPT, path(inputs(background = true, glassesMic = false, pro = true, proAudio = true)))
+    }
 
     @Test
     fun photoWithEveryQuestionKeepsTheTranscriptSoThePhotoGoesWithIt() {

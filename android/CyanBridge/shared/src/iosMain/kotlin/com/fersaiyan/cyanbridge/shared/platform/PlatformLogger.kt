@@ -35,6 +35,7 @@ actual object PlatformLogger {
 
     private const val MAX_BUFFERED_LINES = 500
     private const val LOG_FILE_NAME = "cyanbridge-debug.log"
+    private const val PREVIOUS_LOG_FILE_NAME = "cyanbridge-debug.previous.log"
     private const val MAX_LOG_FILE_BYTES = 2L * 1024 * 1024
     private val recentLines = ArrayDeque<String>()
     private val lock = NSLock()
@@ -70,9 +71,12 @@ actual object PlatformLogger {
     /**
      * Mirrors logs to Documents/cyanbridge-debug.log so hardware test sessions can be
      * pulled with `xcrun devicectl device copy from` without a debugger attached.
+     * Debug builds only: the file holds what the user asked, and a TestFlight or App Store build
+     * cannot be read that way anyway (Settings' debug report still sends [recentLogs]).
      */
-    @OptIn(BetaInteropApi::class)
+    @OptIn(BetaInteropApi::class, kotlin.experimental.ExperimentalNativeApi::class)
     private fun appendToFile(text: String) {
+        if (!Platform.isDebugBinary) return
         if (!logFileOpened) {
             logFileOpened = true
             logFile = runCatching { openLogFile() }.getOrNull()
@@ -88,7 +92,12 @@ actual object PlatformLogger {
         val path = "$documents/$LOG_FILE_NAME"
         val fileManager = NSFileManager.defaultManager
         val size = (fileManager.attributesOfItemAtPath(path, null)?.get(NSFileSize) as? NSNumber)?.longLongValue ?: 0L
-        if (size > MAX_LOG_FILE_BYTES) fileManager.removeItemAtPath(path, null)
+        if (size > MAX_LOG_FILE_BYTES) {
+            // Kept once as the previous log: deleting it lost a whole test session (2026-12-11 17:36-17:45).
+            val previous = "$documents/$PREVIOUS_LOG_FILE_NAME"
+            fileManager.removeItemAtPath(previous, null)
+            if (!fileManager.moveItemAtPath(path, previous, null)) fileManager.removeItemAtPath(path, null)
+        }
         if (!fileManager.fileExistsAtPath(path)) fileManager.createFileAtPath(path, null, null)
         return NSFileHandle.fileHandleForWritingAtPath(path)?.also { it.seekToEndOfFile() }
     }
