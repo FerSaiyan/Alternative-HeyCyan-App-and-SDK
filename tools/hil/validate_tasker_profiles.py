@@ -47,10 +47,10 @@ def forbid(text: str, needle: str, where: str) -> None:
 
 ai = load_xml("Tasker_AI.prj.xml")
 for needle in (
-    "CyanBridge Gemini v3",
-    "CyanBridge ChatGPT v1",
-    "gemini-v3",
-    "chatgpt-v1",
+    "CyanBridge Gemini v4",
+    "CyanBridge ChatGPT v2",
+    "gemini-v4",
+    "chatgpt-v2",
     "com.fersaiyan.cyanbridge.AI_EVENT",
     "com.fersaiyan.cyanbridge.AI_IMAGE_PROFILE",
     "%assistant",
@@ -181,8 +181,8 @@ for needle in ("dev.rikka.shizuku", "rikka.shizuku"):
 # The APK-embedded profiles used by the assistant setup must remain version-compatible
 # with the downloadable combined profile.
 for asset_name, target, version in (
-    ("CyanBridge_Gemini.xml", "gemini", "gemini-v3"),
-    ("CyanBridge_ChatGPT.xml", "chatgpt", "chatgpt-v1"),
+    ("CyanBridge_Gemini.xml", "gemini", "gemini-v4"),
+    ("CyanBridge_ChatGPT.xml", "chatgpt", "chatgpt-v2"),
 ):
     asset = ROOT / "android" / "CyanBridge" / "app" / "src" / "main" / "assets" / "tasker" / asset_name
     if not asset.exists():
@@ -203,7 +203,7 @@ if errors:
     raise SystemExit(1)
 
 print("Tasker contract validation passed")
-print(" - assistant bundle: Gemini v3 + ChatGPT v1")
+print(" - assistant bundle: Gemini v4 + ChatGPT v2")
 print(" - Local Agent: Tasker/AutoInput observer + executor")
 print(" - AutoDiary: Tasker schedule + exclusions")
 print(" - Visual Diary: Tasker schedule trigger")

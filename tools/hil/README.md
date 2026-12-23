@@ -93,7 +93,7 @@ The emulator is cold-booted with `-no-snapshot` when CI must start it, but its u
 
 1. **Static contract checks** (`validate_tasker_profiles.py`)
    - Tasker XML parses and contains the expected actions/task names.
-   - Gemini v3 / ChatGPT v1 profile handshake versions match CyanBridge.
+   - Gemini v4 / ChatGPT v2 profile handshake versions match CyanBridge.
    - Local Agent / AutoDiary / Visual Diary Tasker contracts are present.
    - HIL controller calls the real production periodic Tasker tasks.
    - Play-sensitive broad permissions and the CyanBridge AccessibilityService stay absent.
