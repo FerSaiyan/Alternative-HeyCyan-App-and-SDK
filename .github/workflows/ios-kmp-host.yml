@@ -31,12 +31,14 @@ jobs:
   build-simulator-host:
     name: Build KMP framework and iOS simulator host
     # GitHub retired every macOS 14 image on 2026-11-02 ("macos-14-arm64-us-default is not supported").
-    # macos-15 (arm64) defaults to Xcode 16.4, whose simulator runtime is iOS 18.5; the image no longer
-    # installs an iOS 18.2 simulator runtime, so the destination below follows the selected Xcode.
+    # Kotlin/Native 2.4.21 links CoreLocation against `_LocationEssentials`, which requires the iOS 26 /
+    # Xcode 26 SDK (Xcode 16.4 / iOS 18.5 fails with `ld: framework '_LocationEssentials' not found`).
+    # Select Xcode 26.3 on macos-15 (arm64); OS=latest follows the installed runtime (iOS 26.2 on the
+    # runner, and iOS 18.3 with the local Xcode 27.3 used to verify the same project on this Mac).
     runs-on: macos-15
     timeout-minutes: 45
     env:
-      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - name: Check out source
@@ -76,6 +78,31 @@ jobs:
         if: steps.llama-cache.outputs.cache-hit != 'true'
         run: ios/scripts/build_llama_xcframework.sh
 
+      # LocalModels declares CLiteRTLM.xcframework as a binaryTarget; without it xcodebuild fails
+      # package resolution (exit 74). CI only compiles/links, and the Swift wrapper looks up the one
+      # CyanBridge-only C symbol via dlsym, so Google's SHA-256-pinned v0.20.0 prebuilt is enough;
+      # release builds keep using build_litertlm_xcframework.sh for the prefillPrefaceOnInit patch.
+      - name: Restore CLiteRTLM.xcframework
+        id: clitertlm-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ios/LocalModels/Frameworks/CLiteRTLM.xcframework
+          key: clitertlm-prebuilt-v0.20.0-ae6b2b2e
+
+      - name: Fetch prebuilt CLiteRTLM.xcframework for CI compilation
+        if: steps.clitertlm-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          TAG="v0.20.0"
+          SHA256="ae6b2b2ea3e46964152110ad5bd64b754f39273add2eb4cc417bbbbd72c5e6e7"
+          WORK="$(mktemp -d)"
+          trap 'rm -rf "$WORK"' EXIT
+          curl -fsSL -o "$WORK/CLiteRTLM.xcframework.zip" \
+            "https://github.com/google-ai-edge/LiteRT-LM/releases/download/$TAG/CLiteRTLM.xcframework.zip"
+          echo "$SHA256  $WORK/CLiteRTLM.xcframework.zip" | shasum -a 256 -c -
+          mkdir -p ios/LocalModels/Frameworks
+          ditto -x -k "$WORK/CLiteRTLM.xcframework.zip" ios/LocalModels/Frameworks
+
       - name: Build the device-only QCSDK demo
         run: >-
           xcodebuild
@@ -98,7 +125,7 @@ jobs:
           -scheme CyanBridgeKMPHost
           -configuration Debug
           -sdk iphonesimulator
-          -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.5'
+          -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest'
           -derivedDataPath "$RUNNER_TEMP/CyanBridgeDerivedData"
           CODE_SIGNING_ALLOWED=NO
           ENABLE_USER_SCRIPT_SANDBOXING=NO
