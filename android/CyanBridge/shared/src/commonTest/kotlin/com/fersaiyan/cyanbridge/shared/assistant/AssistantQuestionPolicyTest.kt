@@ -37,6 +37,7 @@ class AssistantQuestionPolicyTest {
         assertEquals(AgentProviderType.LOCAL_AGENT, AssistantQuestionRouting.imageQuestionProvider(GlassesAssistantRoute.LOCAL, false, unasked, unasked))
         assertEquals(AgentProviderType.TASKER, AssistantQuestionRouting.imageQuestionProvider(GlassesAssistantRoute.TASKER_EXTERNAL_UI, false, unasked, tasker))
         assertEquals(null, AssistantQuestionRouting.imageQuestionProvider(GlassesAssistantRoute.PHONE_ASSISTANT, false, unasked, unasked))
+        assertEquals(null, AssistantQuestionRouting.imageQuestionProvider(GlassesAssistantRoute.PHONE_ASSISTANT, true, unasked, unasked))
         assertEquals(null, AssistantQuestionRouting.liveCandidateProvider(GlassesAssistantRoute.PHONE_ASSISTANT, unasked))
     }
 

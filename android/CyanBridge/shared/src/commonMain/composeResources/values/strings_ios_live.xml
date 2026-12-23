@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="i18n_ios_live_video_title">Live video</string>
+    <string name="i18n_ios_live_video_description">See what the glasses' camera sees. The iPhone joins the glasses' Wi-Fi while the video runs.</string>
+    <string name="i18n_ios_live_video_step_glasses">Starting the camera</string>
+    <string name="i18n_ios_live_video_step_wifi">Joining the glasses' Wi-Fi</string>
+    <string name="i18n_ios_live_video_step_stream">Opening the video</string>
+    <string name="i18n_ios_live_video_playing">Playing</string>
+    <string name="i18n_ios_live_video_reconnecting">Reconnecting</string>
+    <string name="i18n_ios_live_video_stopping">Stopping</string>
+    <string name="i18n_ios_live_video_paused">Paused while the app is in the background</string>
+    <string name="i18n_ios_live_video_failed">Not available</string>
+    <string name="i18n_ios_live_video_error_busy">The glasses are busy with something else. Try again when it has finished.</string>
+    <string name="i18n_ios_live_video_error_start">The glasses did not start their camera in time. Check their battery and try again.</string>
+    <string name="i18n_ios_live_video_error_interrupted">The video stopped because the glasses disconnected or were needed for something else.</string>
+    <string name="i18n_ios_live_video_error_no_video">No video came from the glasses. Stay close to them and try again.</string>
+    <string name="i18n_ios_live_video_local_network">Allow CyanBridge to use the local network in iPhone Settings, Privacy &amp; Security, Local Network.</string>
+    <string name="i18n_ios_live_video_no_mobile_data">This iPhone has no mobile data now, so online features do not work until the video stops.</string>
+    <string name="i18n_ios_live_video_used_by_live">Gemini Live is using this video.</string>
+    <string name="i18n_ios_live_video_picture">Live video from the glasses</string>
+    <string name="i18n_ios_live_video_live_starting">Starting live video</string>
+    <string name="i18n_ios_live_video_live_ready">Live video is on. Gemini sees the newest picture when you speak.</string>
+    <string name="i18n_ios_live_video_live_no_mobile_data">Without mobile data, Gemini Live cannot use live video. It takes photos instead.</string>
+    <string name="i18n_ios_live_video_live_no_internet">The iPhone has no internet while it is on the glasses' Wi-Fi. Gemini Live takes photos instead.</string>
+    <string name="i18n_ios_live_video_live_photos">Live video is not available. Gemini Live takes photos instead.</string>
+</resources>

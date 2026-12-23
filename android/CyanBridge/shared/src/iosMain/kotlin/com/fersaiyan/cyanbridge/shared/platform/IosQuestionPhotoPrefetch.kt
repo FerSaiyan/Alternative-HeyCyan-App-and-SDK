@@ -15,8 +15,18 @@ import kotlinx.coroutines.async
  * it unused. Main thread only.
  */
 internal object IosQuestionPhotoPrefetch {
-    /** Takes one question photo (set by the glasses that can, IosHeyCyanGlasses); null: these glasses take none. */
+    /** HeyCyan's question photo (IosHeyCyanGlasses); used while its vendor SDK drives the glasses. */
     var capture: (suspend () -> ByteArray?)? = null
+
+    /** The selected glasses' hooks ([IosSpokenQuestions]): every other family's photo comes from them. */
+    var selectedHooks: (() -> com.fersaiyan.cyanbridge.shared.assistant.AssistantGlassesHooks)? = null
+
+    /** What takes the photo now; null: these glasses take none, or not while the user is [listening]. */
+    private fun source(listening: Boolean): (suspend () -> ByteArray?)? {
+        if (IosGlassesVoiceStream.vendorAttached) return capture
+        val hooks = selectedHooks?.invoke() as? IosQuestionPhotoHooks ?: return null
+        return if (listening && !hooks.photoWhileListening) null else suspend { hooks.newQuestionPhoto() }
+    }
 
     private val scope = MainScope()
     private var pending: Deferred<ByteArray?>? = null
@@ -92,7 +102,7 @@ internal object IosQuestionPhotoPrefetch {
         wakeShot = null
         if (!photoNow) return
         wakeShot = kotlinx.coroutines.CompletableDeferred()
-        val take = capture ?: return
+        val take = source(listening = false) ?: return
         startedThisTurn = true
         earlyLevel = level
         IosQuestionLatency.step("photo requested at the wake (photo with every question)")
@@ -132,11 +142,14 @@ internal object IosQuestionPhotoPrefetch {
         earlyLevel = null
     }
 
-    /** A live partial transcript. Starts the photo once per question, when [text] reads as being about the view. */
-    fun onPartial(text: String) {
+    /**
+     * A live partial transcript, or the whole question once the microphone is closed ([listening] false). Starts the
+     * photo once per question, when [text] reads as being about the view.
+     */
+    fun onPartial(text: String, listening: Boolean = true) {
         hintQuestion(text)
         if (startedThisTurn || !SMART_SPOKEN_QUESTIONS) return
-        val take = capture ?: return
+        val take = source(listening) ?: return
         val reason = when {
             ExplicitPhotoCommand.parse(text) is ExplicitPhotoCommand.Photo -> "photo keyword"
             else -> TranscriptVisionIntent.classify(text).takeIf { it.needsCamera }?.let { it.rule ?: "about the view" }

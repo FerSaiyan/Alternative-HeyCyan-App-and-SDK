@@ -5,6 +5,7 @@ import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtNpuModelFactory
 import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtNpuSupport
 import com.fersaiyan.cyanbridge.localmodels.engine.NpuArtifacts
 import com.fersaiyan.cyanbridge.localmodels.engine.NpuDType
+import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.WalkingAidYolox
 
 /**
  * The default Walking Aid detector since 2026-12-04 (owner decision): YOLOX-S (Megvii, Apache-2.0) trained by us on a
@@ -33,35 +34,14 @@ import com.fersaiyan.cyanbridge.localmodels.engine.NpuDType
  */
 internal object WalkingAidYoloxModels {
     const val REVISION = "d3abefb778eccb3deafc83848b9d4c8e4cd30bdc"
-    const val INPUT_SIZE = 416
-    const val CANDIDATES = 3549
-    const val NMS_IOU = 0.65f
+    const val INPUT_SIZE = WalkingAidYolox.INPUT_SIZE
+    const val CANDIDATES = WalkingAidYolox.CANDIDATES
+    const val NMS_IOU = WalkingAidYolox.NMS_IOU
+    const val PAD_VALUE = WalkingAidYolox.PAD_VALUE
+    val CLASSES: List<String> get() = WalkingAidYolox.CLASSES
+    val LABELS: List<String> get() = WalkingAidYolox.LABELS
 
-    /** Letterbox fill (YOLOX pads with 114 on the 0..255 scale). */
-    const val PAD_VALUE = 114
-
-    /** Model class order (taxonomy v1, research scripts/detector/taxonomy.py). */
-    val CLASSES = listOf(
-        "person", "bicycle", "car", "motorcycle", "bus", "truck", "dog", "traffic_light", "stop_sign", "traffic_sign",
-        "fire_hydrant", "bench", "chair", "stairs", "door", "pole", "bollard", "tree", "trash_can", "traffic_cone",
-        "road_barrier", "guard_rail", "manhole", "crosswalk", "tactile_paving", "plant_pot", "electrical_box",
-        "bicycle_rack", "street_light", "bus_stop", "table", "couch", "bed", "toilet", "sink", "refrigerator", "tv",
-        "elevator", "escalator", "handrail",
-    )
-
-    /**
-     * The label the rest of Walking Aid uses for each class: the COCO names where YOLO11n has the same class ("car",
-     * "truck", "bus", "person", "traffic light", "potted plant", ...), so the reader, tracker, warnings and plurals keep
-     * working; spaces instead of underscores for the new classes.
-     */
-    val LABELS: List<String> = CLASSES.map { name ->
-        when (name) {
-            "plant_pot" -> "potted plant"
-            else -> name.replace('_', ' ')
-        }
-    }
-
-    fun label(classIndex: Int): String = LABELS.getOrElse(classIndex) { "object" }
+    fun label(classIndex: Int): String = WalkingAidYolox.label(classIndex)
 
     class FileSpec(val path: String, val sha256: String, val bytes: Long) {
         val localName: String get() = path.substringAfterLast('/').removeSuffix("_apply_plugin.tflite").removeSuffix(".tflite") + ".tflite"

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: TuneBuds, Mentra and Meta glasses. -->
+    <string name="ios_other_wifi_low_battery">Der Akku der Brille ist zu schwach, um ihr WLAN einzuschalten. Lade die Brille auf und versuche es noch einmal.</string>
+    <string name="ios_other_no_hotspot">Diese Brille kann kein eigenes WLAN einschalten, das das iPhone hierfür braucht.</string>
+    <string name="ios_other_no_live_video">Diese Brille hat kein Live-Video.</string>
+    <string name="ios_other_camera_busy">Die Kamera der Brille ist beschäftigt. Warte ein paar Sekunden und versuche es noch einmal.</string>
+    <string name="ios_other_wifi_gone">Die Brille hat ihr WLAN ausgeschaltet.</string>
+    <string name="ios_other_no_answer">Die Brille ist verbunden, hat aber nicht geantwortet. Schalte sie aus und wieder ein und verbinde sie dann neu.</string>
+    <string name="ios_other_storage_full">Der Speicher der Brille ist voll.</string>
+    <string name="ios_other_photo_on_glasses">Foto aufgenommen. Es ist auf der Brille gespeichert.</string>
+    <string name="ios_other_volume">Lautstärke der Brille: %1$s von 15</string>
+    <string name="ios_other_sync_unsupported">Auf der Brille geblieben, weil die iPhone-Galerie das Format nicht speichern kann: %1$s</string>
+    <string name="ios_other_photo_to_gallery">Foto für die Galerie aufnehmen</string>
+    <string name="ios_other_photo_saved">Foto in der Galerie gespeichert.</string>
+    <string name="ios_other_photo_not_saved">Das Foto konnte nicht gespeichert werden.</string>
+    <string name="ios_other_display_description">Die Antworten des Assistenten erscheinen auf der Brille.</string>
+    <string name="ios_other_display_show_test">Testtext anzeigen</string>
+    <string name="ios_other_display_clear">Anzeige leeren</string>
+    <string name="ios_other_display_test_text">CyanBridge ist mit %1$s verbunden. Die Antworten des Assistenten erscheinen hier.</string>
+</resources>

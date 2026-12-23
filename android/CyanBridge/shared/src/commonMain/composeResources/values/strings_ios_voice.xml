@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Voice assistant on iPhone: Siri and Shortcuts actions, paused plugin listening. -->
+    <string name="ios_voice_intent_setup">Finish setting up CyanBridge first.</string>
+    <string name="ios_voice_intent_not_open">CyanBridge did not open in time. Open it and try again.</string>
+    <string name="ios_voice_intent_no_camera">Connect glasses with a camera first.</string>
+    <string name="ios_voice_intent_live_unavailable">Gemini Live can't start right now.</string>
+    <string name="ios_voice_microphone_paused">Paused: the microphone isn't available</string>
+</resources>

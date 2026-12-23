@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: daily summary, Visual Diary, Walking Aid ride, live video and data import. -->
+    <string name="ios_more_daily_summary">每日总结</string>
+    <string name="ios_more_summary_today">今天</string>
+    <string name="ios_more_summary_yesterday">昨天</string>
+    <string name="ios_more_summary_overnight">夜间自动生成</string>
+    <string name="ios_more_summary_overnight_note">在 iPhone 充电时生成昨天的总结。运行时间由 iOS 决定，也可能跳过某一晚；使用 GPU 的模型只有在 CyanBridge 打开时才能工作。按钮随时可用。</string>
+    <string name="ios_more_summary_on_iphone">在这部 iPhone 上生成，不会发送任何内容。</string>
+    <string name="ios_more_summary_in_cloud">由你的 Pro 云端模型生成：当天的事实和笔记会发送给它。</string>
+    <string name="ios_more_summary_on_server">由你自己的服务器生成：当天的事实和笔记会发送给它。</string>
+    <string name="ios_more_summary_needs_consent">你的记忆保留在这部 iPhone 上。请在“设置 ▸ Pro”中允许云端模型使用记忆，或选择这部 iPhone 上的模型。</string>
+    <string name="ios_more_summary_no_model">没有可用的模型。请在“设置 ▸ 本地”中下载。</string>
+    <string name="ios_more_summary_needs_app">该模型只有在 CyanBridge 打开时才能工作。请保持应用打开后重试。</string>
+    <string name="ios_more_summary_question_first">已停止：有提问需要使用模型。请重试。</string>
+    <string name="ios_more_summary_nothing">这一天还没有保存任何内容：没有已确认的事实、笔记或日记照片。</string>
+    <string name="ios_more_diary_name">视觉日记</string>
+    <string name="ios_more_diary_description">眼镜会不时拍一张照片，由这部 iPhone 上的模型写一句话存入你的记忆。</string>
+    <string name="ios_more_diary_no_camera">%1$s 无法向此应用发送照片。</string>
+    <string name="ios_more_diary_enabled">开启视觉日记</string>
+    <string name="ios_more_diary_interval">大约每隔多久拍一张</string>
+    <string name="ios_more_diary_minutes">%1$s 分钟</string>
+    <string name="ios_more_diary_honest">时间只是大概。iOS 会暂停你没有在使用的应用，因此照片可能延迟，或停止直到你打开 CyanBridge 或使用眼镜。提问、录音、实时视频、同步或电量不足总是优先，拍照会等待。</string>
+    <string name="ios_more_diary_private">照片在这部 iPhone 上描述后即删除，绝不会上传到云端。这些句子会在每日事实回顾中等待你确认。</string>
+    <string name="ios_more_diary_now">现在拍一张</string>
+    <string name="ios_more_diary_prompt">如何描述照片（可选）</string>
+    <string name="ios_more_diary_off">已关闭。</string>
+    <string name="ios_more_diary_waiting">已开启。大约 %1$s 分钟后拍下一张。</string>
+    <string name="ios_more_diary_taking">正在拍照…</string>
+    <string name="ios_more_diary_not_connected">已暂停：眼镜未连接。</string>
+    <string name="ios_more_diary_low_battery">已暂停：眼镜电量不足。</string>
+    <string name="ios_more_diary_busy">等待中：眼镜正忙于其他任务。</string>
+    <string name="ios_more_diary_photo_failed">眼镜没有发送照片，下次会重试。</string>
+    <string name="ios_more_diary_open_app">%1$s 张照片等待描述：请打开 CyanBridge 以运行模型。</string>
+    <string name="ios_more_diary_needs_model">视觉日记需要这部 iPhone 上能看图的模型。请在“设置 ▸ 本地”中下载。</string>
+    <string name="ios_more_diary_last">最近：%1$s</string>
+    <string name="ios_more_ride_title">你叫的车</string>
+    <string name="ios_more_ride_help">请输入、听写或粘贴车牌，知道的话再加上车型和颜色，例如：ABC1D23 白色 Onix。Walking Aid 运行时会读取视野内车辆的车牌，并在你的车到达时告诉你。它需要完整的车牌，也可能漏看车辆：请务必与司机确认。</string>
+    <string name="ios_more_ride_field">车牌、车型和颜色</string>
+    <string name="ios_more_ride_set">寻找这辆车</string>
+    <string name="ios_more_ride_paste">粘贴行程文字</string>
+    <string name="ios_more_ride_forget">忘记这辆车</string>
+    <string name="ios_more_ride_none">未设置车辆。</string>
+    <string name="ios_more_ride_no_plate">这段文字中没有找到完整车牌。未做任何更改。</string>
+    <string name="ios_more_ride_kept">仅在这部 iPhone 上保留 10 分钟，不会保存、记录或发送。</string>
+    <string name="ios_more_ride_found">您的车：车牌 %1$s。</string>
+    <string name="ios_more_ride_found_described">您的车：%1$s，车牌 %2$s。</string>
+    <string name="ios_more_ride_match">你叫的车到了，车牌 %1$s，%2$s。</string>
+    <string name="ios_more_ride_match_described">您的车到了：%1$s，车牌 %2$s，%3$s。</string>
+    <string name="ios_more_ride_reader_off">请先开启读取公交车牌示，它也会读取车牌。</string>
+    <string name="ios_more_ride_auto_title">自动填写（iOS 27 或更高版本）</string>
+    <string name="ios_more_ride_auto_help">“快捷指令”可以把打车应用的通知交给 CyanBridge。1：在“快捷指令”中打开“自动化”并新建一个。2：选择“通知”，再选择你的打车应用，例如 Uber 或 99。3：关闭“运行前确认”。4：添加 CyanBridge 操作“设置我的行程”，并把通知的正文传给它；标题和副标题可选。5：在该快捷指令信息的“隐私”中，允许锁定时运行。只有当打车应用发送带车牌的普通通知时才可能生效，并非所有应用都会这样做。没有车牌的文字不会改变任何内容。</string>
+    <string name="ios_more_mentra_video_failed">Mentra Live 未能启动视频，请重试。</string>
+    <string name="ios_more_status_stale">状态已过期：请打开 CyanBridge</string>
+    <string name="ios_more_import_choose_export">请选择你的 %1$s 导出 ZIP 文件，或其中的 conversations.json。</string>
+</resources>

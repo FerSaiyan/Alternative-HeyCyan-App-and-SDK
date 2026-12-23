@@ -5,6 +5,7 @@ import com.fersaiyan.cyanbridge.ui.nav.AppRoute
 import com.fersaiyan.cyanbridge.ui.nav.NavScreen
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
@@ -52,7 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.fersaiyan.cyanbridge.MainActivity
+import com.fersaiyan.cyanbridge.ai.questions.GlassesQuestions
 import com.fersaiyan.cyanbridge.R
 import com.fersaiyan.cyanbridge.tasker.TaskerIntegrationManager
 import com.fersaiyan.cyanbridge.tasker.TaskerProfileGuidance
@@ -65,6 +66,7 @@ import com.fersaiyan.cyanbridge.shared.automation.ImportTaskerProfile
 import com.fersaiyan.cyanbridge.shared.automation.IntegrationHealth
 import com.fersaiyan.cyanbridge.shared.automation.IntegrationState
 import com.fersaiyan.cyanbridge.ui.collectScreenEffects
+import com.fersaiyan.cyanbridge.ui.dialog.ExpressiveDialogs
 import java.io.File
 
 /**
@@ -107,7 +109,15 @@ class ExternalAssistantAutomationSetupDestination : NavScreen() {
         pendingProfileAsset = savedInstanceState?.getString(STATE_PENDING_PROFILE_ASSET)
         pendingProfileFileName = savedInstanceState?.getString(STATE_PENDING_PROFILE_FILE_NAME)
         collectScreenEffects(viewModel.effectFlow) { effect ->
-            if (effect is ImportTaskerProfile) importProfile(effect.assetName)
+            if (effect is ImportTaskerProfile) {
+                ExpressiveDialogs.alert(
+                    activity = activity,
+                    title = effect.title,
+                    message = effect.message,
+                    dismiss = ExpressiveDialogs.Action(effect.cancel),
+                    confirm = ExpressiveDialogs.Action(effect.confirm) { importProfile(effect.assetName) },
+                )
+            }
         }
         viewModel.refresh()
         setContent {
@@ -170,6 +180,8 @@ class ExternalAssistantAutomationSetupDestination : NavScreen() {
 
 /** The phone inspection and Tasker broadcasts behind the shared setup screen. */
 private class AndroidAssistantAutomationPlatform(private val context: Context) : AssistantAutomationPlatform {
+    private val handoff get() = GlassesQuestions.get(context).external
+
     override fun inspect(): AssistantAutomationSnapshot {
         val capability = ExternalAssistantAutomationInspector.inspect(context)
         val tasker = TaskerIntegrationManager.inspect(context)
@@ -198,25 +210,35 @@ private class AndroidAssistantAutomationPlatform(private val context: Context) :
                     it.state.error?.takeIf(String::isNotBlank)?.let { error -> append(" ($error)") }
                 }
             },
+            sharedPhotoReachesAssistant = capability.sharedPhotoReachesAssistant,
+            canOpenFromBackground = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || Settings.canDrawOverlays(context),
+            voiceOpened = TaskerImageProfileStore.voiceOpened(context, capability.target.wireName, handoff.voiceStartRoute()),
+            photoQuestionSent = TaskerImageProfileStore.photoSent(context, capability.target.wireName),
+            profileName = TaskerImageProfileCompatibility.profileName(capability.target),
+            profileCurrent = capability.profileCompatible &&
+                TaskerImageProfileStore.version(context, capability.target.wireName) == capability.target.requiredProfileVersion,
+            profileVerifiedAtMs = TaskerImageProfileStore.verifiedAt(context, capability.target.wireName),
         )
     }
 
-    override fun beginProfileCheck(targetLabel: String) {
+    override fun beginProfileCheck(targetLabel: String, olderProfiles: Boolean) {
+        val target = ImageAutomationTarget.entries.firstOrNull { it.label == targetLabel } ?: return
         val token = TaskerImageProfileStore.beginVerification(context)
-        sendTaskerEvent("profile_check", targetLabel) { putExtra(ExternalImageAutomationIntents.EXTRA_PROFILE_TOKEN, token) }
-    }
-
-    override fun sendVoiceTest(targetLabel: String) = sendTaskerEvent("voice", targetLabel)
-
-    private fun sendTaskerEvent(type: String, assistant: String, extras: Intent.() -> Unit = {}) {
-        context.sendBroadcast(Intent(MainActivity.aiEventAction(context.packageName)).apply {
+        val action = if (olderProfiles) {
+            ExternalImageAutomationIntents.legacyEventAction(context.packageName)
+        } else {
+            ExternalImageAutomationIntents.currentEventAction(context.packageName, target)
+        }
+        context.sendBroadcast(Intent(action).apply {
             setPackage(ExternalImageAutomationIntents.TASKER_PACKAGE)
-            putExtra(ImageQuestionBroadcast.EXTRA_TYPE, type)
-            putExtra(ImageQuestionBroadcast.EXTRA_ASSISTANT, assistant)
-            extras()
+            putExtra(ImageQuestionBroadcast.EXTRA_TYPE, "profile_check")
+            putExtra(ImageQuestionBroadcast.EXTRA_ASSISTANT, targetLabel)
+            putExtra(ExternalImageAutomationIntents.EXTRA_PROFILE_TOKEN, token)
             addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
         })
     }
+
+    override suspend fun testVoice() = handoff.testVoiceStart()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

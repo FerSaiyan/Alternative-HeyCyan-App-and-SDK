@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: daily summary, Visual Diary, Walking Aid ride, live video and data import. -->
+    <string name="ios_more_daily_summary">Riepilogo del giorno</string>
+    <string name="ios_more_summary_today">Oggi</string>
+    <string name="ios_more_summary_yesterday">Ieri</string>
+    <string name="ios_more_summary_overnight">Scriverlo durante la notte</string>
+    <string name="ios_more_summary_overnight_note">Il riepilogo di ieri, mentre l'iPhone si ricarica. È iOS a decidere quando e può saltare una notte; un modello che usa la GPU funziona solo con CyanBridge aperto. Il pulsante funziona sempre.</string>
+    <string name="ios_more_summary_on_iphone">Scritto su questo iPhone; non viene inviato nulla.</string>
+    <string name="ios_more_summary_in_cloud">Lo scrive il tuo modello cloud Pro: riceve i fatti e le note del giorno.</string>
+    <string name="ios_more_summary_on_server">Lo scrive il tuo server: riceve i fatti e le note del giorno.</string>
+    <string name="ios_more_summary_needs_consent">La tua memoria resta su questo iPhone. In Impostazioni ▸ Pro consenti di usarla con i modelli cloud, oppure scegli un modello su questo iPhone.</string>
+    <string name="ios_more_summary_no_model">Nessun modello è pronto. Scaricane uno in Impostazioni ▸ Locale.</string>
+    <string name="ios_more_summary_needs_app">Questo modello funziona solo con CyanBridge aperto. Lascialo aperto e riprova.</string>
+    <string name="ios_more_summary_question_first">Interrotto: una domanda aveva bisogno del modello. Riprova.</string>
+    <string name="ios_more_summary_nothing">Per questo giorno non è ancora stato salvato nulla: né fatti confermati, né note, né foto del diario.</string>
+    <string name="ios_more_diary_name">Diario visivo</string>
+    <string name="ios_more_diary_description">Gli occhiali scattano una foto di tanto in tanto e un modello su questo iPhone ne scrive una frase per la tua memoria.</string>
+    <string name="ios_more_diary_no_camera">%1$s non può inviare foto a questa app.</string>
+    <string name="ios_more_diary_enabled">Diario visivo attivo</string>
+    <string name="ios_more_diary_interval">Una foto circa ogni</string>
+    <string name="ios_more_diary_minutes">%1$s min</string>
+    <string name="ios_more_diary_honest">Il tempo è approssimativo. iOS mette in pausa le app che non usi, quindi le foto possono arrivare in ritardo o fermarsi finché non apri CyanBridge o usi gli occhiali. Una domanda, una registrazione, il video dal vivo, una sincronizzazione o la batteria scarica vengono sempre prima; la foto aspetta.</string>
+    <string name="ios_more_diary_private">Le foto vengono descritte su questo iPhone e poi eliminate. Non vanno mai nel cloud. Le frasi attendono la tua conferma nella revisione dei fatti del giorno.</string>
+    <string name="ios_more_diary_now">Scatta una foto ora</string>
+    <string name="ios_more_diary_prompt">Come descrivere la foto (facoltativo)</string>
+    <string name="ios_more_diary_off">Disattivo.</string>
+    <string name="ios_more_diary_waiting">Attivo. Prossima foto tra circa %1$s min.</string>
+    <string name="ios_more_diary_taking">Scatto della foto…</string>
+    <string name="ios_more_diary_not_connected">In pausa: gli occhiali non sono connessi.</string>
+    <string name="ios_more_diary_low_battery">In pausa: la batteria degli occhiali è scarica.</string>
+    <string name="ios_more_diary_busy">In attesa: gli occhiali sono occupati.</string>
+    <string name="ios_more_diary_photo_failed">Gli occhiali non hanno inviato la foto. Riproverà la prossima volta.</string>
+    <string name="ios_more_diary_open_app">%1$s foto attendono una descrizione: apri CyanBridge per far funzionare il modello.</string>
+    <string name="ios_more_diary_needs_model">Il diario visivo richiede un modello su questo iPhone che veda le foto. Scaricane uno in Impostazioni ▸ Locale.</string>
+    <string name="ios_more_diary_last">Ultima: %1$s</string>
+    <string name="ios_more_ride_title">L'auto della tua corsa</string>
+    <string name="ios_more_ride_help">Scrivi, detta o incolla la targa, e l'auto e il colore se li conosci, per esempio: ABC1D23 Onix bianca. Mentre Walking Aid è attivo, legge le targhe delle auto in vista e ti avvisa quando arriva la tua. Serve la targa intera e può non vedere un'auto: chiedi sempre conferma all'autista.</string>
+    <string name="ios_more_ride_field">Targa, auto e colore</string>
+    <string name="ios_more_ride_set">Cerca quest'auto</string>
+    <string name="ios_more_ride_paste">Incolla il testo della corsa</string>
+    <string name="ios_more_ride_forget">Dimentica l'auto</string>
+    <string name="ios_more_ride_none">Nessuna auto impostata.</string>
+    <string name="ios_more_ride_no_plate">In quel testo non ho trovato una targa intera. Non è cambiato nulla.</string>
+    <string name="ios_more_ride_kept">Resta 10 minuti solo su questo iPhone. Non viene salvata, registrata né inviata.</string>
+    <string name="ios_more_ride_found">La tua corsa: targa %1$s.</string>
+    <string name="ios_more_ride_found_described">La tua corsa: %1$s, targa %2$s.</string>
+    <string name="ios_more_ride_match">La tua corsa è arrivata, targa %1$s, %2$s.</string>
+    <string name="ios_more_ride_match_described">La tua corsa è arrivata: %1$s, targa %2$s, %3$s.</string>
+    <string name="ios_more_ride_reader_off">Attiva prima la lettura dei cartelli dei bus; legge anche le targhe.</string>
+    <string name="ios_more_ride_auto_title">Compilarlo in automatico (iOS 27 o successivo)</string>
+    <string name="ios_more_ride_auto_help">L'app Comandi Rapidi può passare a CyanBridge la notifica della tua app per le corse. 1: In Comandi Rapidi apri Automazione e aggiungine una. 2: Scegli Notifica e poi la tua app, per esempio Uber o 99. 3: Disattiva la conferma prima dell'esecuzione. 4: Aggiungi l'azione di CyanBridge Imposta la mia corsa e passale il messaggio della notifica; titolo e sottotitolo sono facoltativi. 5: Nelle informazioni del comando, in Privacy, consenti l'esecuzione a schermo bloccato. Può funzionare solo se l'app invia una normale notifica con la targa, e non tutte lo fanno. Un testo senza targa non cambia nulla.</string>
+    <string name="ios_more_mentra_video_failed">Mentra Live non ha avviato il video. Riprova.</string>
+    <string name="ios_more_status_stale">Non aggiornato: apri CyanBridge</string>
+    <string name="ios_more_import_choose_export">Scegli il file ZIP dell'esportazione di %1$s o il conversations.json al suo interno.</string>
+</resources>

@@ -41,11 +41,12 @@ class IosWp4bParityTest {
     }
 
     @Test
-    fun setupHasAndroidsOptionalFeaturesStep() {
+    fun setupHasAndroidsOptionalFeaturesStepUnlessPluginsAreComingSoon() {
         val steps = onboardingSteps(iosOnboardingFeatures())
-        assertTrue(OnboardingStep.OPTIONAL_FEATURES in steps)
+        assertEquals(!IOS_PLUGINS_COMING_SOON, OnboardingStep.OPTIONAL_FEATURES in steps)
         assertEquals(OnboardingStep.GLASSES_CONNECTION, steps.first())
         assertEquals(OnboardingStep.FINISH, steps.last())
-        assertTrue(steps.indexOf(OnboardingStep.VOICE_QUESTIONS) < steps.indexOf(OnboardingStep.OPTIONAL_FEATURES))
+        val withPlugins = onboardingSteps(iosOnboardingFeatures().copy(pluginsTab = true))
+        assertTrue(withPlugins.indexOf(OnboardingStep.VOICE_QUESTIONS) < withPlugins.indexOf(OnboardingStep.OPTIONAL_FEATURES))
     }
 }

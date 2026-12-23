@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
 import com.fersaiyan.cyanbridge.shared.generated.resources.Res
+import com.fersaiyan.cyanbridge.shared.generated.resources.ios_more_status_stale
 import com.fersaiyan.cyanbridge.shared.generated.resources.ios_status_checking
 import com.fersaiyan.cyanbridge.shared.generated.resources.ios_status_downloading
 import com.fersaiyan.cyanbridge.shared.generated.resources.ios_status_glasses_connected
@@ -47,6 +48,8 @@ internal object IosStatusPresence {
     private const val GLASSES_MIN_GAP_MS = 60_000L
     /** Download progress reaches the Live Activity at most this often (state changes go at once). */
     private const val ACTIVITY_MIN_GAP_MS = 2_000L
+    /** Well inside the stale time of StatusActivityController.swift (one hour). */
+    private const val ACTIVITY_CONFIRM_MS = 10 * 60_000L
     private const val PERMISSION_DELAY_MS = 1_500L
     /** The automatic reconnect right after launch does not ask for notification permission (a pairing later does). */
     private const val LAUNCH_QUIET_MS = 20_000L
@@ -197,6 +200,13 @@ internal object IosStatusPresence {
     private fun installObservers() {
         if (observersInstalled) return
         observersInstalled = true
+        scope.launch {
+            // Tells iOS that the status still holds; without it the lock screen says that it is old.
+            while (true) {
+                delay(ACTIVITY_CONFIRM_MS)
+                if (glassesConnected || downloadName != null) pushActivity()
+            }
+        }
         NSNotificationCenter.defaultCenter.addObserverForName(
             UIApplicationDidBecomeActiveNotification,
             `object` = null,
@@ -235,6 +245,7 @@ internal object IosStatusPresence {
                 downloading = name != null,
                 downloadText = downloadText,
                 downloadPercent = if (name == null || verifying) -1 else downloadPercent ?: -1,
+                staleTitle = getString(Res.string.ios_more_status_stale),
             )
         }
     }

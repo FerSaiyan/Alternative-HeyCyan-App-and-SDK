@@ -15,12 +15,14 @@ import com.fersaiyan.cyanbridge.shared.assistant.VoiceShortcutBook
 import com.fersaiyan.cyanbridge.shared.assistant.spokenText
 import com.fersaiyan.cyanbridge.shared.platform.SharedSettingsHooks
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesAudioPairing
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardAction
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardUiState
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesMediaCounts
 import com.fersaiyan.cyanbridge.shared.navigation.AppDestination
 import com.fersaiyan.cyanbridge.shared.platform.platformCurrentTimeMillis
 import com.fersaiyan.cyanbridge.shared.ui.SystemBackHandler
+import com.fersaiyan.cyanbridge.shared.ui.glasses.audioPairingText
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -115,8 +117,25 @@ private fun AccessibleHomeScreen(
             val text = stringResource(Res.string.a11y_audio_missing)
             InfoCard(text, modifier = Modifier.announceChanges(text), testTag = "a11y_audio_missing")
         }
+        // Android pairs the audio itself and reports here when it could not; iOS uses the check above.
+        state.audioPairing?.takeIf { it != GlassesAudioPairing.PAIR_IN_SETTINGS }?.let { pairing ->
+            val text = audioPairingText(pairing)
+            InfoCard(text, modifier = Modifier.announceChanges(text), testTag = "a11y_audio_pairing")
+            if (pairing == GlassesAudioPairing.PAIR_IN_APP) {
+                BigButton(
+                    stringResource(Res.string.audio_pairing_button),
+                    onClick = { onAction(GlassesDashboardAction.PairGlassesAudio) },
+                    testTag = "a11y_audio_pair_button",
+                )
+            }
+        }
         // Why the last question got no answer, in a few words (the host also says it aloud).
-        notice?.let { InfoCard(stringResource(it.message), testTag = "a11y_notice") }
+        if (notice != null) {
+            InfoCard(stringResource(notice.message), testTag = "a11y_notice")
+        } else {
+            // The host announces it: this card is new when it appears, so announceChanges would stay silent.
+            state.hostNotice?.let { InfoCard(it, testTag = "a11y_host_notice") }
+        }
 
         when (link) {
             GlassesLink.CONNECTED -> {

@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.plugins.meetingsparknotes
 
 import androidx.compose.material3.ButtonDefaults
+import com.fersaiyan.cyanbridge.plugins.NativePluginPermissions
 import com.fersaiyan.cyanbridge.ui.nav.NavScreen
 import android.os.Bundle
 import androidx.compose.foundation.layout.Arrangement
@@ -68,6 +69,7 @@ fun MeetingSparkNotesSettingsScreen(
     /** Pro: the cloud speech-to-text choice (null: not shown). */
     proSpeech: ProSpeechChoice? = null,
 ) {
+    val switchContext = androidx.compose.ui.platform.LocalContext.current
     val state = viewModel.state
     PluginSettingsScaffold(
         title = stringResource(R.string.compose_plugin_settings_title, stringResource(R.string.compose_plugin_name_meeting_spark_notes)),
@@ -79,7 +81,7 @@ fun MeetingSparkNotesSettingsScreen(
             PluginSwitchRow(
                 label = stringResource(R.string.compose_meeting_enabled),
                 checked = state.enabled,
-                onCheckedChange = viewModel::onEnabledChange,
+                onCheckedChange = { on -> NativePluginPermissions.onSwitch(switchContext, NativePluginIds.MEETING_SPARK_NOTES, on, viewModel::onEnabledChange) },
             )
             Spacer(modifier = Modifier.height(8.dp))
             PluginNote(stringResource(R.string.compose_meeting_saved_where))

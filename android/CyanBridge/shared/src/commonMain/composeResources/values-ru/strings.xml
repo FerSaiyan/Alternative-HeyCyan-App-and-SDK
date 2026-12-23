@@ -62,6 +62,8 @@
     <string name="meta_setup_email_step_4">4. Вернитесь сюда и нажмите «Зарегистрировать».</string>
     <string name="meta_setup_open_form">Открыть форму доступа</string>
     <string name="meta_setup_register">Зарегистрировать</string>
+    <string name="meta_setup_age_confirm">Мне есть 18 лет</string>
+    <string name="meta_setup_age_required">Чтобы подключить очки Meta, вам должно быть не меньше 18 лет.</string>
     <string name="meta_setup_register_again">Зарегистрировать снова</string>
     <string name="meta_setup_dev_mode_lost">CyanBridge больше не подключён в Meta AI. Вероятно, режим разработчика был выключен. Включите его снова в Meta AI и нажмите «Зарегистрировать снова».</string>
     <string name="meta_setup_disconnected_invite">CyanBridge больше не подключён в Meta AI. Оставьте режим разработчика выключенным и нажмите «Зарегистрировать снова».</string>

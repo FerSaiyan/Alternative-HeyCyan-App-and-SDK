@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS app shell: dashboard notices, the App Store update prompt and iPhone answers in the FAQ. -->
+    <string name="ios_shell_not_on_iphone">This is not available on iPhone yet.</string>
+    <string name="ios_shell_update_needs_android">For now, updating the glasses needs the Android app.</string>
+    <string name="ios_shell_glasses_busy">The glasses are busy. Try again in a moment.</string>
+    <string name="ios_shell_no_answer">The glasses did not answer. Turn them off and on, then try again.</string>
+    <string name="ios_shell_connect_first">Connect your glasses first.</string>
+    <string name="ios_shell_not_found">Glasses not found. Turn them on and keep them near the iPhone.</string>
+    <string name="ios_shell_waiting">The glasses are out of reach. They connect by themselves once they are on and near the iPhone.</string>
+    <string name="ios_shell_pair_again">This iPhone no longer knows these glasses. Tap Scan and pair them again.</string>
+    <string name="ios_shell_bluetooth_off">Turn on Bluetooth to connect your glasses.</string>
+    <string name="ios_shell_choose_type">Choose the type of your glasses first: tap Scan and pair them again.</string>
+    <string name="ios_shell_version_unknown">The glasses did not report their firmware version.</string>
+    <string name="ios_shell_clock_set">The clock of the glasses is set.</string>
+    <string name="ios_shell_settings_unread">The settings of the glasses could not be read.</string>
+    <string name="ios_shell_live_walking_aid">Gemini Live is off while the Walking Aid is running.</string>
+    <string name="ios_shell_update_title">Update available</string>
+    <string name="ios_shell_update_message">CyanBridge %1$s is in the App Store. You have %2$s.</string>
+    <string name="ios_shell_update_open">Open the App Store</string>
+    <string name="ios_shell_update_later">Later</string>
+    <string name="ios_shell_faq_local_models">In Settings, tap Configure local models, choose a model and download it to this iPhone.</string>
+    <string name="ios_shell_faq_subscription">No. Local models work without a subscription. Pro is optional.</string>
+</resources>

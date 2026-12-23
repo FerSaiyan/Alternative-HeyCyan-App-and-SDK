@@ -2,6 +2,7 @@ package com.fersaiyan.cyanbridge.devices.tunebuds
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsProtocol
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -33,28 +34,11 @@ class TuneBudsMediaSyncTest {
         return TuneBudsMediaSync(TuneBudsManager.getInstance(context), TuneBudsLocalHotspot(context), temporary.root)
     }
 
-    @Test fun allVendorManifestFormsPreserveAudioPhotoAndExtensionlessVideoNames() {
-        val importer = sync()
-        val names = listOf("20250102155119977.JPG", "video-123", "Audio/recording.opus")
-        val json = "[\"${names.joinToString("\",\"")}\"]"
-        for (body in listOf(names.joinToString("\r\n"), json, "{\"files\":$json}",
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n$json")) {
-            val items = importer.parseManifest(body)
-            assertEquals(names, items.map { it.remoteName })
-            assertEquals(listOf(TuneBudsMediaType.PHOTO, TuneBudsMediaType.VIDEO, TuneBudsMediaType.AUDIO), items.map { it.type })
-            assertEquals("video-123.mp4", items[1].fileName)
-        }
-    }
-
-    @Test fun portFallbackPreservesExplicit80AndVendorPathPrefixOnRepeatedNormalization() {
-        val importer = sync()
-        for ((source, expected) in listOf(
-            "http://192.168.49.82/vendor/media" to "http://192.168.49.82:8080/vendor/media/",
-            "http://10.230.84.141:80/files/" to "http://10.230.84.141:80/files/",
-            "http://192.168.49.82:8090/custom/" to "http://192.168.49.82:8090/custom/")) {
-            assertEquals(expected, importer.normalizeBaseUrl(source))
-            assertEquals(expected, importer.normalizeBaseUrl(importer.normalizeBaseUrl(source)))
-        }
+    @Test fun peersMustMatchVendorMacOrGeneratedSsid() {
+        assertTrue(matchesTuneBudsP2pPeer("FA:00:11:15:A1:7B", "AiGlassDb_42", "fa:00:11:15:a1:7b", "different-name"))
+        assertTrue(matchesTuneBudsP2pPeer("FA:00:11:15:A1:7B", "AiGlassDb_42", "11:22:33:44:55:66", "AiGlassDb_42"))
+        assertFalse(matchesTuneBudsP2pPeer("FA:00:11:15:A1:7B", "AiGlassDb_42", "11:22:33:44:55:66", "other glasses"))
+        assertNull(TuneBudsProtocol.parseP2pAddress(byteArrayOf(1, 2, 3)))
     }
 
     @Test fun manifestAndEachMediaTypeUseVendorHeadersAndExactEncodedRemotePath() = runBlocking {

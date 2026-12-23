@@ -35,6 +35,7 @@ import androidx.lifecycle.lifecycleScope
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.devices.DeviceClassifier
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
+import com.fersaiyan.cyanbridge.glasses.HeyCyanServiceCheck
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueManager
 import com.fersaiyan.cyanbridge.devices.mentra.MentraLiveManager
 import com.fersaiyan.cyanbridge.devices.meizumyvu.MeizuMyvuManager
@@ -146,8 +147,28 @@ class DeviceBindDestination : NavScreen() {
         super.onResume()
         if (!initialScanStarted) {
             initialScanStarted = true
-            startScan()
+            val connectAs = intent.getStringExtra(HeyCyanServiceCheck.EXTRA_CONNECT_AS)?.let { name -> DeviceClass.entries.firstOrNull { it.name == name } }
+            if (connectAs == null || !connectSavedGlassesAs(connectAs)) startScan()
         }
+    }
+
+    /**
+     * [HeyCyanServiceCheck.EXTRA_CONNECT_AS]: the saved glasses turned out to be another family, so they are connected as that
+     * one without a scan. False when that is not possible; the normal scan follows, with [family] preselected.
+     */
+    private fun connectSavedGlassesAs(family: DeviceClass): Boolean {
+        val saved = DeviceProfileStore.loadLastSelected(this) ?: return false
+        DeviceProfileStore.setUserOverrideForMac(this, saved.macAddress, family)
+        // These connect to a Classic address that only the scan finds; the saved one is the BLE address.
+        if (family == DeviceClass.TUNEBUDS || family == DeviceClass.MEMOMIND || !hasBluetooth(this)) return false
+        val device = ScannedDevice(saved.macAddress, saved.advertisedName, rssi = 0)
+        deviceList += device
+        lifecycleScope.launch {
+            // The old family's link was just dropped: let the stack finish before the next connection.
+            delay(SWITCH_SETTLE_MS)
+            if (!isFinishing && !isDestroyed) connectNow(DeviceBindConnection(device.toShared(), family))
+        }
+        return true
     }
 
     /** The "Pair Meta glasses" button: other glasses already set up get a warning before they are replaced. */
@@ -739,7 +760,7 @@ class DeviceBindDestination : NavScreen() {
             if (existing.advertisedName.isNullOrBlank() && sanitizedName != null) {
                 existing.advertisedName = sanitizedName
             }
-            scanRecord?.serviceUuids?.takeIf { it.isNotEmpty() }?.let { existing.serviceUuids = it }
+            DeviceClassifier.advertisedServices(scanRecord).takeIf { it.isNotEmpty() }?.let { existing.serviceUuids = it }
             if (manufacturerCompanyIds.isNotEmpty()) existing.manufacturerCompanyIds = existing.manufacturerCompanyIds + manufacturerCompanyIds
             if (manufacturerData.isNotEmpty()) existing.manufacturerData = existing.manufacturerData + manufacturerData
             existing.setDetectedClass(
@@ -760,7 +781,7 @@ class DeviceBindDestination : NavScreen() {
         }
         val detectedClass = DeviceClassifier.guessDeviceClass(
             sanitizedName,
-            scanRecord?.serviceUuids.orEmpty(),
+            DeviceClassifier.advertisedServices(scanRecord),
             manufacturerCompanyIds,
             connectionAddress ?: mac,
             manufacturerData,
@@ -772,7 +793,7 @@ class DeviceBindDestination : NavScreen() {
             macAddress = mac,
             advertisedName = sanitizedName ?: (if (isAr99) DeviceClass.XINGYI_AR99 else detectedClass).displayName(),
             rssi = rssi,
-            serviceUuids = scanRecord?.serviceUuids.orEmpty(),
+            serviceUuids = DeviceClassifier.advertisedServices(scanRecord),
         )
         connectionAddress?.let { newDevice.connectionAddress = it }
         newDevice.manufacturerCompanyIds = manufacturerCompanyIds
@@ -916,6 +937,7 @@ class DeviceBindDestination : NavScreen() {
         const val TAG = "DeviceBindActivity"
         const val META_DAT_PROFILE_ID = "META_DAT"
         const val DEVICE_LIST_PUBLISH_INTERVAL_MS = 1_000L
+        const val SWITCH_SETTLE_MS = 1_500L
         const val HEY_CYAN_MAX_VIDEO_SECONDS = 720
         const val HEY_CYAN_MAX_AUDIO_SECONDS = 7_200
         const val EYEVUE_MAX_RECORDING_SECONDS = 600

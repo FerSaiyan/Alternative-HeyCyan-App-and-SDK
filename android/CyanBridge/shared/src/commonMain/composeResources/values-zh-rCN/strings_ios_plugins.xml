@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plugins on iPhone. The walk_ texts that Android has too come from its walking_aid_ resources; keep them in sync. -->
+<resources>
+    <string name="walk_explore_multiple">%3$s有%2$s，数量为%1$d。</string>
+    <string name="walk_position_around">在你周围</string>
+    <string name="walk_warning_ground">小心：前方有台阶或路缘。</string>
+    <string name="walk_bus_read">公交车路牌：%1$s，%2$s。</string>
+    <string name="walk_mode_title">模式</string>
+    <string name="walk_mode_walking">步行</string>
+    <string name="walk_mode_explore">探索</string>
+    <string name="walk_fast_narration">快速播报</string>
+    <string name="walk_fast_narration_description">更短的停顿，一句话说两件事。</string>
+    <string name="walk_said_camera_lost">我现在无法通过眼镜看到画面，因此无法提醒您。</string>
+    <string name="walk_said_camera_back">我又能看到了。</string>
+    <string name="walk_said_photos_instead">视频无法使用。我改用照片，提醒会晚一些。</string>
+    <string name="walk_said_not_connected">Walking Aid 已关闭：您的眼镜未连接。</string>
+    <string name="walk_said_downloading">Walking Aid 还没准备好，正在下载。请几分钟后再试。</string>
+    <string name="walk_said_not_ready">Walking Aid 尚未准备好。请打开 CyanBridge 完成设置。</string>
+    <string name="walk_said_failed">Walking Aid 因故障停止。请重新启动。</string>
+    <string name="walk_said_no_camera">Walking Aid 无法启动：这副眼镜没有摄像头。</string>
+    <string name="walk_said_meeting">录制会议时无法启动 Walking Aid。</string>
+    <string name="ios_plugin_coming_soon">即将在 iPhone 上推出。</string>
+    <string name="ios_meeting_paused">已暂停：其他应用或通话正在使用麦克风</string>
+    <string name="ios_meeting_paused_title">会议录音已暂停</string>
+    <string name="ios_meeting_paused_body">打开 CyanBridge 继续录音。</string>
+    <string name="walk_starting">正在启动摄像头。能看到时我会告诉你。</string>
+    <string name="walk_started">现在能看到了。Walking Aid 正在工作。</string>
+    <string name="walk_paused_locked">Walking Aid 已暂停，因为 CyanBridge 不在屏幕上。我现在无法提醒你。请解锁 iPhone 并打开 CyanBridge 继续。</string>
+    <string name="walk_open_app">请解锁 iPhone 并打开 CyanBridge 以启动 Walking Aid。</string>
+    <string name="walk_downloaded">Walking Aid 已就绪，现在可以启动。</string>
+    <string name="walk_download_failed">无法下载 Walking Aid。请检查网络连接后重试。</string>
+    <string name="walk_model_title">物体检测器</string>
+    <string name="walk_model_ready">已在此 iPhone 上就绪。</string>
+    <string name="walk_model_missing">尚未下载。Walking Aid 需要它才能启动。</string>
+    <string name="walk_model_download">下载</string>
+    <string name="walk_model_downloading">正在下载…</string>
+    <string name="walk_mode_walking_help">提醒你注意障碍物和迎面而来的物体，并描述周围环境。</string>
+    <string name="walk_mode_explore_help">只描述周围环境，不会发出提醒。</string>
+    <string name="walk_camera_title">摄像头</string>
+    <string name="walk_camera_video">实时视频</string>
+    <string name="walk_camera_photos">照片</string>
+    <string name="walk_camera_video_help">实时视频能更早提醒你。iPhone 会加入眼镜的 Wi-Fi，iOS 可能会请你确认。</string>
+    <string name="walk_camera_photos_help">每隔几秒拍一张照片。提醒会较晚，快速移动的物体可能会漏掉。</string>
+    <string name="walk_iphone_limits">只有当 CyanBridge 在屏幕上且 iPhone 已解锁时，Walking Aid 才会工作。看不到时它会告诉你。它不会通过深度检查台阶和路沿。它绝不能代替盲杖或导盲犬。</string>
+    <string name="walk_sign_reader">朗读公交车标牌</string>
+    <plurals name="walk_object_person"><item quantity="other">人</item></plurals>
+    <plurals name="walk_object_bicycle"><item quantity="other">自行车</item></plurals>
+    <plurals name="walk_object_car"><item quantity="other">汽车</item></plurals>
+    <plurals name="walk_object_motorcycle"><item quantity="other">摩托车</item></plurals>
+    <plurals name="walk_object_bus"><item quantity="other">公交车</item></plurals>
+    <plurals name="walk_object_truck"><item quantity="other">卡车</item></plurals>
+    <plurals name="walk_object_dog"><item quantity="other">狗</item></plurals>
+    <plurals name="walk_object_traffic_light"><item quantity="other">红绿灯</item></plurals>
+    <plurals name="walk_object_stop_sign"><item quantity="other">停车让行标志</item></plurals>
+    <plurals name="walk_object_traffic_sign"><item quantity="other">交通标志</item></plurals>
+    <plurals name="walk_object_fire_hydrant"><item quantity="other">消防栓</item></plurals>
+    <plurals name="walk_object_bench"><item quantity="other">长椅</item></plurals>
+    <plurals name="walk_object_chair"><item quantity="other">椅子</item></plurals>
+    <plurals name="walk_object_stairs"><item quantity="other">楼梯</item></plurals>
+    <plurals name="walk_object_door"><item quantity="other">门</item></plurals>
+    <plurals name="walk_object_pole"><item quantity="other">杆子</item></plurals>
+    <plurals name="walk_object_bollard"><item quantity="other">路桩</item></plurals>
+    <plurals name="walk_object_tree"><item quantity="other">树</item></plurals>
+    <plurals name="walk_object_trash_can"><item quantity="other">垃圾桶</item></plurals>
+    <plurals name="walk_object_traffic_cone"><item quantity="other">路锥</item></plurals>
+    <plurals name="walk_object_road_barrier"><item quantity="other">路障</item></plurals>
+    <plurals name="walk_object_guard_rail"><item quantity="other">护栏</item></plurals>
+    <plurals name="walk_object_manhole"><item quantity="other">井盖</item></plurals>
+    <plurals name="walk_object_crosswalk"><item quantity="other">人行横道</item></plurals>
+    <plurals name="walk_object_tactile_paving"><item quantity="other">盲道</item></plurals>
+    <plurals name="walk_object_potted_plant"><item quantity="other">盆栽植物</item></plurals>
+    <plurals name="walk_object_electrical_box"><item quantity="other">电箱</item></plurals>
+    <plurals name="walk_object_bicycle_rack"><item quantity="other">自行车架</item></plurals>
+    <plurals name="walk_object_street_light"><item quantity="other">路灯</item></plurals>
+    <plurals name="walk_object_bus_stop"><item quantity="other">公交站</item></plurals>
+    <plurals name="walk_object_table"><item quantity="other">桌子</item></plurals>
+    <plurals name="walk_object_couch"><item quantity="other">沙发</item></plurals>
+    <plurals name="walk_object_bed"><item quantity="other">床</item></plurals>
+    <plurals name="walk_object_toilet"><item quantity="other">马桶</item></plurals>
+    <plurals name="walk_object_sink"><item quantity="other">水槽</item></plurals>
+    <plurals name="walk_object_refrigerator"><item quantity="other">冰箱</item></plurals>
+    <plurals name="walk_object_tv"><item quantity="other">电视机</item></plurals>
+    <plurals name="walk_object_elevator"><item quantity="other">电梯</item></plurals>
+    <plurals name="walk_object_escalator"><item quantity="other">扶梯</item></plurals>
+    <plurals name="walk_object_handrail"><item quantity="other">扶手</item></plurals>
+    <plurals name="walk_object_unknown"><item quantity="other">物体</item></plurals>
+    <plurals name="walk_position_clock"><item quantity="other">您的%1$d点钟方向</item></plurals>
+</resources>

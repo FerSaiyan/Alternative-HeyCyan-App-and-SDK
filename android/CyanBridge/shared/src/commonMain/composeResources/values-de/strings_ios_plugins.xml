@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plugins on iPhone. The walk_ texts that Android has too come from its walking_aid_ resources; keep them in sync. -->
+<resources>
+    <string name="walk_explore_multiple">%1$d %2$s %3$s.</string>
+    <string name="walk_position_around">um dich herum</string>
+    <string name="walk_warning_ground">Vorsicht: Stufe oder Bordstein voraus.</string>
+    <string name="walk_bus_read">Busanzeige: %1$s, %2$s.</string>
+    <string name="walk_mode_title">Modus</string>
+    <string name="walk_mode_walking">Gehen</string>
+    <string name="walk_mode_explore">Erkunden</string>
+    <string name="walk_fast_narration">Schnelle Ansagen</string>
+    <string name="walk_fast_narration_description">Kürzere Pausen, zwei Dinge in einem Satz.</string>
+    <string name="walk_said_camera_lost">Ich kann gerade nicht durch deine Brille sehen und dich deshalb nicht warnen.</string>
+    <string name="walk_said_camera_back">Ich kann wieder sehen.</string>
+    <string name="walk_said_photos_instead">Das Video funktioniert nicht. Ich nutze stattdessen Fotos, Warnungen kommen also später.</string>
+    <string name="walk_said_not_connected">Walking Aid ist aus: Deine Brille ist nicht verbunden.</string>
+    <string name="walk_said_downloading">Walking Aid ist noch nicht bereit. Es wird heruntergeladen. Versuche es in ein paar Minuten noch einmal.</string>
+    <string name="walk_said_not_ready">Walking Aid ist nicht bereit. Öffne CyanBridge, um die Einrichtung abzuschließen.</string>
+    <string name="walk_said_failed">Walking Aid wurde wegen eines Problems beendet. Starte es noch einmal.</string>
+    <string name="walk_said_no_camera">Walking Aid kann nicht starten: Diese Brille hat keine Kamera.</string>
+    <string name="walk_said_meeting">Walking Aid kann nicht starten, während eine Besprechung aufgenommen wird.</string>
+    <string name="ios_plugin_coming_soon">Bald auf dem iPhone verfügbar.</string>
+    <string name="ios_meeting_paused">Pausiert: Eine andere App oder ein Anruf nutzt das Mikrofon</string>
+    <string name="ios_meeting_paused_title">Aufnahme des Meetings pausiert</string>
+    <string name="ios_meeting_paused_body">Öffne CyanBridge, um weiter aufzunehmen.</string>
+    <string name="walk_starting">Die Kamera startet. Ich sage dir, wenn ich sehen kann.</string>
+    <string name="walk_started">Ich kann jetzt sehen. Walking Aid läuft.</string>
+    <string name="walk_paused_locked">Walking Aid ist pausiert, weil CyanBridge nicht auf dem Bildschirm ist. Ich kann dich jetzt nicht warnen. Entsperre das iPhone und öffne CyanBridge, um fortzufahren.</string>
+    <string name="walk_open_app">Entsperre das iPhone und öffne CyanBridge, um Walking Aid zu starten.</string>
+    <string name="walk_downloaded">Walking Aid ist bereit. Du kannst es jetzt starten.</string>
+    <string name="walk_download_failed">Walking Aid konnte nicht heruntergeladen werden. Prüfe deine Internetverbindung und versuche es erneut.</string>
+    <string name="walk_model_title">Objekterkennung</string>
+    <string name="walk_model_ready">Auf diesem iPhone bereit.</string>
+    <string name="walk_model_missing">Noch nicht heruntergeladen. Walking Aid braucht sie zum Starten.</string>
+    <string name="walk_model_download">Herunterladen</string>
+    <string name="walk_model_downloading">Wird heruntergeladen…</string>
+    <string name="walk_mode_walking_help">Warnt dich vor Hindernissen und vor allem, was auf dich zukommt, und beschreibt die Umgebung.</string>
+    <string name="walk_mode_explore_help">Beschreibt nur die Umgebung. Es warnt nicht.</string>
+    <string name="walk_camera_title">Kamera</string>
+    <string name="walk_camera_video">Live-Video</string>
+    <string name="walk_camera_photos">Fotos</string>
+    <string name="walk_camera_video_help">Live-Video warnt dich früher. Das iPhone verbindet sich mit dem WLAN der Brille, und iOS fragt eventuell nach.</string>
+    <string name="walk_camera_photos_help">Alle paar Sekunden ein Foto. Warnungen kommen später, und Schnelles kann übersehen werden.</string>
+    <string name="walk_iphone_limits">Walking Aid funktioniert nur, wenn CyanBridge auf dem Bildschirm und das iPhone entsperrt ist. Es sagt dir, wenn es nichts mehr sieht. Es prüft Stufen und Bordsteine nicht über die Tiefe. Es ersetzt nie deinen Langstock oder Blindenhund.</string>
+    <string name="walk_sign_reader">Busschilder vorlesen</string>
+    <plurals name="walk_object_person"><item quantity="one">Person</item><item quantity="other">Personen</item></plurals>
+    <plurals name="walk_object_bicycle"><item quantity="one">Fahrrad</item><item quantity="other">Fahrräder</item></plurals>
+    <plurals name="walk_object_car"><item quantity="one">Auto</item><item quantity="other">Autos</item></plurals>
+    <plurals name="walk_object_motorcycle"><item quantity="one">Motorrad</item><item quantity="other">Motorräder</item></plurals>
+    <plurals name="walk_object_bus"><item quantity="one">Bus</item><item quantity="other">Busse</item></plurals>
+    <plurals name="walk_object_truck"><item quantity="one">Lastwagen</item><item quantity="other">Lastwagen</item></plurals>
+    <plurals name="walk_object_dog"><item quantity="one">Hund</item><item quantity="other">Hunde</item></plurals>
+    <plurals name="walk_object_traffic_light"><item quantity="one">Ampel</item><item quantity="other">Ampeln</item></plurals>
+    <plurals name="walk_object_stop_sign"><item quantity="one">Stoppschild</item><item quantity="other">Stoppschilder</item></plurals>
+    <plurals name="walk_object_traffic_sign"><item quantity="one">Verkehrsschild</item><item quantity="other">Verkehrsschilder</item></plurals>
+    <plurals name="walk_object_fire_hydrant"><item quantity="one">Hydrant</item><item quantity="other">Hydranten</item></plurals>
+    <plurals name="walk_object_bench"><item quantity="one">Sitzbank</item><item quantity="other">Sitzbänke</item></plurals>
+    <plurals name="walk_object_chair"><item quantity="one">Stuhl</item><item quantity="other">Stühle</item></plurals>
+    <plurals name="walk_object_stairs"><item quantity="one">Treppe</item><item quantity="other">Treppen</item></plurals>
+    <plurals name="walk_object_door"><item quantity="one">Tür</item><item quantity="other">Türen</item></plurals>
+    <plurals name="walk_object_pole"><item quantity="one">Mast</item><item quantity="other">Masten</item></plurals>
+    <plurals name="walk_object_bollard"><item quantity="one">Poller</item><item quantity="other">Poller</item></plurals>
+    <plurals name="walk_object_tree"><item quantity="one">Baum</item><item quantity="other">Bäume</item></plurals>
+    <plurals name="walk_object_trash_can"><item quantity="one">Mülleimer</item><item quantity="other">Mülleimer</item></plurals>
+    <plurals name="walk_object_traffic_cone"><item quantity="one">Leitkegel</item><item quantity="other">Leitkegel</item></plurals>
+    <plurals name="walk_object_road_barrier"><item quantity="one">Absperrung</item><item quantity="other">Absperrungen</item></plurals>
+    <plurals name="walk_object_guard_rail"><item quantity="one">Leitplanke</item><item quantity="other">Leitplanken</item></plurals>
+    <plurals name="walk_object_manhole"><item quantity="one">Schachtdeckel</item><item quantity="other">Schachtdeckel</item></plurals>
+    <plurals name="walk_object_crosswalk"><item quantity="one">Zebrastreifen</item><item quantity="other">Zebrastreifen</item></plurals>
+    <plurals name="walk_object_tactile_paving"><item quantity="one">Blindenleitstreifen</item><item quantity="other">Blindenleitstreifen</item></plurals>
+    <plurals name="walk_object_potted_plant"><item quantity="one">Topfpflanze</item><item quantity="other">Topfpflanzen</item></plurals>
+    <plurals name="walk_object_electrical_box"><item quantity="one">Stromkasten</item><item quantity="other">Stromkästen</item></plurals>
+    <plurals name="walk_object_bicycle_rack"><item quantity="one">Fahrradständer</item><item quantity="other">Fahrradständer</item></plurals>
+    <plurals name="walk_object_street_light"><item quantity="one">Straßenlaterne</item><item quantity="other">Straßenlaternen</item></plurals>
+    <plurals name="walk_object_bus_stop"><item quantity="one">Bushaltestelle</item><item quantity="other">Bushaltestellen</item></plurals>
+    <plurals name="walk_object_table"><item quantity="one">Tisch</item><item quantity="other">Tische</item></plurals>
+    <plurals name="walk_object_couch"><item quantity="one">Sofa</item><item quantity="other">Sofas</item></plurals>
+    <plurals name="walk_object_bed"><item quantity="one">Bett</item><item quantity="other">Betten</item></plurals>
+    <plurals name="walk_object_toilet"><item quantity="one">Toilette</item><item quantity="other">Toiletten</item></plurals>
+    <plurals name="walk_object_sink"><item quantity="one">Spülbecken</item><item quantity="other">Spülbecken</item></plurals>
+    <plurals name="walk_object_refrigerator"><item quantity="one">Kühlschrank</item><item quantity="other">Kühlschränke</item></plurals>
+    <plurals name="walk_object_tv"><item quantity="one">Fernseher</item><item quantity="other">Fernseher</item></plurals>
+    <plurals name="walk_object_elevator"><item quantity="one">Aufzug</item><item quantity="other">Aufzüge</item></plurals>
+    <plurals name="walk_object_escalator"><item quantity="one">Rolltreppe</item><item quantity="other">Rolltreppen</item></plurals>
+    <plurals name="walk_object_handrail"><item quantity="one">Handlauf</item><item quantity="other">Handläufe</item></plurals>
+    <plurals name="walk_object_unknown"><item quantity="one">Objekt</item><item quantity="other">Objekte</item></plurals>
+    <plurals name="walk_position_clock"><item quantity="one">auf %1$d Uhr</item><item quantity="other">auf %1$d Uhr</item></plurals>
+</resources>

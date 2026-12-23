@@ -38,10 +38,7 @@ import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-enum class EyevueWifiMode {
-    AP,
-    P2P,
-}
+typealias EyevueWifiMode = com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueWifiMode
 
 data class EyevueWifiConnection(
     val mode: EyevueWifiMode,

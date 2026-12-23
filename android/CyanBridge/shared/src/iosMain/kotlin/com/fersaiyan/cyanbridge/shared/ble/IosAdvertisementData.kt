@@ -1,7 +1,9 @@
 package com.fersaiyan.cyanbridge.shared.ble
 
+import com.fersaiyan.cyanbridge.shared.devices.BleDeviceClassifier
 import com.fersaiyan.cyanbridge.shared.platform.toKotlinBytes
 import platform.CoreBluetooth.CBAdvertisementDataManufacturerDataKey
+import platform.CoreBluetooth.CBAdvertisementDataServiceDataKey
 import platform.CoreBluetooth.CBAdvertisementDataServiceUUIDsKey
 import platform.CoreBluetooth.CBUUID
 import platform.Foundation.NSData
@@ -29,11 +31,19 @@ object IosAdvertisementData {
         return mapOf(companyId to raw.copyOfRange(2, raw.size))
     }
 
-    /** The service UUIDs the advert lists, as CoreBluetooth prints them ("FEA8", 128-bit strings). */
+    /**
+     * The service UUIDs the advert lists, as CoreBluetooth prints them ("FEA8", 128-bit strings), and the ones that
+     * name a family although only their data is sent.
+     */
     fun serviceUuids(advertisementData: Map<String, Any>): List<String> =
         (advertisementData[CBAdvertisementDataServiceUUIDsKey] as? List<*>)
             .orEmpty()
-            .mapNotNull { (it as? CBUUID)?.UUIDString }
+            .mapNotNull { (it as? CBUUID)?.UUIDString } +
+            BleDeviceClassifier.familyServicesFromServiceData(
+                (advertisementData[CBAdvertisementDataServiceDataKey] as? Map<*, *>)
+                    ?.keys.orEmpty()
+                    .mapNotNull { (it as? CBUUID)?.UUIDString },
+            )
 }
 
 /** [IosAdvertisementData.manufacturerData] of this scan result. */

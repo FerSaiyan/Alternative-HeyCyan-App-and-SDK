@@ -17,10 +17,7 @@ import com.fersaiyan.cyanbridge.plugins.errandbrain.RemindMeSpoken
 import com.fersaiyan.cyanbridge.plugins.handsfreetranslator.HandsFreeTranslatorService
 import com.fersaiyan.cyanbridge.plugins.livecaptionrelay.LiveCaptionRelayService
 import com.fersaiyan.cyanbridge.plugins.meetingsparknotes.MeetingNotesWorker
-import com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidPreferences
-import com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidRideAccess
 import com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidService
-import com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidVideoMode
 import com.fersaiyan.cyanbridge.shared.assistant.PluginCommand
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenRoute
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
@@ -29,7 +26,6 @@ import com.fersaiyan.cyanbridge.shared.prefs.get
 import com.fersaiyan.cyanbridge.ui.CommunityPluginPrefs
 import com.fersaiyan.cyanbridge.ui.hasBluetooth
 import com.fersaiyan.cyanbridge.ui.hasNotificationPermission
-import com.fersaiyan.cyanbridge.ui.hasWifiP2pPermission
 import com.fersaiyan.cyanbridge.ui.nativePluginSupported
 
 /**
@@ -158,17 +154,11 @@ object PluginVoiceCommands {
             RemindMeSpoken.Outcome.NothingToDo -> context.getString(R.string.plugin_voice_no_task)
         }
 
-    /** What Walking Aid needs before it starts, checked without prompts (the glasses shortcut asks for ride access). */
+    /**
+     *  What Walking Aid needs before it starts, checked without prompts. Ride notification access and live
+     *  video's Wi-Fi permission are optional (photos work without it): not checked. */
     private fun walkingAidReady(context: Context): Boolean {
         if (!hasBluetooth(context) || !hasNotificationPermission(context)) return false
-        val videoModes = setOf(
-            WalkingAidVideoMode.EYEVUE_VIDEO,
-            WalkingAidVideoMode.HEYCYAN_VIDEO,
-            WalkingAidVideoMode.MENTRA_VIDEO,
-            WalkingAidVideoMode.TUNEBUDS_VIDEO,
-        )
-        if (WalkingAidPreferences.getVideoMode(context) in videoModes && !hasWifiP2pPermission(context)) return false
-        if (WalkingAidRideAccess.shouldAskAtStart(context)) return false
         if (DeviceProfileStore.isMetaSelected(context)) {
             val manager = MetaRaybanManager.getInstance(context)
             if (MetaDatPermissions.missing(context).isNotEmpty() || !manager.isCameraReady() || !manager.cameraPermissionGranted.value) {

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS app shell: dashboard notices, the App Store update prompt and iPhone answers in the FAQ. -->
+    <string name="ios_shell_not_on_iphone">Das ist auf dem iPhone noch nicht verfügbar.</string>
+    <string name="ios_shell_update_needs_android">Für ein Update der Brille ist im Moment die Android-App nötig.</string>
+    <string name="ios_shell_glasses_busy">Die Brille ist beschäftigt. Versuche es gleich noch einmal.</string>
+    <string name="ios_shell_no_answer">Die Brille hat nicht geantwortet. Schalte sie aus und wieder ein und versuche es erneut.</string>
+    <string name="ios_shell_connect_first">Verbinde zuerst deine Brille.</string>
+    <string name="ios_shell_not_found">Brille nicht gefunden. Schalte sie ein und halte sie nahe am iPhone.</string>
+    <string name="ios_shell_waiting">Die Brille ist außer Reichweite. Sie verbindet sich von selbst, sobald sie eingeschaltet und in der Nähe ist.</string>
+    <string name="ios_shell_pair_again">Dieses iPhone kennt die Brille nicht mehr. Tippe auf Scannen und kopple sie neu.</string>
+    <string name="ios_shell_bluetooth_off">Schalte Bluetooth ein, um deine Brille zu verbinden.</string>
+    <string name="ios_shell_choose_type">Wähle zuerst den Typ deiner Brille: Tippe auf Scannen und kopple sie neu.</string>
+    <string name="ios_shell_version_unknown">Die Brille hat ihre Firmware-Version nicht gemeldet.</string>
+    <string name="ios_shell_clock_set">Die Uhr der Brille ist gestellt.</string>
+    <string name="ios_shell_settings_unread">Die Einstellungen der Brille konnten nicht gelesen werden.</string>
+    <string name="ios_shell_live_walking_aid">Gemini Live ist aus, solange die Gehhilfe läuft.</string>
+    <string name="ios_shell_update_title">Update verfügbar</string>
+    <string name="ios_shell_update_message">CyanBridge %1$s ist im App Store. Du hast %2$s.</string>
+    <string name="ios_shell_update_open">App Store öffnen</string>
+    <string name="ios_shell_update_later">Später</string>
+    <string name="ios_shell_faq_local_models">Tippe in den Einstellungen auf Lokale Modelle konfigurieren, wähle ein Modell und lade es auf dieses iPhone.</string>
+    <string name="ios_shell_faq_subscription">Nein. Lokale Modelle funktionieren ohne Abo. Pro ist optional.</string>
+</resources>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="i18n_ios_live_video_title">实时视频</string>
+    <string name="i18n_ios_live_video_description">查看眼镜摄像头看到的画面。视频开启期间，iPhone 会连接眼镜的 Wi-Fi。</string>
+    <string name="i18n_ios_live_video_step_glasses">正在启动摄像头</string>
+    <string name="i18n_ios_live_video_step_wifi">正在连接眼镜的 Wi-Fi</string>
+    <string name="i18n_ios_live_video_step_stream">正在打开视频</string>
+    <string name="i18n_ios_live_video_playing">播放中</string>
+    <string name="i18n_ios_live_video_reconnecting">正在重新连接</string>
+    <string name="i18n_ios_live_video_stopping">正在停止</string>
+    <string name="i18n_ios_live_video_paused">应用在后台时暂停</string>
+    <string name="i18n_ios_live_video_failed">不可用</string>
+    <string name="i18n_ios_live_video_error_busy">眼镜正在执行其他任务。请在完成后重试。</string>
+    <string name="i18n_ios_live_video_error_start">眼镜未能及时启动摄像头。请检查眼镜电量后重试。</string>
+    <string name="i18n_ios_live_video_error_interrupted">视频已停止，因为眼镜断开了连接或被用于其他任务。</string>
+    <string name="i18n_ios_live_video_error_no_video">没有收到眼镜的视频。请靠近眼镜后重试。</string>
+    <string name="i18n_ios_live_video_local_network">请在 iPhone 的“设置”“隐私与安全性”“本地网络”中允许 CyanBridge。</string>
+    <string name="i18n_ios_live_video_no_mobile_data">这部 iPhone 现在没有蜂窝数据，视频停止前在线功能无法使用。</string>
+    <string name="i18n_ios_live_video_used_by_live">Gemini Live 正在使用此视频。</string>
+    <string name="i18n_ios_live_video_picture">来自眼镜的实时视频</string>
+    <string name="i18n_ios_live_video_live_starting">正在启动实时视频</string>
+    <string name="i18n_ios_live_video_live_ready">实时视频已开启。你说话时，Gemini 会看到最新画面。</string>
+    <string name="i18n_ios_live_video_live_no_mobile_data">没有蜂窝数据时，Gemini Live 无法使用实时视频，会改为拍照。</string>
+    <string name="i18n_ios_live_video_live_no_internet">连接眼镜 Wi-Fi 时 iPhone 没有互联网，Gemini Live 会改为拍照。</string>
+    <string name="i18n_ios_live_video_live_photos">实时视频不可用，Gemini Live 会改为拍照。</string>
+</resources>

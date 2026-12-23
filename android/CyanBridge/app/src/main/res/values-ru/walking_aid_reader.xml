@@ -1,26 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Walking Aid session goal and sign/plate reader (2.5.1). -->
+<!-- Walking Aid bus sign and ride plate reader. -->
 <resources>
-    <string name="walking_aid_goal_prompt">С чем вам помочь? Я могу описать обстановку, найти вашу машину такси или найти ваш автобус.</string>
-    <string name="walking_aid_goal_describe">Хорошо, я опишу обстановку.</string>
-    <string name="walking_aid_goal_ride">Хорошо, я поищу вашу машину.</string>
-    <string name="walking_aid_goal_ride_plate">Хорошо, я поищу номер %1$s.</string>
-    <string name="walking_aid_goal_bus">Хорошо, я поищу ваш автобус.</string>
-    <string name="walking_aid_goal_bus_route">Хорошо, я поищу автобус %1$s.</string>
     <string name="walking_aid_ride_match">Ваша машина приехала, номер %1$s, %2$s.</string>
-    <string name="walking_aid_plate_read">Номер машины %1$s, %2$s.</string>
-    <string name="walking_aid_bus_match">Автобус %1$s подъезжает, %2$s.</string>
     <string name="walking_aid_bus_read">Табличка автобуса: %1$s, %2$s.</string>
-    <string name="walking_aid_reader_downloading">Загружается распознавание табличек и номеров.</string>
-    <string name="walking_aid_goal_question_setting">Спрашивать при запуске, что нужно (помощь с такси и автобусом)</string>
+    <string name="walking_aid_sign_reader_setting">Читать таблички автобусов и находить моё такси</string>
     <string name="walking_aid_ride_match_described">Ваша машина здесь: %1$s, номер %2$s, %3$s.</string>
+    <string name="walking_aid_ride_found">Ваша машина: номер %1$s.</string>
     <string name="walking_aid_ride_found_described">Ваша машина: %1$s, номер %2$s.</string>
-    <string name="walking_aid_ride_access_spoken">Я не могу читать уведомления приложения такси. Разрешите доступ к уведомлениям в настройках Walking Aid или назовите номер.</string>
     <string name="walking_aid_ride_access_title">Читать уведомления приложений такси?</string>
     <string name="walking_aid_ride_access_message">Чтобы найти машину Uber или 99, Walking Aid читает номер, модель и цвет из уведомления приложения. Всё происходит только на телефоне; ничего не сохраняется и не отправляется.</string>
     <string name="walking_aid_ride_access_allow">Разрешить</string>
     <string name="walking_aid_ride_access_later">Не сейчас</string>
     <string name="walking_aid_ride_access_row">Уведомления приложений такси (Uber, 99)</string>
     <string name="walking_aid_ride_access_on">Разрешено: номер, модель и цвет берутся из уведомления.</string>
-    <string name="walking_aid_ride_access_off">Не разрешено: назовите номер, когда я спрошу.</string>
+    <string name="walking_aid_ride_access_off">Не разрешено: я не могу искать вашу машину.</string>
+    <!-- Said when Walking Aid cannot see, start or go on. -->
+    <string name="walking_aid_said_camera_lost">Сейчас я ничего не вижу через ваши очки и не могу предупреждать.</string>
+    <string name="walking_aid_said_camera_back">Я снова вижу.</string>
+    <string name="walking_aid_said_photos_instead">Видео не работает. Я использую фото, поэтому предупреждения будут позже.</string>
+    <string name="walking_aid_said_not_connected">Walking Aid выключен: очки не подключены.</string>
+    <string name="walking_aid_said_downloading">Walking Aid ещё не готов. Идёт загрузка. Попробуйте через несколько минут.</string>
+    <string name="walking_aid_said_not_ready">Walking Aid не готов. Откройте CyanBridge, чтобы закончить настройку.</string>
+    <string name="walking_aid_said_failed">Walking Aid остановился из-за ошибки. Запустите его снова.</string>
+    <string name="walking_aid_said_no_camera">Walking Aid не может запуститься: у этих очков нет камеры.</string>
+    <string name="walking_aid_said_meeting">Walking Aid не может запуститься во время записи встречи.</string>
 </resources>

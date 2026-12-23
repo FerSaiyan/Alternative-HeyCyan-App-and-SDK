@@ -84,6 +84,8 @@ data class GlassesCustomizationUiState(
     val jobs: List<CustomizationJobUi> = emptyList(),
     val installing: Boolean = false,
     val installStatus: String? = null,
+    /** False: this phone cannot install the emailed firmware, and the card says where to do it. */
+    val installsHere: Boolean = true,
 ) {
     val canRecord: Boolean get() = phase == CustomizationPhase.READY && wakeSupported && !recording && !busy && samples.size < sampleMax
     /** Recording light or camera sound off: an accessibility-only request that a person checks. */
@@ -135,7 +137,7 @@ class GlassesCustomizationViewModel(
     private val platform: CustomizationPlatform,
     private val io: CoroutineDispatcher,
 ) : ViewModel(), GlassesCustomizationActions {
-    private val _state = MutableStateFlow(GlassesCustomizationUiState())
+    private val _state = MutableStateFlow(GlassesCustomizationUiState(installsHere = platform.canInstallFirmware))
     val state: StateFlow<GlassesCustomizationUiState> = _state.asStateFlow()
     private val effects = ScreenEffects()
     val effectFlow get() = effects.flow

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: daily summary, Visual Diary, Walking Aid ride, live video and data import. -->
+    <string name="ios_more_daily_summary">하루 요약</string>
+    <string name="ios_more_summary_today">오늘</string>
+    <string name="ios_more_summary_yesterday">어제</string>
+    <string name="ios_more_summary_overnight">밤사이에 작성</string>
+    <string name="ios_more_summary_overnight_note">iPhone이 충전되는 동안 어제의 요약을 작성합니다. 실행 시점은 iOS가 정하며 하룻밤 건너뛸 수도 있습니다. GPU를 쓰는 모델은 CyanBridge가 열려 있을 때만 작동합니다. 버튼은 언제나 사용할 수 있습니다.</string>
+    <string name="ios_more_summary_on_iphone">이 iPhone에서 작성되며 아무것도 전송되지 않습니다.</string>
+    <string name="ios_more_summary_in_cloud">Pro 클라우드 모델이 작성합니다. 그날의 사실과 메모가 모델로 전송됩니다.</string>
+    <string name="ios_more_summary_on_server">사용자의 서버가 작성합니다. 그날의 사실과 메모가 서버로 전송됩니다.</string>
+    <string name="ios_more_summary_needs_consent">기억은 이 iPhone에 남아 있습니다. 설정 ▸ Pro에서 클라우드 모델에 기억 사용을 켜거나 이 iPhone의 모델을 선택하세요.</string>
+    <string name="ios_more_summary_no_model">준비된 모델이 없습니다. 설정 ▸ 로컬에서 다운로드하세요.</string>
+    <string name="ios_more_summary_needs_app">이 모델은 CyanBridge가 열려 있을 때만 작동합니다. 앱을 연 상태로 다시 시도하세요.</string>
+    <string name="ios_more_summary_question_first">중지됨: 질문에 모델이 필요했습니다. 다시 시도하세요.</string>
+    <string name="ios_more_summary_nothing">이 날에 저장된 내용이 아직 없습니다. 확인된 사실, 메모, 일기 사진이 없습니다.</string>
+    <string name="ios_more_diary_name">비주얼 다이어리</string>
+    <string name="ios_more_diary_description">안경이 가끔 사진을 찍고, 이 iPhone의 모델이 기억을 위해 한 문장으로 설명합니다.</string>
+    <string name="ios_more_diary_no_camera">%1$s은(는) 이 앱으로 사진을 보낼 수 없습니다.</string>
+    <string name="ios_more_diary_enabled">비주얼 다이어리 켜기</string>
+    <string name="ios_more_diary_interval">사진 간격(대략)</string>
+    <string name="ios_more_diary_minutes">%1$s분</string>
+    <string name="ios_more_diary_honest">시간은 대략적입니다. iOS는 사용하지 않는 앱을 일시 정지하므로 CyanBridge를 열거나 안경을 사용할 때까지 사진이 늦어지거나 멈출 수 있습니다. 질문, 녹음, 실시간 영상, 동기화, 배터리 부족이 항상 우선이며 사진은 기다립니다.</string>
+    <string name="ios_more_diary_private">사진은 이 iPhone에서 설명된 뒤 삭제되며 클라우드로 전송되지 않습니다. 문장은 일일 사실 검토에서 승인을 기다립니다.</string>
+    <string name="ios_more_diary_now">지금 사진 찍기</string>
+    <string name="ios_more_diary_prompt">사진 설명 방법(선택 사항)</string>
+    <string name="ios_more_diary_off">꺼짐.</string>
+    <string name="ios_more_diary_waiting">켜짐. 다음 사진까지 약 %1$s분.</string>
+    <string name="ios_more_diary_taking">사진 찍는 중…</string>
+    <string name="ios_more_diary_not_connected">일시 정지: 안경이 연결되어 있지 않습니다.</string>
+    <string name="ios_more_diary_low_battery">일시 정지: 안경 배터리가 부족합니다.</string>
+    <string name="ios_more_diary_busy">대기 중: 안경이 다른 작업을 하고 있습니다.</string>
+    <string name="ios_more_diary_photo_failed">안경이 사진을 보내지 않았습니다. 다음에 다시 시도합니다.</string>
+    <string name="ios_more_diary_open_app">사진 %1$s장이 설명을 기다립니다. 모델이 실행되도록 CyanBridge를 여세요.</string>
+    <string name="ios_more_diary_needs_model">비주얼 다이어리에는 사진을 볼 수 있는 이 iPhone의 모델이 필요합니다. 설정 ▸ 로컬에서 다운로드하세요.</string>
+    <string name="ios_more_diary_last">최근: %1$s</string>
+    <string name="ios_more_ride_title">호출한 차량</string>
+    <string name="ios_more_ride_help">번호판을 입력하거나 말하거나 붙여넣으세요. 차종과 색상을 알면 함께 적으세요. 예: ABC1D23 흰색 Onix. Walking Aid가 작동하는 동안 보이는 차의 번호판을 읽고 내 차가 오면 알려 드립니다. 번호판 전체가 필요하며 차를 놓칠 수 있으니 항상 기사에게 확인하세요.</string>
+    <string name="ios_more_ride_field">번호판, 차종, 색상</string>
+    <string name="ios_more_ride_set">이 차 찾기</string>
+    <string name="ios_more_ride_paste">호출 정보 붙여넣기</string>
+    <string name="ios_more_ride_forget">차 정보 지우기</string>
+    <string name="ios_more_ride_none">설정된 차가 없습니다.</string>
+    <string name="ios_more_ride_no_plate">그 글에서 전체 번호판을 찾지 못했습니다. 바뀐 것은 없습니다.</string>
+    <string name="ios_more_ride_kept">이 iPhone에만 10분 동안 유지됩니다. 저장, 기록, 전송되지 않습니다.</string>
+    <string name="ios_more_ride_found">배차된 차량: 번호판 %1$s.</string>
+    <string name="ios_more_ride_found_described">배차된 차량: %1$s, 번호판 %2$s.</string>
+    <string name="ios_more_ride_match">호출한 차가 왔어요, 번호판 %1$s, %2$s.</string>
+    <string name="ios_more_ride_match_described">차량이 도착했어요: %1$s, 번호판 %2$s, %3$s.</string>
+    <string name="ios_more_ride_reader_off">먼저 버스 표지판 읽기를 켜세요. 번호판도 읽습니다.</string>
+    <string name="ios_more_ride_auto_title">자동으로 채우기(iOS 27 이상)</string>
+    <string name="ios_more_ride_auto_help">단축어 앱은 호출 앱의 알림을 CyanBridge로 전달할 수 있습니다. 1: 단축어에서 자동화를 열고 새로 추가합니다. 2: 알림을 선택한 다음 Uber나 99 같은 호출 앱을 고릅니다. 3: 실행 전 확인을 끕니다. 4: CyanBridge 동작 내 호출 차량 설정을 추가하고 알림의 메시지를 전달합니다. 제목과 부제는 선택 사항입니다. 5: 단축어 정보의 개인정보 보호에서 잠금 상태에서 실행 허용을 켭니다. 호출 앱이 번호판이 담긴 일반 알림을 보낼 때만 작동할 수 있으며 모든 앱이 그렇지는 않습니다. 번호판이 없는 글은 아무것도 바꾸지 않습니다.</string>
+    <string name="ios_more_mentra_video_failed">Mentra Live가 영상을 시작하지 않았습니다. 다시 시도하세요.</string>
+    <string name="ios_more_status_stale">최신 상태 아님: CyanBridge 열기</string>
+    <string name="ios_more_import_choose_export">%1$s 내보내기의 ZIP 파일이나 그 안의 conversations.json을 선택하세요.</string>
+</resources>

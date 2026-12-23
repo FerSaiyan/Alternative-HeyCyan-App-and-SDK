@@ -34,6 +34,17 @@ import kotlinx.serialization.json.Json
 import platform.AVFAudio.AVAudioPlayer
 import platform.AVFAudio.AVAudioPlayerDelegateProtocol
 import platform.AVFAudio.AVAudioRecorder
+import platform.AVFAudio.AVAudioSessionInterruptionNotification
+import platform.AVFAudio.AVAudioSessionMediaServicesWereResetNotification
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSOperationQueue
+import platform.UIKit.UIApplicationDidBecomeActiveNotification
+import platform.UserNotifications.UNMutableNotificationContent
+import platform.UserNotifications.UNNotificationRequest
+import platform.UserNotifications.UNUserNotificationCenter
+import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents
+import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
+import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
 import platform.AVFoundation.AVURLAsset
 import platform.CoreMedia.CMTimeGetSeconds
 import platform.Foundation.NSDate
@@ -50,7 +61,7 @@ import org.jetbrains.compose.resources.getString
 /**
  * Meeting capture for the iOS host (Android: MeetingCaptureService). Records AAC
  * from the glasses' Bluetooth mic when available; the audio background mode keeps
- * it running while the screen is locked.
+ * it running while the screen is locked, and it goes on by itself after a call.
  */
 @OptIn(ExperimentalForeignApi::class)
 class IosMeetingRecorder(
@@ -116,8 +127,13 @@ class IosMeetingRecorder(
             settings = IosChatPlatform.aacRecordingSettings(),
             error = null,
         )
-        if (!audioRecorder.record()) return getString(Res.string.i18n_ios_meeting_recorder_failed)
+        if (!audioRecorder.record()) {
+            if (!keepsAudio()) IosRecordingGuard.releaseAudio()
+            return getString(Res.string.i18n_ios_meeting_recorder_failed)
+        }
         recorder = audioRecorder
+        recordedSeconds = 0.0
+        paused = false
         current = StoredRecording(
             id = startedAt,
             title = getString(Res.string.i18n_ios_meeting_title, formatDate(startedAt)),
@@ -126,11 +142,8 @@ class IosMeetingRecorder(
             durationSec = 0,
             source = source,
         )
-        _meetingState.value = MeetingRecordingUiState(
-            isRecording = true,
-            sourceLabel = source,
-            captureSource = if (IosChatPlatform.isGlassesMicrophoneLabel(source)) CaptureSource.BLUETOOTH_MIC else CaptureSource.PHONE_MIC,
-        )
+        showRecording(source)
+        watchRecorder()
         timerJob?.cancel()
         if (durationSec != null && durationSec > 0) {
             timerJob = scope.launch {
@@ -143,16 +156,107 @@ class IosMeetingRecorder(
 
     override fun stopMeetingCapture() {
         val audioRecorder = recorder ?: return
+        noteRecordedTime(audioRecorder)
         audioRecorder.stop()
         recorder = null
         timerJob?.cancel()
         timerJob = null
+        stopWatching()
         current?.let { recording ->
-            val duration = (platformCurrentTimeMillis() - recording.startedAt) / 1000L
+            // Pauses (a call) are not in the file.
+            val elapsed = (platformCurrentTimeMillis() - recording.startedAt) / 1000L
+            val duration = if (recordedSeconds > 0.0) recordedSeconds.toLong().coerceAtMost(elapsed) else elapsed
             save(load() + recording.copy(durationSec = duration))
         }
         current = null
         _meetingState.value = MeetingRecordingUiState()
+        // An open call link keeps the glasses in "call" mode, where their buttons and wake word do nothing.
+        if (!keepsAudio()) IosRecordingGuard.releaseAudio()
+    }
+
+    // ── Interruptions ──
+
+    /** A question, Gemini Live or a listening plugin still needs the audio session when the recording stops. */
+    var keepsAudio: () -> Boolean = { false }
+
+    private var watchJob: Job? = null
+    private var observers = emptyList<Any>()
+    private var paused = false
+
+    /** Length of the audio in the file so far (AVAudioRecorder only knows it while it records). */
+    private var recordedSeconds = 0.0
+
+    private fun noteRecordedTime(audioRecorder: AVAudioRecorder) {
+        if (audioRecorder.isRecording()) recordedSeconds = maxOf(recordedSeconds, audioRecorder.currentTime)
+    }
+
+    private fun showRecording(source: String) {
+        _meetingState.value = MeetingRecordingUiState(
+            isRecording = true,
+            sourceLabel = source,
+            captureSource = if (IosChatPlatform.isGlassesMicrophoneLabel(source)) CaptureSource.BLUETOOTH_MIC else CaptureSource.PHONE_MIC,
+        )
+    }
+
+    /**
+     * iOS pauses the recorder for a call, Siri or another app and never starts it again by itself. The state then says
+     * "paused", and the same file goes on as soon as iOS gives the microphone back: tried every [RETRY_MS], when the
+     * interruption ends and when the app comes to the front.
+     */
+    private fun watchRecorder() {
+        stopWatching()
+        watchJob = scope.launch {
+            while (true) {
+                delay(if (paused) RETRY_MS else WATCH_MS)
+                checkRecorder("the recorder stood still")
+            }
+        }
+        val center = NSNotificationCenter.defaultCenter
+        fun observe(name: String?, block: () -> Unit) =
+            center.addObserverForName(name, `object` = null, queue = NSOperationQueue.mainQueue) { _ -> block() }
+        observers = listOf(
+            observe(AVAudioSessionInterruptionNotification) { scope.launch { checkRecorder("audio interruption") } },
+            observe(UIApplicationDidBecomeActiveNotification) { scope.launch { checkRecorder("the app is in front") } },
+            // The audio system restarted: this recorder cannot go on. What it wrote is kept.
+            observe(AVAudioSessionMediaServicesWereResetNotification) {
+                PlatformLogger.w(TAG, "Meeting recording ended: iOS restarted its audio services")
+                stopMeetingCapture()
+                scope.launch { AppDialogs.toast(getString(Res.string.i18n_ios_meeting_recorder_failed), long = true) }
+            },
+        )
+    }
+
+    private fun stopWatching() {
+        watchJob?.cancel()
+        watchJob = null
+        observers.forEach { NSNotificationCenter.defaultCenter.removeObserver(it) }
+        observers = emptyList()
+        MeetingPausedNotification.remove()
+    }
+
+    private suspend fun checkRecorder(reason: String) {
+        val audioRecorder = recorder ?: return
+        if (audioRecorder.isRecording()) return noteRecordedTime(audioRecorder)
+        if (!paused) {
+            paused = true
+            PlatformLogger.w(TAG, "Meeting recording paused after ${recordedSeconds.toLong()} s ($reason, ${IosBackgroundExecution.describe()})")
+            DiagnosticEvents.warn(DiagnosticSubsystem.AUDIO, "meeting recording paused", mapOf("reason" to reason))
+            val text = getString(Res.string.ios_meeting_paused)
+            if (recorder !== audioRecorder) return
+            _meetingState.value = MeetingRecordingUiState(isRecording = true, sourceLabel = text)
+            if (IosBackgroundExecution.isInBackground) MeetingPausedNotification.show()
+        }
+        // A running question or Gemini Live has set the session up as it needs it: only try the recorder on it.
+        val source = if (keepsAudio()) {
+            IosChatPlatform.currentInputName().orEmpty()
+        } else {
+            IosChatPlatform.configureRecordingSession().also { if (!IosChatPlatform.isSessionActive) return }
+        }
+        if (!audioRecorder.record()) return
+        paused = false
+        PlatformLogger.i(TAG, "Meeting recording goes on ($reason)")
+        MeetingPausedNotification.remove()
+        showRecording(source)
     }
 
     override suspend fun recordings(): List<RecordingItem> {
@@ -393,7 +497,25 @@ class IosMeetingRecorder(
     private companion object {
         const val KEY = "recordings_json"
         const val TAG = "IosMeetingRecorder"
+        const val WATCH_MS = 2_000L
+        const val RETRY_MS = 10_000L
     }
+}
+
+/** Shown when iOS pauses a recording while CyanBridge is not on the screen (only where notifications are allowed). */
+private object MeetingPausedNotification {
+    private const val ID = "meeting-recording-paused"
+
+    suspend fun show() {
+        val content = UNMutableNotificationContent()
+        content.setTitle(getString(Res.string.ios_meeting_paused_title))
+        content.setBody(getString(Res.string.ios_meeting_paused_body))
+        val request = UNNotificationRequest.requestWithIdentifier(ID, content, trigger = null)
+        UNUserNotificationCenter.currentNotificationCenter().addNotificationRequest(request, null)
+    }
+
+    fun remove() =
+        UNUserNotificationCenter.currentNotificationCenter().removeDeliveredNotificationsWithIdentifiers(listOf(ID))
 }
 
 /** Seconds of audio in [path]; null when iOS cannot play it (e.g. raw glasses .opus). */

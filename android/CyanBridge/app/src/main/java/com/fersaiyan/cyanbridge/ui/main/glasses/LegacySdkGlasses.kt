@@ -105,7 +105,10 @@ internal open class LegacySdkGlasses(
             "Disconnected"
         }
         binding.statusText.text = status
-        context.screen.updateDashboardState { state -> state.copy(connectionLabel = status) }
+        // These glasses do not report a recording; one of the glasses selected before must not stay on the buttons.
+        context.screen.updateDashboardState { state ->
+            state.copy(connectionLabel = status, isVideoRecording = false, isAudioRecording = false)
+        }
         context.connection.updateDeviceClassText()
         if (connected) {
             context.heyCyanSettings.configureHeyCyanWakeWordIfNeeded()

@@ -11,7 +11,7 @@ import com.fersaiyan.cyanbridge.media.autocapture.AutoAudioCaptureService
 import com.fersaiyan.cyanbridge.ai.questions.SpokenSystemTurnPrimer
 import com.fersaiyan.cyanbridge.plugins.PluginSessions
 import com.fersaiyan.cyanbridge.plugins.PluginVoiceCommands
-import com.fersaiyan.cyanbridge.plugins.PluginVoicePermissions
+import com.fersaiyan.cyanbridge.plugins.NativePluginPermissions
 import com.fersaiyan.cyanbridge.plugins.autodiary.AutoDiaryService
 import com.fersaiyan.cyanbridge.plugins.handsfreetranslator.HandsFreeTranslatorPreferences
 import com.fersaiyan.cyanbridge.plugins.handsfreetranslator.HandsFreeTranslatorService
@@ -22,7 +22,6 @@ import com.fersaiyan.cyanbridge.plugins.meetingsparknotes.MeetingNotesWorker
 import com.fersaiyan.cyanbridge.plugins.visualdiary.VisualDiaryPreferences
 import com.fersaiyan.cyanbridge.plugins.visualdiary.VisualDiaryService
 import com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidPreferences
-import com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidRideAccess
 import com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidService
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginShortcutAction
@@ -37,7 +36,6 @@ internal class NativePluginShortcutController(
     host: MainScreenHost,
     private val glasses: AndroidGlassesDevices,
     private val meetingCaptureUi: MeetingCaptureUiController,
-    private val transportPermissions: GlassesTransportPermissions,
 ) : MainScreenController(host) {
     init {
         // Services start and stop asynchronously (and by voice or the 15-minute limit): follow their sessions so the
@@ -207,12 +205,6 @@ internal class NativePluginShortcutController(
             Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
             return
         }
-        if (pluginId == NativePluginIds.WALKING_AID && WalkingAidRideAccess.shouldAskAtStart(activity)) {
-            // Ride help reads the Uber/99 notification for the plate, car and colour: ask once per app run, as voice
-            // start does. "Allow" opens the system page; "Not now" starts Walking Aid without ride notifications.
-            WalkingAidRideAccess.askAtStart(activity) { startNativePlugin(pluginId) }
-            return
-        }
         val start = {
             when (pluginId) {
                 NativePluginIds.AUTO_DIARY -> AutoDiaryService.enable(activity)
@@ -254,22 +246,19 @@ internal class NativePluginShortcutController(
         if (cameraPluginGate != null &&
             pluginId in setOf(NativePluginIds.WALKING_AID, NativePluginIds.VISUAL_DIARY)
         ) {
-            cameraPluginGate.runWhenCameraReady(start)
+            cameraPluginGate.runWhenCameraReady { askThenStart(pluginId, start) }
             return
         }
 
-        if (pluginId == NativePluginIds.WALKING_AID ||
-            pluginId == NativePluginIds.LOCAL_AGENT ||
-            pluginId == NativePluginIds.AUTO_DIARY ||
-            pluginId == NativePluginIds.VISUAL_DIARY
-        ) {
-            if (pluginId == NativePluginIds.WALKING_AID &&
-                WalkingAidPreferences.getVideoMode(activity) == com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidVideoMode.EYEVUE_VIDEO
-            ) {
-                transportPermissions.ensureGlassesTransportPermissions("Walking Aid video", start)
-            } else start()
+        askThenStart(pluginId, start)
+    }
+
+    /** The permissions the plugin needs, and once ever Walking Aid's ride notifications (else asked at its switch). */
+    private fun askThenStart(pluginId: String, start: () -> Unit) = NativePluginPermissions.ensure(activity, pluginId) {
+        if (pluginId == NativePluginIds.WALKING_AID && !WalkingAidPreferences.wasRideAccessAsked(activity)) {
+            NativePluginPermissions.offerOptional(activity, pluginId, start)
         } else {
-            PluginVoicePermissions.ensure(activity, onGranted = start)
+            start()
         }
     }
 

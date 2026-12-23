@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: daily summary, Visual Diary, Walking Aid ride, live video and data import. -->
+    <string name="ios_more_daily_summary">Daily summary</string>
+    <string name="ios_more_summary_today">Today</string>
+    <string name="ios_more_summary_yesterday">Yesterday</string>
+    <string name="ios_more_summary_overnight">Write it overnight</string>
+    <string name="ios_more_summary_overnight_note">Yesterday's summary, while the iPhone charges. iOS decides when it runs and may skip a night; a model that uses the GPU only works with CyanBridge open. The button always works.</string>
+    <string name="ios_more_summary_on_iphone">Written on this iPhone; nothing is sent anywhere.</string>
+    <string name="ios_more_summary_in_cloud">Written by your Pro cloud model: the day's facts and notes are sent to it.</string>
+    <string name="ios_more_summary_on_server">Written by your own server: the day's facts and notes are sent to it.</string>
+    <string name="ios_more_summary_needs_consent">Your memory stays on this iPhone. Turn on Settings ▸ Pro ▸ Use my memory with cloud models, or choose a model on this iPhone.</string>
+    <string name="ios_more_summary_no_model">No model is ready. Download one in Settings ▸ Local.</string>
+    <string name="ios_more_summary_needs_app">This model only works while CyanBridge is open. Keep it open and try again.</string>
+    <string name="ios_more_summary_question_first">Stopped: a question needed the model. Try again.</string>
+    <string name="ios_more_summary_nothing">Nothing was saved for this day yet: no confirmed facts, notes or diary pictures.</string>
+    <string name="ios_more_diary_name">Visual Diary</string>
+    <string name="ios_more_diary_description">The glasses take a picture now and then, and a model on this iPhone writes one sentence about it for your memory.</string>
+    <string name="ios_more_diary_no_camera">%1$s cannot send pictures to this app.</string>
+    <string name="ios_more_diary_enabled">Visual Diary on</string>
+    <string name="ios_more_diary_interval">A picture about every</string>
+    <string name="ios_more_diary_minutes">%1$s min</string>
+    <string name="ios_more_diary_honest">The time is approximate. iOS pauses apps you are not using, so pictures can come late or stop until you open CyanBridge or use the glasses. A question, a recording, live video, a sync or a low battery always comes first; the picture waits.</string>
+    <string name="ios_more_diary_private">Pictures are described on this iPhone and then deleted. They never go to the cloud. The sentences wait for your approval in the daily facts review.</string>
+    <string name="ios_more_diary_now">Take a picture now</string>
+    <string name="ios_more_diary_prompt">How to describe the picture (optional)</string>
+    <string name="ios_more_diary_off">Off.</string>
+    <string name="ios_more_diary_waiting">On. Next picture in about %1$s min.</string>
+    <string name="ios_more_diary_taking">Taking a picture…</string>
+    <string name="ios_more_diary_not_connected">Paused: the glasses are not connected.</string>
+    <string name="ios_more_diary_low_battery">Paused: the glasses battery is low.</string>
+    <string name="ios_more_diary_busy">Waiting: the glasses are busy with something else.</string>
+    <string name="ios_more_diary_photo_failed">The glasses did not send the picture. It tries again next time.</string>
+    <string name="ios_more_diary_open_app">%1$s pictures wait for a description: open CyanBridge so the model can run.</string>
+    <string name="ios_more_diary_needs_model">Visual Diary needs a model on this iPhone that can see pictures. Download one in Settings ▸ Local.</string>
+    <string name="ios_more_diary_last">Last: %1$s</string>
+    <string name="ios_more_ride_title">Your ride's car</string>
+    <string name="ios_more_ride_help">Type, dictate or paste the plate, and the car and colour if you know them, for example: ABC1D23 white Onix. While Walking Aid runs, it reads the plates of cars in view and tells you when yours is there. It needs the whole plate, and it can miss a car: always confirm with the driver.</string>
+    <string name="ios_more_ride_field">Plate, car and colour</string>
+    <string name="ios_more_ride_set">Look for this car</string>
+    <string name="ios_more_ride_paste">Paste ride text</string>
+    <string name="ios_more_ride_forget">Forget the car</string>
+    <string name="ios_more_ride_none">No car set.</string>
+    <string name="ios_more_ride_no_plate">I did not find a whole plate in that text. Nothing was changed.</string>
+    <string name="ios_more_ride_kept">Kept for 10 minutes on this iPhone only. It is not saved, logged or sent.</string>
+    <string name="ios_more_ride_found">Your ride: plate %1$s.</string>
+    <string name="ios_more_ride_found_described">Your ride: %1$s, plate %2$s.</string>
+    <string name="ios_more_ride_match">Your ride is here, plate %1$s, %2$s.</string>
+    <string name="ios_more_ride_match_described">Your ride is here: %1$s, plate %2$s, %3$s.</string>
+    <string name="ios_more_ride_reader_off">Turn on Read bus signs first; it also reads plates.</string>
+    <string name="ios_more_ride_auto_title">Fill it in automatically (iOS 27 or later)</string>
+    <string name="ios_more_ride_auto_help">The Shortcuts app can hand your ride app's notification to CyanBridge. 1: In Shortcuts, open Automation and add a new one. 2: Choose Notification, then your ride app, such as Uber or 99. 3: Turn off Confirm Before Run. 4: Add the CyanBridge action Set my ride and give it the notification's message; title and subtitle are optional. 5: In the shortcut's Info, under Privacy, turn on Allow Running When Locked. This can only work when the ride app sends a normal notification with the plate, and not every app does. A text without a plate changes nothing.</string>
+    <string name="ios_more_mentra_video_failed">Mentra Live did not start its video. Try again.</string>
+    <string name="ios_more_status_stale">Not up to date: open CyanBridge</string>
+    <string name="ios_more_import_choose_export">Choose the ZIP file of your %1$s export, or the conversations.json in it.</string>
+</resources>

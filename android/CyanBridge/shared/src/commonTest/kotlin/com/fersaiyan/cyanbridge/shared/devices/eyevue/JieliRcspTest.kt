@@ -69,6 +69,20 @@ class JieliRcspTest {
     }
 
     @Test
+    fun cancelIsRefusedOnceTheGlassesRestartedForTheUpdate() {
+        val sender = RcspOtaSender(ByteArray(1024))
+        sender.onConnected(linkAuthenticated = false)
+        assertEquals(true, sender.canCancel)
+
+        // They sign in again after the restart, but a single-bank device has no complete firmware now.
+        sender.onReconnected()
+        assertEquals(RcspOtaSender.State.AUTH1, sender.state)
+        assertEquals(false, sender.canCancel)
+        assertEquals(false, sender.cancel())
+        assertEquals(RcspOtaSender.State.AUTH1, sender.state)
+    }
+
+    @Test
     fun aRefusedInquiryStopsTheUpdate() {
         val device = FakeBr28(ByteArray(100), inquiryCode = 3)
         val sender = RcspOtaSender(ByteArray(100), random = Random(1))

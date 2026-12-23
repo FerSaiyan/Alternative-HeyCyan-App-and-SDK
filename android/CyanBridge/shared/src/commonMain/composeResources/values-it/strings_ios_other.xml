@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: TuneBuds, Mentra and Meta glasses. -->
+    <string name="ios_other_wifi_low_battery">La batteria degli occhiali è troppo scarica per accendere il loro Wi-Fi. Ricarica gli occhiali e riprova.</string>
+    <string name="ios_other_no_hotspot">Questi occhiali non possono accendere una propria rete Wi-Fi, che qui serve all'iPhone.</string>
+    <string name="ios_other_no_live_video">Questi occhiali non hanno il video dal vivo.</string>
+    <string name="ios_other_camera_busy">La fotocamera degli occhiali è occupata. Attendi qualche secondo e riprova.</string>
+    <string name="ios_other_wifi_gone">Gli occhiali hanno spento il loro Wi-Fi.</string>
+    <string name="ios_other_no_answer">Gli occhiali sono connessi ma non hanno risposto. Spegnili, riaccendili e connettili di nuovo.</string>
+    <string name="ios_other_storage_full">La memoria degli occhiali è piena.</string>
+    <string name="ios_other_photo_on_glasses">Foto scattata. È salvata sugli occhiali.</string>
+    <string name="ios_other_volume">Volume degli occhiali: %1$s su 15</string>
+    <string name="ios_other_sync_unsupported">File rimasti sugli occhiali perché la galleria dell'iPhone non supporta il loro formato: %1$s</string>
+    <string name="ios_other_photo_to_gallery">Scatta una foto per la galleria</string>
+    <string name="ios_other_photo_saved">Foto salvata nella galleria.</string>
+    <string name="ios_other_photo_not_saved">Non è stato possibile salvare la foto.</string>
+    <string name="ios_other_display_description">Le risposte dell'assistente appaiono sugli occhiali.</string>
+    <string name="ios_other_display_show_test">Mostra testo di prova</string>
+    <string name="ios_other_display_clear">Cancella display</string>
+    <string name="ios_other_display_test_text">CyanBridge è connesso a %1$s. Le risposte dell'assistente appaiono qui.</string>
+</resources>

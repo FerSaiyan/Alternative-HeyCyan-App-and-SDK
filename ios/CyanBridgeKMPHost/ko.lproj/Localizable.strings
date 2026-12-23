@@ -1,0 +1,15 @@
+/* Siri and Shortcuts actions (CyanBridgeIntents.swift). */
+"Ask CyanBridge" = "CyanBridge에 질문하기";
+"Listens for a question through your glasses and answers it aloud." = "안경으로 질문을 듣고 소리 내어 답합니다.";
+"What am I looking at?" = "지금 뭘 보고 있어?";
+"Takes a photo with your glasses and describes it, or answers your question about it." = "안경으로 사진을 찍어 설명하거나 사진에 대한 질문에 답합니다.";
+"Start Gemini Live" = "Gemini Live 시작";
+"Starts a live conversation through your glasses." = "안경으로 실시간 대화를 시작합니다.";
+"Stop CyanBridge" = "CyanBridge 중지";
+"Stops the answer or the live conversation." = "답변이나 실시간 대화를 중지합니다.";
+"Set my ride" = "내 호출 차량 설정";
+"Tells Walking Aid which car to look for, from the text or a screenshot of your ride app. It stays on this iPhone for 10 minutes." = "호출 앱의 글이나 스크린샷으로 Walking Aid가 찾을 차를 알려 줍니다. 이 iPhone에 10분 동안만 유지됩니다.";
+"Message" = "메시지";
+"Title" = "제목";
+"Subtitle" = "부제";
+"Screenshot" = "스크린샷";

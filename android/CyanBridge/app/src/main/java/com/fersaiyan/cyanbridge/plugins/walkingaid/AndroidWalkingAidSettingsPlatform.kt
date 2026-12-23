@@ -9,6 +9,7 @@ import com.fersaiyan.cyanbridge.agent.ProSubscriptionRelayClient
 import com.fersaiyan.cyanbridge.devices.DeviceCapabilityHelper
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.LiteRtVisionBackend
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.VisionFrame
+import com.fersaiyan.cyanbridge.shared.platform.PlatformPreferences
 import com.fersaiyan.cyanbridge.shared.plugins.walkingaid.WalkingAidModelOption
 import com.fersaiyan.cyanbridge.shared.plugins.walkingaid.WalkingAidSettingsMessage
 import com.fersaiyan.cyanbridge.shared.plugins.walkingaid.WalkingAidSettingsPlatform
@@ -19,6 +20,8 @@ import kotlinx.coroutines.withContext
 internal class AndroidWalkingAidSettingsPlatform(private val context: Context) : WalkingAidSettingsPlatform {
     override val hasCamera = DeviceCapabilityHelper.hasCamera(context)
     override val cameraUnavailableReason = DeviceCapabilityHelper.unavailableCameraReason(context)
+
+    override fun videoMode(store: PlatformPreferences) = WalkingAidPreferences.wantedVideoMode(context)
 
     override fun isServiceRunning() = WalkingAidService.isRunning()
 

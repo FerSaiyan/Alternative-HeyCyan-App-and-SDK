@@ -234,7 +234,6 @@ and every surface behaves as before.
 | Surface | With the filter on | Flow name in the log |
 |---|---|---|
 | Glasses voice and photo questions (wake word, AI button, dashboard test), follow-ups | The recording is checked while it is transcribed. Another voice: no transcript, model or provider call; the "Not your voice" cue (`ImageQuestionDefaults.notWearerCueForLanguage`) is spoken. | `voice`, `image` |
-| Walking Aid's spoken goal (`askShortAnswerCaptured`) | Same check; another voice is told apart from silence. | `voice` |
 | Gemini Live (free relay and Pro, every input: phone mic, glasses SCO, Mentra/EyeVue/HeyCyan/TuneBuds SDK audio, external PCM) | Hold-then-burst gate, see below. Another voice, and Gemini's own voice echoed into the microphone, never reach Live. | `live` |
 | Local Agent spoken approvals, Studio Bridge approvals | The reply is recorded on the question microphone and route, checked, then transcribed on the phone. Another voice neither approves nor denies: the not-your-voice cue is spoken and the approval keeps waiting (its own timeout still applies). | `approval` |
 | Hands-Free Translator, Live Caption Relay | **Applies whenever a profile is enrolled**, whatever the "Answer only my voice" switch says (owner, 2026-12-07). Captions leave the wearer's own phrases out; the translator does not translate them, or in two-way mode translates them for the other person (below). Other and uncertain phrases behave as before. | `translator`, `captions` |

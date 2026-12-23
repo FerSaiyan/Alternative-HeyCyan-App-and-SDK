@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.chat
 
+import com.fersaiyan.cyanbridge.shared.backup.BackupZipReader
+import com.fersaiyan.cyanbridge.shared.devices.memomind.webplugin.RawInflater
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -18,6 +20,21 @@ object ExternalChatExportParser {
     data class Turn(val role: String, val text: String, val timestampMs: Long)
 
     data class Conversation(val id: String, val title: String, val turns: List<Turn>)
+
+    /**
+     * The export as the user has it: the ZIP the service sent, or a conversations.json taken out of it. Large exports are
+     * split into conversations-000.json and so on. Throws when there are no conversations in it.
+     */
+    fun parseFile(bytes: ByteArray, provider: Provider, inflater: RawInflater): List<Conversation> {
+        if (!BackupZipReader.isZip(bytes)) return parse(bytes.decodeToString(), provider)
+        val files = BackupZipReader.entries(bytes)
+            .filter { CONVERSATIONS_FILE.matches(it.name.substringAfterLast('/')) }
+            .sortedBy { it.name }
+        require(files.isNotEmpty()) { "no conversations.json in the archive" }
+        return files.flatMap { parse(BackupZipReader.read(bytes, it, inflater).decodeToString(), provider) }
+    }
+
+    private val CONVERSATIONS_FILE = Regex("conversations(-\\d+)?\\.json", RegexOption.IGNORE_CASE)
 
     fun parse(text: String, provider: Provider): List<Conversation> {
         val root = Json.parseToJsonElement(text.trim())

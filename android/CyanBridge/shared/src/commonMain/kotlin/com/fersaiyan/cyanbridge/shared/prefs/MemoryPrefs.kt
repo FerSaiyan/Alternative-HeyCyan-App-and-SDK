@@ -50,6 +50,9 @@ object MemoryPrefs {
     object DailySummary : PrefsFile("daily_summary_prefs") {
         val lastGeneratedAtMs = longFamily("last_generated_ts_*", 0L)
         val lastCaptureProcessedAtMs = longFamily("last_capture_processed_ts_*", 0L)
+
+        /** iPhone: write yesterday's summary overnight, when iOS lets the app run. */
+        val overnight = boolean("overnight", false)
     }
 
     object DailySummaryRuns : PrefsFile("daily_summary_run_history") {

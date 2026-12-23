@@ -4,6 +4,7 @@ import com.fersaiyan.cyanbridge.shared.devices.BleDeviceClassifier
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.platform.toNSData
 import platform.CoreBluetooth.CBAdvertisementDataManufacturerDataKey
+import platform.CoreBluetooth.CBAdvertisementDataServiceDataKey
 import platform.CoreBluetooth.CBAdvertisementDataServiceUUIDsKey
 import platform.CoreBluetooth.CBUUID
 import kotlin.test.Test
@@ -44,6 +45,22 @@ class IosAdvertisementDataTest {
         val bare = scanned(null)
         assertTrue(bare.manufacturerData.isEmpty())
         assertTrue(bare.advertisedServiceUuids.isEmpty())
+    }
+
+    @Test
+    fun moYoungGlassesAreFoundByTheirServiceData() {
+        val device = BleScannedDevice(
+            identifier = "6A3C1F22-6C4E-4A5B-9C7D-0E1F2A3B4C5D",
+            name = "My glasses",
+            rssi = -60,
+            advertisementData = mapOf(
+                CBAdvertisementDataServiceDataKey.toString() to mapOf<Any?, Any?>(
+                    CBUUID.UUIDWithString("FEA8") to bytes(0x41, 0x30, 0x33).toNSData(),
+                    CBUUID.UUIDWithString("FE9F") to bytes(0x00).toNSData(),
+                ),
+            ),
+        )
+        assertEquals(listOf("FEA8"), device.advertisedServiceUuids)
     }
 
     @Test

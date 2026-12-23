@@ -21,7 +21,7 @@ import com.fersaiyan.cyanbridge.devices.metarayban.MetaRaybanManager
 import com.fersaiyan.cyanbridge.media.autocapture.AutoAudioCapturePrefs
 import com.fersaiyan.cyanbridge.media.autocapture.AutoAudioCaptureService
 import com.fersaiyan.cyanbridge.devices.memomind.webplugin.MemoMindWebPluginsActivity
-import com.fersaiyan.cyanbridge.plugins.PluginVoicePermissions
+import com.fersaiyan.cyanbridge.plugins.NativePluginPermissions
 import com.fersaiyan.cyanbridge.plugins.mentra.MentraMiniappHost
 import com.fersaiyan.cyanbridge.plugins.settings.AndroidNativePluginHost
 import com.fersaiyan.cyanbridge.ai.questions.SpokenSystemTurnPrimer
@@ -130,7 +130,7 @@ class CommunityPluginsDestination : NavScreen() {
         taskerIntegration(
             id = TASKER_AI_ID,
             title = "Gemini / ChatGPT Image Assistant",
-            description = "Tasker + AutoInput adapter used by the AI image-question flow. The current bundle contains Gemini v3 and ChatGPT v1 and safely supports both profiles on the same phone.",
+            description = "Tasker + AutoInput adapter used by the AI image-question flow. The current bundle contains Gemini v4 and ChatGPT v2 and safely supports both profiles on the same phone.",
             fileName = "Tasker_AI.prj.xml",
         ),
         taskerIntegration(
@@ -259,7 +259,11 @@ class CommunityPluginsDestination : NavScreen() {
         if (intent != null) startActivity(intent)
     }
 
-    private fun toggleNativePlugin(pluginId: String, enabled: Boolean) {
+    /** On asks for the plugin's permissions first and offers its optional access after (NativePluginPermissions). */
+    private fun toggleNativePlugin(pluginId: String, enabled: Boolean) =
+        NativePluginPermissions.onSwitch(activity, pluginId, enabled) { switchNativePlugin(pluginId, it) }
+
+    private fun switchNativePlugin(pluginId: String, enabled: Boolean) {
         if (enabled && pluginId == NativePluginIds.AUTO_AUDIO && DeviceProfileStore.isMetaSelected(this)) {
             Toast.makeText(this, "Auto Audio is unavailable for Meta Ray-Ban devices", Toast.LENGTH_LONG).show()
             return
@@ -303,26 +307,6 @@ class CommunityPluginsDestination : NavScreen() {
                         ).show()
                     },
                 )
-            }
-            return
-        }
-        if (enabled && pluginId in VOICE_PLUGIN_IDS && !PluginVoicePermissions.hasRequiredPermissions(this)) {
-            PluginVoicePermissions.request(activity) { granted ->
-                if (granted) {
-                    applyNativePluginToggle(pluginId, enabled = true)
-                } else {
-                    Toast.makeText(
-                        this,
-                        "Microphone and notification permissions are required for $pluginId",
-                        Toast.LENGTH_LONG,
-                    ).show()
-                }
-            }
-            return
-        }
-        if (enabled && pluginId in NOTIFICATION_PLUGIN_IDS && !hasNotificationPermission(this)) {
-            ensureNotificationPermission(activity, pluginId) {
-                applyNativePluginToggle(pluginId, enabled = true)
             }
             return
         }
@@ -488,22 +472,12 @@ class CommunityPluginsDestination : NavScreen() {
         private val taskerDownloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         // Asked when switched on, so a voice command can start the plugin later without a prompt.
-        private val VOICE_PLUGIN_IDS = setOf(
-            NativePluginIds.AUTO_AUDIO,
-            NativePluginIds.LIVE_CAPTION_RELAY,
-            NativePluginIds.HANDS_FREE_TRANSLATOR,
-            NativePluginIds.MEETING_SPARK_NOTES,
-        )
-
-        private val NOTIFICATION_PLUGIN_IDS = setOf(
-            NativePluginIds.WALKING_AID,
-        )
     }
 }
 
 /** Glasses classes with a camera the camera plugins (Walking Aid) can use; the Plugins cards and voice tags agree. */
 internal fun hasPluginCamera(selectedClass: DeviceClass?): Boolean =
-    selectedClass in setOf(DeviceClass.HEY_CYAN, DeviceClass.META_RAYBAN, DeviceClass.UNKNOWN)
+    com.fersaiyan.cyanbridge.shared.plugins.NativePluginSupport.hasPluginCamera(selectedClass)
 
 /** Whether [pluginId] can run with [selectedClass] (null: nothing selected yet, treated as unknown glasses). */
 internal fun nativePluginSupported(selectedClass: DeviceClass?, pluginId: String): Boolean {
@@ -520,6 +494,7 @@ private class AndroidCommunityPluginsPlatform(private val context: Context) : Co
         val hasOnboardStorage = selectedClass == DeviceClass.HEY_CYAN || selectedClass == DeviceClass.UNKNOWN
 
         val autoAudioDescription = when (selectedClass) {
+            DeviceClass.MOYOUNG_W620 -> "Unavailable for MoYoung / W620: it records HeyCyan onboard audio files."
             DeviceClass.META_RAYBAN -> "Unavailable for Meta Ray-Ban: DAT does not expose HeyCyan onboard audio-file recording."
             DeviceClass.MEIZU_MYVU -> "Unavailable for Meizu MYVU: device has no onboard audio file storage."
             DeviceClass.MEMOMIND -> context.getString(R.string.memomind_no_onboard_audio)
@@ -531,7 +506,7 @@ private class AndroidCommunityPluginsPlatform(private val context: Context) : Co
             DeviceClass.MEIZU_MYVU -> "Unavailable for Meizu MYVU: device has no camera."
             DeviceClass.MEMOMIND -> context.getString(R.string.memomind_no_camera)
             DeviceClass.GENERIC_AUDIO -> "Unavailable for Earbuds / Audio-only glasses: device has no camera."
-            DeviceClass.MOYOUNG_W620 -> "Unavailable for MoYoung / W620: direct camera capture is not validated yet."
+            DeviceClass.MOYOUNG_W620 -> "Not available for MoYoung / W620 yet."
             else -> null
         }
 

@@ -17,7 +17,7 @@
     <string name="compose_native_shortcut_enabled">%1$s viene mostrato nella scheda Occhiali. Selezionando un altro plugin lo spazio viene spostato.</string>
     <string name="compose_native_shortcut_disabled">Mostra le azioni di %1$s nella scheda Occhiali. Uno solo plugin nativo usa questo spazio alla volta.</string>
     <string name="plugin_keep_running_label">Continua finché non lo fermo</string>
-    <string name="plugin_keep_running_on_hint">Attivo: funziona finché non lo fermi (Ferma nella notifica, o di\' “stop”).</string>
+    <string name="plugin_keep_running_on_hint">Attivo: funziona finché non lo fermi (Ferma nella notifica, o di' “stop”).</string>
     <string name="plugin_keep_running_off_hint">Disattivo: si ferma da solo dopo %1$d minuti.</string>
     <string name="plugin_session_auto_stopped">%1$s fermato dopo %2$d minuti.</string>
     <string name="plugin_voices_section">Voci</string>
@@ -55,14 +55,14 @@
     <string name="compose_include_action_items">Includi azioni</string>
     <string name="compose_meeting_when_ends">Quando finisce la registrazione di una riunione</string>
     <string name="compose_meeting_auto_process">Trascrivi e riassumi automaticamente</string>
-    <string name="compose_meeting_auto_process_note">Disattivato: solo quando tocchi \"Riassumi l\'ultima riunione\" o usi la scorciatoia degli occhiali.</string>
+    <string name="compose_meeting_auto_process_note">Disattivato: solo quando tocchi "Riassumi l'ultima riunione" o usi la scorciatoia degli occhiali.</string>
     <string name="compose_meeting_transcript">Trascrizione</string>
     <string name="compose_meeting_timestamps">Orari nella trascrizione</string>
     <string name="compose_meeting_saved_where">Ogni riunione viene salvata come nota in Note: il riassunto, poi la trascrizione completa.</string>
     <string name="compose_meeting_instructions_description">Istruzioni aggiuntive per il riepilogo delle riunioni.</string>
     <string name="compose_meeting_instructions">Istruzioni riunione</string>
     <string name="compose_meeting_hint">es. Concentrati sulle decisioni. Includi sempre le scadenze.</string>
-    <string name="compose_summarize_current_meeting">Riassumi l\'ultima riunione</string>
+    <string name="compose_summarize_current_meeting">Riassumi l'ultima riunione</string>
     <string name="compose_summary_style_concise">Conciso</string>
     <string name="compose_summary_style_detailed">Dettagliato</string>
     <string name="compose_summary_style_action_focused">Incentrato sulle azioni</string>

@@ -11,12 +11,20 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import platform.AVFAudio.AVAudioEngine
+import platform.AVFAudio.AVAudioEngineConfigurationChangeNotification
+import platform.AVFAudio.AVAudioSessionInterruptionNotification
+import platform.AVFAudio.AVAudioSessionInterruptionTypeBegan
+import platform.AVFAudio.AVAudioSessionInterruptionTypeKey
 import platform.Foundation.NSLocale
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSNumber
+import platform.Foundation.NSOperationQueue
 import platform.Foundation.preferredLanguages
 import platform.Speech.SFSpeechAudioBufferRecognitionRequest
 import platform.Speech.SFSpeechRecognitionTask
 import platform.Speech.SFSpeechRecognizer
 import platform.Speech.SFSpeechRecognizerAuthorizationStatus
+import platform.UIKit.UIApplicationDidBecomeActiveNotification
 import kotlin.coroutines.resume
 
 /**
@@ -33,6 +41,11 @@ class IosSpeechEngine(
     /** The recognizer's language ("pt-BR"); null: the phone's language. */
     private val languageTag: String? = null,
     private val keepAudio: Boolean = false,
+    /**
+     * The microphone went away while listening (a call, a question, iOS in the background) or came back: false, then true.
+     * Show "listening" only while it is true; [isListening] is the same state to read.
+     */
+    private val onListening: (Boolean) -> Unit = {},
 ) {
     private val phraseAudio = if (keepAudio) com.fersaiyan.cyanbridge.shared.voiceprofile.IosPcm16Capture() else null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -45,9 +58,33 @@ class IosSpeechEngine(
     private var running = false
     private var paused = false
 
+    /** Listening was asked for and not stopped: the engine opens the microphone again when iOS lets it. */
+    private var wanted = false
+    private var observers = emptyList<Any>()
+    private var reopening: Job? = null
+
+    /** The microphone is really open. */
+    val isListening: Boolean get() = running
+
     /** Returns an error text, or null when listening started. */
     suspend fun start(): String? {
         if (running) return null
+        val error = open() ?: return null.also { watchMicrophone() }
+        PlatformLogger.w(TAG, "Continuous listening did not start: $error (${IosBackgroundExecution.describe()})")
+        return error
+    }
+
+    /**
+     * [start] for listening that goes on after a pause (a glasses question): when iOS refuses the microphone now, false is
+     * returned and the engine tries again by itself when the app comes to the front or the interruption ends.
+     */
+    suspend fun resumeListening(): Boolean {
+        val started = start() == null
+        watchMicrophone()
+        return started
+    }
+
+    private suspend fun open(): String? {
         if (!requestSpeechAuthorization()) return "Speech recognition permission is needed"
         if (!IosChatPlatform.requestMicrophonePermission()) return "Microphone access is needed"
         IosChatPlatform.configureRecordingSession()
@@ -57,7 +94,10 @@ class IosSpeechEngine(
         recognizer = speechRecognizer
 
         val input = engine.inputNode
-        input.installTapOnBus(0u, bufferSize = 1024u, format = input.outputFormatForBus(0u)) { buffer, _ ->
+        val format = input.outputFormatForBus(0u)
+        // Without an input (iOS refused the session) the format is 0 Hz and installTap would end the app.
+        if (format.sampleRate <= 0.0 || format.channelCount == 0u) return "No microphone input"
+        input.installTapOnBus(0u, bufferSize = 1024u, format = format) { buffer, _ ->
             if (!paused && buffer != null) {
                 request?.appendAudioPCMBuffer(buffer)
                 phraseAudio?.append(buffer)
@@ -73,7 +113,57 @@ class IosSpeechEngine(
         return null
     }
 
+    /** Watches what takes the microphone away (calls, Siri, route changes) and gives it back. */
+    private fun watchMicrophone() {
+        wanted = true
+        if (observers.isNotEmpty()) return
+        val center = NSNotificationCenter.defaultCenter
+        fun observe(name: String?, of: Any?, block: (Map<Any?, *>?) -> Unit) =
+            center.addObserverForName(name, `object` = of, queue = NSOperationQueue.mainQueue) { note -> block(note?.userInfo) }
+        observers = listOf(
+            observe(AVAudioSessionInterruptionNotification, null) { info ->
+                val began = (info?.get(AVAudioSessionInterruptionTypeKey) as? NSNumber)?.unsignedLongValue == AVAudioSessionInterruptionTypeBegan
+                if (began) lost("an audio interruption") else reopen("the interruption ended")
+            },
+            observe(AVAudioEngineConfigurationChangeNotification, engine) {
+                if (running && !engine.isRunning()) {
+                    lost("the audio route changed")
+                    reopen("the audio route changed")
+                }
+            },
+            observe(UIApplicationDidBecomeActiveNotification, null) { reopen("the app is in front") },
+        )
+    }
+
+    private fun lost(reason: String) {
+        if (!running) return
+        PlatformLogger.w(TAG, "Continuous listening lost its microphone: $reason")
+        close()
+        onListening(false)
+    }
+
+    private fun reopen(reason: String) {
+        if (!wanted || running || reopening?.isActive == true) return
+        reopening = scope.launch {
+            delay(REOPEN_DELAY_MS)
+            if (!wanted || running) return@launch
+            val error = open()
+            if (!wanted) return@launch close()
+            PlatformLogger.i(TAG, "Continuous listening again ($reason): ${error ?: "ok"}")
+            onListening(error == null)
+        }
+    }
+
     fun stop() {
+        wanted = false
+        reopening?.cancel()
+        reopening = null
+        observers.forEach { NSNotificationCenter.defaultCenter.removeObserver(it) }
+        observers = emptyList()
+        close()
+    }
+
+    private fun close() {
         if (!running) return
         running = false
         silenceJob?.cancel()
@@ -145,7 +235,11 @@ class IosSpeechEngine(
     }
 
     companion object {
+        private const val TAG = "IosSpeechEngine"
         private const val SILENCE_MS = 2_000L
+
+        /** After an interruption or a route change iOS needs a moment before the input works again. */
+        private const val REOPEN_DELAY_MS = 500L
 
         /** True when Apple's recognizer can recognize [languageTag] on this iPhone (two-way translation needs both). */
         fun supportsOnDevice(languageTag: String): Boolean {

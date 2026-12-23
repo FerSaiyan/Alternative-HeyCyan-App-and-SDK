@@ -6,7 +6,6 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.pm.PackageManager
-import com.fersaiyan.cyanbridge.shared.glasses.GlassesSession
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesSessionCoordinator
 import android.os.Build
 import android.os.Handler
@@ -16,83 +15,175 @@ import androidx.core.content.ContextCompat
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
 import com.oudmon.ble.base.bluetooth.BleOperateManager
+import com.oudmon.ble.base.communication.LargeDataHandler
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * The Classic Bluetooth (BR/EDR) bond that puts HeyCyan glasses in the phone's Bluetooth settings and lets Android
- * use them for calls and media (HFP/A2DP). CyanBridge's HeyCyan link is BLE only; the official app creates the bond
- * right after each BLE connection: its address doubles as the Classic one (JieLi dual-mode), it starts a Classic
- * scan one second later, and when the scan finds that address it bonds (vendor `createBondBluetoothJieLi`, BR/EDR),
- * retrying every 5 s until Android reports it bonded. Without this, glasses never paired with the official app had no
- * bond, so no audio. A media sync cancels the scan (Classic discovery slows Wi-Fi Direct).
+ * use them for calls and media (HFP/A2DP). CyanBridge's HeyCyan link is BLE only; without this bond there is no audio,
+ * and some glasses keep dropping the link and reconnecting (log_mxdg5r6y).
+ *
+ * Same flow as the official app: its BLE address doubles as the Classic one (JieLi dual-mode), it starts a Classic
+ * scan one second after connecting and bonds when the scan finds that address (vendor `createBondBluetoothJieLi`,
+ * BR/EDR). While there is no bond it sends `openBT` three seconds after connecting, which turns the glasses' Classic
+ * Bluetooth on, and scans again. [ClassicBondPlan] decides the retries; when they run out [status] asks the user.
+ * An exclusive glasses workflow (media sync, firmware update) postpones everything: Classic discovery slows Wi-Fi Direct.
  */
 object HeyCyanClassicBond {
-    private const val TAG = "HeyCyanClassicBond"
-    private const val SCAN_DELAY_MS = 1_000L
-    private const val SCAN_WINDOW_MS = 20_000L
-    private const val RETRY_MS = 5_000L
-    private const val MAX_BOND_ATTEMPTS = 3
-    /** Android asks the user to approve the pairing; give them time once a bond request is out. */
-    private const val CONSENT_WAIT_MS = 60_000L
+    enum class Status {
+        /** Bonded, not connected, or still trying quietly. */
+        IDLE,
 
-    private val handler = Handler(Looper.getMainLooper())
-    @Volatile private var target: String? = null
-    private var attempts = 0
-    /** Android started pairing (BONDING): a later BOND_NONE is the user declining, not a request to repeat. */
-    private var sawBonding = false
-    /** Addresses whose Classic pairing the user declined this session: don't auto-retry on every reconnect. */
-    private val declined = mutableSetOf<String>()
-    private var appContext: Context? = null
+        /** The automatic tries ended without a bond: offer "Pair audio". */
+        NEEDS_USER,
 
-    private val stopScan = Runnable {
-        if (attempts == 0) {
-            finish("scan window ended")
-        } else {
-            // A bond request is out (Android's "Pair?" prompt may be waiting): stop discovering, keep following it.
-            appContext?.takeIf { hasPermission(it, connect = false) }
-                ?.let { runCatching { BleOperateManager.getInstance().classicBluetoothStopScan() } }
-            handler.postDelayed({ finish("no bond within ${CONSENT_WAIT_MS / 1000} s of the request") }, CONSENT_WAIT_MS)
-        }
+        /** Pairing because the user asked for it. */
+        PAIRING_FOR_USER,
     }
 
-    /** After a HeyCyan BLE connection to [address]: start the Classic scan once if the glasses are not bonded. */
-    @SuppressLint("MissingPermission")
+    private const val TAG = "HeyCyanClassicBond"
+    private const val SCAN_DELAY_MS = 1_000L
+    private const val OPEN_BT_DELAY_MS = 3_000L
+    /** Time for the glasses to become visible after `openBT`. */
+    private const val OPEN_BT_SETTLE_MS = 500L
+    /** Android's inquiry takes about 12 s. */
+    private const val SCAN_WINDOW_MS = 14_000L
+    private const val PUBLIC_BOND_DELAY_MS = 1_500L
+    /** No BONDING this long after a request: Android ignored it. */
+    private const val REQUEST_IGNORED_MS = 6_500L
+    private const val RETRY_MS = 5_000L
+    /** Android asks the user to approve the pairing; give them time once a bond request is out. */
+    private const val CONSENT_WAIT_MS = 60_000L
+    private const val SESSION_POLL_MS = 5_000L
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val plans = mutableMapOf<String, ClassicBondPlan>()
+    private val _status = MutableStateFlow(Status.IDLE)
+    val status: StateFlow<Status> = _status.asStateFlow()
+
+    /** The connected HeyCyan glasses; null while they are disconnected. */
+    @Volatile private var connected: String? = null
+    /** The glasses being paired now. */
+    @Volatile private var target: String? = null
+    /** A bond request is out for [target]; a scan result must not send a second one. */
+    private var requested = false
+    /** Android started pairing (BONDING): a later BOND_NONE is this attempt's result. */
+    private var sawBonding = false
+    private var askedByUser = false
+    private var appContext: Context? = null
+
+    /** After a HeyCyan BLE connection to [address]: pair its Classic side unless it is bonded already. */
     fun onHeyCyanConnected(context: Context, address: String?) {
-        if (address.isNullOrBlank() || target != null) return
-        if (address.uppercase() in declined) {
-            Log.i(TAG, "$address Classic pairing was declined this session; not retrying automatically")
+        if (address.isNullOrBlank()) return
+        appContext = context.applicationContext
+        connected = address.uppercase()
+        if (target != null) return
+        if (isBonded(context, address) == true) {
+            Log.i(TAG, "$address already bonded (Classic)")
+            _status.value = Status.IDLE
             return
         }
-        // A media sync owns the link: a Classic scan/pairing now slows Wi-Fi Direct and churns the BLE link
-        // (field log 2026-11-24: repeated connect/declined/disconnect during a sync). Bond after the sync instead.
-        if (GlassesSessionCoordinator.currentSession() == GlassesSession.MEDIA_SYNC) {
-            Log.i(TAG, "media sync in progress; deferring the Classic bond")
+        if (!plan(address).mayStartAutomatically()) {
+            Log.i(TAG, "$address: no more automatic Classic pairing this session")
+            _status.value = Status.NEEDS_USER
+            return
+        }
+        startWhenGlassesAreFree()
+    }
+
+    /** The dashboard's "Pair audio" button. */
+    fun pairNow(context: Context) {
+        val address = connected ?: return
+        appContext = context.applicationContext
+        if (isBonded(context, address) == true) {
+            _status.value = Status.IDLE
+            return
+        }
+        stop()
+        plan(address).reset()
+        askedByUser = true
+        _status.value = Status.PAIRING_FOR_USER
+        startWhenGlassesAreFree()
+    }
+
+    private fun plan(address: String) = plans.getOrPut(address.uppercase()) { ClassicBondPlan() }
+
+    /** A media sync or firmware update owns the link: look again every few seconds until it ends. */
+    private fun startWhenGlassesAreFree() {
+        handler.removeCallbacksAndMessages(null)
+        val address = connected ?: return
+        val context = appContext ?: return
+        val session = GlassesSessionCoordinator.currentSession()
+        if (session != null) {
+            handler.postDelayed(::startWhenGlassesAreFree, SESSION_POLL_MS)
             return
         }
         if (!hasPermission(context, connect = true) || !hasPermission(context, connect = false)) {
             Log.i(TAG, "Bluetooth permissions missing; no Classic bond attempt")
+            _status.value = Status.IDLE
             return
         }
-        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return
-        val device = runCatching { adapter.getRemoteDevice(address) }.getOrNull() ?: return
-        if (device.bondState == BluetoothDevice.BOND_BONDED) {
-            Log.i(TAG, "$address already bonded (Classic)")
+        if (isBonded(context, address) != false) {
+            _status.value = Status.IDLE
             return
         }
-        appContext = context.applicationContext
-        target = address.uppercase()
-        attempts = 0
-        Log.i(TAG, "$address not bonded; Classic scan in ${SCAN_DELAY_MS} ms")
+        target = address
+        requested = false
+        sawBonding = false
         DiagnosticEvents.info(DiagnosticSubsystem.BLE, "classic bond: scanning")
+        if (askedByUser) {
+            openAndScan()
+        } else {
+            handler.postDelayed(::scan, SCAN_DELAY_MS)
+            handler.postDelayed({ if (!requested) openAndScan() }, OPEN_BT_DELAY_MS)
+        }
+    }
+
+    /** Official app: `openBT` (0x49 02 01) makes the glasses' Classic side discoverable, then a new scan. */
+    private fun openAndScan() {
+        if (target == null) return
+        requested = false
+        sawBonding = false
+        DiagnosticEvents.info(DiagnosticSubsystem.BLE, "classic bond: open BT")
+        runCatching { LargeDataHandler.getInstance().openBT() }.onFailure { Log.w(TAG, "openBT failed", it) }
         handler.postDelayed({
-            if (target != null) runCatching { BleOperateManager.getInstance().classicBluetoothStartScan() }
-                .onFailure { Log.w(TAG, "Classic scan failed to start", it) }
-        }, SCAN_DELAY_MS)
-        handler.postDelayed(stopScan, SCAN_DELAY_MS + SCAN_WINDOW_MS)
+            stopDiscovery()
+            scan()
+        }, OPEN_BT_SETTLE_MS)
+        handler.removeCallbacks(scanEnded)
+        handler.postDelayed(scanEnded, OPEN_BT_SETTLE_MS + SCAN_WINDOW_MS)
+    }
+
+    private fun scan() {
+        if (target == null || requested) return
+        runCatching { BleOperateManager.getInstance().classicBluetoothStartScan() }
+            .onFailure { Log.w(TAG, "Classic scan failed to start", it) }
+    }
+
+    private val scanEnded = Runnable {
+        val address = target
+        if (address != null && !requested) follow(plan(address).onScanEmpty(), "not found by the scan")
+    }
+
+    private fun follow(step: ClassicBondPlan.Step, reason: String) {
+        val address = target ?: return
+        handler.removeCallbacksAndMessages(null)
+        when (step) {
+            ClassicBondPlan.Step.OPEN_AND_SCAN -> openAndScan()
+            ClassicBondPlan.Step.BOND_BY_ADDRESS -> {
+                val adapter = appContext?.getSystemService(BluetoothManager::class.java)?.adapter
+                val device = runCatching { adapter?.getRemoteDevice(address) }.getOrNull()
+                if (device == null) finish(reason, needsUser = true) else requestBond(device)
+            }
+            ClassicBondPlan.Step.ASK_USER -> finish(reason, needsUser = true)
+        }
     }
 
     /**
-     * A Classic scan result (ACTION_FOUND). Bonds when it is the saved HeyCyan glasses ([savedAddress]), whether this
-     * object or the user (legacy scan button) started the scan. True when handled.
+     * A Classic scan result (ACTION_FOUND). Bonds when it is the saved glasses ([savedAddress]), whether this object
+     * or the user (legacy scan button, another family's pairing) started the scan. True when handled.
      */
     @SuppressLint("MissingPermission")
     fun onDeviceFound(context: Context, device: BluetoothDevice, savedAddress: String?): Boolean {
@@ -100,33 +191,31 @@ object HeyCyanClassicBond {
         if (device.bondState != BluetoothDevice.BOND_NONE) return true
         appContext = context.applicationContext
         if (target == null) target = device.address.uppercase()
-        requestBond(device)
+        if (!requested) requestBond(device)
         return true
     }
 
     @SuppressLint("MissingPermission")
     private fun requestBond(device: BluetoothDevice) {
-        if (attempts >= MAX_BOND_ATTEMPTS) {
-            finish("no bond after $attempts attempts")
-            return
-        }
-        attempts++
-        Log.i(TAG, "Bonding ${device.address} over Classic (attempt $attempts/$MAX_BOND_ATTEMPTS)")
-        DiagnosticEvents.info(DiagnosticSubsystem.BLE, "classic bond: requested", mapOf("attempt" to attempts.toString()))
+        requested = true
+        handler.removeCallbacksAndMessages(null)
+        stopDiscovery()  // Android can't page the glasses well while it is discovering.
+        Log.i(TAG, "Bonding ${device.address} over Classic")
+        DiagnosticEvents.info(DiagnosticSubsystem.BLE, "classic bond: requested")
         // The vendor call bonds over BR/EDR through a hidden API; the public createBond() is the fallback (the
         // official app's own retry) when Android refuses the hidden one.
         runCatching { BleOperateManager.getInstance().createBondBluetoothJieLi(device) }
         handler.postDelayed({
-            if (target == null || sawBonding || device.bondState == BluetoothDevice.BOND_BONDED) return@postDelayed
-            if (device.bondState == BluetoothDevice.BOND_NONE) runCatching { device.createBond() }
-            handler.postDelayed({
-                if (target != null && !sawBonding && device.bondState == BluetoothDevice.BOND_NONE) requestBond(device)
-            }, RETRY_MS)
-        }, 1_500L)
+            if (!sawBonding && device.bondState == BluetoothDevice.BOND_NONE) runCatching { device.createBond() }
+        }, PUBLIC_BOND_DELAY_MS)
+        handler.postDelayed({
+            if (!sawBonding && device.bondState == BluetoothDevice.BOND_NONE) bondFailed(device, reason = -1)
+        }, REQUEST_IGNORED_MS)
+        handler.postDelayed({ finish("no answer to the pairing request", needsUser = true) }, CONSENT_WAIT_MS)
     }
 
-    /** ACTION_BOND_STATE_CHANGED: stop scanning once the glasses are bonded. */
-    fun onBondStateChanged(device: BluetoothDevice, state: Int) {
+    /** ACTION_BOND_STATE_CHANGED; [reason] is Android's unbond reason (-1: none sent). */
+    fun onBondStateChanged(device: BluetoothDevice, state: Int, reason: Int) {
         val wanted = target ?: return
         if (!device.address.equals(wanted, ignoreCase = true)) return
         when (state) {
@@ -134,34 +223,69 @@ object HeyCyanClassicBond {
             BluetoothDevice.BOND_BONDED -> {
                 Log.i(TAG, "${device.address} bonded (Classic)")
                 DiagnosticEvents.info(DiagnosticSubsystem.BLE, "classic bond: bonded")
-                finish(null)
+                plan(wanted).reset()
+                finish(null, needsUser = false)
             }
-            BluetoothDevice.BOND_NONE -> if (sawBonding) {
-                target?.let { declined += it.uppercase() }
-                finish("pairing declined or failed")
-            }
+            BluetoothDevice.BOND_NONE -> if (sawBonding) bondFailed(device, reason)
         }
     }
 
-    /** A media sync is starting, or the glasses disconnected: stop the Classic scan now. */
-    fun cancel(reason: String) {
-        if (target != null) finish(reason)
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun finish(reason: String?) {
+    private fun bondFailed(device: BluetoothDevice, reason: Int) {
+        val address = target ?: return
+        Log.i(TAG, "$address: pairing ended without a bond (reason $reason)")
+        DiagnosticEvents.info(DiagnosticSubsystem.BLE, "classic bond: failed", mapOf("reason" to reason.toString()))
         handler.removeCallbacksAndMessages(null)
-        val context = appContext
-        if (context != null && hasPermission(context, connect = false)) {
-            runCatching { BleOperateManager.getInstance().classicBluetoothStopScan() }
+        requested = false
+        sawBonding = false
+        val step = plan(address).onBondFailed(reason)
+        if (address != connected) {
+            // Not the connected HeyCyan glasses (a scan for another family found its own): only a request that Android
+            // ignored is repeated.
+            if (reason == -1 && step != ClassicBondPlan.Step.ASK_USER) requestBond(device) else finish("pairing failed", needsUser = false)
+        } else if (step == ClassicBondPlan.Step.ASK_USER) {
+            follow(step, "pairing failed")
+        } else {
+            handler.postDelayed({ follow(step, "pairing failed") }, RETRY_MS)
         }
+    }
+
+    /** A media sync is starting: stop the Classic scan and go on after it. */
+    fun postpone(reason: String) {
+        if (target == null) return
+        finish(reason, needsUser = false)
+        if (connected != null) handler.postDelayed(::startWhenGlassesAreFree, SESSION_POLL_MS)
+    }
+
+    /** The glasses' BLE link dropped. A pairing Android is already showing goes on: it does not need the BLE link. */
+    fun onHeyCyanDisconnected() {
+        connected = null
+        if (target != null && sawBonding) return
+        handler.removeCallbacksAndMessages(null)
+        if (target != null) finish("glasses disconnected", needsUser = false) else _status.value = Status.IDLE
+    }
+
+    private fun finish(reason: String?, needsUser: Boolean) {
+        stop()
         reason?.let {
             Log.i(TAG, "Classic bond attempt stopped: $it")
             DiagnosticEvents.info(DiagnosticSubsystem.BLE, "classic bond: stopped", mapOf("reason" to it))
         }
+        _status.value = if (needsUser && connected != null) Status.NEEDS_USER else Status.IDLE
+    }
+
+    private fun stop() {
+        handler.removeCallbacksAndMessages(null)
+        stopDiscovery()
         target = null
-        attempts = 0
+        requested = false
         sawBonding = false
+        askedByUser = false
+    }
+
+    private fun stopDiscovery() {
+        val context = appContext ?: return
+        if (!hasPermission(context, connect = false)) return
+        runCatching { BleOperateManager.getInstance().classicBluetoothStopScan() }
     }
 
     /** Whether [address] has a Classic bond (support reports); null when unknown. */
@@ -211,7 +335,7 @@ object HeyCyanClassicBond {
         val device = runCatching { adapter.getRemoteDevice(address) }.getOrNull() ?: return ForgetResult.UNAVAILABLE
         if (device.bondState == BluetoothDevice.BOND_NONE) return ForgetResult.NOT_BONDED
         // If we were mid-bond for this address, stop following it first.
-        if (address.equals(target, ignoreCase = true)) finish("forgetBond requested")
+        if (address.equals(target, ignoreCase = true)) finish("forgetBond requested", needsUser = false)
         return runCatching {
             val started = BluetoothDevice::class.java.getMethod("removeBond").invoke(device) as? Boolean ?: false
             if (started) {

@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.media.rtsp
 
+import com.fersaiyan.cyanbridge.shared.media.rtsp.RtpArrivalStats
 import com.fersaiyan.cyanbridge.shared.media.rtsp.RtspDescription
 import com.fersaiyan.cyanbridge.shared.media.rtsp.RtspMessage
 import com.fersaiyan.cyanbridge.shared.media.rtsp.RtspTrack
@@ -278,7 +279,7 @@ internal class GlassesRtspRelay(
             val input = socket.getInputStream()
             val videoChannel = parsed.tracks.firstOrNull { it.mediaType == "video" }?.rtpChannel
             val udp = upstreamUdp
-            val arrival = RtpArrivalStats(if (udp.isEmpty()) "TCP" else "UDP", log)
+            val arrival = RtpArrivalStats(if (udp.isEmpty()) "TCP" else "UDP", log, clockMs = { System.nanoTime() / 1_000_000L })
             if (early.isNotEmpty()) {
                 early.forEach { (channel, payload) -> onUpstreamMedia(channel, payload, videoChannel, arrival) }
                 log("forwarded ${early.size} packet(s) the glasses sent before the PLAY reply")

@@ -32,6 +32,23 @@ object ExternalImageAutomationIntents {
     const val EXTRA_PROFILE_VERSION = "profile_version"
     const val EXTRA_PROFILE_TOKEN = "profile_token"
 
+    /** The event action all profiles before the versioned ones listen to. */
+    fun legacyEventAction(packageName: String): String = "$packageName.AI_EVENT"
+
+    /** The event action of the current [target] profile (AI_EVENT_GEMINI_V4), or the old one without a profile. */
+    fun currentEventAction(packageName: String, target: ImageAutomationTarget): String =
+        legacyEventAction(packageName) + TaskerImageProfileCompatibility.eventSuffix(target)?.let { "_$it" }.orEmpty()
+
+    /** The event action of the [target] profile that answered last: older profiles only know the old one. */
+    fun eventAction(context: Context, target: ImageAutomationTarget): String {
+        val version = TaskerImageProfileStore.version(context, target.wireName)
+        return if (version != null && version == target.requiredProfileVersion) {
+            currentEventAction(context.packageName, target)
+        } else {
+            legacyEventAction(context.packageName)
+        }
+    }
+
     fun statusAction(packageName: String): String = "$packageName.AI_IMAGE_STATUS"
     fun profileAction(packageName: String): String = "$packageName.AI_IMAGE_PROFILE"
     fun internalStatusAction(packageName: String): String = "$packageName.AI_IMAGE_STATUS_UPDATED"

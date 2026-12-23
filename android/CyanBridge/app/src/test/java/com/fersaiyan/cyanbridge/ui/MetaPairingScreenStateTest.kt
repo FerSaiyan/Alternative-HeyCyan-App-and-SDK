@@ -10,7 +10,8 @@ import org.junit.Test
 
 /** The setup screen's state: its main button, the error it infers, and the dialog that error opens. */
 class MetaPairingScreenStateTest {
-    private val base = MetaPairingScreenState(androidCameraGranted = true, nearbyDevicesGranted = true, initialized = true)
+    private val base = MetaPairingScreenState(androidCameraGranted = true, nearbyDevicesGranted = true, initialized = true,
+        ageConfirmed = true)
     private val noBond = base.copy(registrationState = RegistrationState.UNAVAILABLE, metaAccessState = MetaAccessState.NEEDS_SETUP,
         noMetaGlassesBonded = true, guidance = "No Meta glasses are paired with this phone. Pair your glasses in Meta AI.")
     private val inviteNeeded = base.copy(registrationState = RegistrationState.UNAVAILABLE, metaAccessState = MetaAccessState.NEEDS_META_INVITE)
@@ -24,6 +25,7 @@ class MetaPairingScreenStateTest {
             MetaPairingScreenState() to "Grant required permissions",
             base.copy(metaAiInstalled = false) to "Install Meta AI",
             base.copy(registrationState = RegistrationState.AVAILABLE) to "Register CyanBridge in Meta AI",
+            base.copy(registrationState = RegistrationState.AVAILABLE, ageConfirmed = false) to META_AGE_CONFIRM_LABEL,
             // UNAVAILABLE before registration means no bonded Meta glasses: Meta AI, not the invite form.
             noBond to "Pair glasses in Meta AI",
             inviteNeeded to "Request Meta access",

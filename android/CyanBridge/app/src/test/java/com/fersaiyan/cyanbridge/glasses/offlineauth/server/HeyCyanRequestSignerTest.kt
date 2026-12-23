@@ -12,7 +12,7 @@ class HeyCyanRequestSignerTest {
     private val keyId = "kid-123"
     private val apiSecret = "s3cr3t-abc"
     private val signer = HeyCyanRequestSigner(
-        keyId = keyId, apiSecret = apiSecret,
+        keyId = keyId, apiSecret = apiSecret, crypto = JcaHeyCyanAuthCrypto,
         nonceFactory = { "fixed-nonce" }, clockSeconds = { 1_700_000_000L },
     )
 

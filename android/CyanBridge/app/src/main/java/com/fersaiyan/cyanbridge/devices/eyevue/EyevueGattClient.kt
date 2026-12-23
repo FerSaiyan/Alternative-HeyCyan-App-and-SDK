@@ -15,11 +15,10 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueFrame
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueFrameDecoder
-import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevuePhotoAssembler
+import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevuePhotoReceiver
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevuePhotoResult
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueProtocol
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.JieliRcsp
-import com.fersaiyan.cyanbridge.shared.platform.platformElapsedRealtimeMillis
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -27,8 +26,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -110,12 +107,12 @@ class EyevueGattClient(
 
     private val operationMutex = Mutex()
     private val decoder = EyevueFrameDecoder()
-    private val photoAssembler = EyevuePhotoAssembler()
     private val photoScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** Wakes the photo watchdog when a transfer is armed or starts. */
-    private val photoKick = Channel<Unit>(Channel.CONFLATED)
-    private val _photoTransferActive = MutableStateFlow(false)
+    /** Applies the photo start, inactivity and size-scaled deadlines; calls the photo listeners. */
+    private val photoReceiver =
+        EyevuePhotoReceiver(photoScope, onStreamStart = { photoStartListener?.invoke() }, onFinished = { onPhotoFinished(it) })
+
     private val _state = MutableStateFlow(EyevueGattState.DISCONNECTED)
     private val _frames = MutableSharedFlow<EyevueFrame>(extraBufferCapacity = 64)
     private val _photos = MutableSharedFlow<ByteArray>(extraBufferCapacity = 1)
@@ -147,19 +144,15 @@ class EyevueGattClient(
     @Volatile internal var photoStartListener: (() -> Unit)? = null
 
     /** An AI photo was requested or is arriving; false once it completed, failed or timed out. */
-    val photoTransferActive: StateFlow<Boolean> = _photoTransferActive.asStateFlow()
+    val photoTransferActive: StateFlow<Boolean> get() = photoReceiver.transferActive
 
     /**
      * The last finished AI-photo transfer. [EyevuePhotoResult.hasGap] marks an image with missing
      * chunks, which is still handed on as before (logged as `photo gap`).
      */
-    @Volatile var lastPhotoResult: EyevuePhotoResult? = null
-        private set
+    val lastPhotoResult: EyevuePhotoResult? get() = photoReceiver.lastResult
 
-    internal fun resetPhotoStream() {
-        photoAssembler.reset()
-        _photoTransferActive.value = false
-    }
+    internal fun resetPhotoStream() = photoReceiver.reset()
 
     /**
      * Before the AI-photo command: the MTU must fit a 508-byte photo notify, the link should run at
@@ -181,14 +174,10 @@ class EyevueGattClient(
             // connect-time request, whereas HIGH is close to it.
             Log.i(TAG, "Eyevue photo: connection priority HIGH requested=${priority.getOrNull()} ${priority.exceptionOrNull()?.message ?: ""}")
         }
-        photoAssembler.arm()
-        _photoTransferActive.value = true
-        photoKick.trySend(Unit)
+        photoReceiver.arm()
     }
 
     private fun onPhotoFinished(result: EyevuePhotoResult) {
-        lastPhotoResult = result
-        _photoTransferActive.value = false
         if (linkMode() == "photo") {
             // High priority only for the transfer: a 7.5-15 ms interval crowds out SCO and Wi-Fi.
             @SuppressLint("MissingPermission")
@@ -206,25 +195,6 @@ class EyevueGattClient(
             _photos.tryEmit(image)
         } else {
             photoFailureListener?.invoke("Eyevue photo transfer ended (${result.reason}) without image data")
-        }
-    }
-
-    init {
-        // Applies the photo start, inactivity and size-scaled deadlines; idle while no transfer runs.
-        photoScope.launch {
-            while (true) {
-                val deadline = photoAssembler.nextDeadline()
-                if (deadline == null) {
-                    photoKick.receive()
-                    continue
-                }
-                val wait = deadline - platformElapsedRealtimeMillis()
-                if (wait > 0) {
-                    withTimeoutOrNull(wait) { photoKick.receive() }
-                } else {
-                    photoAssembler.expire()?.let(::onPhotoFinished)
-                }
-            }
         }
     }
 
@@ -386,18 +356,7 @@ class EyevueGattClient(
                 RCSP_NOTIFY_UUID -> rcspListener?.invoke(value)
                 PHOTO_NOTIFY_UUID -> {
                     photoPacketListener?.invoke(value)
-                    val starting = !photoAssembler.receiving &&
-                        EyevuePhotoAssembler.parseFrame(value)?.commandId.let {
-                            it == EyevueProtocol.CMD_RECEIVE_PHOTO_DATA_START || it == EyevueProtocol.CMD_RECEIVE_PHOTO_DATA
-                        }
-                    // Before the frame is added: a glasses-initiated photo's capture resets the stream as it starts.
-                    if (starting) photoStartListener?.invoke()
-                    val result = photoAssembler.append(value)
-                    if (starting && photoAssembler.receiving) {
-                        _photoTransferActive.value = true
-                        photoKick.trySend(Unit)
-                    }
-                    result?.let(::onPhotoFinished)
+                    photoReceiver.append(value)
                 }
                 else -> Log.w(TAG, "Eyevue notify on unexpected characteristic ${characteristic.uuid}")
             }
@@ -639,7 +598,7 @@ class EyevueGattClient(
         failPending("Eyevue GATT closed")
         closeGatt()
         decoder.reset()
-        photoAssembler.reset()
+        photoReceiver.reset()
         _state.value = EyevueGattState.DISCONNECTED
     }
 
@@ -665,8 +624,7 @@ class EyevueGattClient(
 
     @SuppressLint("MissingPermission")
     private fun closeGatt() {
-        photoAssembler.reset()
-        _photoTransferActive.value = false
+        photoReceiver.reset()
         pendingMtu?.complete(mtu)
         val currentGatt = gatt
         gatt = null

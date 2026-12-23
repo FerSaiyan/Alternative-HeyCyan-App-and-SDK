@@ -3,6 +3,8 @@ package com.fersaiyan.cyanbridge.shared.live
 import com.fersaiyan.cyanbridge.shared.assistant.LivePhoto
 import com.fersaiyan.cyanbridge.shared.billing.isActiveLocally
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
+import com.fersaiyan.cyanbridge.shared.platform.IosBackgroundExecution
+import com.fersaiyan.cyanbridge.shared.platform.IosGlassesVoiceStream
 import com.fersaiyan.cyanbridge.shared.platform.IosMediaPlatform
 import com.fersaiyan.cyanbridge.shared.platform.IosProAccountPlatform
 import com.fersaiyan.cyanbridge.shared.platform.IosProSettingsStore
@@ -15,6 +17,7 @@ import kotlin.concurrent.Volatile
 import kotlin.coroutines.resume
 import kotlinx.cinterop.ObjCSignatureOverride
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -37,13 +40,27 @@ import platform.darwin.NSObject
 import com.fersaiyan.cyanbridge.shared.generated.resources.Res
 import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_live_account_check_failed
 import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_live_stopped
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_live_video_live_no_internet
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_live_video_live_no_mobile_data
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_live_video_live_photos
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_live_video_live_ready
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_live_video_live_starting
+import com.fersaiyan.cyanbridge.shared.live.video.IosGlassesLiveVideo
+import com.fersaiyan.cyanbridge.shared.live.video.IosMobileData
+import com.fersaiyan.cyanbridge.shared.media.video.GlassesLiveVideoSource
+import com.fersaiyan.cyanbridge.shared.media.video.LiveVideoState
+import com.fersaiyan.cyanbridge.shared.media.video.LiveVideoUser
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 
 /** What the next [IosGeminiLive.start] uses. */
 data class IosLiveOptions(
     /**
      * Photos Live takes by itself; see [LiveVisionMode]. [IosGeminiLive.start] replaces it with the stored
-     * "Live images" choice ([LiveVisionChoice]: HeyCyan a still every turn, other glasses a photo every 30 s).
+     * "Live images" choice ([LiveVisionChoice]: HeyCyan a still every turn, other glasses live video, or a photo every
+     * 30 s without it).
      */
     val vision: LiveVisionSettings = LiveVisionSettings(),
     /**
@@ -87,6 +104,16 @@ data class IosLiveOptions(
 object IosGeminiLive {
     private const val TAG = "GeminiLiveIos"
 
+    /** The wake word's photo is usually in about 2 s after the question; a later one still goes as context. */
+    private const val WAKE_SHOT_WAIT_MS = 8_000L
+
+    /** Starting the glasses' hotspot and joining it; after this the user is better off talking now, with photos. */
+    private const val VIDEO_START_LIMIT_MS = 40_000L
+    private const val VIDEO_STOP_LIMIT_MS = 10_000L
+
+    /** [state] follows the engine with a short delay. */
+    private const val SPEECH_STATE_SETTLE_MS = 300L
+
     /** Confined to one thread at a time, as [LiveSessionEngine] requires. */
     @OptIn(ExperimentalCoroutinesApi::class)
     private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
@@ -113,6 +140,17 @@ object IosGeminiLive {
     @Volatile private var sessionOpen = false
     @Volatile private var engine: LiveSessionEngine? = null
     @Volatile private var camera: LiveGlassesPhotoSource? = null
+
+    /** The glasses' own fast still for Live (HeyCyan: the AI thumbnail); null or failing: [camera]'s AI photo. */
+    @Volatile private var liveStill: (suspend () -> ByteArray?)? = null
+    @Volatile private var stillsEnded: (() -> Unit)? = null
+    /** Live video is being opened; the session connects after it. */
+    private var preparing: Job? = null
+    private var videoJob: Job? = null
+    private val _notice = MutableStateFlow<String?>(null)
+
+    /** Whether this session has live video, or why it takes photos; null when live video was not asked for. */
+    val notice: StateFlow<String?> = _notice.asStateFlow()
     private var mirrorJob: Job? = null
     private var statusJob: Job? = null
     private var logJob: Job? = null
@@ -132,8 +170,9 @@ object IosGeminiLive {
      * to Live before its photo was in (SpokenQuestionFlow's `[live]` route); Live starts at once and the
      * photo opens it when it comes within [LivePhoto.waitMs] (with [LivePhoto.prompt]), else
      * [openingPrompt] does; while Live runs, the photo is added once it arrives. [deviceClass]: the
-     * selected glasses, for the "Live images" default and the turn hold (null: HeyCyan). Returns false
-     * when Live was already running and nothing was added.
+     * selected glasses, for the "Live images" default and the turn hold (null: HeyCyan). [openingShot]: the photo
+     * the wake word took ("Hey Cyan, Live mode" with photo with every question), the session's opening image when it
+     * comes within [WAKE_SHOT_WAIT_MS]. Returns false when Live was already running and nothing was added.
      */
     fun start(
         scope: CoroutineScope,
@@ -143,9 +182,27 @@ object IosGeminiLive {
         openingImage: ByteArray? = null,
         openingPhoto: LivePhoto? = null,
         deviceClass: DeviceClass? = null,
+        openingShot: Deferred<ByteArray?>? = null,
+        stillProvider: (suspend () -> ByteArray?)? = null,
+        /** The session ended: the glasses release what [stillProvider] kept open (Meta: the camera video). */
+        onStillsEnded: (() -> Unit)? = null,
+        /** The glasses' live camera: with "Live video" chosen, each turn's image is its newest frame. */
+        liveVideo: GlassesLiveVideoSource? = null,
     ): Boolean {
+        // While the live video opens, [engine] is still the previous session's.
+        if (preparing?.isActive == true) {
+            PlatformLogger.i(TAG, "Live is already starting (live video first); start ignored")
+            return false
+        }
         val running = engine
-        val handed = openingPhoto?.toOpeningPhoto(openingPrompt)
+        val handed = openingPhoto?.toOpeningPhoto(openingPrompt) ?: openingShot?.let { shot ->
+            LiveOpeningPhoto(
+                waitMs = WAKE_SHOT_WAIT_MS,
+                promptWithPhoto = openingPrompt,
+                promptWithoutPhoto = openingPrompt,
+                photo = { shot.await() },
+            )
+        }
         if (sessionOpen && running != null) {
             if (openingImage == null && handed == null) {
                 PlatformLogger.i(TAG, "Live is already running; start ignored")
@@ -155,6 +212,7 @@ object IosGeminiLive {
             return true
         }
         sessionOpen = true
+        _notice.value = null
         mainScope.launch { stoppedDetail = getString(Res.string.i18n_ios_live_stopped) }
         val glasses = deviceClass ?: DeviceClass.HEY_CYAN
         // The Live images choice (Glasses ▸ Live images, or accessible Settings ▸ Live mode), as on Android 2.6.0.
@@ -167,14 +225,101 @@ object IosGeminiLive {
                 "openingPhoto=${handed != null}",
         )
         beginBackgroundTask()
+        statusJob?.cancel()
+        statusJob = scope.launch(Dispatchers.Main) { state.collect(onStatus) }
         camera = imageProvider?.let { LiveGlassesPhotoSource(it) }
-        val session = buildEngine(current, glasses)
+        liveStill = stillProvider
+        stillsEnded = onStillsEnded
+        val begin = { video: Boolean -> beginSession(current, glasses, openingPrompt, openingImage, handed, video) }
+        // The decoder needs the app on the screen; behind the lock screen Live takes photos.
+        if (liveVideo == null || !LiveVisionChoice.videoPicked() || IosBackgroundExecution.isInBackground) {
+            begin(false)
+            return true
+        }
+        _state.value = LiveUiState(state = GeminiLiveState.CONNECTING)
+        // Joining the glasses' Wi-Fi changes the phone's network, which would cut a session that is already connected.
+        preparing = mainScope.launch {
+            val video = openLiveVideo(liveVideo, handed, current.spokenCues)
+            preparing = null
+            begin(video)
+        }
+        return true
+    }
+
+    /**
+     * Opens the glasses' video for Live and checks that Gemini can be reached beside it. False: Live takes photos, and
+     * [notice] says why.
+     */
+    private suspend fun openLiveVideo(source: GlassesLiveVideoSource, handed: LiveOpeningPhoto?, speak: Boolean): Boolean {
+        val starting = getString(Res.string.i18n_ios_live_video_live_starting)
+        _state.value = LiveUiState(state = GeminiLiveState.CONNECTING, detail = starting)
+        // A photo that is already on its way needs the glasses first.
+        if (handed != null) withTimeoutOrNull(handed.waitMs) { runCatching { handed.photo() } }
+        val alreadyOn = IosGlassesLiveVideo.state.value is LiveVideoState.Playing
+        if (!alreadyOn && !IosMobileData.isAvailable()) return photosInstead(Res.string.i18n_ios_live_video_live_no_mobile_data)
+        if (speak && !alreadyOn) mainScope.launch { speaker.speak(starting) }
+        IosGlassesLiveVideo.start(LiveVideoUser.GEMINI_LIVE, source)
+        if (!IosGlassesLiveVideo.awaitPlaying(VIDEO_START_LIMIT_MS)) {
+            PlatformLogger.w(TAG, "Live video did not start: ${IosGlassesLiveVideo.state.value}")
+            return photosInstead(Res.string.i18n_ios_live_video_live_photos)
+        }
+        if (IosGlassesLiveVideo.onGlassesHotspot && !IosMobileData.reachesInternet()) {
+            return photosInstead(Res.string.i18n_ios_live_video_live_no_internet)
+        }
+        _notice.value = getString(Res.string.i18n_ios_live_video_live_ready)
+        return true
+    }
+
+    /** Leaves the glasses' network before Live connects, so the session gets the phone's own one. */
+    private suspend fun photosInstead(reason: StringResource): Boolean {
+        IosGlassesLiveVideo.stop(LiveVideoUser.GEMINI_LIVE)
+        withTimeoutOrNull(VIDEO_STOP_LIMIT_MS) { IosGlassesLiveVideo.state.first { !it.holdsGlasses || it is LiveVideoState.Playing } }
+        val text = getString(reason)
+        PlatformLogger.w(TAG, "Live without video: $text")
+        _notice.value = text
+        return false
+    }
+
+    /** The video broke during the session: from now on each turn takes a photo ([LiveVideoStills]). */
+    private fun watchLiveVideo() {
+        videoJob?.cancel()
+        videoJob = mainScope.launch {
+            IosGlassesLiveVideo.state.first { it is LiveVideoState.Failed || it == LiveVideoState.Idle }
+            _notice.value = getString(Res.string.i18n_ios_live_video_live_photos)
+        }
+    }
+
+    private fun beginSession(
+        current: IosLiveOptions,
+        glasses: DeviceClass,
+        openingPrompt: String?,
+        openingImage: ByteArray?,
+        handed: LiveOpeningPhoto?,
+        video: Boolean,
+    ) {
+        // Screen off: iOS refuses to start the phone's microphone, so Live hears the glasses' own stream over Bluetooth.
+        // The glasses cannot stream it and send a photo at once: each turn's photo is taken when the user stops speaking,
+        // with the stream closed and the turn held until it is in (AFTER_SPEECH, as Android); the wake word's photo,
+        // when there is one, opens the session.
+        // EyeVue uses that microphone with the app open too, as on Android.
+        val glassesMic = IosGlassesVoiceStream.preferredInForeground ||
+            (IosBackgroundExecution.isInBackground && IosGlassesVoiceStream.isAvailable)
+        val glassesAudio = if (glassesMic) IosLiveGlassesAudio() else null
+        val chosen = if (video) {
+            current.copy(vision = LiveVisionSettings(mode = LiveVisionMode.EVERY_TURN))
+        } else if (glassesMic && current.vision.mode != LiveVisionMode.OFF) {
+            current.copy(vision = current.vision.copy(mode = LiveVisionMode.AFTER_SPEECH))
+        } else {
+            current
+        }
+        if (glassesMic) {
+            PlatformLogger.i(TAG, "Gemini Live app=${appStateName()}: glasses microphone over Bluetooth, vision=${chosen.vision.mode}")
+        }
+        val session = buildEngine(chosen, glasses, glassesAudio, video)
         engine = session
 
         mirrorJob?.cancel()
         mirrorJob = engineScope.launch { session.ui.collect { _state.value = it } }
-        statusJob?.cancel()
-        statusJob = scope.launch(Dispatchers.Main) { state.collect(onStatus) }
         logJob?.cancel()
         logJob = mainScope.launch {
             var lastPhase: LivePhase? = null
@@ -189,12 +334,25 @@ object IosGeminiLive {
         }
         // A handed-over photo is the opening photo: no second shutter.
         session.start(request(openingPrompt, openingImage, captureOpeningPhoto = camera != null && handed == null, openingPhoto = handed))
-        return true
+        if (video) watchLiveVideo()
     }
 
     /** Ends the session (the UI's Stop button). */
     fun stop() {
         PlatformLogger.i(TAG, "Stop requested app=${appStateName()}")
+        preparing?.let { starting ->
+            starting.cancel()
+            preparing = null
+            IosGlassesLiveVideo.stop(LiveVideoUser.GEMINI_LIVE)
+            sessionOpen = false
+            camera = null
+            liveStill = null
+            stillsEnded?.invoke()
+            stillsEnded = null
+            _state.value = LiveUiState(state = GeminiLiveState.STOPPED, detail = stoppedDetail.orEmpty())
+            endBackgroundTask()
+            return
+        }
         engine?.let { running -> stoppedDetail?.let(running::stop) ?: running.stop() }
     }
 
@@ -251,8 +409,22 @@ object IosGeminiLive {
         )
     }
 
-    private fun buildEngine(current: IosLiveOptions, glasses: DeviceClass): LiveSessionEngine {
+    private fun buildEngine(current: IosLiveOptions, glasses: DeviceClass, glassesAudio: IosLiveGlassesAudio? = null, video: Boolean = false): LiveSessionEngine {
         val transport = PlatformHttpTransport()
+        val photo: suspend (String) -> ByteArray? = { reason -> camera?.let { liveStill?.invoke() ?: it.capture(reason) } }
+        // After the video broke: images are asked for when speech starts, but closing the microphone then would cut the question.
+        val photoAfterVideo: suspend (String) -> ByteArray? = { reason ->
+            if (glassesAudio == null) {
+                photo(reason)
+            } else {
+                delay(SPEECH_STATE_SETTLE_MS)
+                withTimeoutOrNull(LiveSessionPolicy.VISUAL_HOLD_MAX_MS) { state.first { !it.userSpeaking } }
+                glassesAudio.withMicrophonePaused(reason) { photo(reason) }
+            }
+        }
+        val videoStills =
+            if (video) LiveVideoStills({ IosGlassesLiveVideo.state.value }, IosGlassesLiveVideo::newestJpeg, photoAfterVideo, IosGlassesLiveVideo::sceneSignature) else null
+        val callAudio = IosLiveAudio(current.audio, restoreRoute = restoreAudioRoute)
         return LiveSessionEngine(
             scope = engineScope,
             tokens = LiveTokenClient(
@@ -267,8 +439,16 @@ object IosGeminiLive {
                 languageTag = ::platformLanguageTag,
             ),
             sockets = IosLiveSocketFactory,
-            audio = IosLiveAudio(current.audio, restoreRoute = restoreAudioRoute),
-            images = LiveImageSource { reason -> camera?.capture(reason) },
+            // iOS opens the call microphone only for an app on the screen.
+            audio = when {
+                glassesAudio == null -> callAudio
+                IosBackgroundExecution.isInBackground -> glassesAudio
+                else -> FallbackLiveAudio(glassesAudio, callAudio)
+            },
+            images = videoStills ?: LiveImageSource { reason ->
+                val take: suspend () -> ByteArray? = { photo(reason) }
+                if (glassesAudio != null) glassesAudio.withMicrophonePaused(reason) { take() } else take()
+            },
             relay = LiveRelayClient(transport, { IosProAccountPlatform.relayBaseUrl }, { IosProAccountPlatform.apiToken() }),
             settings = LiveEngineSettings(
                 vision = current.vision,
@@ -276,7 +456,8 @@ object IosGeminiLive {
                 logTranscripts = current.logTranscripts,
                 announceAutomaticEnd = current.spokenCues,
                 // HeyCyan AI photos take longer (photo + BLE download): its turn waits longer for the still.
-                visualHoldAfterSpeechMs = if (glasses == DeviceClass.HEY_CYAN) {
+                // So does a photo that only starts once the glasses' microphone is closed.
+                visualHoldAfterSpeechMs = if (glasses == DeviceClass.HEY_CYAN || glassesAudio != null) {
                     LiveSessionPolicy.HEYCYAN_VISUAL_HOLD_TIMEOUT_MS
                 } else {
                     LiveSessionPolicy.VISUAL_HOLD_TIMEOUT_MS
@@ -293,6 +474,11 @@ object IosGeminiLive {
                         PlatformLogger.i(TAG, "Gemini Live ended state=$state detail=$detail app=${appStateName()}")
                         sessionOpen = false
                         camera = null
+                        liveStill = null
+                        stillsEnded?.invoke()
+                        stillsEnded = null
+                        videoJob?.cancel()
+                        IosGlassesLiveVideo.stop(LiveVideoUser.GEMINI_LIVE)
                         endBackgroundTask()
                     }
                 }

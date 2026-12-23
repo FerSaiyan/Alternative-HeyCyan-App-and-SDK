@@ -49,4 +49,5 @@
     <string name="plugin_remind_me_exact_off">Android può ritardarli di qualche minuto. Tocca per consentire “Sveglie e promemoria”.</string>
     <string name="plugin_remind_me_exact_on">Consentito: i promemoria suonano in orario.</string>
     <string name="plugin_paused_for_question">In pausa durante una domanda agli occhiali</string>
+    <string name="plugin_permission_declined">%1$s non può avviarsi senza questa autorizzazione.</string>
 </resources>

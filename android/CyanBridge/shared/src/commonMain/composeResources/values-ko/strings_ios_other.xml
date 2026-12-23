@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: TuneBuds, Mentra and Meta glasses. -->
+    <string name="ios_other_wifi_low_battery">안경 배터리가 부족해 안경의 Wi-Fi를 켤 수 없습니다. 안경을 충전한 뒤 다시 시도하세요.</string>
+    <string name="ios_other_no_hotspot">이 안경은 자체 Wi-Fi 네트워크를 켤 수 없습니다. iPhone에서는 이 기능에 그 네트워크가 필요합니다.</string>
+    <string name="ios_other_no_live_video">이 안경에는 실시간 영상 기능이 없습니다.</string>
+    <string name="ios_other_camera_busy">안경의 카메라가 사용 중입니다. 몇 초 기다린 뒤 다시 시도하세요.</string>
+    <string name="ios_other_wifi_gone">안경이 Wi-Fi를 껐습니다.</string>
+    <string name="ios_other_no_answer">안경이 연결되었지만 응답하지 않았습니다. 안경을 껐다 켠 뒤 다시 연결하세요.</string>
+    <string name="ios_other_storage_full">안경의 저장 공간이 가득 찼습니다.</string>
+    <string name="ios_other_photo_on_glasses">사진을 찍었습니다. 사진은 안경에 저장되어 있습니다.</string>
+    <string name="ios_other_volume">안경 음량: 15 중 %1$s</string>
+    <string name="ios_other_sync_unsupported">iPhone 갤러리에 저장할 수 없는 형식이라 안경에 남겨 둔 파일: %1$s</string>
+    <string name="ios_other_photo_to_gallery">갤러리용 사진 찍기</string>
+    <string name="ios_other_photo_saved">사진을 갤러리에 저장했습니다.</string>
+    <string name="ios_other_photo_not_saved">사진을 저장하지 못했습니다.</string>
+    <string name="ios_other_display_description">어시스턴트의 답변이 안경에 표시됩니다.</string>
+    <string name="ios_other_display_show_test">테스트 텍스트 표시</string>
+    <string name="ios_other_display_clear">화면 지우기</string>
+    <string name="ios_other_display_test_text">CyanBridge가 %1$s에 연결되었습니다. 어시스턴트의 답변이 여기에 표시됩니다.</string>
+</resources>

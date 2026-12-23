@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plugins on iPhone. The walk_ texts that Android has too come from its walking_aid_ resources; keep them in sync. -->
+<resources>
+    <string name="walk_explore_multiple">%1$d %2$s %3$s.</string>
+    <string name="walk_position_around">вокруг вас</string>
+    <string name="walk_warning_ground">Осторожно: впереди ступенька или бордюр.</string>
+    <string name="walk_bus_read">Табличка автобуса: %1$s, %2$s.</string>
+    <string name="walk_mode_title">Режим</string>
+    <string name="walk_mode_walking">Ходьба</string>
+    <string name="walk_mode_explore">Обзор</string>
+    <string name="walk_fast_narration">Быстрые сообщения</string>
+    <string name="walk_fast_narration_description">Короче паузы, два объекта в одной фразе.</string>
+    <string name="walk_said_camera_lost">Сейчас я ничего не вижу через ваши очки и не могу предупреждать.</string>
+    <string name="walk_said_camera_back">Я снова вижу.</string>
+    <string name="walk_said_photos_instead">Видео не работает. Я использую фото, поэтому предупреждения будут позже.</string>
+    <string name="walk_said_not_connected">Walking Aid выключен: очки не подключены.</string>
+    <string name="walk_said_downloading">Walking Aid ещё не готов. Идёт загрузка. Попробуйте через несколько минут.</string>
+    <string name="walk_said_not_ready">Walking Aid не готов. Откройте CyanBridge, чтобы закончить настройку.</string>
+    <string name="walk_said_failed">Walking Aid остановился из-за ошибки. Запустите его снова.</string>
+    <string name="walk_said_no_camera">Walking Aid не может запуститься: у этих очков нет камеры.</string>
+    <string name="walk_said_meeting">Walking Aid не может запуститься во время записи встречи.</string>
+    <string name="ios_plugin_coming_soon">Скоро на iPhone.</string>
+    <string name="ios_meeting_paused">Пауза: микрофон занят другим приложением или звонком</string>
+    <string name="ios_meeting_paused_title">Запись встречи приостановлена</string>
+    <string name="ios_meeting_paused_body">Откройте CyanBridge, чтобы продолжить запись.</string>
+    <string name="walk_starting">Включаю камеру. Скажу, когда начну видеть.</string>
+    <string name="walk_started">Теперь я вижу. Walking Aid работает.</string>
+    <string name="walk_paused_locked">Walking Aid приостановлен: CyanBridge не на экране. Сейчас я не могу вас предупреждать. Разблокируйте iPhone и откройте CyanBridge, чтобы продолжить.</string>
+    <string name="walk_open_app">Разблокируйте iPhone и откройте CyanBridge, чтобы запустить Walking Aid.</string>
+    <string name="walk_downloaded">Walking Aid готов. Теперь его можно запустить.</string>
+    <string name="walk_download_failed">Не удалось скачать Walking Aid. Проверьте интернет и попробуйте ещё раз.</string>
+    <string name="walk_model_title">Распознавание объектов</string>
+    <string name="walk_model_ready">Готово на этом iPhone.</string>
+    <string name="walk_model_missing">Ещё не скачано. Без этого Walking Aid не запустится.</string>
+    <string name="walk_model_download">Скачать</string>
+    <string name="walk_model_downloading">Скачивание…</string>
+    <string name="walk_mode_walking_help">Предупреждает о препятствиях и обо всём, что движется на вас, и описывает, что вокруг.</string>
+    <string name="walk_mode_explore_help">Только описывает, что вокруг. Предупреждений нет.</string>
+    <string name="walk_camera_title">Камера</string>
+    <string name="walk_camera_video">Живое видео</string>
+    <string name="walk_camera_photos">Фото</string>
+    <string name="walk_camera_video_help">Живое видео предупреждает раньше. iPhone подключается к Wi-Fi очков, и iOS может попросить подтверждение.</string>
+    <string name="walk_camera_photos_help">Одно фото раз в несколько секунд. Предупреждения приходят позже, быстрое можно пропустить.</string>
+    <string name="walk_iphone_limits">Walking Aid работает, только когда CyanBridge на экране, а iPhone разблокирован. Он сообщает, когда перестаёт видеть. Он не проверяет ступени и бордюры по глубине. Он никогда не заменяет трость или собаку-поводыря.</string>
+    <string name="walk_sign_reader">Читать таблички автобусов</string>
+    <plurals name="walk_object_person"><item quantity="one">человек</item><item quantity="few">человека</item><item quantity="many">человек</item><item quantity="other">человека</item></plurals>
+    <plurals name="walk_object_bicycle"><item quantity="one">велосипед</item><item quantity="few">велосипеда</item><item quantity="many">велосипедов</item><item quantity="other">велосипеда</item></plurals>
+    <plurals name="walk_object_car"><item quantity="one">автомобиль</item><item quantity="few">автомобиля</item><item quantity="many">автомобилей</item><item quantity="other">автомобиля</item></plurals>
+    <plurals name="walk_object_motorcycle"><item quantity="one">мотоцикл</item><item quantity="few">мотоцикла</item><item quantity="many">мотоциклов</item><item quantity="other">мотоцикла</item></plurals>
+    <plurals name="walk_object_bus"><item quantity="one">автобус</item><item quantity="few">автобуса</item><item quantity="many">автобусов</item><item quantity="other">автобуса</item></plurals>
+    <plurals name="walk_object_truck"><item quantity="one">грузовик</item><item quantity="few">грузовика</item><item quantity="many">грузовиков</item><item quantity="other">грузовика</item></plurals>
+    <plurals name="walk_object_dog"><item quantity="one">собака</item><item quantity="few">собаки</item><item quantity="many">собак</item><item quantity="other">собаки</item></plurals>
+    <plurals name="walk_object_traffic_light"><item quantity="one">светофор</item><item quantity="few">светофора</item><item quantity="many">светофоров</item><item quantity="other">светофора</item></plurals>
+    <plurals name="walk_object_stop_sign"><item quantity="one">знак стоп</item><item quantity="few">знака стоп</item><item quantity="many">знаков стоп</item><item quantity="other">знака стоп</item></plurals>
+    <plurals name="walk_object_traffic_sign"><item quantity="one">дорожный знак</item><item quantity="few">дорожных знака</item><item quantity="many">дорожных знаков</item><item quantity="other">дорожных знака</item></plurals>
+    <plurals name="walk_object_fire_hydrant"><item quantity="one">пожарный гидрант</item><item quantity="few">пожарных гидранта</item><item quantity="many">пожарных гидрантов</item><item quantity="other">пожарного гидранта</item></plurals>
+    <plurals name="walk_object_bench"><item quantity="one">скамейка</item><item quantity="few">скамейки</item><item quantity="many">скамеек</item><item quantity="other">скамейки</item></plurals>
+    <plurals name="walk_object_chair"><item quantity="one">стул</item><item quantity="few">стула</item><item quantity="many">стульев</item><item quantity="other">стула</item></plurals>
+    <plurals name="walk_object_stairs"><item quantity="one">лестница</item><item quantity="few">лестницы</item><item quantity="many">лестниц</item><item quantity="other">лестницы</item></plurals>
+    <plurals name="walk_object_door"><item quantity="one">дверь</item><item quantity="few">двери</item><item quantity="many">дверей</item><item quantity="other">двери</item></plurals>
+    <plurals name="walk_object_pole"><item quantity="one">столб</item><item quantity="few">столба</item><item quantity="many">столбов</item><item quantity="other">столба</item></plurals>
+    <plurals name="walk_object_bollard"><item quantity="one">столбик</item><item quantity="few">столбика</item><item quantity="many">столбиков</item><item quantity="other">столбика</item></plurals>
+    <plurals name="walk_object_tree"><item quantity="one">дерево</item><item quantity="few">дерева</item><item quantity="many">деревьев</item><item quantity="other">дерева</item></plurals>
+    <plurals name="walk_object_trash_can"><item quantity="one">урна</item><item quantity="few">урны</item><item quantity="many">урн</item><item quantity="other">урны</item></plurals>
+    <plurals name="walk_object_traffic_cone"><item quantity="one">конус</item><item quantity="few">конуса</item><item quantity="many">конусов</item><item quantity="other">конуса</item></plurals>
+    <plurals name="walk_object_road_barrier"><item quantity="one">ограждение</item><item quantity="few">ограждения</item><item quantity="many">ограждений</item><item quantity="other">ограждения</item></plurals>
+    <plurals name="walk_object_guard_rail"><item quantity="one">отбойник</item><item quantity="few">отбойника</item><item quantity="many">отбойников</item><item quantity="other">отбойника</item></plurals>
+    <plurals name="walk_object_manhole"><item quantity="one">люк</item><item quantity="few">люка</item><item quantity="many">люков</item><item quantity="other">люка</item></plurals>
+    <plurals name="walk_object_crosswalk"><item quantity="one">пешеходный переход</item><item quantity="few">пешеходных перехода</item><item quantity="many">пешеходных переходов</item><item quantity="other">пешеходных перехода</item></plurals>
+    <plurals name="walk_object_tactile_paving"><item quantity="one">тактильная плитка</item><item quantity="few">участка тактильной плитки</item><item quantity="many">участков тактильной плитки</item><item quantity="other">участка тактильной плитки</item></plurals>
+    <plurals name="walk_object_potted_plant"><item quantity="one">растение в горшке</item><item quantity="few">растения в горшках</item><item quantity="many">растений в горшках</item><item quantity="other">растения в горшке</item></plurals>
+    <plurals name="walk_object_electrical_box"><item quantity="one">электрощиток</item><item quantity="few">электрощитка</item><item quantity="many">электрощитков</item><item quantity="other">электрощитка</item></plurals>
+    <plurals name="walk_object_bicycle_rack"><item quantity="one">велопарковка</item><item quantity="few">велопарковки</item><item quantity="many">велопарковок</item><item quantity="other">велопарковки</item></plurals>
+    <plurals name="walk_object_street_light"><item quantity="one">фонарь</item><item quantity="few">фонаря</item><item quantity="many">фонарей</item><item quantity="other">фонаря</item></plurals>
+    <plurals name="walk_object_bus_stop"><item quantity="one">автобусная остановка</item><item quantity="few">автобусные остановки</item><item quantity="many">автобусных остановок</item><item quantity="other">автобусные остановки</item></plurals>
+    <plurals name="walk_object_table"><item quantity="one">стол</item><item quantity="few">стола</item><item quantity="many">столов</item><item quantity="other">стола</item></plurals>
+    <plurals name="walk_object_couch"><item quantity="one">диван</item><item quantity="few">дивана</item><item quantity="many">диванов</item><item quantity="other">дивана</item></plurals>
+    <plurals name="walk_object_bed"><item quantity="one">кровать</item><item quantity="few">кровати</item><item quantity="many">кроватей</item><item quantity="other">кровати</item></plurals>
+    <plurals name="walk_object_toilet"><item quantity="one">унитаз</item><item quantity="few">унитаза</item><item quantity="many">унитазов</item><item quantity="other">унитаза</item></plurals>
+    <plurals name="walk_object_sink"><item quantity="one">раковина</item><item quantity="few">раковины</item><item quantity="many">раковин</item><item quantity="other">раковины</item></plurals>
+    <plurals name="walk_object_refrigerator"><item quantity="one">холодильник</item><item quantity="few">холодильника</item><item quantity="many">холодильников</item><item quantity="other">холодильника</item></plurals>
+    <plurals name="walk_object_tv"><item quantity="one">телевизор</item><item quantity="few">телевизора</item><item quantity="many">телевизоров</item><item quantity="other">телевизора</item></plurals>
+    <plurals name="walk_object_elevator"><item quantity="one">лифт</item><item quantity="few">лифта</item><item quantity="many">лифтов</item><item quantity="other">лифта</item></plurals>
+    <plurals name="walk_object_escalator"><item quantity="one">эскалатор</item><item quantity="few">эскалатора</item><item quantity="many">эскалаторов</item><item quantity="other">эскалатора</item></plurals>
+    <plurals name="walk_object_handrail"><item quantity="one">поручень</item><item quantity="few">поручня</item><item quantity="many">поручней</item><item quantity="other">поручня</item></plurals>
+    <plurals name="walk_object_unknown"><item quantity="one">объект</item><item quantity="few">объекта</item><item quantity="many">объектов</item><item quantity="other">объекта</item></plurals>
+    <plurals name="walk_position_clock"><item quantity="one">на %1$d час</item><item quantity="few">на %1$d часа</item><item quantity="many">на %1$d часов</item><item quantity="other">на %1$d часа</item></plurals>
+</resources>

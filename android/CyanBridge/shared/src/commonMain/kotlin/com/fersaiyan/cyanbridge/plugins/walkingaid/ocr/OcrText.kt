@@ -92,6 +92,25 @@ object OcrText {
         return cost to out.toString()
     }
 
+    /** Variance of the Laplacian over [pixels] (packed RGB, row-major): higher is sharper. */
+    fun laplacianVariance(pixels: IntArray, width: Int, height: Int): Float {
+        val gray = FloatArray(width * height) { i ->
+            val p = pixels[i]
+            0.299f * (p shr 16 and 0xFF) + 0.587f * (p shr 8 and 0xFF) + 0.114f * (p and 0xFF)
+        }
+        var sum = 0.0
+        var squares = 0.0
+        var n = 0
+        for (y in 1 until height - 1) for (x in 1 until width - 1) {
+            val i = y * width + x
+            val v = (gray[i - 1] + gray[i + 1] + gray[i - width] + gray[i + width] - 4 * gray[i]).toDouble()
+            sum += v
+            squares += v * v
+            n++
+        }
+        return if (n == 0) 0f else (squares / n - (sum / n) * (sum / n)).toFloat()
+    }
+
     fun editDistance(a: String, b: String): Int {
         if (a == b) return 0
         var prev = IntArray(b.length + 1) { it }
@@ -151,13 +170,41 @@ object OcrText {
         return substringDistance(t, r) <= maxOf(1, (0.15f * t.length).roundToInt())
     }
 
-    /** A recognized line and where it sits in its crop, in pixels. */
-    data class TextLine(val text: String, val top: Int, val bottom: Int, val left: Int, val right: Int) {
+    /** A recognized line, where it sits in its crop (pixels) and the recognizer's confidence. */
+    data class TextLine(
+        val text: String, val top: Int, val bottom: Int, val left: Int, val right: Int, val confidence: Float = 1f,
+    ) {
         val height: Int get() = bottom - top
         val centerY: Float get() = (top + bottom) / 2f
     }
 
     private val PLATE_TOKEN = Regex("^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$")
+
+    private val PLATE = Regex("[A-Z]{3}[0-9][A-Z0-9][0-9]{2}")
+    private val PLATE_WRITTEN = Regex("(?<![A-Z0-9])([A-Z]{3})[\\s·.-]?([0-9][A-Z0-9][0-9]{2})(?![A-Z0-9])")
+
+    /**
+     * A Brazilian plate (old LLLNNNN or Mercosul LLLNLNN), written ("ABC1D23", "ABC-1D23", "AYO·9034") or spelled out
+     * in short pieces as speech recognition writes it ("A B C 1 D 2 3"). Pieces are never joined across longer words,
+     * so "Receipt: R$ 23,90" is not a plate.
+     */
+    fun plateIn(text: String): String? {
+        val upper = text.uppercase()
+        PLATE_WRITTEN.find(upper)?.let { return it.groupValues[1] + it.groupValues[2] }
+        val tokens = Regex("[A-Z0-9]+").findAll(upper).map { it.value }.toList()
+        for (i in tokens.indices) {
+            val joined = StringBuilder()
+            for (j in i until tokens.size) {
+                if (tokens[j].length > 3) break
+                joined.append(tokens[j])
+                if (joined.length >= 7) {
+                    if (joined.length == 7 && PLATE.matches(joined)) return joined.toString()
+                    break
+                }
+            }
+        }
+        return null
+    }
 
     /** [token] (or two tokens joined, e.g. "AUK 6659") is a Brazilian plate, old or Mercosul. */
     fun looksLikePlate(token: String): Boolean = PLATE_TOKEN.matches(normalize(token))
@@ -176,17 +223,38 @@ object OcrText {
         return tokens.joinToString(" ")
     }
 
+    /** Words printed over a bus's doors, next to the destination sign: read with high confidence, never where it goes. */
+    private val DOOR_WORDS = listOf(
+        "ENTRADA", "SAIDA", "EMBARQUE", "DESEMBARQUE", "SALIDA", "ENTRANCE", "EXIT", "ENTREE", "SORTIE", "ENTRATA",
+        "USCITA", "EINSTIEG", "AUSSTIEG",
+    )
+
+    /** [token] is a [DOOR_WORDS] label, long ones also with one letter misread ("ESTRADA", a road, is not). */
+    private fun isDoorWord(token: String): Boolean {
+        val word = normalize(token.uppercase().replace('Í', 'I').replace('É', 'E'))
+        if (word == "ESTRADA") return false
+        return DOOR_WORDS.any { it == word || it.length >= 7 && editDistance(it, word) <= 1 }
+    }
+
+    /** A bus's destination sign as read once, with the recognizer's confidence (mean over its characters). */
+    data class SignRead(val text: String, val confidence: Float) {
+        val key: String = normalize(text)
+    }
+
     /**
      * The destination sign among the lines read on the top strip of a bus front, or null. Owner requirement
-     * (2026-12-03): a blind rider needs where the bus goes, never its plate. Plates are removed, lines with fewer
+     * (2026-12-03): a blind rider needs where the bus goes, never its plate. Plates and door labels are removed, lines with fewer
      * than three letters on their own are dropped (stickers, stray digits), and the sign is the row of lines with
      * the tallest characters (LED destination displays are the biggest text up there; rows within 15 % of the
      * tallest count as ties and the top one wins). The
      * route number on the same row is kept ("216 CABRAL"); long words are spoken in title case ("216 Cabral").
      */
-    fun busSignText(lines: List<TextLine>): String? {
+    fun busSignText(lines: List<TextLine>): String? = busSign(lines)?.text
+
+    /** [busSignText] with its confidence. */
+    fun busSign(lines: List<TextLine>): SignRead? {
         val cleaned = lines.mapNotNull { line ->
-            val text = withoutPlates(line.text).trim(' ', '.', '-', '|', ':', '&', '\'', '"')
+            val text = withoutPlates(line.text).split(' ').filterNot(::isDoorWord).joinToString(" ").trim(' ', '.', '-', '|', ':', '&', '\'', '"')
             text.takeIf { it.isNotBlank() }?.let { line.copy(text = it) }
         }
         val rows = mutableListOf<MutableList<TextLine>>()
@@ -197,23 +265,38 @@ object OcrText {
         val signs = rows.filter { row -> row.sumOf { line -> line.text.count(Char::isLetter) } >= 3 }
         val tallest = signs.maxOfOrNull { row -> row.maxOf { it.height } } ?: return null
         val best = signs.filter { row -> row.maxOf { it.height } >= 0.85f * tallest }.minBy { row -> row.minOf { it.top } }
-        return spokenSign(best.sortedBy { it.left }.joinToString(" ") { it.text })
+        val weights = best.map { normalize(it.text).length.coerceAtLeast(1) }
+        val confidence = best.zip(weights) { line, weight -> line.confidence * weight }.sum() / weights.sum()
+        return SignRead(spokenSign(best.sortedBy { it.left }.joinToString(" ") { it.text }), confidence)
     }
 
     /**
-     * The bus as the wearer will recognize it once [read] matched [target]: the wearer's own words for the
-     * destination (OCR may read "216CABAL" for "216 CABRAL") with the route number from the sign in front, or the
-     * route number alone when that was the target.
+     * Two reads of the same sign ([SignRead.key]s): the same digits (another route number is another bus) and at most
+     * max(1, 15 %) characters different.
      */
-    fun matchedBusName(read: String, target: String): String {
-        val route = Regex("(?<![A-Z0-9])[A-Z]?\\d{2,4}(?:[A-Z](?![A-Z]))?(?![0-9])").find(read.uppercase())?.value
-        val words = spokenSign(target.trim())
-        return when {
-            normalize(target).all { it.isDigit() } -> normalize(target)
-            route != null -> "$route $words"
-            else -> words
-        }
+    fun sameSign(a: String, b: String): Boolean = a == b ||
+        a.filter(Char::isDigit) == b.filter(Char::isDigit) &&
+        editDistance(a, b) <= maxOf(1, (0.15f * maxOf(a.length, b.length)).roundToInt())
+
+    /**
+     * What to say for a bus after its newest read, or null for not yet: [reads] (oldest first) that agree with the
+     * newest one ([sameSign]) are [minVotes], or the newest alone reaches [singleReadConfidence]. The wording with the
+     * most confidence among them wins. Reads under [MIN_SIGN_CONFIDENCE] do not belong in [reads].
+     */
+    fun voteSign(reads: List<SignRead>, minVotes: Int = 2, singleReadConfidence: Float = Float.MAX_VALUE): SignRead? {
+        val newest = reads.lastOrNull() ?: return null
+        val agreeing = reads.filter { sameSign(it.key, newest.key) }
+        if (agreeing.size < minVotes && newest.confidence < singleReadConfidence) return null
+        val support = agreeing.groupBy { it.key }.mapValues { (_, same) -> same.sumOf { it.confidence.toDouble() } }
+        return agreeing.maxWith(compareBy<SignRead> { support.getValue(it.key) }.thenBy { it.confidence })
     }
+
+    /**
+     * Reader bench 2026-12-22 (1,396 Curitiba bus photos as simulated 10-frame approaches): with this minimum, tolerant
+     * votes and the sharpest waiting crop, 48 % of buses are announced right instead of 39 % at the same 5 % wrong; on
+     * a phone that reads every third frame 36 % instead of 16 %.
+     */
+    const val MIN_SIGN_CONFIDENCE = 0.8f
 
     private val CONNECTORS = setOf("DO", "DA", "DE", "DOS", "DAS", "E", "VIA", "DEL", "LA", "EL", "Y", "DI")
 
@@ -233,9 +316,4 @@ object OcrText {
             else -> word
         }
     }
-
-    /** Majority read over the last frames: returns the read seen at least [minVotes] times, if any. */
-    fun vote(reads: List<String>, minVotes: Int = 2): String? =
-        reads.filter { it.isNotBlank() }.groupingBy { it }.eachCount().entries
-            .filter { it.value >= minVotes }.maxByOrNull { it.value }?.key
 }

@@ -62,8 +62,14 @@ data class FamilyOtaUiState(
     val blockers: Set<FamilyOtaBlocker> = emptySet(),
     /** Whether a running install may still be cancelled (a single-bank EyeVue transfer may not). */
     val installCancelable: Boolean = true,
+    /** False while this phone may only look updates up (iPhone: ota/IosFirmwareUpdates); then nothing can be installed. */
+    val installsHere: Boolean = true,
+    /** Whether an update found by "Check for updates" can be installed here, even without [installsHere]. */
+    val installsOffer: Boolean = installsHere,
 ) {
-    val officialUpdates: Boolean get() = FamilyFirmwareRules.hasOfficialUpdates(family)
+    /** HeyCyan shows here on the iPhone only: CyanBridge's own update for it is looked up the same way. */
+    val officialUpdates: Boolean
+        get() = family == CustomizationFamily.HEYCYAN || FamilyFirmwareRules.hasOfficialUpdates(family)
     val minBatteryPercent: Int get() = FamilyFirmwareRules.minBatteryPercent(family)
     val isRunning: Boolean get() = stage in FamilyOtaMachine.RUNNING
     val canStart: Boolean get() = !isRunning && blockers.isEmpty()

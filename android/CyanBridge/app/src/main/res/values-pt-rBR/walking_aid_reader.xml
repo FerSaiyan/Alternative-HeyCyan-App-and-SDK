@@ -1,26 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Walking Aid session goal and sign/plate reader (2.5.1). -->
+<!-- Walking Aid bus sign and ride plate reader. -->
 <resources>
-    <string name="walking_aid_goal_prompt">Com o que você precisa de ajuda? Posso descrever o ambiente, encontrar seu carro de aplicativo ou encontrar seu ônibus.</string>
-    <string name="walking_aid_goal_describe">Certo, vou descrever o ambiente.</string>
-    <string name="walking_aid_goal_ride">Certo, vou procurar seu carro.</string>
-    <string name="walking_aid_goal_ride_plate">Certo, vou procurar a placa %1$s.</string>
-    <string name="walking_aid_goal_bus">Certo, vou procurar seu ônibus.</string>
-    <string name="walking_aid_goal_bus_route">Certo, vou procurar o ônibus %1$s.</string>
     <string name="walking_aid_ride_match">Seu carro chegou, placa %1$s, %2$s.</string>
-    <string name="walking_aid_plate_read">Placa do carro %1$s, %2$s.</string>
-    <string name="walking_aid_bus_match">Ônibus %1$s chegando, %2$s.</string>
     <string name="walking_aid_bus_read">Letreiro do ônibus: %1$s, %2$s.</string>
-    <string name="walking_aid_reader_downloading">Baixando o leitor de letreiros e placas.</string>
-    <string name="walking_aid_goal_question_setting">Perguntar do que preciso ao iniciar (ajuda com carro e ônibus)</string>
+    <string name="walking_aid_sign_reader_setting">Ler letreiros de ônibus e encontrar meu carro de aplicativo</string>
     <string name="walking_aid_ride_match_described">Sua corrida chegou: %1$s, placa %2$s, %3$s.</string>
+    <string name="walking_aid_ride_found">Sua corrida: placa %1$s.</string>
     <string name="walking_aid_ride_found_described">Sua corrida: %1$s, placa %2$s.</string>
-    <string name="walking_aid_ride_access_spoken">Não consigo ler as notificações do app de corrida. Permita o acesso às notificações nas configurações do Walking Aid, ou me diga a placa.</string>
     <string name="walking_aid_ride_access_title">Ler notificações de apps de corrida?</string>
     <string name="walking_aid_ride_access_message">Para encontrar seu carro do Uber ou 99, o Walking Aid lê a placa, o modelo e a cor na notificação do app de corrida. Isso acontece só no seu celular; nada é salvo ou enviado.</string>
     <string name="walking_aid_ride_access_allow">Permitir</string>
     <string name="walking_aid_ride_access_later">Agora não</string>
     <string name="walking_aid_ride_access_row">Notificações de apps de corrida (Uber, 99)</string>
     <string name="walking_aid_ride_access_on">Permitido: placa, modelo e cor da corrida vêm da notificação.</string>
-    <string name="walking_aid_ride_access_off">Não permitido: diga a placa quando eu perguntar.</string>
+    <string name="walking_aid_ride_access_off">Não permitido: não consigo procurar o carro da sua corrida.</string>
+    <!-- Said when Walking Aid cannot see, start or go on. -->
+    <string name="walking_aid_said_camera_lost">Não estou enxergando pelos óculos agora, então não consigo avisar você.</string>
+    <string name="walking_aid_said_camera_back">Voltei a enxergar.</string>
+    <string name="walking_aid_said_photos_instead">O vídeo não está funcionando. Vou usar fotos, então os avisos vão demorar mais.</string>
+    <string name="walking_aid_said_not_connected">O Walking Aid está desligado: seus óculos não estão conectados.</string>
+    <string name="walking_aid_said_downloading">O Walking Aid ainda não está pronto. Ele está baixando. Tente de novo em alguns minutos.</string>
+    <string name="walking_aid_said_not_ready">O Walking Aid não está pronto. Abra o CyanBridge para terminar a configuração.</string>
+    <string name="walking_aid_said_failed">O Walking Aid parou por causa de um problema. Inicie de novo.</string>
+    <string name="walking_aid_said_no_camera">O Walking Aid não pode iniciar: estes óculos não têm câmera.</string>
+    <string name="walking_aid_said_meeting">O Walking Aid não pode iniciar enquanto uma reunião está sendo gravada.</string>
 </resources>

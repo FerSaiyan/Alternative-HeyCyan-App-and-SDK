@@ -73,7 +73,8 @@ object AssistantQuestionRouting {
 
     /**
      * The in-app provider of a photo question, or null when the phone assistant app gets the photo.
-     * A recorded (untranscribed) question goes where recordings are heard.
+     * A recorded (untranscribed) question goes where recordings are heard, except in phone-assistant mode: the user
+     * chose that app, and the photo still goes there.
      */
     fun imageQuestionProvider(
         route: GlassesAssistantRoute,
@@ -81,6 +82,7 @@ object AssistantQuestionRouting {
         spokenProvider: () -> AgentProviderType,
         mediaProvider: () -> AgentProviderType,
     ): AgentProviderType? = when {
+        route == GlassesAssistantRoute.PHONE_ASSISTANT -> null
         recordedQuestion -> spokenProvider()
         route == GlassesAssistantRoute.LOCAL -> AgentProviderType.LOCAL_AGENT
         route == GlassesAssistantRoute.PRO || route == GlassesAssistantRoute.TASKER_EXTERNAL_UI -> mediaProvider()

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: TuneBuds, Mentra and Meta glasses. -->
+    <string name="ios_other_wifi_low_battery">Заряд очков слишком низкий, чтобы включить их Wi-Fi. Зарядите очки и попробуйте ещё раз.</string>
+    <string name="ios_other_no_hotspot">Эти очки не могут включить собственную сеть Wi-Fi, а iPhone она здесь нужна.</string>
+    <string name="ios_other_no_live_video">У этих очков нет видео в реальном времени.</string>
+    <string name="ios_other_camera_busy">Камера очков занята. Подождите несколько секунд и попробуйте ещё раз.</string>
+    <string name="ios_other_wifi_gone">Очки выключили свой Wi-Fi.</string>
+    <string name="ios_other_no_answer">Очки подключены, но не ответили. Выключите и включите их, затем подключите снова.</string>
+    <string name="ios_other_storage_full">Память очков заполнена.</string>
+    <string name="ios_other_photo_on_glasses">Фото сделано. Оно сохранено на очках.</string>
+    <string name="ios_other_volume">Громкость очков: %1$s из 15</string>
+    <string name="ios_other_sync_unsupported">Файлы остались на очках, потому что галерея iPhone не поддерживает их формат: %1$s</string>
+    <string name="ios_other_photo_to_gallery">Сделать фото для галереи</string>
+    <string name="ios_other_photo_saved">Фото сохранено в галерее.</string>
+    <string name="ios_other_photo_not_saved">Не удалось сохранить фото.</string>
+    <string name="ios_other_display_description">Ответы ассистента появляются на очках.</string>
+    <string name="ios_other_display_show_test">Показать тестовый текст</string>
+    <string name="ios_other_display_clear">Очистить дисплей</string>
+    <string name="ios_other_display_test_text">CyanBridge подключён к %1$s. Ответы ассистента появляются здесь.</string>
+</resources>

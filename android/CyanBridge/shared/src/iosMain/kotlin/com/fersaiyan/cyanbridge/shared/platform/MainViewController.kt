@@ -59,14 +59,8 @@ private fun ComposeUIViewControllerConfiguration.cyanBridgeDefaults() {
 }
 
 fun MainViewController() = ComposeUIViewController(configure = { cyanBridgeDefaults() }) {
-    // Which curated LiteRT-LM packages this build runs, before onboarding picks a starter model (Android: MyApplication).
-    IosModelCatalog.registerRuntimeVersion()
-    // Android 2.6.0 MyApplication: local first, Gemini Live on request (once).
-    IosLocalFirstMigration.runOnce()
-    val controller = remember { IosAppController() }
-    if (!CyanBridgeServices.isInitialized()) {
-        controller.initializeServices()
-    }
+    // It may already run: iOS can start the app in the background before there is a view.
+    val controller = remember { IosAppHost.controller() }
     val dashboardState by controller.dashboardState.collectAsState()
     IosCyanBridgeApp(
         controller = controller,
@@ -76,13 +70,7 @@ fun MainViewController() = ComposeUIViewController(configure = { cyanBridgeDefau
 
 /** Used only by the simulator screenshot harness to exercise each root route. */
 fun MainViewControllerForDestination(destination: String) = ComposeUIViewController(configure = { cyanBridgeDefaults() }) {
-    IosModelCatalog.registerRuntimeVersion()
-    // Android 2.6.0 MyApplication: local first, Gemini Live on request (once).
-    IosLocalFirstMigration.runOnce()
-    val controller = remember { IosAppController() }
-    if (!CyanBridgeServices.isInitialized()) {
-        controller.initializeServices()
-    }
+    val controller = remember { IosAppHost.controller() }
     val dashboardState by controller.dashboardState.collectAsState()
     // "local-models" or "local-models:<search>" opens Settings ▸ Local for screenshots.
     remember(destination) {
@@ -139,16 +127,20 @@ private fun IosCyanBridgeApp(
         onboarding.onScreenReaderChanged(UIAccessibilityIsVoiceOverRunning())
         // Android onAppOpened / onGlassesStart: resume a killed download, then the one-time model / Live dialogs.
         if (onboarding.isCompleted) {
+            // Android ProductAnalyticsLifecycle: the daily heartbeat on coming to the front (after the sharing choice).
+            IosProductAnalytics.onForeground()
             IosLocalModels.resumeInterruptedDownload()
             IosLiveVoiceTip.maybeShow()
             // Android 2.6.1: a free cloud offer that came while the app was in the background shows now.
             IosFreeCloudOffer.showPending()
+            IosAppUpdate.onForeground(busy = IosProductAnalytics.isAsking || IosLiveVoiceTip.isShowing || AppDialogs.isShowing)
         }
     }
     // Bluetooth starts (and iOS asks for it) from the glasses step on first run; at once afterwards.
     LaunchedEffect(setupDone) {
         if (setupDone) {
             controller.bleManager.activate()
+            IosProductAnalytics.onForeground()
             IosLocalModels.resumeInterruptedDownload()
             IosLiveVoiceTip.maybeShow()
         }
@@ -227,17 +219,22 @@ private fun IosCyanBridgeApp(
                     loop = { video, still, play, modifier -> IosGuideLoop(video, still, play, modifier) },
                 )
             }
+            // Android asks about analytics sharing first (in the install-reason question); the other one-time dialogs wait.
+            IosProductAnalytics.Dialog(
+                otherDialogShown = IosLocalModels.isOpen || IosGlassesGuide.isOpen || AppDialogs.isShowing ||
+                    onboarding.screen is OnboardingScreen.VisionOffer,
+            )
             // Android 2.6.0: "no local model downloaded" (download / Gemini Live / later), else the Live voice tip, once.
             IosLiveVoiceTip.Dialog(
                 otherDialogShown = IosLocalModels.isOpen || IosGlassesGuide.isOpen || AppDialogs.isShowing ||
-                    onboarding.screen is OnboardingScreen.VisionOffer,
+                    IosProductAnalytics.isAsking || onboarding.screen is OnboardingScreen.VisionOffer,
                 startGeminiLive = { controller.startGeminiLive() },
             )
             // Android 2.6.1 FreeCloudOffer: download a model or start the trial (with the day's first free cloud question
             // and at the daily limit).
             IosFreeCloudOffer.Dialog(
                 otherDialogShown = IosLocalModels.isOpen || IosFreeCloudOffer.subscriptionOpen || IosLiveVoiceTip.isShowing ||
-                    IosGlassesGuide.isOpen || AppDialogs.isShowing || onboarding.screen is OnboardingScreen.VisionOffer,
+                    IosProductAnalytics.isAsking || IosGlassesGuide.isOpen || AppDialogs.isShowing || onboarding.screen is OnboardingScreen.VisionOffer,
             )
             // The offer's trial choice: Settings ▸ Subscription over the app (Android opens the Pro screen).
             if (IosFreeCloudOffer.subscriptionOpen) {
@@ -246,6 +243,7 @@ private fun IosCyanBridgeApp(
                     onStartGeminiLive = { controller.startGeminiLive() },
                 )
             }
+            if (IosDailySummary.isOpen) IosDailySummaryScreen()
             // Settings ▸ Voice profile ▸ Enroll: the enrollment screen over the app.
             if (IosVoiceEnrollment.isOpen) {
                 IosVoiceEnrollmentScreen(

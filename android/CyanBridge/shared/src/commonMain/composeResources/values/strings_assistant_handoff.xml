@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Glasses questions that end without an answer, and the setup of the phone assistant (Gemini, ChatGPT) with Tasker. -->
+    <string name="handoff_glasses_busy">The glasses are busy. Please ask again in a moment.</string>
+    <string name="handoff_glasses_not_connected">The glasses are not connected.</string>
+    <string name="handoff_no_photo">The glasses did not take a photo. Please try again.</string>
+    <string name="handoff_photo_transfer">The photo did not arrive. Please try again.</string>
+    <string name="handoff_assistant_voice_refused">%1$s did not open. Google does not let other apps start its voice mode on this phone. Choose another assistant in CyanBridge for voice questions.</string>
+    <string name="handoff_assistant_needs_headset">To open %1$s from your glasses, connect them for calls and audio in your phone’s Bluetooth settings.</string>
+    <string name="handoff_assistant_did_not_open">%1$s did not open. Open it on the phone once, then try again.</string>
+    <string name="handoff_assistant_blocked_in_background">%1$s did not open. Allow CyanBridge to display over other apps in the phone settings, or open CyanBridge first.</string>
+    <string name="handoff_no_assistant">No phone assistant is set. Choose one in the phone settings.</string>
+    <string name="handoff_tasker_silent">Tasker did not answer. Open Tasker and check that the CyanBridge profile is switched on.</string>
+    <string name="handoff_photo_not_shared">The photo could not be sent to %1$s.</string>
+    <string name="handoff_photo_in_lens">The photo opened in Google Lens, not in %1$s. Install the %1$s app to ask about photos.</string>
+    <string name="handoff_photo_question_not_sent">The question was not sent to %1$s. If it asks on the phone whether to share the photo, answer it there and ask again.</string>
+    <string name="assistant_setup_voice">Voice questions open %1$s</string>
+    <string name="assistant_setup_voice_ok">It opened the last time.</string>
+    <string name="assistant_setup_voice_untested">Not tested yet. Use the voice test on this screen.</string>
+    <string name="assistant_setup_voice_failed">It did not open the last time. Open %1$s once, then use the voice test on this screen.</string>
+    <string name="assistant_setup_voice_refused">It did not open the last time. Google refuses voice starts from other apps on many phones, also from Tasker. Photo questions are separate and can still work.</string>
+    <string name="assistant_setup_overlay">Display over other apps</string>
+    <string name="assistant_setup_overlay_detail">Lets the wake word open %1$s while CyanBridge is not on the screen.</string>
+    <string name="assistant_setup_share_lens">Photos open in Google Lens, not in %1$s. Install the %1$s app from Google Play.</string>
+    <string name="assistant_setup_photo">A photo question reached %1$s</string>
+    <string name="assistant_setup_photo_ok">The last photo question was sent.</string>
+    <string name="assistant_setup_photo_untested">Not confirmed yet. Ask one photo question with the phone in your hand. If %1$s asks whether to share the photo, answer it yourself: CyanBridge never answers it for you.</string>
+    <string name="assistant_setup_photo_failed">The last photo question was not sent. Ask one with the phone in your hand and look at what %1$s asks.</string>
+    <string name="assistant_setup_profile_current">%1$s is installed and answering. There is nothing to import.</string>
+    <string name="assistant_setup_profile_notice">%1$s is not answering. Import it, leave it switched on in Tasker, then verify it on this screen. An older CyanBridge profile can stay: it is no longer used, and you can delete it in Tasker.</string>
+    <string name="assistant_setup_import_title">Import into Tasker</string>
+    <string name="assistant_setup_import_body">Tasker will ask a few questions: import, project (choose Base), and switching the profile on. Answer Yes to all of them, also when it asks to overwrite %1$s. Tasker can show an error at the very end although it worked, so come back here and verify the profile.\n\nAn older CyanBridge profile can stay: it is no longer used, and you can delete it.\n\nIf the profile still does not answer, hold %1$s in Tasker's Profiles tab and delete it, restart the phone and import once more.</string>
+    <string name="assistant_setup_import_confirm">Import</string>
+    <string name="assistant_setup_import_cancel">Cancel</string>
+</resources>

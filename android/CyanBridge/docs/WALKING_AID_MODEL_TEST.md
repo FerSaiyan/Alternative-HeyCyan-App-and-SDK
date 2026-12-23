@@ -195,14 +195,15 @@ the x86 emulator, so use the phone when one is attached.
 
 Whole Walking Aid sessions on the emulator, with a recorded clip in place of the glasses' stream
 (`WalkingAidTestHooks.videoPath`, debug builds only). Only the transport changes: LibVLC headless frames,
-the detector, tracking, Explore narration, PP-OCR, speech, the goal question, "Answer only my voice" and the
+the detector, tracking, Explore narration, PP-OCR, speech, "Answer only my voice" and the
 production Pro relay (CI Pro account) are the real ones.
 
 | Session | Clip | What it checks |
 |---|---|---|
-| bus (Explore) | `session_bus.mp4`, 60 s: head turn right over a street and back, then a 545 TRABALHADOR and a 216 CABRAL bus approaching (plates and fleet numbers on the fronts) | goal "bus to Cabral"; people described at most twice despite the head turn; no worn accessories; ≥ 0.7 s between descriptions and ≤ 24 per minute; Cabral announced only once its bus is in view, Trabalhador never; no plate or fleet number spoken; another voice's mid-session question blocked with no AI request; the wearer's "What is in front of me?" answered from Walking Aid's newest frame; Walking Aid silent while the assistant listens or answers |
-| ride | `session_ride.mp4`, 52 s: street, a black car JPQ9870, then the silver Renault Duster AYO9034 | an Uber-style notification ("Renault Duster prata • AYO9034") parsed; another voice's goal answer gets "Not your voice" and the wearer is asked again; the ride described at the start (car, colour, plate) and announced only when the Duster is in view |
-| popup (WalkingAidRideAccessTest) | the settings row | turning on ride and bus help without notification access opens the access dialog; the row shows the state |
+| bus (Explore) | `session_bus.mp4`, 60 s: head turn right over a street and back, then a 545 TRABALHADOR and a 216 CABRAL bus approaching (plates and fleet numbers on the fronts) | nothing asked at the start; people described at most twice despite the head turn; no worn accessories; ≥ 0.7 s between descriptions and ≤ 24 per minute; both signs read once each, only once their bus is in view; no plate or fleet number spoken; another voice's mid-session question blocked with no AI request; the wearer's "What is in front of me?" answered from Walking Aid's newest frame; Walking Aid silent while the assistant listens or answers |
+| ride | `session_ride.mp4`, 52 s: street, a black car JPQ9870, then the silver Renault Duster AYO9034 | an Uber-style notification ("Renault Duster prata • AYO9034") posted while the session runs: parsed and told (car, colour, plate), and the car announced only when the Duster is in view |
+| camera lost | `session_bus.mp4`, frames dropped for 10 s | "I can't see through your glasses right now" said once, "I can see again" once |
+| popup (WalkingAidRideAccessTest) | the settings row | turning on the bus sign and ride reader without notification access opens the access dialog; the row shows the state |
 
 ```bash
 bash tools/hil/run_walking_aid_e2e.sh <emulator-serial> [testMethod]
@@ -215,5 +216,4 @@ on a read-only emulator, removes YOLOX for a comparison run) and the clips, link
 `build/hil/results/walking-aid-e2e/`: one `<session>.jsonl` timeline per session, `report.md` (what was said when,
 in clip time, pace statistics, detection-to-speech latency, questions) and `<session>_review.mp4` (the clip with
 the speech as subtitles and synthesized audio at the moments it was spoken). Without clips or a Pro token it
-prints SKIP and exits 0. Each run makes two Pro questions plus, on emulators without an on-device recognizer, two
-relay transcriptions of the goal answers.
+prints SKIP and exits 0. Each run makes two Pro questions.

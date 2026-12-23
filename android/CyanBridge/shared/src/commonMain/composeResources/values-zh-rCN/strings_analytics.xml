@@ -1,0 +1,7 @@
+<resources>
+    <!-- iOS: one-time choice for the daily anonymous analytics ping (Android asks in the install-reason question) -->
+    <string name="analytics_share_title">分享匿名应用统计？</string>
+    <string name="analytics_share_body">仅发送随机安装 ID、应用版本、分发渠道和每天一次的使用信号。绝不发送照片、音频、提问、转录、联系人或文件。</string>
+    <string name="analytics_share_yes">分享</string>
+    <string name="analytics_share_no">不分享</string>
+</resources>

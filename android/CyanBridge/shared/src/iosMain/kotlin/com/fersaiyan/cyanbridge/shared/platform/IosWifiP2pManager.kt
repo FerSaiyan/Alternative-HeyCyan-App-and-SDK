@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import kotlin.native.Platform
 import com.fersaiyan.cyanbridge.shared.generated.resources.Res
 import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_wifi_join_failed
 import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_wifi_join_not_connected
@@ -62,6 +63,10 @@ internal class IosWifiP2pManager : WifiP2pManager {
         require(ssid.isNotEmpty()) { "An iOS hotspot SSID is required" }
         PlatformLogger.i(TAG, "Preparing to join Wi-Fi hotspot: $ssid")
         _connectionState.value = P2pConnectionState.CONNECTING
+        if (glassesNetworkReady) {
+            _connectionState.value = P2pConnectionState.CONNECTED
+            return
+        }
         try {
             if (currentNetworkSsid() == ssid) {
                 connectedSsid = ssid
@@ -161,6 +166,7 @@ internal class IosWifiP2pManager : WifiP2pManager {
         val ssid = ssidValue.trim()
         if (ssid.isEmpty()) return "Missing hotspot SSID"
         _connectionState.value = P2pConnectionState.CONNECTING
+        if (glassesNetworkReady) return null
         val configuration = if (passphrase.isBlank()) {
             NEHotspotConfiguration(sSID = ssid)
         } else {
@@ -176,6 +182,15 @@ internal class IosWifiP2pManager : WifiP2pManager {
 
     fun markConnected() {
         _connectionState.value = P2pConnectionState.CONNECTED
+    }
+
+    /**
+     * Test phones only: simulators cannot join a Wi-Fi network, so the glasses' network is already there. Debug builds
+     * started with `-glassesNetworkReady` skip the join; release builds never do.
+     */
+    @OptIn(kotlin.experimental.ExperimentalNativeApi::class)
+    private val glassesNetworkReady: Boolean by lazy {
+        Platform.isDebugBinary && "-glassesNetworkReady" in platform.Foundation.NSProcessInfo.processInfo.arguments
     }
 
     private suspend fun applyConfiguration(configuration: NEHotspotConfiguration): String? =

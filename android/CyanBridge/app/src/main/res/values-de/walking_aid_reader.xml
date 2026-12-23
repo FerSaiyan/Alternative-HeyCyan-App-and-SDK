@@ -1,26 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Walking Aid session goal and sign/plate reader (2.5.1). -->
+<!-- Walking Aid bus sign and ride plate reader. -->
 <resources>
-    <string name="walking_aid_goal_prompt">Wobei brauchst du Hilfe? Ich kann die Umgebung beschreiben, deine Fahrt finden oder deinen Bus finden.</string>
-    <string name="walking_aid_goal_describe">Okay, ich beschreibe die Umgebung.</string>
-    <string name="walking_aid_goal_ride">Okay, ich suche deine Fahrt.</string>
-    <string name="walking_aid_goal_ride_plate">Okay, ich suche das Kennzeichen %1$s.</string>
-    <string name="walking_aid_goal_bus">Okay, ich suche deinen Bus.</string>
-    <string name="walking_aid_goal_bus_route">Okay, ich suche den Bus %1$s.</string>
     <string name="walking_aid_ride_match">Deine Fahrt ist da, Kennzeichen %1$s, %2$s.</string>
-    <string name="walking_aid_plate_read">Kennzeichen %1$s, %2$s.</string>
-    <string name="walking_aid_bus_match">Bus %1$s kommt, %2$s.</string>
     <string name="walking_aid_bus_read">Busanzeige: %1$s, %2$s.</string>
-    <string name="walking_aid_reader_downloading">Der Schild- und Kennzeichenleser wird heruntergeladen.</string>
-    <string name="walking_aid_goal_question_setting">Beim Start fragen, was ich brauche (Hilfe bei Fahrt und Bus)</string>
+    <string name="walking_aid_sign_reader_setting">Busanzeigen lesen und meine Fahrt finden</string>
     <string name="walking_aid_ride_match_described">Deine Fahrt ist da: %1$s, Kennzeichen %2$s, %3$s.</string>
+    <string name="walking_aid_ride_found">Deine Fahrt: Kennzeichen %1$s.</string>
     <string name="walking_aid_ride_found_described">Deine Fahrt: %1$s, Kennzeichen %2$s.</string>
-    <string name="walking_aid_ride_access_spoken">Ich kann die Benachrichtigungen deiner Fahrdienst-App nicht lesen. Erlaube den Benachrichtigungszugriff in den Walking-Aid-Einstellungen oder nenne mir das Kennzeichen.</string>
     <string name="walking_aid_ride_access_title">Benachrichtigungen von Fahrdienst-Apps lesen?</string>
     <string name="walking_aid_ride_access_message">Um dein Uber- oder 99-Auto zu finden, liest Walking Aid Kennzeichen, Modell und Farbe aus der Benachrichtigung der App. Das passiert nur auf deinem Handy; nichts wird gespeichert oder gesendet.</string>
     <string name="walking_aid_ride_access_allow">Erlauben</string>
     <string name="walking_aid_ride_access_later">Nicht jetzt</string>
     <string name="walking_aid_ride_access_row">Benachrichtigungen von Fahrdienst-Apps (Uber, 99)</string>
     <string name="walking_aid_ride_access_on">Erlaubt: Kennzeichen, Modell und Farbe kommen aus der Benachrichtigung.</string>
-    <string name="walking_aid_ride_access_off">Nicht erlaubt: nenne das Kennzeichen, wenn ich frage.</string>
+    <string name="walking_aid_ride_access_off">Nicht erlaubt: Ich kann das Auto deiner Fahrt nicht suchen.</string>
+    <!-- Said when Walking Aid cannot see, start or go on. -->
+    <string name="walking_aid_said_camera_lost">Ich kann gerade nicht durch deine Brille sehen und dich deshalb nicht warnen.</string>
+    <string name="walking_aid_said_camera_back">Ich kann wieder sehen.</string>
+    <string name="walking_aid_said_photos_instead">Das Video funktioniert nicht. Ich nutze stattdessen Fotos, Warnungen kommen also später.</string>
+    <string name="walking_aid_said_not_connected">Walking Aid ist aus: Deine Brille ist nicht verbunden.</string>
+    <string name="walking_aid_said_downloading">Walking Aid ist noch nicht bereit. Es wird heruntergeladen. Versuche es in ein paar Minuten noch einmal.</string>
+    <string name="walking_aid_said_not_ready">Walking Aid ist nicht bereit. Öffne CyanBridge, um die Einrichtung abzuschließen.</string>
+    <string name="walking_aid_said_failed">Walking Aid wurde wegen eines Problems beendet. Starte es noch einmal.</string>
+    <string name="walking_aid_said_no_camera">Walking Aid kann nicht starten: Diese Brille hat keine Kamera.</string>
+    <string name="walking_aid_said_meeting">Walking Aid kann nicht starten, während eine Besprechung aufgenommen wird.</string>
 </resources>

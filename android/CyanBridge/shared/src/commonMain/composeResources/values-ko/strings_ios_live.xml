@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="i18n_ios_live_video_title">실시간 영상</string>
+    <string name="i18n_ios_live_video_description">안경 카메라가 보는 장면을 볼 수 있습니다. 영상이 켜져 있는 동안 iPhone이 안경의 Wi-Fi에 연결됩니다.</string>
+    <string name="i18n_ios_live_video_step_glasses">카메라를 켜는 중</string>
+    <string name="i18n_ios_live_video_step_wifi">안경 Wi-Fi에 연결하는 중</string>
+    <string name="i18n_ios_live_video_step_stream">영상을 여는 중</string>
+    <string name="i18n_ios_live_video_playing">재생 중</string>
+    <string name="i18n_ios_live_video_reconnecting">다시 연결하는 중</string>
+    <string name="i18n_ios_live_video_stopping">중지하는 중</string>
+    <string name="i18n_ios_live_video_paused">앱이 백그라운드에 있어 일시 정지됨</string>
+    <string name="i18n_ios_live_video_failed">사용할 수 없음</string>
+    <string name="i18n_ios_live_video_error_busy">안경이 다른 작업을 하고 있습니다. 끝난 뒤 다시 시도해 주세요.</string>
+    <string name="i18n_ios_live_video_error_start">안경 카메라가 제때 켜지지 않았습니다. 안경 배터리를 확인하고 다시 시도해 주세요.</string>
+    <string name="i18n_ios_live_video_error_interrupted">안경 연결이 끊겼거나 다른 작업에 필요해서 영상이 중지되었습니다.</string>
+    <string name="i18n_ios_live_video_error_no_video">안경에서 영상이 오지 않았습니다. 안경 가까이에서 다시 시도해 주세요.</string>
+    <string name="i18n_ios_live_video_local_network">iPhone 설정의 개인정보 보호 및 보안, 로컬 네트워크에서 CyanBridge를 허용해 주세요.</string>
+    <string name="i18n_ios_live_video_no_mobile_data">지금 이 iPhone에는 모바일 데이터가 없어 영상이 끝날 때까지 온라인 기능이 작동하지 않습니다.</string>
+    <string name="i18n_ios_live_video_used_by_live">Gemini Live가 이 영상을 사용하고 있습니다.</string>
+    <string name="i18n_ios_live_video_picture">안경의 실시간 영상</string>
+    <string name="i18n_ios_live_video_live_starting">실시간 영상을 켜는 중</string>
+    <string name="i18n_ios_live_video_live_ready">실시간 영상이 켜졌습니다. 말할 때 Gemini가 가장 최근 화면을 봅니다.</string>
+    <string name="i18n_ios_live_video_live_no_mobile_data">모바일 데이터가 없으면 Gemini Live가 실시간 영상을 사용할 수 없어 대신 사진을 찍습니다.</string>
+    <string name="i18n_ios_live_video_live_no_internet">안경 Wi-Fi에 연결된 동안 iPhone에 인터넷이 없어 Gemini Live가 대신 사진을 찍습니다.</string>
+    <string name="i18n_ios_live_video_live_photos">실시간 영상을 사용할 수 없어 Gemini Live가 대신 사진을 찍습니다.</string>
+</resources>

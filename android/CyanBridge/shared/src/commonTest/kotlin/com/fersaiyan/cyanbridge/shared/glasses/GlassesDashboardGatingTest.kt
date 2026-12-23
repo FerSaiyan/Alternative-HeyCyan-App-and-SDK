@@ -1,5 +1,13 @@
 package com.fersaiyan.cyanbridge.shared.glasses
 
+import com.fersaiyan.cyanbridge.bridge.core.AiPhotoCapture
+import com.fersaiyan.cyanbridge.bridge.core.CameraCapture
+import com.fersaiyan.cyanbridge.bridge.core.DeviceInfoReporting
+import com.fersaiyan.cyanbridge.bridge.core.GlassesConnectionControl
+import com.fersaiyan.cyanbridge.bridge.core.MediaSyncTransport
+import com.fersaiyan.cyanbridge.bridge.core.OnboardRecording
+import com.fersaiyan.cyanbridge.bridge.core.VolumeReporting
+import com.fersaiyan.cyanbridge.bridge.core.WearingDetectionControl
 import com.fersaiyan.cyanbridge.shared.ai.AgentProviderAvailability
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
@@ -47,6 +55,7 @@ class GlassesDashboardGatingTest {
                 showHeyCyanControls = Action.HEY_CYAN_EXTRAS in visible,
                 showEyevueControls = Action.EYEVUE_CONTROLS in visible,
                 showTuneBudsControls = Action.TUNEBUDS_CONTROLS in visible,
+                showSdkCameraControls = deviceClass == DeviceClass.MOYOUNG_W620,
                 showCaptureSettings = Action.CAPTURE_SETTINGS in visible,
                 showMediaSync = true,
                 showAiWakeWordRouting = Action.AI_WAKE_WORD_ROUTING in visible,
@@ -59,7 +68,9 @@ class GlassesDashboardGatingTest {
                 showPullOtaTest = Action.ADVANCED_DEVELOPER_TOOLS in visible,
                 showAdvancedOta = Action.ADVANCED_OTA in visible,
                 showSdkFirmwareUpdate = Action.ADVANCED_SDK_FIRMWARE_UPDATE in visible,
-                deviceInfoLabel = sample.deviceInfoLabel.takeIf { deviceClass == DeviceClass.TUNEBUDS },
+                deviceInfoLabel = sample.deviceInfoLabel.takeIf {
+                    deviceClass == DeviceClass.TUNEBUDS || deviceClass == DeviceClass.MOYOUNG_W620
+                },
                 firmwarePatchRequest = sample.firmwarePatchRequest.takeIf { Action.ADVANCED_OTA in visible },
                 familyOta = FamilyOtaUiState.familyOf(deviceClass)
                     ?.takeIf { Action.ADVANCED_OTA in visible }
@@ -120,45 +131,176 @@ class GlassesDashboardGatingTest {
         assertEquals(false, state.showPullOtaTest, "the pull-mode OTA test is debug-only")
     }
 
-    /**
-     * The iOS sections match Android's: shown while the glasses are disconnected too (their actions report that the
-     * glasses are not connected), HeyCyan-only settings stay HeyCyan-only, and "Tutorial: glasses features" is offered.
-     */
-    @Test
-    fun iosGatingShowsTheSectionsWhileDisconnectedAsOnAndroid() {
-        val otherGlasses = setOf(
-            DeviceClass.TUNEBUDS, DeviceClass.MOYOUNG_W620, DeviceClass.META_RAYBAN,
-            DeviceClass.MENTRA_LIVE, DeviceClass.MEIZU_MYVU,
-        )
-        DeviceClass.entries.forEach { deviceClass ->
-            val heyCyan = deviceClass == DeviceClass.HEY_CYAN
-            val eyevue = deviceClass == DeviceClass.EYEVUE
-            val other = if (deviceClass in otherGlasses) GlassesManagerGating.visibleActions(deviceClass) else emptySet()
-            val state = sample.withIosFamilyGating(GlassesFamilyProfiles.forClass(deviceClass))
-            val flags = listOf(
-                state.showHeyCyanControls, state.showCaptureSettings, state.showAiWakeWordRouting,
-                state.showAdvancedControls, state.showAdvancedLocalAgent, state.showAdvancedDeviceInfo,
-                state.showAdvancedDeviceVolume, state.showAdvancedImageQuality, state.showAdvancedDeveloperTools,
-                state.showAdvancedOta, state.showMetaRaybanControls, state.showMeizuMyvuControls,
-                state.showTuneBudsControls, state.showEyevueControls,
-            )
-            val expected = listOf(
-                heyCyan, heyCyan, heyCyan || eyevue,
-                heyCyan || eyevue || Action.ADVANCED_CONTROLS in other, false,
-                heyCyan || eyevue || Action.ADVANCED_DEVICE_INFO in other,
-                heyCyan, heyCyan || Action.ADVANCED_IMAGE_QUALITY in other, heyCyan,
-                heyCyan, Action.META_RAYBAN_CONTROLS in other, Action.MEIZU_MYVU_CONTROLS in other,
-                Action.TUNEBUDS_CONTROLS in other, eyevue,
-            )
-            assertEquals(expected, flags, "iOS sections for $deviceClass")
-            assertEquals(false, state.showSdkFirmwareUpdate, "iOS has no SDK firmware update screen")
-            assertEquals(deviceClass == DeviceClass.MEMOMIND, state.showMemoMindControls, "MemoMind panel for $deviceClass")
-            assertEquals(false, state.showMentraDisplayControls, "iOS host has no Mentra display panel")
-            assertEquals(true, state.controlsGuideAvailable, "controls guide for $deviceClass")
-            assertEquals(sample.deviceInfoLabel, state.deviceInfoLabel)
-            assertEquals(false, state.wifiAdbDebug.isAvailable)
-            assertEquals(LivePreviewUiState(), state.livePreview)
+    /** An iPhone family; the arguments are what its device class implements. */
+    private fun iosDevice(
+        deviceClass: DeviceClass,
+        sync: MediaSyncTransport? = null,
+        canSync: Boolean = sync != null,
+        camera: Boolean = false,
+        version: Boolean = false,
+        wearing: Boolean = false,
+        qualities: Set<Int> = emptySet(),
+    ) = object : GlassesDevice {
+        override val profile = GlassesFamilyProfiles.forClass(deviceClass)
+        override val connection = object : GlassesConnectionControl {
+            override fun scan() = Unit
+            override fun reconnect() = Unit
+            override fun disconnect() = Unit
         }
+        override val mediaSync = sync
+        override val canSyncMedia = canSync
+        override val imageQualityChoices = qualities
+        override val aiPhoto = if (camera) {
+            object : AiPhotoCapture {
+                override suspend fun requestAiPhoto() = true
+            }
+        } else {
+            null
+        }
+        override val deviceInfo = if (version) {
+            object : DeviceInfoReporting {
+                override fun requestVersion() = Unit
+                override fun syncTime() = Unit
+            }
+        } else {
+            null
+        }
+        override val wearingDetection = if (wearing) WearingDetectionControl { } else null
+    }
+
+    private val sync = object : MediaSyncTransport {
+        override fun requestMediaCount() = Unit
+        override fun startSync() = Unit
+        override fun stopSync() = Unit
+    }
+
+    /** The vendor panels follow the family; what Android alone has never shows, for any family. */
+    @Test
+    fun iosShowsTheFamilyPanelAndNothingAndroidOnly() {
+        val ios = sample.copy(ota = OtaSectionUiState(canStart = false))
+        DeviceClass.entries.forEach { deviceClass ->
+            val visible = GlassesManagerGating.visibleActions(deviceClass)
+            val state = ios.withIosFamilyGating(iosDevice(deviceClass, sync, camera = true, version = true))
+            assertEquals(deviceClass == DeviceClass.HEY_CYAN, state.showHeyCyanControls, "HeyCyan panel for $deviceClass")
+            assertEquals(deviceClass == DeviceClass.EYEVUE, state.showEyevueControls, "EyeVue panel for $deviceClass")
+            assertEquals(Action.TUNEBUDS_CONTROLS in visible, state.showTuneBudsControls, "TuneBuds panel for $deviceClass")
+            assertEquals(Action.META_RAYBAN_CONTROLS in visible, state.showMetaRaybanControls, "Meta panel for $deviceClass")
+            assertEquals(deviceClass == DeviceClass.MEMOMIND, state.showMemoMindControls, "MemoMind panel for $deviceClass")
+            assertEquals(Action.AI_WAKE_WORD_ROUTING in visible, state.showAiWakeWordRouting, "wake action for $deviceClass")
+            assertEquals(Action.ADVANCED_DEVICE_INFO in visible, state.showAdvancedDeviceInfo, "device info for $deviceClass")
+            assertEquals(sample.deviceInfoLabel, state.deviceInfoLabel)
+            assertEquals(LivePreviewUiState(), state.livePreview)
+            // Firmware: installed version and lookup for the three families, never an install while none is verified.
+            assertEquals(Action.ADVANCED_OTA in visible, state.showAdvancedOta, "firmware section for $deviceClass")
+            assertEquals(state.showAdvancedOta, state.familyOta != null, "never the HeyCyan file section for $deviceClass")
+            assertEquals(false, state.familyOta?.installsHere ?: false, "no install for $deviceClass")
+            assertEquals(
+                listOf(false, false, false, false, false),
+                listOf(
+                    state.showAdvancedLocalAgent, state.showAdvancedDeveloperTools,
+                    state.showSdkFirmwareUpdate, state.showMentraDisplayControls, state.wifiAdbDebug.isAvailable,
+                ),
+                "Android-only controls for $deviceClass",
+            )
+        }
+    }
+
+    @Test
+    fun iosControlsAppearWithTheDevicesCapabilities() {
+        val bare = sample.withIosFamilyGating(iosDevice(DeviceClass.EYEVUE))
+        assertEquals(
+            listOf(false, false, false, false, false),
+            listOf(bare.showMediaSync, bare.showMediaCount, bare.showStorage, bare.imageQueryEnabled, bare.showCaptureSettings),
+        )
+        val full = sample.withIosFamilyGating(iosDevice(DeviceClass.EYEVUE, sync, camera = true, wearing = true))
+        assertEquals(
+            listOf(true, true, true, true, false),
+            listOf(full.showMediaSync, full.showMediaCount, full.showStorage, full.imageQueryEnabled, full.showCaptureSettings),
+            "the wearing switch waits for the state the glasses report",
+        )
+        assertEquals(
+            true,
+            sample.copy(wearingDetectionEnabled = false)
+                .withIosFamilyGating(iosDevice(DeviceClass.EYEVUE, wearing = true)).showCaptureSettings,
+        )
+        val countOnly = sample.withIosFamilyGating(iosDevice(DeviceClass.TUNEBUDS, sync, canSync = false))
+        assertEquals(listOf(false, true), listOf(countOnly.showMediaSync, countOnly.showMediaCount))
+        assertEquals(false, countOnly.showAdvancedImageQuality, "one quality is no choice")
+        assertEquals(
+            true,
+            sample.withIosFamilyGating(iosDevice(DeviceClass.TUNEBUDS, qualities = setOf(4, 5))).showAdvancedImageQuality,
+        )
+    }
+
+    /** Mentra Live has no section of its own: its buttons follow what its device class implements. */
+    @Test
+    fun iosMentraLiveShowsOnlyTheButtonsItImplements() {
+        val bare = iosDevice(DeviceClass.MENTRA_LIVE, sync, canSync = false, version = true)
+        fun shown(device: GlassesDevice) = sample.withIosFamilyGating(device)
+            .let { listOf(it.showSdkCameraControls, it.showMediaCount, it.showMediaSync, it.showSyncTime, it.showAdvancedDeviceVolume) }
+        assertEquals(listOf(false, true, false, true, false), shown(bare))
+        val full = object : GlassesDevice by bare {
+            override val camera = CameraCapture { }
+            override val recording = object : OnboardRecording {
+                override fun toggleVideoRecording() = Unit
+                override fun toggleAudioRecording() = Unit
+            }
+            override val volume = VolumeReporting { }
+            override val canSyncMedia = true
+            override val canSyncTime = false
+            override val showsCameraControls = true
+        }
+        assertEquals(listOf(true, true, true, false, true), shown(full))
+        // Without a recorder there is no Video button, so no camera section either.
+        val noVideo = object : GlassesDevice by full {
+            override val recording: OnboardRecording? = null
+        }
+        assertEquals(false, sample.withIosFamilyGating(noVideo).showSdkCameraControls)
+    }
+
+    /** Android: only MoYoung gets the camera section with Sync; its unconfirmed controls stay hidden. */
+    @Test
+    fun androidMoyoungShowsTheControlsItsFirmwareCarriedOut() {
+        fun android(deviceClass: DeviceClass) = sample.copy(deviceInfoLabel = "Firmware: 1").withFamilyGating(
+            family = GlassesFamilyProfiles.forClass(deviceClass),
+            aiWakeWordRoute = sample.aiWakeWordRoute,
+            isDebugBuild = false,
+            livePreview = LivePreviewUiState(isAvailable = true),
+        )
+        val moyoung = android(DeviceClass.MOYOUNG_W620)
+        assertEquals(
+            listOf(true, true, true, true),
+            listOf(moyoung.showSdkCameraControls, moyoung.showMediaSync, moyoung.showAdvancedControls, moyoung.showAdvancedDeviceInfo),
+        )
+        assertEquals("Firmware: 1", moyoung.deviceInfoLabel)
+        assertEquals(
+            listOf(false, false, false, false, false, false),
+            listOf(
+                moyoung.livePreview.isAvailable, moyoung.showAdvancedOta, moyoung.showAdvancedDeviceVolume,
+                moyoung.showAdvancedImageQuality, moyoung.showAiWakeWordRouting, moyoung.showCaptureSettings,
+            ),
+        )
+        DeviceClass.entries.filter { it != DeviceClass.MOYOUNG_W620 }.forEach {
+            assertEquals(false, android(it).showSdkCameraControls, "$it")
+        }
+    }
+
+    /** The additions for the SDK glasses change nothing for the others. */
+    @Test
+    fun iosFamiliesWithTheirOwnSectionKeepTheirControls() {
+        for (deviceClass in listOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.TUNEBUDS)) {
+            val state = sample.withIosFamilyGating(iosDevice(deviceClass, sync, camera = true, version = true))
+            assertEquals(
+                listOf(false, true, true, true, false),
+                listOf(state.showSdkCameraControls, state.showSyncTime, state.showMediaSync, state.showMediaCount, state.showMentraDisplayControls),
+                "$deviceClass",
+            )
+            assertEquals(null, state.metaRayban.photoToGalleryLabel)
+        }
+        val display = object : GlassesDevice by iosDevice(DeviceClass.EVEN_G2) {
+            override val showsDisplayPanel = true
+        }
+        assertEquals(true, sample.withIosFamilyGating(display).showMentraDisplayControls)
     }
 
     /**
@@ -173,7 +315,6 @@ class GlassesDashboardGatingTest {
         assertEquals(AgentProviderType.LOCAL_AGENT, AgentProviderAvailability.effective(AgentProviderType.TASKER, ios))
         assertEquals(AgentProviderType.TASKER, AgentProviderAvailability.effective(AgentProviderType.TASKER, AgentProviderType.entries))
 
-        val heyCyan = GlassesFamilyProfiles.forClass(DeviceClass.HEY_CYAN)
-        assertEquals(false, sample.withIosFamilyGating(heyCyan).showAdvancedLocalAgent)
+        assertEquals(false, sample.withIosFamilyGating(iosDevice(DeviceClass.HEY_CYAN)).showAdvancedLocalAgent)
     }
 }

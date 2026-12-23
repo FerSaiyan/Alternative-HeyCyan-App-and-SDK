@@ -23,69 +23,49 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import android.app.Activity
 import com.fersaiyan.cyanbridge.R
 import com.fersaiyan.cyanbridge.bridge.notifications.NotificationForwarderService
-import com.fersaiyan.cyanbridge.ui.dialog.ExpressiveDialogs
 import kotlinx.coroutines.delay
 
 /**
  * Notification access for ride help: Walking Aid reads the plate, car and colour from the Uber/99 notification
- * (RideNotificationPlate) only when CyanBridge's notification listener is allowed. Without it, ride mode can only use
- * a plate the wearer says, so settings show the state and ask for it.
+ * (RideNotificationPlate) only when CyanBridge's notification listener is allowed, so settings show the state and ask
+ * for it. Everything else in Walking Aid works without it.
  */
 internal object WalkingAidRideAccess {
-    /** Asked once per app run at Start, so "Not now" does not nag on every start. */
-    @Volatile var askedAtStart = false
-
     fun granted(context: Context): Boolean = NotificationForwarderService.isListenerBound(context)
 
-    /** Whether a start (glasses shortcut or voice) should ask for ride access first: ride help on, not allowed, not yet asked. */
-    fun shouldAskAtStart(context: Context): Boolean =
-        WalkingAidPreferences.isGoalQuestionEnabled(context) && !askedAtStart && !granted(context)
+    /** Whether there is something to offer: the reader is on and the ride apps' notifications are not allowed yet. */
+    fun canOffer(context: Context): Boolean = WalkingAidPreferences.isSignReaderEnabled(context) && !granted(context)
 
-    /** Opens the system page for CyanBridge's notification listener (its own toggle on Android 11+). */
-    fun open(context: Context) {
+    /** Opens the system page for CyanBridge's notification listener (its own toggle on Android 11+); false when none opened. */
+    fun open(context: Context): Boolean {
         val component = ComponentName(context, NotificationForwarderService::class.java)
         val detail = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
                 .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component.flattenToString())
         } else null
         val intents = listOfNotNull(detail, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        for (intent in intents) {
-            if (runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
-        }
-    }
-
-    /** The Start-time popup: allow (opens settings) or continue without ride notifications. */
-    fun askAtStart(activity: Activity, onNotNow: () -> Unit) {
-        askedAtStart = true
-        ExpressiveDialogs.alert(
-            activity = activity,
-            title = activity.getString(R.string.walking_aid_ride_access_title),
-            message = activity.getString(R.string.walking_aid_ride_access_message),
-            confirm = ExpressiveDialogs.Action(activity.getString(R.string.walking_aid_ride_access_allow)) { open(activity) },
-            dismiss = ExpressiveDialogs.Action(activity.getString(R.string.walking_aid_ride_access_later)) { onNotNow() },
-        )
+        return intents.any { runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }
     }
 }
 
 /**
- * Under "ask what I need" (ride and bus help): whether ride notifications can be read, with a button to allow them.
+ * Under "read bus signs and find my ride": whether ride notifications can be read, with a button to allow them.
  * Turning ride help on without access opens the same explanation as a dialog.
  */
 @Composable
-internal fun WalkingAidRideAccessRow(goalQuestionEnabled: Boolean) {
+internal fun WalkingAidRideAccessRow(signReaderEnabled: Boolean) {
     val context = LocalContext.current
     var granted by remember { mutableStateOf(WalkingAidRideAccess.granted(context)) }
     var dialog by remember { mutableStateOf(false) }
-    var wasEnabled by remember { mutableStateOf(goalQuestionEnabled) }
-    LaunchedEffect(goalQuestionEnabled) {
+    var wasEnabled by remember { mutableStateOf(signReaderEnabled) }
+    LaunchedEffect(signReaderEnabled) {
         // Only when the wearer turns ride and bus help on, not every time the screen opens.
-        if (goalQuestionEnabled && !wasEnabled && !WalkingAidRideAccess.granted(context)) dialog = true
-        wasEnabled = goalQuestionEnabled
+        if (signReaderEnabled && !wasEnabled && !WalkingAidRideAccess.granted(context)) dialog = true
+        wasEnabled = signReaderEnabled
     }
-    if (!goalQuestionEnabled) return
+    if (!signReaderEnabled) return
     // Settings is a separate screen: refresh when the wearer comes back.
     LaunchedEffect(Unit) {
         while (true) {

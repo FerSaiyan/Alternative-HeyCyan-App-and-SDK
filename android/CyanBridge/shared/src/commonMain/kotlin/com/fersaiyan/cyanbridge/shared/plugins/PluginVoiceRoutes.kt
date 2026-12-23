@@ -172,14 +172,21 @@ object PluginVoiceRoutes {
 
 /** Which native plugins the selected glasses can run (Android: CommunityPluginsDestination.nativePluginSupported). */
 object NativePluginSupport {
+    /** Glasses that send a picture to the app on request. */
+    private val PHOTO_CLASSES = setOf(
+        DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.TUNEBUDS, DeviceClass.MOYOUNG_W620, DeviceClass.MENTRA_LIVE,
+        DeviceClass.META_RAYBAN, DeviceClass.UNKNOWN,
+    )
+
     /** Glasses classes with a camera the camera plugins (Walking Aid) can use; the Plugins cards and voice tags agree. */
     fun hasPluginCamera(selectedClass: DeviceClass?): Boolean =
-        selectedClass in setOf(DeviceClass.HEY_CYAN, DeviceClass.META_RAYBAN, DeviceClass.UNKNOWN)
+        selectedClass in setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.META_RAYBAN, DeviceClass.UNKNOWN)
 
     /** Whether [pluginId] can run with [selectedClass] (null: nothing selected yet, treated as unknown glasses). */
     fun supported(selectedClass: DeviceClass?, pluginId: String): Boolean {
         val glasses = selectedClass ?: DeviceClass.UNKNOWN
         if (pluginId == NativePluginIds.WALKING_AID && !hasPluginCamera(glasses)) return false
+        if (pluginId == NativePluginIds.VISUAL_DIARY && glasses !in PHOTO_CLASSES) return false
         return pluginId !in GlassesFamilyProfiles.forClass(glasses).unsupportedNativePlugins
     }
 }
@@ -227,9 +234,11 @@ object PluginVoiceCommands {
     /** Runs [command] for [route]'s plugin; null when [route] is not a plugin's. */
     suspend fun run(route: SpokenRoute, command: PluginCommand?, host: PluginVoiceHost): PluginVoiceReply? {
         val plugin = PluginVoiceRoutes.of(route) ?: return null
+        // A running plugin always stops by voice, even one switched off in Plugins or not supported any more.
+        val stopsRunning = command == PluginCommand.Stop && host.isRunning(plugin)
         return when {
-            !host.isEnabled(plugin.pluginId) -> PluginVoiceReply.TurnOnFirst(plugin)
-            !host.isSupported(plugin.pluginId) -> PluginVoiceReply.Unsupported(plugin)
+            !stopsRunning && !host.isEnabled(plugin.pluginId) -> PluginVoiceReply.TurnOnFirst(plugin)
+            !stopsRunning && !host.isSupported(plugin.pluginId) -> PluginVoiceReply.Unsupported(plugin)
             command == null -> PluginVoiceReply.NoTask(plugin)
             else -> try {
                 act(plugin, command, host)

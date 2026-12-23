@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: TuneBuds, Mentra and Meta glasses. -->
+    <string name="ios_other_wifi_low_battery">La batterie des lunettes est trop faible pour activer leur Wi-Fi. Rechargez les lunettes et réessayez.</string>
+    <string name="ios_other_no_hotspot">Ces lunettes ne peuvent pas activer leur propre réseau Wi-Fi, dont l'iPhone a besoin ici.</string>
+    <string name="ios_other_no_live_video">Ces lunettes n'ont pas de vidéo en direct.</string>
+    <string name="ios_other_camera_busy">La caméra des lunettes est occupée. Attendez quelques secondes et réessayez.</string>
+    <string name="ios_other_wifi_gone">Les lunettes ont coupé leur Wi-Fi.</string>
+    <string name="ios_other_no_answer">Les lunettes sont connectées mais n'ont pas répondu. Éteignez-les, rallumez-les, puis reconnectez-les.</string>
+    <string name="ios_other_storage_full">Le stockage des lunettes est plein.</string>
+    <string name="ios_other_photo_on_glasses">Photo prise. Elle est enregistrée sur les lunettes.</string>
+    <string name="ios_other_volume">Volume des lunettes : %1$s sur 15</string>
+    <string name="ios_other_sync_unsupported">Fichiers restés sur les lunettes, car la galerie de l'iPhone n'accepte pas leur format : %1$s</string>
+    <string name="ios_other_photo_to_gallery">Prendre une photo pour la galerie</string>
+    <string name="ios_other_photo_saved">Photo enregistrée dans la galerie.</string>
+    <string name="ios_other_photo_not_saved">La photo n'a pas pu être enregistrée.</string>
+    <string name="ios_other_display_description">Les réponses de l'assistant s'affichent sur les lunettes.</string>
+    <string name="ios_other_display_show_test">Afficher le texte de test</string>
+    <string name="ios_other_display_clear">Effacer l'affichage</string>
+    <string name="ios_other_display_test_text">CyanBridge est connecté à %1$s. Les réponses de l'assistant s'affichent ici.</string>
+</resources>

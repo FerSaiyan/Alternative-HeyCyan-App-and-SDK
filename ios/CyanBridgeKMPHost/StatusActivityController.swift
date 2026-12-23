@@ -32,7 +32,8 @@ final class StatusActivityController: NSObject, StatusActivityBridge {
         glassesDetail: String,
         downloading: Bool,
         downloadText: String,
-        downloadPercent: Int32
+        downloadPercent: Int32,
+        staleTitle: String
     ) {
         let state = CyanStatusAttributes.ContentState(
             glassesConnected: glassesConnected,
@@ -40,7 +41,8 @@ final class StatusActivityController: NSObject, StatusActivityBridge {
             glassesDetail: glassesDetail,
             downloading: downloading,
             downloadText: downloadText,
-            downloadPercent: Int(downloadPercent)
+            downloadPercent: Int(downloadPercent),
+            staleTitle: staleTitle
         )
         DispatchQueue.main.async {
             if state.glassesConnected && self.previous?.glassesConnected != true { self.glassesEpisode += 1 }
@@ -71,7 +73,7 @@ final class StatusActivityController: NSObject, StatusActivityBridge {
             }
             return
         }
-        let content = ActivityContent(state: state, staleDate: nil)
+        let content = ActivityContent(state: state, staleDate: Date(timeIntervalSinceNow: 60 * 60))
         let showing = activities.filter { $0.activityState == .active || $0.activityState == .stale }
         if let current = showing.first {
             await current.update(content)

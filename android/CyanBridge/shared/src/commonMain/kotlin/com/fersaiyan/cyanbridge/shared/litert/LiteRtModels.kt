@@ -9,6 +9,8 @@ package com.fersaiyan.cyanbridge.shared.litert
  */
 enum class LiteRtModelKind {
     YOLO11N,
+    /** Walking Aid's own detector (WalkingAidDetectorModel); not in the generated catalog. */
+    YOLOX_WALKING,
     OCR_DET,
     OCR_REC,
     /** Recognizer dictionary: class 0 = CTC blank, line i = class i, last class = space (see ocr_spec.json). */

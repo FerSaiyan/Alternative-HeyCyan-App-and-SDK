@@ -77,7 +77,6 @@ for jsonl in sorted(result_dir.glob("*.jsonl")):
     rows += [(clock(e), f"Walking Aid ({kind_of(e)})", text_of(e)) for e in spoken]
     rows += [(clock(e), "assistant", text_of(e)) for e in assistant]
     rows += [(clock(e), "question", e["detail"]) for e in questions]
-    rows += [(clock(e), "goal", e["detail"]) for e in events if e["source"] == "wa" and e["name"] in ("goal", "goal_blocked")]
     rows += [(clock(e), "held", text_of(e)) for e in events if e["source"] == "wa" and e["name"] == "hold"]
     for t, who, what in sorted(rows, key=lambda r: r[0]):
         out.append(f"| {t:6.1f} s | {who} | {what.replace('|', '/')} |")

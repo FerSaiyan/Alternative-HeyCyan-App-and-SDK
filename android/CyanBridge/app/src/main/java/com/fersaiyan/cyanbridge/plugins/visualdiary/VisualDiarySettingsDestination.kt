@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.plugins.visualdiary
 
 import androidx.compose.material3.ButtonDefaults
+import com.fersaiyan.cyanbridge.plugins.NativePluginPermissions
 import com.fersaiyan.cyanbridge.ui.nav.NavScreen
 import android.content.Context
 import android.os.Bundle
@@ -96,8 +97,10 @@ class VisualDiarySettingsDestination : NavScreen(), VisualDiarySettingsActions {
     override fun onBack() = finish()
 
     override fun onEnabledChange(enabled: Boolean) {
-        if (enabled) VisualDiaryService.enable(this) else VisualDiaryService.disable(this)
-        refreshUi()
+        NativePluginPermissions.onSwitch(activity, NativePluginIds.VISUAL_DIARY, enabled) { on ->
+            if (on) VisualDiaryService.enable(this) else VisualDiaryService.disable(this)
+            refreshUi()
+        }
     }
 
     private fun refreshUi() {

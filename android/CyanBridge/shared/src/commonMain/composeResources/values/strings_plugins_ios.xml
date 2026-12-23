@@ -21,7 +21,7 @@
     <string name="plugin_keep_running_off_hint">Off: it stops by itself after %1$d minutes.</string>
     <string name="plugin_session_auto_stopped">%1$s stopped after %2$d minutes.</string>
     <string name="plugin_voices_section">Voices</string>
-    <string name="plugin_voice_profile_hint">Set up a voice profile so CyanBridge can tell your voice from other people\'s.</string>
+    <string name="plugin_voice_profile_hint">Set up a voice profile so CyanBridge can tell your voice from other people's.</string>
     <string name="plugin_voice_profile_setup">Set up voice profile</string>
     <string name="translator_own_voice_note">Your own voice is not translated.</string>
     <string name="captions_own_voice_note">Your own voice is not captioned.</string>
@@ -55,7 +55,7 @@
     <string name="compose_include_action_items">Include action items</string>
     <string name="compose_meeting_when_ends">When a meeting recording ends</string>
     <string name="compose_meeting_auto_process">Transcribe and summarize automatically</string>
-    <string name="compose_meeting_auto_process_note">Off: only when you tap \"Summarize latest meeting\" or use the glasses shortcut.</string>
+    <string name="compose_meeting_auto_process_note">Off: only when you tap "Summarize latest meeting" or use the glasses shortcut.</string>
     <string name="compose_meeting_transcript">Transcript</string>
     <string name="compose_meeting_timestamps">Timestamps in the transcript</string>
     <string name="compose_meeting_saved_where">Each meeting is saved as a note in Notes: the summary, then the full transcript.</string>
@@ -91,11 +91,11 @@
     <string name="plugin_voice_stopped">%1$s: off.</string>
     <string name="plugin_voice_already_on">%1$s is already on.</string>
     <string name="plugin_voice_turn_on_first">Turn on %1$s in Plugins first.</string>
-    <string name="plugin_voice_unsupported">%1$s doesn\'t work with these glasses.</string>
+    <string name="plugin_voice_unsupported">%1$s doesn't work with these glasses.</string>
     <string name="plugin_voice_needs_mic">Open CyanBridge and allow the microphone for %1$s.</string>
     <string name="plugin_voice_finish_setup">Open %1$s in CyanBridge once to finish its setup.</string>
-    <string name="plugin_voice_failed">Sorry, %1$s didn\'t start.</string>
-    <string name="plugin_voice_no_task">I didn\'t catch the task. Please say it again.</string>
+    <string name="plugin_voice_failed">Sorry, %1$s didn't start.</string>
+    <string name="plugin_voice_no_task">I didn't catch the task. Please say it again.</string>
     <string name="plugin_voice_notes_summary">Making your meeting notes.</string>
     <string name="plugin_voice_task_added">Added to your list: %1$s.</string>
     <string name="plugin_voice_reminder_set">Reminder set: %1$s.</string>
@@ -131,7 +131,7 @@
     <string name="walking_aid_explore_single">%1$s %2$s.</string>
     <string name="walking_aid_warning_approaching">Warning: %1$s approaching, %2$s!</string>
     <string name="walking_aid_safety_notice">Safety notice: check your path carefully.</string>
-    <string name="walking_aid_position_clock">at %1$d o\'clock</string>
+    <string name="walking_aid_position_clock">at %1$d o'clock</string>
     <string name="walking_aid_object_person">person</string>
     <string name="walking_aid_object_bicycle">bicycle</string>
     <string name="walking_aid_object_car">car</string>

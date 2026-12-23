@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="i18n_ios_live_video_title">Live-Video</string>
+    <string name="i18n_ios_live_video_description">Sieh, was die Kamera der Brille sieht. Das iPhone ist während des Videos mit dem WLAN der Brille verbunden.</string>
+    <string name="i18n_ios_live_video_step_glasses">Kamera wird gestartet</string>
+    <string name="i18n_ios_live_video_step_wifi">Verbindung mit dem WLAN der Brille</string>
+    <string name="i18n_ios_live_video_step_stream">Video wird geöffnet</string>
+    <string name="i18n_ios_live_video_playing">Läuft</string>
+    <string name="i18n_ios_live_video_reconnecting">Verbindung wird wiederhergestellt</string>
+    <string name="i18n_ios_live_video_stopping">Wird beendet</string>
+    <string name="i18n_ios_live_video_paused">Angehalten, solange die App im Hintergrund ist</string>
+    <string name="i18n_ios_live_video_failed">Nicht verfügbar</string>
+    <string name="i18n_ios_live_video_error_busy">Die Brille ist gerade anderweitig beschäftigt. Versuche es danach noch einmal.</string>
+    <string name="i18n_ios_live_video_error_start">Die Brille hat ihre Kamera nicht rechtzeitig gestartet. Prüfe ihren Akku und versuche es noch einmal.</string>
+    <string name="i18n_ios_live_video_error_interrupted">Das Video wurde beendet, weil die Brille getrennt oder für etwas anderes gebraucht wurde.</string>
+    <string name="i18n_ios_live_video_error_no_video">Von der Brille kam kein Video. Bleib in ihrer Nähe und versuche es noch einmal.</string>
+    <string name="i18n_ios_live_video_local_network">Erlaube CyanBridge den Zugriff auf das lokale Netzwerk in den iPhone-Einstellungen unter Datenschutz &amp; Sicherheit, Lokales Netzwerk.</string>
+    <string name="i18n_ios_live_video_no_mobile_data">Dieses iPhone hat gerade keine mobilen Daten. Online-Funktionen gehen erst wieder, wenn das Video endet.</string>
+    <string name="i18n_ios_live_video_used_by_live">Gemini Live verwendet dieses Video.</string>
+    <string name="i18n_ios_live_video_picture">Live-Video von der Brille</string>
+    <string name="i18n_ios_live_video_live_starting">Live-Video wird gestartet</string>
+    <string name="i18n_ios_live_video_live_ready">Live-Video ist an. Gemini sieht das neueste Bild, wenn du sprichst.</string>
+    <string name="i18n_ios_live_video_live_no_mobile_data">Ohne mobile Daten kann Gemini Live kein Live-Video verwenden. Es macht stattdessen Fotos.</string>
+    <string name="i18n_ios_live_video_live_no_internet">Das iPhone hat im WLAN der Brille kein Internet. Gemini Live macht stattdessen Fotos.</string>
+    <string name="i18n_ios_live_video_live_photos">Live-Video ist nicht verfügbar. Gemini Live macht stattdessen Fotos.</string>
+</resources>

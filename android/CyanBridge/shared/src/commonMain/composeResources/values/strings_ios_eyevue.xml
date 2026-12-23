@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: EyeVue glasses (Wi-Fi, media sync, photos). -->
+    <string name="i18n_ios_eyevue_not_connected">Connect the glasses over Bluetooth first, then try again.</string>
+    <string name="i18n_ios_eyevue_wifi_starting">Turning on the glasses' Wi-Fi</string>
+    <string name="i18n_ios_eyevue_wifi_recording">The glasses are recording. Stop the recording, then try again.</string>
+    <string name="i18n_ios_eyevue_wifi_low_battery">The glasses battery is at %1$s%, too low to turn on their Wi-Fi. Charge the glasses and try again.</string>
+    <string name="i18n_ios_eyevue_wifi_refused">The glasses did not turn on their Wi-Fi because their camera is busy. Wait a few seconds and try again.</string>
+    <string name="i18n_ios_eyevue_wifi_no_name">The glasses did not turn on their Wi-Fi. Turn the glasses off and on, then try again.</string>
+    <string name="i18n_ios_eyevue_wifi_unreachable">The iPhone could not reach the glasses on the Wi-Fi network %1$s. Try again and tap Join when the iPhone asks.</string>
+    <string name="i18n_ios_eyevue_wifi_in_use">The glasses' Wi-Fi is already in use. Stop the sync or the live video first.</string>
+    <string name="i18n_ios_eyevue_join_instructions">Open Settings, then Wi-Fi, and join the network %1$s with the password %2$s. Then return to CyanBridge.</string>
+    <string name="i18n_ios_eyevue_sync_empty">There are no photos, videos or recordings on the glasses.</string>
+    <string name="i18n_ios_eyevue_sync_cleared">Everything is on this iPhone. The glasses were told to free their storage.</string>
+    <string name="i18n_ios_eyevue_sync_kept">The files are also still on the glasses.</string>
+    <string name="i18n_ios_eyevue_photo_link_small">This iPhone's Bluetooth connection is too limited for photos from the glasses (%1$s of 508 bytes per message). Turn Bluetooth off and on, then connect the glasses again.</string>
+    <string name="i18n_ios_eyevue_photo_no_answer">The glasses did not take the photo. Wait a few seconds and try again.</string>
+    <string name="i18n_ios_eyevue_photo_incomplete">The photo did not arrive complete. Keep the glasses close to the iPhone and try again.</string>
+    <string name="i18n_ios_eyevue_photo_wifi">The glasses cannot take a photo for the assistant while their Wi-Fi is on.</string>
+    <string name="i18n_ios_eyevue_command_failed">The glasses did not get the command. Check the Bluetooth connection and try again.</string>
+    <string name="i18n_ios_eyevue_clock_synced">The glasses clock is set.</string>
+    <string name="i18n_ios_eyevue_no_battery">The glasses did not report their battery level.</string>
+    <string name="i18n_ios_eyevue_no_media_count">The glasses did not report how many files they have.</string>
+    <string name="i18n_ios_eyevue_no_version">The glasses did not report their version.</string>
+</resources>

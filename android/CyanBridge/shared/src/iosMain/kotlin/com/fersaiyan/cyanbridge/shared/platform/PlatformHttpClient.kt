@@ -1,22 +1,40 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.ObjCObjectVar
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
 import kotlinx.cinterop.readBytes
+import kotlinx.cinterop.value
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import platform.Foundation.NSData
+import platform.Foundation.NSError
 import platform.Foundation.NSHTTPURLResponse
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSFileSize
+import platform.Foundation.NSLock
 import platform.Foundation.NSMutableURLRequest
+import platform.Foundation.NSNumber
 import platform.Foundation.NSString
 import platform.Foundation.NSURL
+import platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData
 import platform.Foundation.NSURLSession
+import platform.Foundation.NSURLSessionConfiguration
+import platform.Foundation.NSURLSessionDownloadDelegateProtocol
+import platform.Foundation.NSURLSessionDownloadTask
+import platform.Foundation.NSURLSessionTask
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.HTTPBody
 import platform.Foundation.HTTPMethod
 import platform.Foundation.allHTTPHeaderFields
 import platform.Foundation.dataTaskWithRequest
 import platform.Foundation.dataUsingEncoding
+import platform.Foundation.downloadTaskWithRequest
 import platform.Foundation.setValue
+import platform.darwin.NSObject
 
 @OptIn(ExperimentalForeignApi::class)
 actual class PlatformHttpClient actual constructor() {
@@ -88,24 +106,7 @@ actual class PlatformHttpClient actual constructor() {
         val request = NSMutableURLRequest(NSURL(string = url))
         request.HTTPMethod = "GET"
         headers.forEach { (k, v) -> request.setValue(v, forHTTPHeaderField = k) }
-        val response = executeRequest(request)
-        val downloadedFileSize = if (response.isSuccessful) response.bodyBytes?.let { bytes ->
-            val fileManager = NSFileManager.defaultManager
-            if (fileManager.fileExistsAtPath(destinationPath)) {
-                fileManager.removeItemAtPath(destinationPath, error = null)
-            }
-            val stored = fileManager.createFileAtPath(
-                path = destinationPath,
-                contents = bytes.toIosNSData(),
-                attributes = null,
-            )
-            check(stored) { "Unable to store downloaded file at $destinationPath" }
-            onProgress?.invoke(bytes.size.toLong(), bytes.size.toLong())
-            bytes.size.toLong()
-        } else {
-            null
-        }
-        return response.copy(downloadedFileSize = downloadedFileSize)
+        return IosFileDownloads.download(request, destinationPath, onProgress)
     }
 
     actual fun close() {}
@@ -121,22 +122,130 @@ actual class PlatformHttpClient actual constructor() {
             val statusCode = httpResponse?.statusCode?.toInt() ?: -1
             val headerMap = httpResponse?.allHeaderFields?.mapKeys { it.key.toString() }
                 ?.mapValues { listOf(it.value.toString()) } ?: emptyMap()
-            val body = data?.let { nsData ->
-                val bytes = nsData.toByteArray()
-                bytes?.decodeToString() ?: ""
-            } ?: ""
+            val bytes = data?.toByteArray()
+            // Photos and videos are only read as bytes: decoding them as text doubled their memory.
+            val body = if (isBinaryMedia(httpResponse?.MIMEType)) "" else bytes?.decodeToString().orEmpty()
 
             cont.resumeWith(Result.success(
                 HttpResponse(
                     statusCode = statusCode,
                     headers = headerMap,
                     body = body,
-                    bodyBytes = data?.toByteArray(),
+                    bodyBytes = bytes,
                 )
             ))
         }
         cont.invokeOnCancellation { task.cancel() }
         task.resume()
+    }
+}
+
+private fun isBinaryMedia(mimeType: String?): Boolean =
+    mimeType != null && (mimeType.startsWith("image/") || mimeType.startsWith("video/") || mimeType.startsWith("audio/"))
+
+/**
+ * File downloads written to disk as they arrive (NSURLSession download tasks), so a long video never has to fit in
+ * memory. iOS writes a temporary file; it is moved to the destination only when it is complete, and removed by iOS
+ * after an error, a cancellation or a refused request, so a partial file never appears at the destination.
+ */
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+private object IosFileDownloads {
+    private class Pending(
+        val destinationPath: String,
+        val onProgress: ((Long, Long?) -> Unit)?,
+        val continuation: CancellableContinuation<HttpResponse>,
+    )
+
+    private val lock = NSLock()
+    private val pending = mutableMapOf<ULong, Pending>()
+    private val delegate = Delegate()
+    private val session: NSURLSession by lazy {
+        NSURLSession.sessionWithConfiguration(
+            NSURLSessionConfiguration.defaultSessionConfiguration.apply {
+                // Glasses files change under the same name, and a cached video would fill the cache.
+                requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData
+                URLCache = null
+            },
+            delegate = delegate,
+            delegateQueue = null,
+        )
+    }
+
+    suspend fun download(
+        request: NSMutableURLRequest,
+        destinationPath: String,
+        onProgress: ((Long, Long?) -> Unit)?,
+    ): HttpResponse = suspendCancellableCoroutine { continuation ->
+        val task = session.downloadTaskWithRequest(request)
+        val id = task.taskIdentifier
+        locked { pending[id] = Pending(destinationPath, onProgress, continuation) }
+        continuation.invokeOnCancellation {
+            take(id)
+            task.cancel()
+        }
+        task.resume()
+    }
+
+    private fun take(id: ULong): Pending? = locked { pending.remove(id) }
+
+    private fun <T> locked(block: () -> T): T {
+        lock.lock()
+        try {
+            return block()
+        } finally {
+            lock.unlock()
+        }
+    }
+
+    /** Moves the finished temporary file, which iOS deletes when the delegate call returns. */
+    private fun store(task: NSURLSessionDownloadTask, file: NSURL, destinationPath: String): HttpResponse {
+        val http = task.response as? NSHTTPURLResponse
+        val status = http?.statusCode?.toInt() ?: -1
+        val headers = http?.allHeaderFields?.mapKeys { it.key.toString() }?.mapValues { listOf(it.value.toString()) }.orEmpty()
+        if (status !in 200..299) return HttpResponse(statusCode = status, headers = headers, body = "")
+
+        val files = NSFileManager.defaultManager
+        val source = checkNotNull(file.path) { "The downloaded file has no path" }
+        val size = (files.attributesOfItemAtPath(source, null)?.get(NSFileSize) as? NSNumber)?.longLongValue ?: 0L
+        val encoded = headers.any { (name, value) ->
+            name.equals("Content-Encoding", ignoreCase = true) && value.none { it.equals("identity", ignoreCase = true) }
+        }
+        checkDownloadComplete(size, expected = http?.expectedContentLength, encoded = encoded)
+        if (files.fileExistsAtPath(destinationPath)) files.removeItemAtPath(destinationPath, null)
+        val problem = memScoped {
+            val error = alloc<ObjCObjectVar<NSError?>>()
+            if (files.moveItemAtPath(source, destinationPath, error.ptr)) null else error.value?.localizedDescription ?: "unknown error"
+        }
+        check(problem == null) { "Unable to store downloaded file at $destinationPath: $problem" }
+        return HttpResponse(statusCode = status, headers = headers, body = "", downloadedFileSize = size)
+    }
+
+    private class Delegate : NSObject(), NSURLSessionDownloadDelegateProtocol {
+        override fun URLSession(session: NSURLSession, downloadTask: NSURLSessionDownloadTask, didFinishDownloadingToURL: NSURL) {
+            val download = take(downloadTask.taskIdentifier) ?: return
+            val result = runCatching { store(downloadTask, didFinishDownloadingToURL, download.destinationPath) }
+            result.getOrNull()?.downloadedFileSize?.let { size -> runCatching { download.onProgress?.invoke(size, size) } }
+            download.continuation.resumeWith(result)
+        }
+
+        override fun URLSession(
+            session: NSURLSession,
+            downloadTask: NSURLSessionDownloadTask,
+            didWriteData: Long,
+            totalBytesWritten: Long,
+            totalBytesExpectedToWrite: Long,
+        ) {
+            val onProgress = locked { pending[downloadTask.taskIdentifier]?.onProgress } ?: return
+            runCatching { onProgress(totalBytesWritten, totalBytesExpectedToWrite.takeIf { it > 0L }) }
+        }
+
+        override fun URLSession(session: NSURLSession, task: NSURLSessionTask, didCompleteWithError: NSError?) {
+            // After a finished file the entry is gone; this is the error path (lost connection, timeout, short body).
+            val download = take(task.taskIdentifier) ?: return
+            download.continuation.resumeWith(
+                Result.failure(Exception(didCompleteWithError?.localizedDescription ?: "The download ended without a file")),
+            )
+        }
     }
 }
 

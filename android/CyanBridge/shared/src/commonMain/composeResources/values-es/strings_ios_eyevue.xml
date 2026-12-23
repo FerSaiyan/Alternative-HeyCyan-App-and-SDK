@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: EyeVue glasses (Wi-Fi, media sync, photos). -->
+    <string name="i18n_ios_eyevue_not_connected">Conecta primero las gafas por Bluetooth e inténtalo de nuevo.</string>
+    <string name="i18n_ios_eyevue_wifi_starting">Encendiendo el Wi-Fi de las gafas</string>
+    <string name="i18n_ios_eyevue_wifi_recording">Las gafas están grabando. Detén la grabación e inténtalo de nuevo.</string>
+    <string name="i18n_ios_eyevue_wifi_low_battery">La batería de las gafas está al %1$s%, demasiado baja para encender su Wi-Fi. Carga las gafas e inténtalo de nuevo.</string>
+    <string name="i18n_ios_eyevue_wifi_refused">Las gafas no encendieron su Wi-Fi porque la cámara está ocupada. Espera unos segundos e inténtalo de nuevo.</string>
+    <string name="i18n_ios_eyevue_wifi_no_name">Las gafas no encendieron su Wi-Fi. Apágalas y enciéndelas, y vuelve a intentarlo.</string>
+    <string name="i18n_ios_eyevue_wifi_unreachable">El iPhone no encontró las gafas en la red Wi-Fi %1$s. Inténtalo de nuevo y toca Conectar cuando el iPhone pregunte.</string>
+    <string name="i18n_ios_eyevue_wifi_in_use">El Wi-Fi de las gafas ya está en uso. Detén primero la sincronización o el vídeo en directo.</string>
+    <string name="i18n_ios_eyevue_join_instructions">Abre Ajustes, luego Wi-Fi, y conéctate a la red %1$s con la contraseña %2$s. Después vuelve a CyanBridge.</string>
+    <string name="i18n_ios_eyevue_sync_empty">No hay fotos, vídeos ni grabaciones en las gafas.</string>
+    <string name="i18n_ios_eyevue_sync_cleared">Todo está en este iPhone. Se avisó a las gafas para que liberen su almacenamiento.</string>
+    <string name="i18n_ios_eyevue_sync_kept">Los archivos también siguen en las gafas.</string>
+    <string name="i18n_ios_eyevue_photo_link_small">La conexión Bluetooth de este iPhone es demasiado limitada para recibir fotos de las gafas (%1$s de 508 bytes por mensaje). Apaga y enciende el Bluetooth y vuelve a conectar las gafas.</string>
+    <string name="i18n_ios_eyevue_photo_no_answer">Las gafas no tomaron la foto. Espera unos segundos e inténtalo de nuevo.</string>
+    <string name="i18n_ios_eyevue_photo_incomplete">La foto no llegó completa. Mantén las gafas cerca del iPhone e inténtalo de nuevo.</string>
+    <string name="i18n_ios_eyevue_photo_wifi">Las gafas no pueden tomar una foto para el asistente mientras su Wi-Fi está encendido.</string>
+    <string name="i18n_ios_eyevue_command_failed">Las gafas no recibieron la orden. Revisa la conexión Bluetooth e inténtalo de nuevo.</string>
+    <string name="i18n_ios_eyevue_clock_synced">El reloj de las gafas está ajustado.</string>
+    <string name="i18n_ios_eyevue_no_battery">Las gafas no indicaron su nivel de batería.</string>
+    <string name="i18n_ios_eyevue_no_media_count">Las gafas no indicaron cuántos archivos tienen.</string>
+    <string name="i18n_ios_eyevue_no_version">Las gafas no indicaron su versión.</string>
+</resources>

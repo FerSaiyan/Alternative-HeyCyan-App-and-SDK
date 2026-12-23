@@ -3,7 +3,6 @@ package com.fersaiyan.cyanbridge.hil
 import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.fersaiyan.cyanbridge.MainActivity
 import com.fersaiyan.cyanbridge.ai.image.DefaultAssistantResolver
 import com.fersaiyan.cyanbridge.ai.image.ExternalImageAutomationIntents
 import com.fersaiyan.cyanbridge.ai.image.ImageAutomationTarget
@@ -52,7 +51,7 @@ class AiTaskerProfileHilTest {
 
         returnHome(context)
         context.sendBroadcast(
-            Intent(MainActivity.aiEventAction(context.packageName)).apply {
+            Intent(ExternalImageAutomationIntents.currentEventAction(context.packageName, target)).apply {
                 setPackage(HilTestSupport.TASKER_PACKAGE)
                 putExtra(ImageQuestionBroadcast.EXTRA_TYPE, "voice")
                 putExtra(ImageQuestionBroadcast.EXTRA_ASSISTANT, target.label)
@@ -124,9 +123,10 @@ class AiTaskerProfileHilTest {
         expectedVersion: String,
     ) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val target = ImageAutomationTarget.entries.first { it.wireName == expectedTarget }
         val token = TaskerImageProfileStore.beginVerification(context)
         context.sendBroadcast(
-            Intent("${context.packageName}.AI_EVENT").apply {
+            Intent(ExternalImageAutomationIntents.currentEventAction(context.packageName, target)).apply {
                 setPackage(HilTestSupport.TASKER_PACKAGE)
                 putExtra(ImageQuestionBroadcast.EXTRA_TYPE, "profile_check")
                 putExtra(ImageQuestionBroadcast.EXTRA_ASSISTANT, assistantLabel)

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="i18n_ios_live_video_title">Видео в реальном времени</string>
+    <string name="i18n_ios_live_video_description">Смотрите то, что видит камера очков. Пока идёт видео, iPhone подключён к Wi-Fi очков.</string>
+    <string name="i18n_ios_live_video_step_glasses">Запуск камеры</string>
+    <string name="i18n_ios_live_video_step_wifi">Подключение к Wi-Fi очков</string>
+    <string name="i18n_ios_live_video_step_stream">Открытие видео</string>
+    <string name="i18n_ios_live_video_playing">Воспроизведение</string>
+    <string name="i18n_ios_live_video_reconnecting">Переподключение</string>
+    <string name="i18n_ios_live_video_stopping">Остановка</string>
+    <string name="i18n_ios_live_video_paused">Пауза, пока приложение в фоне</string>
+    <string name="i18n_ios_live_video_failed">Недоступно</string>
+    <string name="i18n_ios_live_video_error_busy">Очки заняты другой задачей. Повторите, когда она закончится.</string>
+    <string name="i18n_ios_live_video_error_start">Очки не успели включить камеру. Проверьте их заряд и повторите.</string>
+    <string name="i18n_ios_live_video_error_interrupted">Видео остановилось: очки отключились или понадобились для другой задачи.</string>
+    <string name="i18n_ios_live_video_error_no_video">Видео с очков не пришло. Будьте рядом с ними и повторите.</string>
+    <string name="i18n_ios_live_video_local_network">Разрешите CyanBridge доступ к локальной сети: Настройки iPhone, Конфиденциальность и безопасность, Локальная сеть.</string>
+    <string name="i18n_ios_live_video_no_mobile_data">На этом iPhone сейчас нет мобильных данных, поэтому онлайн-функции не работают, пока идёт видео.</string>
+    <string name="i18n_ios_live_video_used_by_live">Это видео использует Gemini Live.</string>
+    <string name="i18n_ios_live_video_picture">Видео с очков в реальном времени</string>
+    <string name="i18n_ios_live_video_live_starting">Запуск видео</string>
+    <string name="i18n_ios_live_video_live_ready">Видео включено. Когда вы говорите, Gemini видит самый новый кадр.</string>
+    <string name="i18n_ios_live_video_live_no_mobile_data">Без мобильных данных Gemini Live не может использовать видео. Вместо него он делает фото.</string>
+    <string name="i18n_ios_live_video_live_no_internet">В сети Wi-Fi очков у iPhone нет интернета. Gemini Live вместо видео делает фото.</string>
+    <string name="i18n_ios_live_video_live_photos">Видео недоступно. Gemini Live вместо него делает фото.</string>
+</resources>

@@ -608,10 +608,7 @@
     <string name="i18n_ios_glasses_sync_failed">Error de sincronización</string>
     <string name="i18n_ios_glasses_sync_flow_hotspot">Wi-Fi de las gafas (hotspot)</string>
     <string name="i18n_ios_glasses_sync_complete_saved">Sincronización completada: %1$s archivos nuevos, %2$s guardados en Fotos</string>
-    <string name="i18n_ios_glasses_delete_title">¿Borrar de las gafas?</string>
-    <string name="i18n_ios_glasses_delete_message">%1$s archivos ya están en este iPhone. ¿Quieres borrarlos de las gafas para liberar espacio?</string>
-    <string name="i18n_ios_glasses_keep">Conservar</string>
-    <string name="i18n_ios_glasses_sync_complete_deleted">Sincronización completada. Se borraron %1$s de %2$s archivos de las gafas.</string>
+    <string name="i18n_ios_glasses_sync_left_out">No se descargaron; quizá estén dañados en las gafas: %1$s</string>
     <string name="i18n_ios_glasses_sync_asking_24ghz">Pidiendo a las gafas un punto de acceso de 2,4 GHz…</string>
     <string name="i18n_ios_glasses_sync_preparing">Preparando las gafas para la transferencia por Wi-Fi</string>
     <string name="i18n_ios_glasses_sync_connect_bluetooth_first">Primero conéctate a las gafas por Bluetooth</string>
@@ -778,4 +775,9 @@
     <string name="i18n_knowledge_create_folder_failed">No se pudo crear la carpeta del vault de Obsidian.</string>
     <string name="i18n_knowledge_create_managed_folder_failed">No se pudo crear la carpeta CyanBridge en el vault de Obsidian.</string>
     <string name="i18n_knowledge_write_failed">No se pudo escribir la nota de Obsidian.</string>
+    <string name="i18n_meta_switch_title">¿Cambiar de %1$s a Meta Ray-Ban?</string>
+    <string name="i18n_meta_switch_message">CyanBridge está configurado para tus gafas %1$s%2$s. Las gafas Meta Ray-Ban se vinculan con la app Meta AI y se llaman “Ray-Ban Meta…” u “Oakley Meta…”. Si cambias, CyanBridge deja de conectarse a tus gafas %1$s hasta que vuelvas a seleccionarlas.</string>
+    <string name="i18n_meta_switch_confirm">Configurar Meta Ray-Ban</string>
+    <string name="i18n_meta_switch_keep">Mantener %1$s</string>
+    <string name="i18n_pairing_checking">Comprobando las gafas…</string>
 </resources>

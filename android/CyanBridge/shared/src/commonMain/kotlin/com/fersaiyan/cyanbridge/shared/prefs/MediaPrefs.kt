@@ -71,6 +71,12 @@ object MediaPrefs {
         val pendingToken = optionalString("pending_token")
         val verifiedAt = longFamily("verified_at_*", 0L)
         val versionFor = optionalStringFamily("version_*")
+
+        /** Whether the assistant opened at the last voice start; `*` is `<target>_<direct|tasker>`, null = never tried. */
+        val voiceOpened = optionalStringFamily("voice_opened_*")
+
+        /** Whether the last photo question was sent in the assistant (the profile reports it); null = never tried. */
+        val photoSent = optionalStringFamily("photo_sent_*")
     }
 
     /** The user's Mentra Live broadcast destination. Secure: RTMP URLs carry the stream key. */

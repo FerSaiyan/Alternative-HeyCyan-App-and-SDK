@@ -50,4 +50,5 @@
     <string name="plugin_remind_me_exact_on">Allowed: reminders ring on time.</string>
     <!-- Listening plugin notification while a glasses question holds the microphone (owner 2026-12-08). -->
     <string name="plugin_paused_for_question">Paused during a glasses question</string>
+    <string name="plugin_permission_declined">%1$s can\'t start without that permission.</string>
 </resources>

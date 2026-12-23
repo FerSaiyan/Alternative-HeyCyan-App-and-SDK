@@ -13,6 +13,7 @@ class MetaRegistrationTrackerTest {
     private class MemoryStore : MetaRegistrationStore {
         override var choice = MetaSetupChoice.NONE
         override var path = MetaRegistrationPath.UNKNOWN
+        override var ageConfirmed = false
     }
 
     private val store = MemoryStore()

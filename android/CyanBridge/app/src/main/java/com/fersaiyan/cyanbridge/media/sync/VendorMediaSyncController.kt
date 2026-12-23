@@ -2,39 +2,30 @@ package com.fersaiyan.cyanbridge.media.sync
 
 import android.util.Log
 import android.widget.Toast
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueMediaProfile
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueMediaSync
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueMediaType
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueWifiTransport
+import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungNothingNewException
 import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620Manager
 import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungWifiCredentials
+import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungWifiRefusedException
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsLocalHotspot
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsMediaSync
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsMediaType
 import com.fersaiyan.cyanbridge.glasses.GlassesSession
 import com.fersaiyan.cyanbridge.glasses.GlassesSessionCoordinator
+import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents
+import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesSyncFlow
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungSyncTexts
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungTransferResult
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungWifi
 import com.fersaiyan.cyanbridge.shared.prefs.MediaPrefs
-import com.fersaiyan.cyanbridge.shared.prefs.edit
 import com.fersaiyan.cyanbridge.shared.prefs.get
 import com.fersaiyan.cyanbridge.shared.prefs.set
-import com.fersaiyan.cyanbridge.ui.dialog.ExpressiveAlert
 import com.fersaiyan.cyanbridge.ui.dialog.ExpressiveDialogs
 import com.fersaiyan.cyanbridge.ui.hasBluetooth
 import com.fersaiyan.cyanbridge.ui.hasWifiP2pPermission
@@ -43,6 +34,7 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -329,62 +321,49 @@ internal class VendorMediaSyncController(
             return
         }
 
-        showMoyoungWifiCredentialsDialog(manager)
+        moyoungMediaCancelled = false
+        moyoungMediaJob = activity.lifecycleScope.launch {
+            val storedNow = withContext(Dispatchers.IO) { manager.storeKeptMedia(::importMoyoungFile) }
+            val listed = manager.newMediaCount()
+            DiagnosticEvents.info(
+                DiagnosticSubsystem.SYNC,
+                "moyoung sync asked for",
+                mapOf("listed" to (listed?.toString() ?: "no answer"), "stored_from_copy" to storedNow.toString()),
+            )
+            when {
+                listed != 0 -> {
+                    // The sync is a job of its own.
+                    moyoungMediaJob = null
+                    beginMoyoungW620MediaSync(manager, moyoungWifi())
+                }
+                storedNow > 0 -> showMoyoungMessage(moyoungComplete(storedNow))
+                else -> showMoyoungMessage(MoyoungSyncTexts.nothingNew())
+            }
+        }
     }
 
-    private fun showMoyoungWifiCredentialsDialog(manager: MoyoungW620Manager) {
-        val wifi = MediaPrefs.MoyoungW620
-        val savedSsid = wifi.fileWifiSsid[activity]
-        val savedPassword = wifi.fileWifiPassword[activity]
-        ExpressiveDialogs.show(activity) { close ->
-            var ssid by remember { mutableStateOf(savedSsid) }
-            var password by remember { mutableStateOf(savedPassword) }
-            ExpressiveAlert(
-                title = "W620 Wi-Fi credentials",
-                message = "Confirm the access-point details for these glasses. Glass-01 / 12345678 " +
-                    "are upstream example defaults and may not match every W620.",
-                dismiss = ExpressiveDialogs.Action("Cancel"),
-                neutral = null,
-                confirm = ExpressiveDialogs.Action("Start sync") {
-                    val credentials = MoyoungWifiCredentials(
-                        ssid = ssid.trim(),
-                        password = password,
-                    )
-                    if (credentials.ssid.isBlank()) {
-                        Toast.makeText(activity, "Enter the glasses Wi-Fi name.", Toast.LENGTH_LONG).show()
-                        return@Action
-                    }
-                    wifi.edit(activity) {
-                        this[wifi.fileWifiSsid] = credentials.ssid
-                        this[wifi.fileWifiPassword] = credentials.password
-                    }
-                    beginMoyoungW620MediaSync(manager, credentials)
-                },
-                cancelable = true,
-                close = close,
-                body = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = ssid,
-                            onValueChange = { ssid = it },
-                            label = { Text("Glasses Wi-Fi name (SSID)") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = { password = it },
-                            label = { Text("Glasses Wi-Fi password") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                },
-            )
+    private fun moyoungComplete(files: Int) = "MoYoung / W620 sync complete: $files files"
+
+    private fun showMoyoungMessage(message: String) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        ExpressiveDialogs.alert(activity, title = null, message = message, confirm = ExpressiveDialogs.Action("OK") {})
+    }
+
+    private suspend fun importMoyoungFile(file: File): Boolean {
+        val type = when (file.extension.lowercase()) {
+            "jpg", "jpeg", "png", "heic" -> VendorMediaType.PHOTO
+            "mp4", "mov", "m4v" -> VendorMediaType.VIDEO
+            else -> VendorMediaType.AUDIO
         }
+        return mediaLibrary.importVendorMediaFile(file, VendorMediaItem(file.name, type))
+    }
+
+    /** The Wi-Fi name and password the glasses open for this phone. */
+    private fun moyoungWifi(): MoyoungWifiCredentials {
+        val prefs = MediaPrefs.MoyoungW620
+        val password = MoyoungWifi.password(prefs.fileWifiPassword[activity])
+        prefs.fileWifiPassword[activity] = password
+        return MoyoungWifiCredentials(ssid = prefs.fileWifiSsid[activity], password = password)
     }
 
     private fun beginMoyoungW620MediaSync(
@@ -401,77 +380,72 @@ internal class VendorMediaSyncController(
         transferUi.setTransferFlowLabel(GlassesSyncFlow.CUSTOM)
         transferUi.setTransferDetail("Starting MoYoung / W620 media sync...")
 
-        val temporaryDirectory = File(activity.cacheDir, "moyoung_media_${System.currentTimeMillis()}")
         moyoungMediaJob = activity.lifecycleScope.launch(Dispatchers.IO) {
-            var result: Result<Int>? = null
+            var result: Result<MoyoungTransferResult>? = null
             try {
                 result = runCatching {
-                    val files = manager.downloadMedia(
-                        targetDirectory = temporaryDirectory,
-                        wifiCredentials = wifiCredentials,
-                    ) { current, total ->
+                    manager.downloadMedia(wifiCredentials, ::importMoyoungFile) { done, total ->
                         activity.runOnUiThread {
-                            if (!moyoungMediaCancelled) {
-                                transferUi.setTransferDetail(
-                                    if (total > 0) "Downloading from W620: $current / $total"
-                                    else "Downloading from W620...",
-                                )
+                            if (!moyoungMediaCancelled && total > 0) {
+                                transferUi.setTransferDetail("Downloading from W620: $done / $total")
                             }
                         }
                     }
-                    val items = files.mapNotNull { file ->
-                        val type = when (file.extension.lowercase()) {
-                            "jpg", "jpeg", "png", "heic" -> VendorMediaType.PHOTO
-                            "mp4", "mov", "m4v" -> VendorMediaType.VIDEO
-                            "opus", "ogg", "wav" -> VendorMediaType.AUDIO
-                            else -> null
-                        } ?: return@mapNotNull null
-                        file to VendorMediaItem(file.name, type)
-                    }
-                    withContext(Dispatchers.Main) {
-                        transferUi.transferTotalJpg = items.count { it.second.type == VendorMediaType.PHOTO }
-                        transferUi.transferTotalMp4 = items.count { it.second.type == VendorMediaType.VIDEO }
-                        transferUi.transferTotalOpus = items.count { it.second.type == VendorMediaType.AUDIO }
-                        transferUi.renderTransferProgress()
-                    }
-                    var imported = 0
-                    items.forEach { (file, item) ->
-                        if (mediaLibrary.importVendorMediaFile(file, item)) imported++
-                        withContext(Dispatchers.Main) {
-                            when (item.type) {
-                                VendorMediaType.PHOTO -> transferUi.transferDoneJpg++
-                                VendorMediaType.VIDEO -> transferUi.transferDoneMp4++
-                                VendorMediaType.AUDIO -> transferUi.transferDoneOpus++
-                            }
-                            transferUi.renderTransferProgress()
-                        }
-                    }
-                    imported
                 }
             } finally {
-                manager.stopMediaSync()
-                temporaryDirectory.deleteRecursively()
-                withContext(Dispatchers.Main) {
-                    val completed = result?.getOrNull()
-                    val failure = result?.exceptionOrNull()
+                withContext(NonCancellable + Dispatchers.Main) {
                     val cancelled = moyoungMediaCancelled
-                    moyoungMediaJob = null
-                    transferUi.setTransferUiVisible(false)
-                    host.releaseExclusiveGlassesSession(lease)
-                    host.mediaSessionLease = null
+                    // Stop has done this already, and another sync may run by now.
                     if (!cancelled) {
-                        if (failure != null) {
-                            Log.e("MoyoungW620", "Media sync failed", failure)
-                        }
-                        Toast.makeText(
-                            activity,
-                            completed?.let { "MoYoung / W620 sync complete: $it files" }
-                                ?: "MoYoung / W620 sync failed: ${failure?.message ?: "unknown error"}",
-                            Toast.LENGTH_LONG,
-                        ).show()
+                        moyoungMediaJob = null
+                        transferUi.setTransferUiVisible(false)
+                        host.releaseExclusiveGlassesSession(lease)
+                        host.mediaSessionLease = null
                     }
+                    reportMoyoungSync(result, cancelled)
                 }
             }
+        }
+    }
+
+    private suspend fun reportMoyoungSync(result: Result<MoyoungTransferResult>?, cancelled: Boolean) {
+        val done = result?.getOrNull()
+        val failure = result?.exceptionOrNull()
+        DiagnosticEvents.info(
+            DiagnosticSubsystem.SYNC,
+            "moyoung sync ended",
+            mapOf(
+                "stage" to when {
+                    done != null -> if (done.isComplete) "done" else "done_with_open_files"
+                    cancelled -> "cancelled"
+                    failure is MoyoungNothingNewException -> "nothing_new"
+                    failure is MoyoungWifiRefusedException -> "wifi_${failure.refusal.name.lowercase()}"
+                    else -> "failed"
+                },
+                "copied" to (done?.stored ?: 0).toString(),
+                "skipped" to (done?.skipped?.size ?: 0).toString(),
+                "not_stored" to (done?.notStored?.size ?: 0).toString(),
+                "phone_full" to (done?.phoneFull ?: false).toString(),
+            ),
+        )
+        if (failure != null && !cancelled) Log.e("MoyoungW620", "Media sync failed", failure)
+        if (cancelled) return
+        when {
+            done != null && done.foundNothingNew || failure is MoyoungNothingNewException -> showMoyoungMessage(MoyoungSyncTexts.nothingNew())
+            done != null -> {
+                val problems = MoyoungSyncTexts.problems(done)
+                if (problems != null) {
+                    showMoyoungMessage(moyoungComplete(done.stored) + "\n" + problems)
+                } else {
+                    Toast.makeText(activity, moyoungComplete(done.stored), Toast.LENGTH_LONG).show()
+                }
+            }
+            failure is MoyoungWifiRefusedException -> showMoyoungMessage(MoyoungSyncTexts.refusal(failure.refusal))
+            else -> Toast.makeText(
+                activity,
+                "MoYoung / W620 sync failed: ${failure?.message ?: "unknown error"}",
+                Toast.LENGTH_LONG,
+            ).show()
         }
     }
 

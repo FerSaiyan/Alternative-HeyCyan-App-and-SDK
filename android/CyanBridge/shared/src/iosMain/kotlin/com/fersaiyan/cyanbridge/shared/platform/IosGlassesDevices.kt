@@ -1,8 +1,10 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
 import com.fersaiyan.cyanbridge.bridge.core.GlassesDeviceAdapter
+import com.fersaiyan.cyanbridge.bridge.core.LivePreviewTransport
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfile
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDevice
+import com.fersaiyan.cyanbridge.shared.live.video.IosGlassesLiveVideo
 
 internal val VIDEO_DURATION_OPTIONS_SECONDS = listOf(15, 30, 60, 180, 540, 720)
 
@@ -23,6 +25,15 @@ internal interface IosGlassesDevice : GlassesDevice {
 
     /** The display that shows assistant answers, for profiles with [GlassesFamilyProfile.showsAssistantAnswers]. */
     val answerDisplay: GlassesDeviceAdapter? get() = null
+
+    /** The glasses' firmware as they reported it on this connection, for support reports and the usage census. */
+    val reportedFirmware: String? get() = null
+
+    /** The dashboard's live preview, for every family that provides [liveVideo]. */
+    override val livePreview: LivePreviewTransport? get() = liveVideo?.let(IosGlassesLiveVideo::previewTransport)
+
+    /** Gemini Live ended: release what [captureLiveStill] kept open for it (Meta: the camera video). */
+    fun endLiveStills() = Unit
 }
 
 /**

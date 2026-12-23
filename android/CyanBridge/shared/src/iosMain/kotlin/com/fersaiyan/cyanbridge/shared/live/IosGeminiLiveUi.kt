@@ -53,6 +53,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun IosGeminiLiveOverlay(modifier: Modifier = Modifier) {
     val state by IosGeminiLive.state.collectAsState()
+    val notice by IosGeminiLive.notice.collectAsState()
     var dismissedSince by remember { mutableLongStateOf(-1L) }
     // A new session shows the card again.
     LaunchedEffect(state.listeningSinceMs, state.state) {
@@ -75,6 +76,7 @@ fun IosGeminiLiveOverlay(modifier: Modifier = Modifier) {
             onStop = IosGeminiLive::stop,
             onDismiss = { dismissedSince = platformCurrentTimeMillis() },
             modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
+            notice = notice,
         )
     }
 }
@@ -86,6 +88,8 @@ fun GeminiLiveStatusCard(
     onStop: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Whether Live sees video, or why it takes photos. */
+    notice: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val phaseColor = when (state.phase) {
@@ -158,6 +162,14 @@ fun GeminiLiveStatusCard(
                     color = colors.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+            notice?.takeIf { state.active }?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
             Spacer(Modifier.size(4.dp))

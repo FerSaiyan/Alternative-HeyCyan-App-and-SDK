@@ -95,6 +95,8 @@ fun ProSubscriptionSettingsScreen(
     showGeminiLive: Boolean = true,
     /** Shows "Sign out on this device" in the Account card. */
     onSignOut: (() -> Unit)? = null,
+    /** False hides the preferences card (cloud backup, support channel, plugin rewards): iOS uses none of them. */
+    showPreferences: Boolean = true,
 ) {
     var showChangePlanDialog by remember { mutableStateOf(false) }
     var showCancelDialog by remember { mutableStateOf(false) }
@@ -209,7 +211,7 @@ fun ProSubscriptionSettingsScreen(
                     }
                 }
             }
-            item {
+            if (showPreferences) item {
                  ProSettingsCard(stringResource(Res.string.pro_preferences)) {
                      ToggleSetting(stringResource(Res.string.pro_cloud_sync), state.cloudSync, onCloudSyncChange)
                      ToggleSetting(stringResource(Res.string.pro_priority_support), state.prioritySupport, onPrioritySupportChange)

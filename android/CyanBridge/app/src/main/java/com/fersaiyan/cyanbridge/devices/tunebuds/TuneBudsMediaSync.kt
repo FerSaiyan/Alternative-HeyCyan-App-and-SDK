@@ -7,6 +7,8 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsFileModeException
+import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsMedia
 import com.fersaiyan.cyanbridge.ui.hasWifiP2pPermission
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -22,16 +24,11 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.launch
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.io.IOException
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 import kotlin.coroutines.coroutineContext
@@ -148,17 +145,9 @@ class TuneBudsLocalHotspot(context: Context) {
     }
 }
 
-enum class TuneBudsMediaType {
-    PHOTO,
-    VIDEO,
-    AUDIO,
-}
+typealias TuneBudsMediaType = com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsMediaType
 
-data class TuneBudsMediaItem(
-    val remoteName: String,
-    val fileName: String,
-    val type: TuneBudsMediaType,
-)
+typealias TuneBudsMediaItem = com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsMediaItem
 
 data class TuneBudsMediaSyncState(
     val detail: String = "Idle",
@@ -212,7 +201,7 @@ class TuneBudsMediaSync(
                     throw IOException("TuneBuds media Wi-Fi link stopped")
                 }
                 try {
-                    val baseUrl = normalizeBaseUrl(endpoint)
+                    val baseUrl = TuneBudsMedia.normalizeBaseUrl(endpoint)
                     android.util.Log.i("TuneBudsMediaSync", "Media endpoint: $baseUrl")
                     state = state.copy(detail = "Reading TuneBuds media list")
                     onState(state)
@@ -315,34 +304,10 @@ class TuneBudsMediaSync(
     }
 
     suspend fun fetchManifest(baseUrl: String): List<TuneBudsMediaItem> = withContext(Dispatchers.IO) {
-        parseManifest(getText(mediaUrl(baseUrl, "media.config")))
+        TuneBudsMedia.parseManifest(getText(TuneBudsMedia.manifestUrl(baseUrl)))
     }
 
-    suspend fun downloadSingle(baseUrl: String, item: TuneBudsMediaItem): File = download(normalizeBaseUrl(baseUrl), item) { _, _, _ -> }
-
-    fun parseManifest(body: String): List<TuneBudsMediaItem> {
-        // Legacy firmware can include an HTTP header block inside the actual body.
-        val trimmed = body.lineSequence().filterNot { line ->
-            val text = line.trim()
-            text.startsWith("HTTP/", ignoreCase = true) ||
-                (text.contains(": ") &&
-                    Regex("^(Content-|Date:|Server:|Transfer-Encoding:|Connection:|Keep-Alive:|Accept|Cache-|Vary:|Set-Cookie:|Allow:)",
-                        RegexOption.IGNORE_CASE).containsMatchIn(text))
-        }.joinToString("\n").trim()
-        val names = runCatching {
-            when {
-                trimmed.startsWith("[") -> stringsFromArray(JSONArray(trimmed))
-                trimmed.startsWith("{") -> stringsFromArray(JSONObject(trimmed).optJSONArray("files") ?: JSONArray())
-                else -> emptyList()
-            }
-        }.getOrDefault(emptyList()).ifEmpty {
-            trimmed.lineSequence()
-                .map(String::trim)
-                .filter(String::isNotBlank)
-                .toList()
-        }
-        return names.mapNotNull(::mediaItem).distinctBy { it.remoteName }
-    }
+    suspend fun downloadSingle(baseUrl: String, item: TuneBudsMediaItem): File = download(baseUrl, item) { _, _, _ -> }
 
     private suspend fun download(
         baseUrl: String,
@@ -353,7 +318,7 @@ class TuneBudsMediaSync(
             parentFile?.mkdirs()
             delete()
         }
-        val request = mediaRequest(mediaUrl(baseUrl, item.remoteName))
+        val request = mediaRequest(TuneBudsMedia.mediaUrl(baseUrl, item.remoteName))
         try {
             withResponse(request) { response ->
                 if (!response.isSuccessful) throw IOException("TuneBuds HTTP ${response.code} for ${item.fileName}")
@@ -401,51 +366,4 @@ class TuneBudsMediaSync(
         }
         try { call.execute().use { block(it) } } finally { cancellation.cancel() }
     }
-
-    private fun stringsFromArray(array: JSONArray): List<String> = buildList {
-        for (index in 0 until array.length()) {
-            when (val value = array.opt(index)) {
-                is String -> add(value)
-                is JSONObject -> value.optString("name").takeIf(String::isNotBlank)?.let(::add)
-            }
-        }
-    }
-
-    private fun mediaItem(value: String): TuneBudsMediaItem? {
-        val remote = value.trim().replace('\\', '/').trimStart('/')
-        if (remote.isBlank() || remote.contains("../")) return null
-        var fileName = File(remote).name
-        val lower = fileName.lowercase()
-        val type = when {
-            lower.endsWith(".jpg") || lower.endsWith(".jpeg") -> TuneBudsMediaType.PHOTO
-            lower.endsWith(".mp4") || lower.startsWith("video-") -> TuneBudsMediaType.VIDEO
-            lower.endsWith(".opus") || lower.endsWith(".ogg") || lower.endsWith(".wav") -> TuneBudsMediaType.AUDIO
-            else -> return null
-        }
-        if (type == TuneBudsMediaType.VIDEO && '.' !in fileName) fileName += ".mp4"
-        return TuneBudsMediaItem(remote, fileName, type)
-    }
-
-    internal fun normalizeBaseUrl(value: String): String {
-        val trimmed = value.trim()
-        val uri = java.net.URI(trimmed)
-        require(uri.scheme == "http" || uri.scheme == "https") { "TuneBuds returned an invalid media server address" }
-        trimmed.toHttpUrl() // Validate host, port and HTTP syntax before construction.
-        require(uri.rawUserInfo == null && uri.rawFragment == null) { "Invalid TuneBuds media server address" }
-        // Match MediaDownloadManager's URI.getPort() fallback, not OkHttp's port 80.
-        // Preserve explicit :80 across repeated normalization (OkHttp removes it).
-        val authority = uri.rawAuthority + if (uri.port == -1) ":8080" else ""
-        val path = uri.rawPath.orEmpty().ifEmpty { "/" }
-        return "${uri.scheme}://$authority" + (if (path.endsWith('/')) path else "$path/") +
-            (uri.rawQuery?.let { "?$it" } ?: "")
-    }
-
-    private fun mediaUrl(base: String, remote: String): String = normalizeBaseUrl(base).toHttpUrl()
-        .newBuilder().addEncodedPathSegments(encodePath(remote)).build().toString()
-
-    private fun encodePath(path: String): String = path.split('/')
-        .filter(String::isNotBlank)
-        .joinToString("/") { segment ->
-            URLEncoder.encode(segment, StandardCharsets.UTF_8.name()).replace("+", "%20")
-        }
 }

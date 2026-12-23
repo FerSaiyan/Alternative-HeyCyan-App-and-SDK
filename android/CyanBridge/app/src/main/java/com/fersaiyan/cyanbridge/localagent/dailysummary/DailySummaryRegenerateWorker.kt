@@ -6,11 +6,12 @@ import androidx.work.Data
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.fersaiyan.cyanbridge.shared.ui.localagent.DailySummaryWork
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class DailySummaryRegenerateWorker(
     appContext: Context,
@@ -23,69 +24,17 @@ class DailySummaryRegenerateWorker(
             return@supervisorScope Result.failure(workDataOf(KEY_ERROR to "Missing summary date"))
         }
 
-        val provider = DailySummaryGenerator.providerHint(applicationContext)
-        val inputTokens = DailySummaryGenerator.estimateInputTokensForDate(applicationContext, date)
-        val initialBulletTotal = DailySummaryGenerator.estimateBulletEventsForDate(applicationContext, date)
-        val estimate = DailySummaryRunHistory.estimate(
-            context = applicationContext,
-            providerHint = provider,
-            inputTokens = inputTokens,
+        val progress = DailySummaryProgress.start(
+            engine = DailySummaryGenerator.engine(applicationContext),
+            providerHint = DailySummaryGenerator.providerHint(applicationContext),
+            date = date,
         )
-        val bulletEtaMs = DailySummaryBulletRunHistory.estimateEtaMs(
-            context = applicationContext,
-            bulletTotal = initialBulletTotal,
-        )
-        val expectedTotalMs = estimate.expectedTotalMs + bulletEtaMs
-        val bulletDoneRef = AtomicInteger(0)
-        val bulletTotalRef = AtomicInteger(initialBulletTotal)
+        val bullets = AtomicReference<DailySummaryEngine.BulletProgress?>(null)
+        setProgress(progressData(progress.queued))
 
-        setProgress(progressData(
-            percent = 1,
-            etaMs = expectedTotalMs,
-            stage = "Preparing prompt",
-            provider = estimate.provider,
-            sampleCount = estimate.sampleCount,
-            bulletDone = 0,
-            bulletTotal = initialBulletTotal,
-        ))
-
-        val started = System.currentTimeMillis()
         val ticker = launch {
             while (isActive) {
-                val elapsed = (System.currentTimeMillis() - started).coerceAtLeast(0L)
-                val total = expectedTotalMs.coerceAtLeast(2_000L)
-                val bulletDone = bulletDoneRef.get().coerceAtLeast(0)
-                val bulletTotal = bulletTotalRef.get().coerceAtLeast(0)
-
-                val (percent, eta, stage) = if (bulletTotal > 0 && bulletDone < bulletTotal) {
-                    val ratio = bulletDone.toDouble() / bulletTotal.toDouble()
-                    val bulletPercent = (ratio * 85.0).toInt().coerceIn(1, 94)
-                    val bulletsRemaining = (bulletTotal - bulletDone).coerceAtLeast(0)
-                    val bulletEta = DailySummaryBulletRunHistory.estimateEtaMs(applicationContext, bulletsRemaining)
-                    Triple(bulletPercent, bulletEta, "Inferring bullets ($bulletDone/$bulletTotal)")
-                } else {
-                    val rawPercent = ((elapsed.toDouble() / total.toDouble()) * 100.0).toInt()
-                    val fallbackPercent = rawPercent.coerceIn(1, 95)
-                    val fallbackEta = (total - elapsed).coerceAtLeast(0L)
-                    val fallbackStage = if (elapsed < estimate.expectedPromptMs) {
-                        "Processing prompt"
-                    } else {
-                        "Generating summary"
-                    }
-                    Triple(fallbackPercent, fallbackEta, fallbackStage)
-                }
-
-                setProgress(
-                    progressData(
-                        percent = percent,
-                        etaMs = eta,
-                        stage = stage,
-                        provider = estimate.provider,
-                        sampleCount = estimate.sampleCount,
-                        bulletDone = bulletDone,
-                        bulletTotal = bulletTotal,
-                    ),
-                )
+                setProgress(progressData(progress.now(bullets.get())))
                 delay(500L)
             }
         }
@@ -93,29 +42,13 @@ class DailySummaryRegenerateWorker(
         val generation = DailySummaryGenerator.generateAndStore(
             context = applicationContext,
             date = date,
-            onBulletProgress = { progress ->
-                bulletDoneRef.set(progress.done)
-                bulletTotalRef.set(progress.total)
-            },
+            onBulletProgress = bullets::set,
         )
         ticker.cancel()
 
-        val finalBulletDone = bulletDoneRef.get().coerceAtLeast(0)
-        val finalBulletTotal = bulletTotalRef.get().coerceAtLeast(0)
-
         return@supervisorScope generation.fold(
             onSuccess = { file ->
-                setProgress(
-                    progressData(
-                        percent = 100,
-                        etaMs = 0L,
-                        stage = "Completed",
-                        provider = estimate.provider,
-                        sampleCount = estimate.sampleCount,
-                        bulletDone = finalBulletDone,
-                        bulletTotal = finalBulletTotal,
-                    ),
-                )
+                setProgress(progressData(progress.completed(bullets.get())))
                 Result.success(
                     workDataOf(
                         KEY_DATE to date,
@@ -134,25 +67,15 @@ class DailySummaryRegenerateWorker(
         )
     }
 
-    private fun progressData(
-        percent: Int,
-        etaMs: Long,
-        stage: String,
-        provider: String,
-        sampleCount: Int,
-        bulletDone: Int,
-        bulletTotal: Int,
-    ): Data {
-        return workDataOf(
-            KEY_PROGRESS_PERCENT to percent.coerceIn(0, 100),
-            KEY_ETA_MS to etaMs.coerceAtLeast(0L),
-            KEY_STAGE to stage,
-            KEY_PROVIDER to provider,
-            KEY_SAMPLE_COUNT to sampleCount.coerceAtLeast(0),
-            KEY_BULLET_DONE to bulletDone.coerceAtLeast(0),
-            KEY_BULLET_TOTAL to bulletTotal.coerceAtLeast(0),
-        )
-    }
+    private fun progressData(work: DailySummaryWork): Data = workDataOf(
+        KEY_PROGRESS_PERCENT to work.percent.coerceIn(0, 100),
+        KEY_ETA_MS to work.etaMs.coerceAtLeast(0L),
+        KEY_STAGE to work.stage,
+        KEY_PROVIDER to work.provider,
+        KEY_SAMPLE_COUNT to work.sampleCount.coerceAtLeast(0),
+        KEY_BULLET_DONE to work.bulletDone.coerceAtLeast(0),
+        KEY_BULLET_TOTAL to work.bulletTotal.coerceAtLeast(0),
+    )
 
     companion object {
         const val KEY_DATE = "key_date"

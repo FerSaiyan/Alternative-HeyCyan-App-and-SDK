@@ -2,15 +2,31 @@ package com.fersaiyan.cyanbridge.devices.moyoung
 
 import android.content.Context
 import android.util.Log
+import com.fersaiyan.cyanbridge.glasses.GlassesPhotoCapture
+import com.fersaiyan.cyanbridge.glasses.GlassesPhotoValidation
+import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungDownload
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungMediaFile
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungMediaList
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungMediaTransfer
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungPhotoCheck
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungSyncFolders
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungTransferPhone
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungTransferResult
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungWifiRefusal
+import com.fersaiyan.cyanbridge.shared.glasses.storeKeptCopies
 import com.moyoung.glasses.CRPBleClient
 import com.moyoung.glasses.conn.CRPBleConnection
 import com.moyoung.glasses.conn.CRPBleDevice
-import com.moyoung.glasses.conn.callback.CRPFileDownloadCallback
+import com.moyoung.glasses.conn.callback.CRPCommandCallback
 import com.moyoung.glasses.conn.listener.CRPBleConnectionStateListener
 import com.moyoung.glasses.conn.listener.CRPWifiChangeListener
+import com.moyoung.glasses.conn.protos.TakePhoto
+import com.moyoung.glasses.conn.protos.VersionInfo
 import com.moyoung.glasses.conn.type.CRPWifiType
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -21,12 +37,21 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resumeWithException
 
 data class MoyoungW620State(
     val connectionLabel: String = "MoYoung / W620 disconnected",
@@ -38,6 +63,9 @@ data class MoyoungW620State(
     val photoCount: Int? = null,
     val videoCount: Int? = null,
     val audioCount: Int? = null,
+    val isVideoRecording: Boolean = false,
+    /** The versions of both chips, once asked for. */
+    val versions: String? = null,
     val lastError: String? = null,
 )
 
@@ -46,14 +74,30 @@ data class MoyoungWifiCredentials(
     val password: String,
 )
 
+/** The glasses did not open their Wi-Fi. */
+class MoyoungWifiRefusedException(val refusal: MoyoungWifiRefusal) : IOException("The glasses did not open their Wi-Fi: $refusal")
+
+/** The glasses listed nothing to copy. */
+class MoyoungNothingNewException : IOException("Nothing new on the glasses")
+
 /** Thin adapter around the published MoYoung Android SDK. */
 class MoyoungW620Manager private constructor(context: Context) {
     companion object {
         private const val TAG = "MoyoungW620"
         private const val WIFI_READY_TIMEOUT_MS = 30_000L
         private const val WIFI_CONNECTION_TIMEOUT_MS = 45_000L
-        private const val DOWNLOAD_TIMEOUT_MS = 180_000L
+        private const val COUNT_TIMEOUT_MS = 5_000L
+        private const val LIST_ATTEMPTS = 3
+        private const val LIST_RETRY_MS = 3_000L
+
+        /** Below this the sync stops, so that the phone keeps working. */
+        private const val MIN_FREE_BYTES = 300L * 1024 * 1024
         private const val PROBE_TIMEOUT_MS = 15_000L
+        private const val ANSWER_TIMEOUT_MS = 5_000L
+        private const val AI_PHOTO_TIMEOUT_MS = 45_000L
+
+        /** Longest video when the glasses do not tell their own setting. */
+        private const val DEFAULT_VIDEO_SECONDS = 15
 
         @Volatile
         private var instance: MoyoungW620Manager? = null
@@ -65,7 +109,6 @@ class MoyoungW620Manager private constructor(context: Context) {
     }
 
     private data class WifiStateEvent(val type: CRPWifiType, val state: Int)
-    private data class DownloadFiles(val sourceDirectory: String, val names: List<String>)
 
     private val appContext = context.applicationContext
     private val client = CRPBleClient.create(appContext)
@@ -73,6 +116,15 @@ class MoyoungW620Manager private constructor(context: Context) {
     private val wifiStateEvents = MutableSharedFlow<WifiStateEvent>(extraBufferCapacity = 8)
     private val wifiConnectionEvents = MutableSharedFlow<Boolean>(extraBufferCapacity = 8)
     private val _state = MutableStateFlow(MoyoungW620State())
+
+    @Volatile
+    private var countAnswer: CompletableDeferred<Int>? = null
+
+    @Volatile
+    private var aiPhotoAnswer: CompletableDeferred<ByteArray>? = null
+    private val http by lazy {
+        OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+    }
 
     private var device: CRPBleDevice? = null
     private var connection: CRPBleConnection? = null
@@ -141,33 +193,110 @@ class MoyoungW620Manager private constructor(context: Context) {
         connectedOrNull()?.queryNewMediaFile()
     }
 
+    /** Takes a photo that stays on the glasses. False when they took none (low battery, busy); null when not connected. */
+    suspend fun takePhoto(): Boolean? {
+        val active = connectedOrNull() ?: return null
+        val before = newMediaCount()
+        active.takePhoto(TakePhoto.PhotoMode.ModeNormal)
+        return MoyoungPhotoCheck.wasTaken(before, ::newMediaCount) { delay(MoyoungPhotoCheck.CHECK_EVERY_MS) }
+    }
+
+    /** Starts or stops a video on the glasses. False when they refused; null when not connected. */
+    suspend fun toggleVideo(): Boolean? {
+        val active = connectedOrNull() ?: return null
+        if (_state.value.isVideoRecording) {
+            active.stopVideo()
+            _state.value = _state.value.copy(isVideoRecording = false)
+            // Right away the glasses would still say that they record.
+            delay(2_000L)
+            active.queryFeatureActiveState()
+            return true
+        }
+        val seconds = answerOf<Int> { answer -> active.queryVideoConfig { answer.complete(it.maxDuration) } }
+        val started = answerOf<Boolean> { answer ->
+            active.startVideo(seconds?.takeIf { it > 0 } ?: DEFAULT_VIDEO_SECONDS, object : CRPCommandCallback {
+                override fun onSuccess() { answer.complete(true) }
+                override fun onFailure(code: Int) {
+                    Log.w(TAG, "The glasses refused the video: $code")
+                    answer.complete(false)
+                }
+            })
+        } == true
+        if (started) _state.value = _state.value.copy(isVideoRecording = true)
+        return started
+    }
+
+    /** Reads the versions of both chips into [state]; null when not connected or without an answer. */
+    suspend fun readVersions(): String? {
+        val active = connectedOrNull() ?: return null
+        suspend fun version(type: VersionInfo.VersionType) =
+            answerOf<String> { answer -> active.queryDeviceVersion(type) { answer.complete(it.ver) } }
+        val firmware = version(VersionInfo.VersionType.VerFirmware) ?: return null
+        val camera = version(VersionInfo.VersionType.VerFirmware1)
+        val text = "Firmware: $firmware" + camera?.takeIf { it.isNotBlank() }?.let { "\nCamera: $it" }.orEmpty()
+        _state.value = _state.value.copy(versions = text)
+        return text
+    }
+
+    /** False when not connected. */
+    fun syncTime(): Boolean = connectedOrNull()?.let { it.syncTime(); true } ?: false
+
+    /** A photo for the assistant over Bluetooth, under the camera lease all glasses share. */
+    suspend fun capturePhotoForAi(): ByteArray = GlassesPhotoCapture.withCapture(DeviceClass.MOYOUNG_W620) {
+        val active = connectedOrNull() ?: throw IOException("Connect MoYoung / W620 glasses first")
+        val answer = CompletableDeferred<ByteArray>().also { aiPhotoAnswer = it }
+        try {
+            active.takePhoto(TakePhoto.PhotoMode.ModeAIRecognition)
+            val jpeg = withTimeoutOrNull(AI_PHOTO_TIMEOUT_MS) { answer.await() }
+                ?: throw IOException("The glasses did not send a photo")
+            GlassesPhotoValidation.requireJpeg(jpeg)
+        } finally {
+            aiPhotoAnswer = null
+        }
+    }
+
+    private suspend fun <T : Any> answerOf(ask: (CompletableDeferred<T>) -> Unit): T? {
+        val answer = CompletableDeferred<T>()
+        ask(answer)
+        return withTimeoutOrNull(ANSWER_TIMEOUT_MS) { answer.await() }
+    }
+
     fun stopMediaSync() {
         runCatching { connection?.disableWifi() }
     }
 
+    /** How many files the glasses list; null when they did not say. */
+    suspend fun newMediaCount(): Int? {
+        val answer = CompletableDeferred<Int>().also { countAnswer = it }
+        requestMediaCount()
+        return withTimeoutOrNull(COUNT_TIMEOUT_MS) { answer.await() }
+    }
+
+    /** Stores what earlier syncs of any pair of glasses downloaded and could not store. */
+    suspend fun storeKeptMedia(store: suspend (File) -> Boolean): Int = mediaMutex.withLock {
+        syncFolders(store).storeKeptCopies(::isPhoto)
+    }
+
+    /**
+     * Copies the glasses' files with [MoyoungMediaTransfer]. The SDK's own download is not used: it orders the glasses to
+     * delete everything as soon as the files arrived, before the app stored them.
+     */
     suspend fun downloadMedia(
-        targetDirectory: File,
         wifiCredentials: MoyoungWifiCredentials,
+        store: suspend (File) -> Boolean,
         onProgress: (current: Int, total: Int) -> Unit = { _, _ -> },
-    ): List<File> = mediaMutex.withLock {
-        val activeConnection = connectedOrNull()
-            ?: throw IOException("Connect MoYoung / W620 glasses before syncing media")
-        targetDirectory.mkdirs()
-        val sdkCacheDirectory = File(appContext.filesDir, "moyoung/wifi/media_res")
-        val filesBeforeDownload = sdkCacheDirectory.listFiles()
-            ?.filter(File::isFile)
-            ?.map(File::getName)
-            ?.toSet()
-            .orEmpty()
-        val downloadStartedAt = System.currentTimeMillis()
+    ): MoyoungTransferResult = mediaMutex.withLock {
+        // Together, so that the folder belongs to the glasses this connection talks to.
+        val (activeConnection, folder) = synchronized(this) {
+            connectedOrNull() to MoyoungSyncFolders.nameFor(_state.value.deviceAddress)
+        }
+        if (activeConnection == null || folder == null) throw IOException("Connect MoYoung / W620 glasses before syncing media")
 
         try {
             coroutineScope {
                 val wifiReady = async(start = CoroutineStart.UNDISPATCHED) {
-                    withTimeout(WIFI_READY_TIMEOUT_MS) {
-                        wifiStateEvents
-                            .filter { it.type == CRPWifiType.FILE && it.state == CRPWifiChangeListener.STATE_SUCCESS }
-                            .first()
+                    withTimeoutOrNull(WIFI_READY_TIMEOUT_MS) {
+                        wifiStateEvents.filter { it.type == CRPWifiType.FILE }.first().state
                     }
                 }
                 activeConnection.enableWifi(
@@ -175,7 +304,7 @@ class MoyoungW620Manager private constructor(context: Context) {
                     wifiCredentials.ssid,
                     wifiCredentials.password,
                 )
-                wifiReady.await()
+                refusal(wifiReady.await())?.let { throw MoyoungWifiRefusedException(it) }
 
                 // The SDK example waits for file-sync mode to settle before requesting Android's join prompt.
                 delay(5_000L)
@@ -188,17 +317,18 @@ class MoyoungW620Manager private constructor(context: Context) {
                 wifiConnected.await()
             }
 
-            val downloaded = awaitSdkDownload(activeConnection, onProgress)
-            copyDownloadedFiles(
-                downloaded = downloaded,
-                targetDirectory = targetDirectory,
-                sdkCacheDirectory = sdkCacheDirectory,
-                filesBeforeDownload = filesBeforeDownload,
-                downloadStartedAt = downloadStartedAt,
-            )
+            val baseUrl = com.moyoung.x.e.c().a() ?: throw MoyoungWifiRefusedException(MoyoungWifiRefusal.NOT_STARTED)
+            MoyoungMediaTransfer(syncFolders(store, onProgress).phone(folder), ::isPhoto).run(baseUrl, mediaConfig(baseUrl), ::isMedia)
         } finally {
             runCatching { activeConnection.disableWifi() }
         }
+    }
+
+    private fun refusal(state: Int?): MoyoungWifiRefusal? = when (state) {
+        CRPWifiChangeListener.STATE_SUCCESS -> null
+        CRPWifiChangeListener.STATE_LOW_BATTERY -> MoyoungWifiRefusal.LOW_BATTERY
+        CRPWifiChangeListener.STATE_BUSY -> MoyoungWifiRefusal.BUSY
+        else -> MoyoungWifiRefusal.NOT_STARTED
     }
 
     private fun installListeners(activeConnection: CRPBleConnection) {
@@ -212,9 +342,11 @@ class MoyoungW620Manager private constructor(context: Context) {
                     )
                 }
                 else -> {
+                    GlassesPhotoCapture.invalidate(DeviceClass.MOYOUNG_W620)
                     _state.value = _state.value.copy(
                         connectionLabel = "MoYoung / W620 disconnected",
                         protocolState = "DISCONNECTED",
+                        isVideoRecording = false,
                     )
                 }
             }
@@ -234,8 +366,14 @@ class MoyoungW620Manager private constructor(context: Context) {
                     audioCount = files.audioCount,
                     lastError = null,
                 )
+                countAnswer?.complete(files.photoCount + files.videoCount + files.audioCount)
             }
         }
+        activeConnection.setFeatureActiveStateListener { status ->
+            _state.value = _state.value.copy(isVideoRecording = status.videoRecording)
+        }
+        // Not setAiDialogueListener: it needs JieLi's audio decoder, which the app does not have, and would crash.
+        com.moyoung.g.b.a().a { photo: File -> onAiPhoto(photo) }
         activeConnection.setWifiListener(object : CRPWifiChangeListener {
             override fun onWifiStateChange(type: CRPWifiType, state: Int) {
                 Log.i(TAG, "Wi-Fi state type=$type state=$state")
@@ -253,6 +391,13 @@ class MoyoungW620Manager private constructor(context: Context) {
         })
     }
 
+    private fun onAiPhoto(photo: File) {
+        val answer = aiPhotoAnswer ?: return
+        runCatching { photo.readBytes() }
+            .onSuccess { answer.complete(it) }
+            .onFailure { answer.completeExceptionally(it) }
+    }
+
     private fun onConnected(activeConnection: CRPBleConnection) {
         _state.value = _state.value.copy(
             connectionLabel = "MoYoung / W620 connected",
@@ -262,80 +407,113 @@ class MoyoungW620Manager private constructor(context: Context) {
         activeConnection.syncTime()
         activeConnection.queryBattery()
         activeConnection.queryNewMediaFile()
+        activeConnection.queryFeatureActiveState()
     }
 
-    private suspend fun awaitSdkDownload(
-        activeConnection: CRPBleConnection,
-        onProgress: (Int, Int) -> Unit,
-    ): DownloadFiles {
-        val success = CompletableDeferred<Unit>()
-        val files = CompletableDeferred<DownloadFiles>()
-        activeConnection.downloadMediaFile(object : CRPFileDownloadCallback {
-            override fun onStart() = onProgress(0, 100)
-
-            override fun onProgress(current: Int) = onProgress(current, 100)
-
-            override fun onProgress(current: Int, total: Int) = onProgress(current, total)
-
-            override fun onDownloadFile(sourceDirectory: String?, names: MutableList<String>?) {
-                if (!files.isCompleted) {
-                    files.complete(DownloadFiles(sourceDirectory.orEmpty(), names.orEmpty().toList()))
-                }
+    /** With an empty list the glasses close the connection without an answer. */
+    private suspend fun mediaConfig(baseUrl: String): String {
+        repeat(LIST_ATTEMPTS) { attempt ->
+            if (attempt > 0) delay(LIST_RETRY_MS)
+            try {
+                get(MoyoungMediaList.configUrl(baseUrl)) { if (it.isSuccessful) it.body?.string() else null }?.let { return it }
+            } catch (error: IOException) {
+                Log.w(TAG, "media.config: ${error.message}")
             }
-
-            override fun onSuccess() {
-                if (!success.isCompleted) success.complete(Unit)
-            }
-
-            override fun onFail(code: Int) {
-                val error = IOException("MoYoung SDK media download failed with code $code")
-                if (!success.isCompleted) success.completeExceptionally(error)
-                if (!files.isCompleted) files.completeExceptionally(error)
-            }
-        })
-        return withTimeout(DOWNLOAD_TIMEOUT_MS) {
-            success.await()
-            files.await()
         }
+        throw if (newMediaCount() == 0) MoyoungNothingNewException() else MoyoungWifiRefusedException(MoyoungWifiRefusal.NOT_STARTED)
     }
 
-    private fun copyDownloadedFiles(
-        downloaded: DownloadFiles,
-        targetDirectory: File,
-        sdkCacheDirectory: File,
-        filesBeforeDownload: Set<String>,
-        downloadStartedAt: Long,
-    ): List<File> {
-        val reportedDirectory = downloaded.sourceDirectory.takeIf(String::isNotBlank)?.let(::File)
-        val names = downloaded.names.ifEmpty {
-            val scanDirectory = reportedDirectory ?: sdkCacheDirectory
-            scanDirectory.listFiles()
-                ?.filter { file ->
-                    file.isFile && if (reportedDirectory != null) {
-                        file.lastModified() >= downloadStartedAt
-                    } else {
-                        file.name !in filesBeforeDownload || file.lastModified() >= downloadStartedAt
+    private suspend fun <T> get(url: String, read: (Response) -> T): T = suspendCancellableCoroutine { continuation ->
+        val call = http.newCall(Request.Builder().url(url).build())
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) = continuation.resumeWithException(e)
+
+            override fun onResponse(call: Call, response: Response) = continuation.resumeWith(runCatching { response.use(read) })
+        })
+    }
+
+    private fun isPhoto(name: String) = extension(name) in setOf("jpg", "jpeg", "png", "heic")
+
+    private fun isMedia(name: String) = isPhoto(name) || extension(name) in setOf("mp4", "mov", "m4v", "opus", "ogg", "wav")
+
+    private fun extension(name: String) = name.substringAfterLast('.', "").lowercase()
+
+    internal fun syncFolders(store: suspend (File) -> Boolean, onProgress: (Int, Int) -> Unit = { _, _ -> }) = object : MoyoungSyncFolders {
+        private val root = File(appContext.filesDir, "moyoung_sync")
+
+        override fun names(): List<String> = root.listFiles(File::isDirectory).orEmpty().map(File::getName)
+
+        override fun phone(folder: String): MoyoungTransferPhone = Phone(File(root, folder), store, onProgress)
+    }
+
+    /** Complete copies wait in [directory], which Android does not clear, until [store] put them in the gallery. */
+    private inner class Phone(
+        private val directory: File,
+        private val storeFile: suspend (File) -> Boolean,
+        private val progress: (Int, Int) -> Unit,
+    ) : MoyoungTransferPhone {
+        private val notes = File(directory, "notes.list")
+
+        init {
+            directory.mkdirs()
+        }
+
+        private fun copy(file: MoyoungMediaFile) = File(directory, file.name)
+
+        override fun hasRoom(): Boolean = directory.usableSpace >= MIN_FREE_BYTES
+
+        override fun hasCopy(file: MoyoungMediaFile): Boolean = copy(file).isFile
+
+        override suspend fun download(file: MoyoungMediaFile, url: String): MoyoungDownload {
+            val part = File(directory, "${file.name}.part")
+            return try {
+                get(url) { response ->
+                    val body = response.body
+                    when {
+                        !response.isSuccessful || body == null -> MoyoungDownload.Refused(response.code)
+                        // The gallery gets a second copy.
+                        directory.usableSpace < 2 * body.contentLength() -> MoyoungDownload.NoRoom
+                        else -> {
+                            part.outputStream().use { output ->
+                                body.byteStream().copyTo(output)
+                                output.fd.sync()
+                            }
+                            if (!part.renameTo(copy(file))) throw IOException("could not keep ${file.name}")
+                            MoyoungDownload.Complete
+                        }
                     }
                 }
-                ?.map(File::getName)
-                .orEmpty()
-        }
-        return names.mapNotNull { value ->
-            val listed = File(value)
-            val source = when {
-                listed.isAbsolute -> listed
-                reportedDirectory != null -> File(reportedDirectory, value)
-                else -> File(sdkCacheDirectory, value)
+            } catch (error: IOException) {
+                Log.w(TAG, "Download of ${file.name} failed: ${error.message}")
+                MoyoungDownload.Failed(error.message.orEmpty())
+            } finally {
+                part.delete()
             }
-            if (!source.isFile) {
-                Log.w(TAG, "SDK-reported media file is missing: ${source.absolutePath}")
-                return@mapNotNull null
-            }
-            val safeName = source.name.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val target = File(targetDirectory, safeName)
-            source.copyTo(target, overwrite = true)
-            target
         }
+
+        override suspend fun store(file: MoyoungMediaFile): Boolean = withContext(NonCancellable) {
+            val stored = runCatching { storeFile(copy(file)) }
+                .onFailure { Log.w(TAG, "Could not store ${file.name}", it) }
+                .getOrDefault(false)
+            if (stored) dropCopy(file)
+            stored
+        }
+
+        override fun dropCopy(file: MoyoungMediaFile) {
+            copy(file).delete()
+        }
+
+        override fun loadNotes(): String? = notes.takeIf(File::isFile)?.let { runCatching(it::readText).getOrNull() }
+
+        override fun saveNotes(notes: String) {
+            runCatching {
+                val next = File(directory, "notes.part").apply { writeText(notes) }
+                check(next.renameTo(this.notes))
+            }.onFailure { Log.w(TAG, "Could not save the sync notes", it) }
+        }
+
+        override fun onProgress(done: Int, total: Int) = progress(done, total)
     }
 
     private fun connectedOrNull(): CRPBleConnection? = connection?.takeIf { isConnected() }

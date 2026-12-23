@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ios_ota_description_heycyan">Atualiza o firmware Bluetooth dos óculos por Bluetooth. O firmware da câmera (Wi-Fi) não muda.</string>
+    <string name="ios_ota_install_on_android">Aqui você pode verificar se há atualizações. A instalação pelo iPhone ainda não foi validada: para atualizar, conecte os óculos ao CyanBridge em um celular Android.</string>
+    <string name="ios_ota_available_heycyan">O firmware CyanBridge %1$s está disponível para estes óculos.</string>
+    <string name="ios_ota_none_heycyan">Não há atualização de firmware CyanBridge para estes óculos.</string>
+    <string name="ios_ota_confirm_heycyan">O CyanBridge baixa o firmware %1$s, confere o tamanho, a soma de verificação e se ele foi feito para o firmware destes óculos, e o instala.</string>
+    <string name="ios_ota_custom_on_android">Quando o e-mail chegar, instale o firmware com o CyanBridge em um celular Android. A instalação pelo iPhone ainda não foi validada.</string>
+</resources>

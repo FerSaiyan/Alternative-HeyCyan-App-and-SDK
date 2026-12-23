@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="i18n_ios_live_video_title">Vídeo ao vivo</string>
+    <string name="i18n_ios_live_video_description">Veja o que a câmera dos óculos vê. O iPhone entra no Wi-Fi dos óculos enquanto o vídeo está ligado.</string>
+    <string name="i18n_ios_live_video_step_glasses">Ligando a câmera</string>
+    <string name="i18n_ios_live_video_step_wifi">Entrando no Wi-Fi dos óculos</string>
+    <string name="i18n_ios_live_video_step_stream">Abrindo o vídeo</string>
+    <string name="i18n_ios_live_video_playing">Reproduzindo</string>
+    <string name="i18n_ios_live_video_reconnecting">Reconectando</string>
+    <string name="i18n_ios_live_video_stopping">Parando</string>
+    <string name="i18n_ios_live_video_paused">Pausado enquanto o app está em segundo plano</string>
+    <string name="i18n_ios_live_video_failed">Indisponível</string>
+    <string name="i18n_ios_live_video_error_busy">Os óculos estão ocupados com outra tarefa. Tente de novo quando ela terminar.</string>
+    <string name="i18n_ios_live_video_error_start">Os óculos não ligaram a câmera a tempo. Confira a bateria deles e tente de novo.</string>
+    <string name="i18n_ios_live_video_error_interrupted">O vídeo parou porque os óculos desconectaram ou foram usados para outra tarefa.</string>
+    <string name="i18n_ios_live_video_error_no_video">Nenhum vídeo chegou dos óculos. Fique perto deles e tente de novo.</string>
+    <string name="i18n_ios_live_video_local_network">Permita que o CyanBridge use a rede local em Ajustes do iPhone, Privacidade e Segurança, Rede Local.</string>
+    <string name="i18n_ios_live_video_no_mobile_data">Este iPhone está sem dados móveis agora, então os recursos online não funcionam até o vídeo parar.</string>
+    <string name="i18n_ios_live_video_used_by_live">O Gemini Live está usando este vídeo.</string>
+    <string name="i18n_ios_live_video_picture">Vídeo ao vivo dos óculos</string>
+    <string name="i18n_ios_live_video_live_starting">Ligando o vídeo ao vivo</string>
+    <string name="i18n_ios_live_video_live_ready">O vídeo ao vivo está ligado. O Gemini vê a imagem mais recente quando você fala.</string>
+    <string name="i18n_ios_live_video_live_no_mobile_data">Sem dados móveis, o Gemini Live não pode usar o vídeo ao vivo. Ele tira fotos no lugar.</string>
+    <string name="i18n_ios_live_video_live_no_internet">O iPhone fica sem internet no Wi-Fi dos óculos. O Gemini Live tira fotos no lugar.</string>
+    <string name="i18n_ios_live_video_live_photos">O vídeo ao vivo não está disponível. O Gemini Live tira fotos no lugar.</string>
+</resources>

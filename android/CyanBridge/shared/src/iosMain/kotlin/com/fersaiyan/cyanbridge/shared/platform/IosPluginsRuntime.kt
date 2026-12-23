@@ -13,11 +13,16 @@ import com.fersaiyan.cyanbridge.shared.ai.RelayMedia
 import com.fersaiyan.cyanbridge.shared.billing.ProTranscriptionModels
 import com.fersaiyan.cyanbridge.shared.prefs.ProPrefs
 import com.fersaiyan.cyanbridge.shared.ai.ChatMessage
-import com.fersaiyan.cyanbridge.shared.ai.ImageAiService
 import com.fersaiyan.cyanbridge.shared.assistant.PluginCommand
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenRoute
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.generated.resources.Res
+import com.fersaiyan.cyanbridge.shared.generated.resources.ios_voice_microphone_paused
+import com.fersaiyan.cyanbridge.shared.assistant.AssistantGlassesHooks
+import com.fersaiyan.cyanbridge.shared.live.IosGeminiLive
+import com.fersaiyan.cyanbridge.shared.live.video.IosGlassesLiveVideo
+import com.fersaiyan.cyanbridge.shared.plugins.walkingaid.WalkingAidVideoMode
+import com.fersaiyan.cyanbridge.shared.plugins.SharedNativePlugins
 import com.fersaiyan.cyanbridge.shared.generated.resources.compose_plugin_name_handsfree_translator
 import com.fersaiyan.cyanbridge.shared.generated.resources.compose_plugin_name_live_caption_relay
 import com.fersaiyan.cyanbridge.shared.generated.resources.compose_plugin_name_meeting_spark_notes
@@ -102,7 +107,6 @@ import com.fersaiyan.cyanbridge.shared.prefs.set
 import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.PluginShortcutSlot
 import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.PluginVoicesUi
 import com.fersaiyan.cyanbridge.shared.voiceprofile.IosVoiceProfile
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -144,6 +148,24 @@ import platform.UserNotifications.UNTimeIntervalNotificationTrigger
 import platform.UserNotifications.UNUserNotificationCenter
 
 /**
+ * The plugins that work on iPhone. Take one out and its card says "Coming soon on iPhone": it cannot be switched on, does
+ * not run and is not offered by voice (also when an earlier build or a restored backup left it switched on).
+ */
+@OptIn(kotlin.experimental.ExperimentalNativeApi::class)
+internal val IOS_READY_PLUGINS: Set<String> = setOfNotNull(
+    NativePluginIds.ERRAND_BRAIN,
+    NativePluginIds.MEETING_SPARK_NOTES,
+    NativePluginIds.HANDS_FREE_TRANSLATOR,
+    NativePluginIds.LIVE_CAPTION_RELAY,
+    NativePluginIds.VISUAL_DIARY,
+    // Blind users rely on it: debug builds only until it passed the walks on a real iPhone with real glasses.
+    NativePluginIds.WALKING_AID.takeIf { kotlin.native.Platform.isDebugBinary },
+)
+
+/** No plugin works on iPhone yet: the whole tab says "coming soon". */
+internal val IOS_PLUGINS_COMING_SOON: Boolean get() = IOS_READY_PLUGINS.isEmpty()
+
+/**
  * iOS runtime of the native plugins, aligned with Android 2.6.1 (LiveCaptionRelayService, HandsFreeTranslatorService
  * with TranslatorTwoWay, MeetingCaptureService + MeetingNotesWorker, RemindMe, WalkingAidService, PluginVoiceCommands,
  * PluginSessions, PluginQuestionPause and the glasses-tab shortcut):
@@ -158,9 +180,10 @@ import platform.UserNotifications.UNUserNotificationCenter
  *   notification when the app is not running (spoken when it is opened again);
  * - Meeting Spark Notes is the meeting recorder plus its notes.
  */
-class IosPluginsRuntime(
+class IosPluginsRuntime internal constructor(
     private val chatAiService: ChatAiService,
-    private val imageAiService: ImageAiService,
+    /** The selected glasses, for Walking Aid's live video and link. */
+    private val selectedGlassesDevice: () -> IosGlassesDevice,
     private val relayBaseUrl: String,
     private val onShortcutChanged: (NativePluginShortcutUiState?) -> Unit,
     /** Asks the selected glasses for an AI photo; the image arrives through [onGlassesImage]. */
@@ -171,19 +194,15 @@ class IosPluginsRuntime(
     private val questionBusy: () -> Boolean,
     /** A card on glasses with a display (Android GlassesBridge.showCard / showText). */
     private val showOnGlasses: (title: String, text: String) -> Unit,
+    private val glassesBattery: () -> Int?,
 ) : SharedPluginsPlatform, NativePluginSettingsPlatform, PluginVoiceHost {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val httpClient = PlatformHttpClient()
     private val speechQueue = Mutex()
     private val catalog = PluginPrefs.Community.store()
 
-    override val availablePluginIds: Set<String> = setOf(
-        NativePluginIds.WALKING_AID,
-        NativePluginIds.MEETING_SPARK_NOTES,
-        NativePluginIds.LIVE_CAPTION_RELAY,
-        NativePluginIds.HANDS_FREE_TRANSLATOR,
-        NativePluginIds.ERRAND_BRAIN,
-    )
+    override val availablePluginIds: Set<String> = IOS_READY_PLUGINS
+    override val comingSoonPluginIds: Set<String> = SharedNativePlugins.order.toSet() - IOS_READY_PLUGINS
 
     private val _enabled = MutableStateFlow(readEnabled())
     override val enabledPluginIds: StateFlow<Set<String>> = _enabled.asStateFlow()
@@ -192,9 +211,9 @@ class IosPluginsRuntime(
     override val nativePluginSettings: NativePluginSettingsPlatform get() = this
 
     private fun readEnabled(): Set<String> =
-        availablePluginIds.filterTo(LinkedHashSet()) { catalog[PluginPrefs.Community.nativePluginEnabled[it]] }
+        availablePluginIds.filterTo(LinkedHashSet(), ::isCatalogEnabled)
 
-    private fun isCatalogEnabled(id: String) = catalog[PluginPrefs.Community.nativePluginEnabled[id]]
+    private fun isCatalogEnabled(id: String) = id in availablePluginIds && catalog[PluginPrefs.Community.nativePluginEnabled[id]]
 
     // ── Plugins switch and settings ──
 
@@ -204,13 +223,17 @@ class IosPluginsRuntime(
         catalog[PluginPrefs.Community.nativePluginEnabled[id]] = enabled
         // Walking Aid's own flag means "running": enabling leaves it alone.
         if (!(enabled && id == NativePluginIds.WALKING_AID)) nativePluginEnabledPrefs[id]?.set(enabled)
+        if (id == NativePluginIds.VISUAL_DIARY) PluginPrefs.VisualDiary.enabled.set(enabled)
         if (!enabled) stopPlugin(id)
+        // As on Android: switching it on fetches the detector it cannot start without.
+        if (enabled && id == NativePluginIds.WALKING_AID && !IosWalkingAidModels.isDetectorInstalled) walkingAid.download()
         pluginSwitched(id, enabled)
     }
 
     override fun stopPlugin(pluginId: String) {
         when (pluginId) {
             NativePluginIds.WALKING_AID -> stopWalkingAid()
+            NativePluginIds.VISUAL_DIARY -> diary.settingsChanged()
             NativePluginIds.LIVE_CAPTION_RELAY, NativePluginIds.HANDS_FREE_TRANSLATOR -> if (listening?.pluginId == pluginId) stopListening()
         }
     }
@@ -224,6 +247,7 @@ class IosPluginsRuntime(
     }
 
     override fun pluginSwitched(pluginId: String, enabled: Boolean) {
+        if (pluginId == NativePluginIds.VISUAL_DIARY && enabled) diary.settingsChanged()
         _enabled.value = readEnabled()
         refreshShortcut()
     }
@@ -314,14 +338,21 @@ class IosPluginsRuntime(
             val title = getString(Res.string.plugin_remind_me_name)
             val center = UNUserNotificationCenter.currentNotificationCenter()
             center.requestAuthorizationWithOptions(UNAuthorizationOptionAlert or UNAuthorizationOptionSound) { granted, _ ->
-                if (!granted) return@requestAuthorizationWithOptions
-                val content = UNMutableNotificationContent()
-                content.setTitle(title)
-                content.setBody(reminder.title)
-                content.setSound(UNNotificationSound.defaultSound)
-                val seconds = ((reminder.reminderTime - platformCurrentTimeMillis()) / 1000.0).coerceAtLeast(1.0)
-                val trigger = UNTimeIntervalNotificationTrigger.triggerWithTimeInterval(seconds, repeats = false)
-                center.addNotificationRequest(UNNotificationRequest.requestWithIdentifier(notificationId(reminder), content, trigger), null)
+                if (!granted) {
+                    PlatformLogger.w(TAG, "Notifications are off: a reminder is only spoken while CyanBridge runs")
+                    return@requestAuthorizationWithOptions
+                }
+                scope.launch {
+                    // Deleted, or already spoken, while iOS asked the user.
+                    if (reminder.id !in reminderTimers) return@launch
+                    val content = UNMutableNotificationContent()
+                    content.setTitle(title)
+                    content.setBody(reminder.title)
+                    content.setSound(UNNotificationSound.defaultSound)
+                    val seconds = ((reminder.reminderTime - platformCurrentTimeMillis()) / 1000.0).coerceAtLeast(1.0)
+                    val trigger = UNTimeIntervalNotificationTrigger.triggerWithTimeInterval(seconds, repeats = false)
+                    center.addNotificationRequest(UNNotificationRequest.requestWithIdentifier(notificationId(reminder), content, trigger), null)
+                }
             }
         }
     }
@@ -348,7 +379,9 @@ class IosPluginsRuntime(
     }
 
     /** The app came to the foreground: reminders that came due meanwhile are spoken now. */
-    fun onAppActive() = speakDueReminders()
+    fun onAppActive() {
+        if (NativePluginIds.ERRAND_BRAIN in availablePluginIds) speakDueReminders()
+    }
 
     override fun formatTime(ms: Long): String = format(ms, NSDateFormatterNoStyle, NSDateFormatterShortStyle)
 
@@ -422,8 +455,20 @@ class IosPluginsRuntime(
                 onPhrase = { text, audio -> scope.launch { onPhrase(this@Listening, text, audio) } },
                 languageTag = language,
                 keepAudio = labels || cloud,
+                onListening = { on -> scope.launch { if (listening === this@Listening && !paused) showMicrophone(on) } },
             )
         }
+
+        /** "Listening" only while the microphone is really open; a deaf user reads the glasses, so they show a loss too. */
+        suspend fun showMicrophone(on: Boolean) {
+            show(getString(if (on) Res.string.i18n_ios_plugins_listening else Res.string.ios_voice_microphone_paused))
+            if (on == microphoneOn) return
+            microphoneOn = on
+            PlatformLogger.i(TAG, "$pluginId microphone ${if (on) "on" else "not available"} (${IosBackgroundExecution.describe()})")
+            showOnGlasses(getString(SharedNativePlugins.name(pluginId)), status)
+        }
+
+        private var microphoneOn = true
 
         fun show(text: String) {
             status = text
@@ -433,7 +478,11 @@ class IosPluginsRuntime(
 
     private var listening: Listening? = null
     private var questionWatch: Job? = null
-    private val questionPause = QuestionPluginPause()
+    /** One per session: the hold of a question that outlived the last session must not pause the next one for good. */
+    private var questionPause = QuestionPluginPause()
+
+    /** A glasses question or Gemini Live uses the microphone and the speaker. */
+    private fun otherAudioRuns(): Boolean = questionBusy() || IosGeminiLive.isRunning
 
     private suspend fun startListening(pluginId: String): Boolean {
         listening?.let { if (it.pluginId == pluginId) return true else stopListening() }
@@ -452,6 +501,7 @@ class IosPluginsRuntime(
         }
         session.engine = engine
         listening = session
+        questionPause = QuestionPluginPause()
         questionPause.started(pluginId)
         PlatformLogger.i(TAG, "$pluginId listening (labels=${session.labels} twoWay=${session.twoWay} cloud=${session.cloud})")
         session.show(getString(Res.string.i18n_ios_plugins_listening))
@@ -470,7 +520,13 @@ class IosPluginsRuntime(
         questionWatch = null
         endSession(session.pluginId)
         IosPluginSpeech.stop()
+        releaseAudioWhenIdle()
         refreshShortcut()
+    }
+
+    /** The microphone's call link keeps the glasses in "call" mode (no buttons, no wake word) until it is ended. */
+    private fun releaseAudioWhenIdle() {
+        if (!otherAudioRuns() && listening == null && !isWalkingAidActive) IosRecordingGuard.releaseAudio()
     }
 
     /** Android PluginQuestionPause: the capture stops while a glasses question runs and resumes after it. */
@@ -479,8 +535,10 @@ class IosPluginsRuntime(
         questionWatch = scope.launch {
             var held = false
             while (isActive && listening != null) {
-                val busy = questionBusy()
+                val busy = otherAudioRuns()
                 val now = platformElapsedRealtimeMillis()
+                // A long Gemini Live session is not a lost end signal.
+                if (busy && held) questionPause.refresh(QuestionPluginPause.QUESTION, now)
                 val actions = when {
                     busy && !held -> questionPause.acquire(QuestionPluginPause.QUESTION, now).also { held = true }
                     !busy && held -> questionPause.release(QuestionPluginPause.QUESTION, now).also { held = false }
@@ -497,9 +555,10 @@ class IosPluginsRuntime(
                         }
                         is QuestionPluginPause.Action.Resume -> {
                             session.paused = false
-                            val engine = session.newEngine()
-                            if (engine.start() == null) session.engine = engine
-                            session.show(getString(Res.string.i18n_ios_plugins_listening))
+                            // Refused now (the phone is locked), the engine tries again by itself and reports it.
+                            val engine = session.newEngine().also { session.engine = it }
+                            val open = engine.resumeListening()
+                            if (listening === session) session.showMicrophone(open) else engine.stop()
                         }
                     }
                 }
@@ -650,79 +709,96 @@ class IosPluginsRuntime(
         chatAiService.chat(listOf(ChatMessage("user", prompt))).message.content.trim().takeIf { it.isNotBlank() }
     }.onFailure { PlatformLogger.w(TAG, "Plugin model request failed: ${it.message}") }.getOrNull()
 
-    /** A plugin notice through the glasses (Android PluginSpeech). */
-    private suspend fun speak(text: String) = speechQueue.withLock { IosChatPlatform.speak(text) }
+    private var noticeSpeaking = false
+
+    /**
+     * A plugin notice through the glasses (Android PluginSpeech): after a running question, without the listening
+     * plugin hearing it, and without ending a recording.
+     */
+    private suspend fun speak(text: String) = speechQueue.withLock {
+        val background = IosBackgroundExecution.begin("plugin notice")
+        withTimeoutOrNull(NOTICE_QUESTION_WAIT_MS) { while (otherAudioRuns()) delay(QUESTION_POLL_MS) }
+        listening?.engine?.setPaused(true)
+        noticeSpeaking = true
+        try {
+            IosRecordingGuard.usePlaybackRoute()
+            IosChatPlatform.speak(text)
+            if (listening != null) delay(ECHO_TAIL_MS)
+        } finally {
+            noticeSpeaking = false
+            listening?.engine?.setPaused(false)
+            releaseAudioWhenIdle()
+            IosBackgroundExecution.end(background, "plugin notice spoken")
+        }
+    }
 
     // ── Walking Aid ──
 
-    private val walkingAid = IosWalkingAid(
+    private val walkingAid = IosWalkingAidController(
         scope = scope,
-        imageAiService = imageAiService,
-        speak = { text -> speechQueue.withLock { IosPluginSpeech.speak(text, rate = PluginPrefs.WalkingAid.speechRate.get()) } },
+        selectedClass = selectedClass,
+        liveVideo = { selectedGlassesDevice().liveVideo },
+        isLinked = { selectedGlassesDevice().isLinked },
+        requestPhoto = requestGlassesPhoto,
+        assistantBusy = { otherAudioRuns() || noticeSpeaking },
+        isMeetingRecording = { meetingRecorder.meetingState.value.isRecording },
+        say = { text -> scope.launch { speak(getString(text)) } },
+        onStopped = ::stopWalkingAid,
     )
-    private var walkingJob: Job? = null
 
-    /** The walking aid's photo on its way from the glasses; completed by [onGlassesImage]. */
-    private var walkingPhoto: CompletableDeferred<Unit>? = null
+    val isWalkingAidActive: Boolean get() = walkingAid.isRunning
 
-    val isWalkingAidActive: Boolean get() = walkingJob?.isActive == true
-
+    /** Says aloud why it does not start (Android WalkingAidService); [isWalkingAidActive] tells whether it did. */
     override fun startWalkingAid() {
-        if (isWalkingAidActive || !NativePluginSupport.hasPluginCamera(selectedClass())) return
+        if (NativePluginIds.WALKING_AID !in availablePluginIds || isWalkingAidActive) return
+        if (!walkingAid.start()) return
         PluginPrefs.WalkingAid.enabled.set(true)
-        walkingAid.start()
-        walkingJob = scope.launch {
-            // Android WalkingAidService: each photo is waited for, then only the rest of the interval (start to start).
-            // Asking for the next photo while one is still coming over Bluetooth (about 3 s for 25-35 KB) made the
-            // glasses drop it, so after the first few photos none arrived.
-            while (isActive) {
-                val startedAt = platformElapsedRealtimeMillis()
-                val arrived = CompletableDeferred<Unit>().also { walkingPhoto = it }
-                if (!requestGlassesPhoto()) {
-                    PlatformLogger.w(TAG, "Walking Aid: the glasses did not take a photo")
-                } else if (withTimeoutOrNull(WALKING_PHOTO_TIMEOUT_MS) { arrived.await() } == null) {
-                    PlatformLogger.w(TAG, "Walking Aid: no photo within $WALKING_PHOTO_TIMEOUT_MS ms; asking again")
-                }
-                walkingPhoto = null
-                val elapsed = platformElapsedRealtimeMillis() - startedAt
-                val remaining = PluginPrefs.WalkingAid.captureIntervalSeconds.get() * 1000L - elapsed
-                if (remaining > 0) delay(remaining)
-            }
-        }
         beginSession(NativePluginIds.WALKING_AID)
         refreshShortcut()
     }
 
     override fun stopWalkingAid() {
         PluginPrefs.WalkingAid.enabled.set(false)
-        walkingJob?.cancel()
-        walkingJob = null
-        walkingPhoto = null
         walkingAid.stop()
         endSession(NativePluginIds.WALKING_AID)
+        releaseAudioWhenIdle()
         refreshShortcut()
     }
 
     /** Walking Aid takes the glasses photos while it runs. */
-    fun onGlassesImage(image: ByteArray) {
-        if (!isWalkingAidActive) return
-        walkingPhoto?.complete(Unit)
-        walkingAid.onFrame(image)
-    }
+    fun onGlassesImage(image: ByteArray) = walkingAid.onPhoto(image)
+
+    private val walkingAidPhotos = IosQuestionPhotoHooks({ IosGlassesLiveVideo.newestJpeg(QUESTION_FRAME_MAX_AGE_MS) })
+
+    /**
+     * While Walking Aid has the camera for its video, "what is in front of me?" is answered from its newest picture
+     * (Android WalkingAidService.freshFrameForQuestion); otherwise the selected glasses' [own] hooks.
+     */
+    fun questionHooks(own: AssistantGlassesHooks): AssistantGlassesHooks =
+        if (walkingAid.hasVideo && !IosGlassesVoiceStream.vendorAttached) walkingAidPhotos else own
+
+    override val rideInput: RideInput get() = IosWalkingAidRide
 
     override fun walkingAidSettings(): WalkingAidSettingsPlatform = object : WalkingAidSettingsPlatform {
         override val hasCamera: Boolean get() = NativePluginSupport.hasPluginCamera(selectedClass())
         override val cameraUnavailableReason: String? get() = selectedClass().displayName().takeIf { !hasCamera }
+        override fun videoMode(store: PlatformPreferences) = walkingAid.videoMode()
+        override val liveVideoMode: WalkingAidVideoMode?
+            get() = if (selectedGlassesDevice().liveVideo == null) null else WalkingAidVideoMode.defaultFor(selectedClass(), Int.MAX_VALUE)
         override fun isServiceRunning(): Boolean = isWalkingAidActive
+
+        /** Only the detector is needed; depth does not exist on iPhone. */
         override fun checkReadiness() = WalkingAidReadinessResult(
-            isReady = true,
-            yoloReady = true,
-            depthReady = true,
+            isReady = IosWalkingAidModels.isDetectorInstalled,
+            yoloReady = IosWalkingAidModels.isDetectorInstalled,
+            depthReady = false,
             llmReady = true,
             requiresProForCloud = false,
             missingDetails = emptyList(),
         )
-        override suspend fun installModel(entryId: String, onProgress: (percent: Int) -> Unit) = Unit
+        override fun isDetectorInstalled(): Boolean = IosWalkingAidModels.isDetectorInstalled
+        override fun isInstallingModel(): Boolean = IosWalkingAidModels.isDownloading
+        override suspend fun installModel(entryId: String, onProgress: (percent: Int) -> Unit) = IosWalkingAidModels.install()
         override suspend fun runLatencyBenchmark(depthEnabled: Boolean, depthSource: String, focusDescription: String) = ""
         override suspend fun runAcquisitionBenchmark() = ""
         override suspend fun translateFocusToEnglish(original: String, source: String) = original
@@ -731,13 +807,42 @@ class IosPluginsRuntime(
         override fun showMessage(message: WalkingAidSettingsMessage, detail: String?) = PlatformLogger.i(TAG, "Walking Aid: $message $detail")
     }
 
+    // ── Visual Diary ──
+
+    private val diary = IosVisualDiary(
+        scope = scope,
+        selectedClass = selectedClass,
+        glasses = selectedGlassesDevice,
+        batteryPercent = glassesBattery,
+        otherWork = {
+            otherAudioRuns() || noticeSpeaking || listening != null || isWalkingAidActive || meetingRecorder.meetingState.value.isRecording
+        },
+    )
+    override val visualDiary: VisualDiaryHost get() = diary
+
     // ── Voice commands (Android PluginVoiceCommands) ──
 
-    /** The plugin routes the decision turn offers now. */
-    fun offeredRoutes(): Set<PluginVoiceRoute> = PluginVoiceRoutes.offered(::isCatalogEnabled, selectedClass())
+    /**
+     * The plugin routes the decision turn offers now: those on in Plugins, plus any plugin running now, so "stop" always
+     * reaches a running plugin (on 09/12 a running Walking Aid was missing from the decision and "desligar o walking
+     * aid" came back as [ignore]).
+     */
+    fun offeredRoutes(): Set<PluginVoiceRoute> {
+        val catalogOffered = PluginVoiceRoutes.offered(::isCatalogEnabled, selectedClass())
+        val running = runningRoutes()
+        val missing = running - catalogOffered
+        if (missing.isNotEmpty()) {
+            PlatformLogger.w(
+                TAG,
+                "Voice tags: ${missing.joinToString { it.name }} running but not offered by Plugins " +
+                    "(catalog=${missing.joinToString { "${it.name}:${isCatalogEnabled(it.pluginId)}" }} class=${selectedClass()}); offering it to stop",
+            )
+        }
+        return PluginVoiceRoute.entries.filterTo(LinkedHashSet()) { it in catalogOffered || it in running }
+    }
 
-    /** The offered plugins running now (named in the decision's user turn). */
-    fun runningRoutes(): Set<PluginVoiceRoute> = offeredRoutes().filterTo(LinkedHashSet(), ::isRunning)
+    /** The plugins running now (named in the decision's user turn), whether or not Plugins still offers them. */
+    fun runningRoutes(): Set<PluginVoiceRoute> = PluginVoiceRoute.entries.filterTo(LinkedHashSet(), ::isRunning)
 
     /** Runs a plugin tag's command and returns the sentence to say; null for a route that is not a plugin's. */
     suspend fun runVoiceCommand(route: SpokenRoute, command: PluginCommand?): String? {
@@ -786,7 +891,7 @@ class IosPluginsRuntime(
 
     override fun walkingAidReady(): Boolean = NativePluginSupport.hasPluginCamera(selectedClass())
 
-    override suspend fun start(route: PluginVoiceRoute): Boolean = when (route) {
+    override suspend fun start(route: PluginVoiceRoute): Boolean = if (route.pluginId !in availablePluginIds) false else when (route) {
         PluginVoiceRoute.WALK -> {
             startWalkingAid()
             isWalkingAidActive
@@ -809,8 +914,12 @@ class IosPluginsRuntime(
 
     override fun remind(task: String): RemindMeOutcome = remindMe.addSpoken(task)
 
+    /** Why the last recording did not start, in the app language. */
+    private var meetingError: String? = null
+
     private suspend fun startMeeting(): Boolean {
         val error = meetingRecorder.start(MediaPrefs.MeetingCapture.lastTimerSec.get())
+        meetingError = error
         if (error != null) PlatformLogger.w(TAG, "Meeting capture did not start: $error")
         return error == null
     }
@@ -823,7 +932,7 @@ class IosPluginsRuntime(
     private fun refreshShortcut() {
         shortcutJob?.cancel()
         shortcutJob = scope.launch {
-            val id = PluginShortcutSlot.pluginId()
+            val id = PluginShortcutSlot.pluginId()?.takeIf { it in availablePluginIds }
             onShortcutChanged(id?.let { shortcutState(it) })
         }
     }
@@ -879,11 +988,11 @@ class IosPluginsRuntime(
 
     /** The glasses-tab card's buttons (Android NativePluginShortcutController.runNativePluginShortcut). */
     fun runShortcut(action: NativePluginShortcutAction) {
-        val pluginId = PluginShortcutSlot.pluginId() ?: return
+        val pluginId = PluginShortcutSlot.pluginId()?.takeIf { it in availablePluginIds } ?: return
         scope.launch {
             if (pluginId == NativePluginIds.MEETING_SPARK_NOTES) {
                 when (action) {
-                    NativePluginShortcutAction.START -> startMeeting()
+                    NativePluginShortcutAction.START -> if (!startMeeting()) sayDidNotStart(PluginVoiceRoute.NOTES)
                     NativePluginShortcutAction.STOP -> meetingRecorder.stopMeetingCapture()
                     NativePluginShortcutAction.SUMMARIZE -> summarizeLatestMeeting()
                     else -> Unit
@@ -895,7 +1004,8 @@ class IosPluginsRuntime(
                         catalog[PluginPrefs.Community.nativePluginEnabled[pluginId]] = true
                         nativePluginEnabledPrefs[pluginId]?.takeIf { pluginId != NativePluginIds.WALKING_AID }?.set(true)
                         _enabled.value = readEnabled()
-                        start(route)
+                        // Walking Aid says itself why it does not start.
+                        if (!start(route) && route != PluginVoiceRoute.WALK) sayDidNotStart(route)
                     }
                     // Voice plugins stay on (their SMART tag stays offered): Stop only ends the session.
                     NativePluginShortcutAction.STOP -> if (route != null) stop(route)
@@ -906,7 +1016,15 @@ class IosPluginsRuntime(
         }
     }
 
+    /** Started from the screen and refused (no permission, microphone in use): a notice says so. */
+    private suspend fun sayDidNotStart(route: PluginVoiceRoute) {
+        val reason = meetingError?.takeIf { route == PluginVoiceRoute.NOTES }?.let { " $it." }.orEmpty()
+        AppDialogs.toast(getString(Res.string.plugin_voice_failed, getString(spokenName(route))) + reason, long = true)
+    }
+
     init {
+        meetingRecorder.keepsAudio = { otherAudioRuns() || listening != null }
+        IosRecordingGuard.pluginListening = { listening?.engine?.isListening == true }
         scope.launch { refreshTranscriberLabel() }
         // Android MeetingNotesWorker: a recording that ends is transcribed and summarized when the plugin says so.
         scope.launch {
@@ -931,8 +1049,11 @@ class IosPluginsRuntime(
         ) { _ -> onAppActive() }
         // After the host finished building (its dashboard state receives the shortcut card).
         scope.launch {
-            remindMe.rescheduleAll()
-            speakDueReminders()
+            diary.settingsChanged()
+            if (NativePluginIds.ERRAND_BRAIN in availablePluginIds) {
+                remindMe.rescheduleAll()
+                speakDueReminders()
+            }
             refreshShortcut()
         }
     }
@@ -970,8 +1091,9 @@ class IosPluginsRuntime(
         const val PARTIAL_MARK = "\u0000"
         const val ECHO_TAIL_MS = 600L
         const val QUESTION_POLL_MS = 100L
-        /** A walking aid photo normally arrives 4-6 s after the request (shutter, then the Bluetooth transfer). */
-        const val WALKING_PHOTO_TIMEOUT_MS = 15_000L
+        /** A notice (a due reminder) waits this long for a running question or Gemini Live to end. */
+        const val NOTICE_QUESTION_WAIT_MS = 60_000L
+        const val QUESTION_FRAME_MAX_AGE_MS = 3_000L
     }
 }
 

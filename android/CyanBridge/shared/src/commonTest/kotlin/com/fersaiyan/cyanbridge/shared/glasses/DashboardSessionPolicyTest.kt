@@ -11,6 +11,7 @@ class DashboardSessionPolicyTest {
         GlassesDashboardAction.Scan,
         GlassesDashboardAction.Reconnect,
         GlassesDashboardAction.Disconnect,
+        GlassesDashboardAction.PairGlassesAudio,
         GlassesDashboardAction.SelectMeetingTimer(1),
         GlassesDashboardAction.StartMeetingCapture,
         GlassesDashboardAction.StopMeetingCapture,
@@ -126,6 +127,7 @@ class DashboardSessionPolicyTest {
         GlassesDashboardAction.Scan,
         GlassesDashboardAction.Reconnect,
         GlassesDashboardAction.Disconnect,
+        GlassesDashboardAction.PairGlassesAudio,
         is GlassesDashboardAction.SelectMeetingTimer,
         GlassesDashboardAction.StartMeetingCapture,
         GlassesDashboardAction.StopMeetingCapture,
@@ -200,7 +202,7 @@ class DashboardSessionPolicyTest {
     @Test
     fun everyDashboardActionIsListedOnce() {
         allActions.forEach(::requireListed)
-        assertEquals(73, allActions.size)
+        assertEquals(74, allActions.size)
         assertEquals(allActions.size, allActions.map { it.name() }.toSet().size)
     }
 

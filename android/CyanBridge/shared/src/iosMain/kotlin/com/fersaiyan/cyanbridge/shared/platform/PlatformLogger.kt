@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents
+import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticLevel
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSDate
@@ -24,17 +26,26 @@ import platform.Foundation.writeData
 actual object PlatformLogger {
     actual fun d(tag: String, message: String) = log("DEBUG", tag, message)
     actual fun i(tag: String, message: String) = log("INFO", tag, message)
-    actual fun w(tag: String, message: String) = log("WARN", tag, message)
+    actual fun w(tag: String, message: String) {
+        DiagnosticEvents.fromLog(tag, DiagnosticLevel.WARN, message, null)
+        log("WARN", tag, message)
+    }
     actual fun w(tag: String, message: String, throwable: Throwable?) {
+        DiagnosticEvents.fromLog(tag, DiagnosticLevel.WARN, message, throwable)
         log("WARN", tag, "$message (${throwable?.message ?: "unknown"})")
     }
-    actual fun e(tag: String, message: String) = log("ERROR", tag, message)
+    actual fun e(tag: String, message: String) {
+        DiagnosticEvents.fromLog(tag, DiagnosticLevel.ERROR, message, null)
+        log("ERROR", tag, message)
+    }
     actual fun e(tag: String, message: String, throwable: Throwable?) {
+        DiagnosticEvents.fromLog(tag, DiagnosticLevel.ERROR, message, throwable)
         log("ERROR", tag, "$message (${throwable?.message ?: "unknown"})")
     }
 
     private const val MAX_BUFFERED_LINES = 500
     private const val LOG_FILE_NAME = "cyanbridge-debug.log"
+    private const val PREVIOUS_LOG_FILE_NAME = "cyanbridge-debug.previous.log"
     private const val MAX_LOG_FILE_BYTES = 2L * 1024 * 1024
     private val recentLines = ArrayDeque<String>()
     private val lock = NSLock()
@@ -61,7 +72,9 @@ actual object PlatformLogger {
         try {
             recentLines.addLast("${platformCurrentTimeMillis()} $line")
             while (recentLines.size > MAX_BUFFERED_LINES) recentLines.removeFirst()
-            appendToFile("${timeFormatter.stringFromDate(NSDate())} $line\n")
+            val stamped = "${timeFormatter.stringFromDate(NSDate())} $line"
+            IosSessionLog.append(stamped)
+            appendToFile("$stamped\n")
         } finally {
             lock.unlock()
         }
@@ -70,9 +83,12 @@ actual object PlatformLogger {
     /**
      * Mirrors logs to Documents/cyanbridge-debug.log so hardware test sessions can be
      * pulled with `xcrun devicectl device copy from` without a debugger attached.
+     * Debug builds only: the file holds what the user asked, and a TestFlight or App Store build
+     * cannot be read that way anyway. Every build keeps a redacted log for support reports ([IosSessionLog]).
      */
-    @OptIn(BetaInteropApi::class)
+    @OptIn(BetaInteropApi::class, kotlin.experimental.ExperimentalNativeApi::class)
     private fun appendToFile(text: String) {
+        if (!Platform.isDebugBinary) return
         if (!logFileOpened) {
             logFileOpened = true
             logFile = runCatching { openLogFile() }.getOrNull()
@@ -88,7 +104,12 @@ actual object PlatformLogger {
         val path = "$documents/$LOG_FILE_NAME"
         val fileManager = NSFileManager.defaultManager
         val size = (fileManager.attributesOfItemAtPath(path, null)?.get(NSFileSize) as? NSNumber)?.longLongValue ?: 0L
-        if (size > MAX_LOG_FILE_BYTES) fileManager.removeItemAtPath(path, null)
+        if (size > MAX_LOG_FILE_BYTES) {
+            // Kept once as the previous log: deleting it lost a whole test session (2026-12-11 17:36-17:45).
+            val previous = "$documents/$PREVIOUS_LOG_FILE_NAME"
+            fileManager.removeItemAtPath(previous, null)
+            if (!fileManager.moveItemAtPath(path, previous, null)) fileManager.removeItemAtPath(path, null)
+        }
         if (!fileManager.fileExistsAtPath(path)) fileManager.createFileAtPath(path, null, null)
         return NSFileHandle.fileHandleForWritingAtPath(path)?.also { it.seekToEndOfFile() }
     }

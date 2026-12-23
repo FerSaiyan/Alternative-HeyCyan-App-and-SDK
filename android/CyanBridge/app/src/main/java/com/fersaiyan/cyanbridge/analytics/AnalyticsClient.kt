@@ -7,6 +7,7 @@ import com.fersaiyan.cyanbridge.BuildConfig
 import com.fersaiyan.cyanbridge.agent.ProSubscriptionServerPrefs
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
 import com.fersaiyan.cyanbridge.glasses.GlassesWifiChipInfo
+import com.fersaiyan.cyanbridge.shared.analytics.SyncCensus
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FirmwareCensus
 import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs.GlassesCensus
 import com.fersaiyan.cyanbridge.shared.prefs.edit
@@ -187,11 +188,7 @@ object AnalyticsClient {
         firmware: String? = null,
     ) {
         val appContext = context.applicationContext
-        val outcome = if (success) "success" else "failure"
-        val cleanStage = censusToken(stage)
-        val cleanPurpose = censusToken(purpose)
-        val firmwareField = firmware.cleanField()?.replace("|", "/")?.take(64).orEmpty()
-        val key = "$flow|$family|$outcome|${if (hotspotFallback) 1 else 0}|$cleanPurpose|$cleanStage|$firmwareField"
+        val key = SyncCensus.key(flow, family, success, hotspotFallback, purpose, stage, firmware)
         // Local log only (nothing leaves the phone here): lets support logs and test rigs see each counted attempt.
         Log.i(TAG, "Sync census: $key")
         if (!AnalyticsPreferences.isSharingEnabled(appContext)) return
@@ -326,38 +323,9 @@ object AnalyticsClient {
         }
     }
 
-    internal data class SyncCountKey(
-        val flow: String,
-        val family: String,
-        val outcome: String,
-        val hotspotFallback: Boolean,
-        val purpose: String,
-        val stage: String,
-        /** The glasses' BLE firmware when the sync ran ("" when unknown). */
-        val firmware: String,
-    )
+    internal fun parseSyncCountKey(key: String): SyncCensus.Key? = SyncCensus.parseKey(key)
 
-    /**
-     * A queued counter key: 7 parts since 2.6.1 (purpose, stage, firmware); 4 parts were queued by 2.6.0 and 6 by
-     * 2.6.1 development builds (no firmware); anything else is null.
-     */
-    internal fun parseSyncCountKey(key: String): SyncCountKey? {
-        val parts = key.split("|")
-        if (parts.size != 4 && parts.size != 6 && parts.size != 7) return null
-        return SyncCountKey(
-            flow = parts[0],
-            family = parts[1],
-            outcome = parts[2],
-            hotspotFallback = parts[3] == "1",
-            purpose = parts.getOrNull(4).orEmpty(),
-            stage = parts.getOrNull(5).orEmpty(),
-            firmware = parts.getOrNull(6).orEmpty(),
-        )
-    }
-
-    /** Lower-case `[a-z0-9_]`, at most 40 chars (the website's validation); anything else is dropped. */
-    internal fun censusToken(value: String): String =
-        value.trim().lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '_' }.take(40)
+    internal fun censusToken(value: String): String = SyncCensus.token(value)
 
     private fun parseCounts(raw: String): JSONObject =
         runCatching { JSONObject(raw) }.getOrDefault(JSONObject())

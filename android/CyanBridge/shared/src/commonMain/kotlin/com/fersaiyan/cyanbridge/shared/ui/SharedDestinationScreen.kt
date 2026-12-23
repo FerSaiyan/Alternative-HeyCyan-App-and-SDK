@@ -114,7 +114,11 @@ fun SharedDestinationScreen(
     when (destination) {
         AppDestination.CHATS -> SharedChatsDestination(onDestinationSelected)
         AppDestination.MEDIA -> SharedMediaDestination(onDestinationSelected)
-        AppDestination.PLUGINS -> SharedPluginsDestination(onDestinationSelected)
+        AppDestination.PLUGINS -> if (SharedPluginsHooks.comingSoon) {
+            com.fersaiyan.cyanbridge.shared.ui.plugins.PluginsComingSoonScreen()
+        } else {
+            SharedPluginsDestination(onDestinationSelected)
+        }
         AppDestination.SETTINGS -> when (subscriptionRoute) {
             SharedSubscriptionRoute.SETTINGS -> SharedSettingsDestination(
                 onDestinationSelected = onDestinationSelected,
@@ -398,8 +402,31 @@ private fun SharedPluginsDestination(onDestinationSelected: (AppDestination) -> 
             enabled = NativePluginIds.ERRAND_BRAIN in enabledIds,
             hasSettings = settings != null,
         ),
+        NativePluginSupport.supported(selectedClass, NativePluginIds.VISUAL_DIARY).let { takesPictures ->
+            NativePluginCardData(
+                id = NativePluginIds.VISUAL_DIARY,
+                title = stringResource(SharedNativePlugins.name(NativePluginIds.VISUAL_DIARY)),
+                description = if (takesPictures) {
+                    stringResource(Res.string.ios_more_diary_description)
+                } else {
+                    stringResource(Res.string.ios_more_diary_no_camera, (selectedClass ?: DeviceClass.UNKNOWN).displayName())
+                },
+                badge = "Memory",
+                enabled = takesPictures && NativePluginIds.VISUAL_DIARY in enabledIds,
+                hasSettings = settings?.visualDiary != null,
+                isAvailable = takesPictures,
+            )
+        },
     ).associateBy { it.id }
-    val nativePlugins = SharedNativePlugins.shown(available).mapNotNull(cards::get)
+    val comingSoon = pluginsPlatform?.comingSoonPluginIds.orEmpty()
+    val comingSoonText = stringResource(Res.string.ios_plugin_coming_soon)
+    val nativePlugins = SharedNativePlugins.shown(available + comingSoon).mapNotNull(cards::get).map { card ->
+        if (card.id in comingSoon) {
+            card.copy(description = comingSoonText, enabled = false, hasSettings = false, isAvailable = false)
+        } else {
+            card
+        }
+    }
 
     CommunityPluginsScreen(
         plugins = communityPlugins,
@@ -495,8 +522,13 @@ private fun NativePluginSettingsDestination(
                 onBack = onBack,
                 onKeepRunningChange = { platform.setKeepRunning(pluginId, it) },
                 onShortcutChanged = platform::shortcutChanged,
+                ride = platform.rideInput,
             )
         }
+        NativePluginIds.VISUAL_DIARY -> platform.visualDiary?.let { diary ->
+            val viewModel = remember { com.fersaiyan.cyanbridge.shared.plugins.settings.VisualDiarySettingsViewModel(PluginPrefs.VisualDiary.store(), catalog, platform) }
+            com.fersaiyan.cyanbridge.shared.ui.plugins.settings.VisualDiarySettingsScreen(viewModel, diary, onBack)
+        } ?: onBack()
         else -> onBack()
     }
 }

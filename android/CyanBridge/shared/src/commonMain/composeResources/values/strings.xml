@@ -77,6 +77,8 @@
     <string name="meta_setup_email_step_4">4. Return here and tap Register.</string>
     <string name="meta_setup_open_form">Open the access form</string>
     <string name="meta_setup_register">Register</string>
+    <string name="meta_setup_age_confirm">I'm at least 18 years old</string>
+    <string name="meta_setup_age_required">You must be 18 or older to connect Meta glasses.</string>
     <string name="meta_setup_register_again">Register again</string>
     <string name="meta_setup_dev_mode_lost">CyanBridge is no longer connected in Meta AI. Developer Mode was probably turned off. Turn it back on in Meta AI, then tap Register again.</string>
     <string name="meta_setup_disconnected_invite">CyanBridge is no longer connected in Meta AI. Keep Developer Mode off and tap Register again.</string>

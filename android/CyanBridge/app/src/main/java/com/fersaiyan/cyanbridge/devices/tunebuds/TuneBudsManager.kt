@@ -15,8 +15,10 @@ import com.fersaiyan.cyanbridge.glasses.NativeGlassesPhotoCapture
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.devices.GlassesIdentity
 import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsAiPhotoListener
+import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsFileStartup
 import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsFota
 import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsProtocol
+import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsRtspStartup
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.withTimeoutOrNull
 import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsMediaCounts
@@ -305,7 +307,7 @@ class TuneBudsManager private constructor(context: Context) {
         session.awaitPendingMediaCounts()
         session.clearWifiState()
         TuneBudsFileStartup(session.frames, session::request).open(
-            2, ssid, "", timeoutMs = 150_000L, connectP2p = connect,
+            2, ssid, "", timeoutMs = 150_000L, connect = connect,
         )
     }
 

@@ -1,0 +1,5 @@
+/* Siri phrases (CyanBridgeShortcuts). Every phrase must contain ${applicationName}. */
+"Ask ${applicationName}" = "${applicationName} fragen";
+"What am I looking at with ${applicationName}" = "Was sehe ich gerade mit ${applicationName}";
+"Start Gemini Live in ${applicationName}" = "Gemini Live in ${applicationName} starten";
+"Stop ${applicationName}" = "${applicationName} stoppen";

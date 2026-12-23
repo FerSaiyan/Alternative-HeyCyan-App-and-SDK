@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.litert
 
 import com.fersaiyan.cyanbridge.shared.platform.PlatformLogger
+import com.fersaiyan.cyanbridge.shared.plugins.walkingaid.WalkingAidDetectorModel
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
@@ -190,7 +191,7 @@ object IosLiteRtModels {
     fun runner(): LiteRtModelRunner? = LiteRtModelRegistry.bridge?.let(::IosLiteRtModelRunner)
 
     /**
-     * Downloads every iOS file of [LiteRtModelCatalog] and runs each model once on the CPU and on its hinted
+     * Downloads every iOS file of [LiteRtModelCatalog] and Walking Aid's detector, and runs each model once on the CPU and on its hinted
      * accelerator ([LiteRtSelfTest]). Logs each line, writes the report to Documents/litert-selftest.txt and passes
      * it to [completion] (called on a background thread). The report's first line is "PASS" or "FAIL".
      */
@@ -199,7 +200,8 @@ object IosLiteRtModels {
             val report = runCatching {
                 val runner = runner() ?: error("the iOS host did not register LiteRtModelBridge")
                 PlatformLogger.i(TAG, "Self-test: catalog @ ${LiteRtModelCatalog.REVISION.take(12)}, gpu=${runner.gpuAvailable}")
-                val rows = LiteRtSelfTest(installer, runner, log = { PlatformLogger.i(TAG, it) }).run()
+                val rows = LiteRtSelfTest(installer, runner, log = { PlatformLogger.i(TAG, it) })
+                    .run(LiteRtModelSelection.iosFiles() + WalkingAidDetectorModel.YOLOX)
                 val verdict = if (rows.all { it.ok }) "PASS" else "FAIL"
                 (listOf("$verdict litert self-test, catalog ${LiteRtModelCatalog.REVISION}, gpu=${runner.gpuAvailable}") +
                     rows.map { it.summary() }).joinToString("\n")

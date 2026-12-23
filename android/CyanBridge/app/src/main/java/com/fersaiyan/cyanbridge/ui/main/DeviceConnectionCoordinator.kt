@@ -15,10 +15,13 @@ import com.fersaiyan.cyanbridge.devices.meizumyvu.MeizuMyvuFailure
 import com.fersaiyan.cyanbridge.devices.meizumyvu.MeizuMyvuManager
 import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620State
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsLivePreviewManager
+import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsSppState
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsState
+import com.fersaiyan.cyanbridge.glasses.HeyCyanClassicBond
 import com.fersaiyan.cyanbridge.ota.LivePreviewState
 import com.fersaiyan.cyanbridge.shared.devices.DeviceProfile
 import com.fersaiyan.cyanbridge.shared.devices.GlassesManagerGating
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesAudioPairing
 import com.fersaiyan.cyanbridge.shared.glasses.withFamilyGating
 import com.fersaiyan.cyanbridge.shared.prefs.AssistantPrefs
 import com.fersaiyan.cyanbridge.shared.prefs.get
@@ -54,6 +57,19 @@ internal class DeviceConnectionCoordinator(
     private var pendingBatteryToast = false
     var batteryCallbackRegistered = false
 
+    init {
+        activity.lifecycleScope.launch {
+            HeyCyanClassicBond.status.collect { status ->
+                val pairing = when (status) {
+                    HeyCyanClassicBond.Status.IDLE -> null
+                    HeyCyanClassicBond.Status.NEEDS_USER -> GlassesAudioPairing.PAIR_IN_APP
+                    HeyCyanClassicBond.Status.PAIRING_FOR_USER -> GlassesAudioPairing.PAIRING
+                }
+                updateDashboardState { it.copy(audioPairing = pairing) }
+            }
+        }
+    }
+
     override fun onMetaRaybanStateChanged() {
         metaRaybanUi.updateMetaRaybanUiState()
     }
@@ -75,6 +91,7 @@ internal class DeviceConnectionCoordinator(
     }
 
     override fun onEyevueStateChanged(eyevue: EyevueState) {
+        trackControlsGuide(com.fersaiyan.cyanbridge.devices.eyevue.EyevueManager.instanceOrNull()?.isConnected() == true)
         binding.statusText.text = eyevue.connectionLabel
         binding.storageText.text = eyevue.storageCount?.toString() ?: "--"
         updateBatteryText(eyevue.batteryPercent)
@@ -83,6 +100,8 @@ internal class DeviceConnectionCoordinator(
                 connectionLabel = eyevue.connectionLabel,
                 batteryPercent = eyevue.batteryPercent,
                 storageLabel = eyevue.storageCount?.toString() ?: "--",
+                isVideoRecording = eyevue.isVideoRecording,
+                isAudioRecording = eyevue.isAudioRecording,
             )
         }
     }
@@ -110,6 +129,7 @@ internal class DeviceConnectionCoordinator(
             tuneBuds.coprocessorVersion?.let { "Coprocessor: $it" },
             counts?.let { "Media: ${it.images} photos / ${it.videos} videos / ${it.audio} audio" },
         ).joinToString("  ").ifBlank { null }
+        trackControlsGuide(tuneBuds.protocolState == TuneBudsSppState.CONNECTED.name)
         binding.statusText.text = tuneBuds.connectionLabel
         binding.storageText.text = storage
         updateBatteryText(tuneBuds.batteryPercent)
@@ -144,6 +164,8 @@ internal class DeviceConnectionCoordinator(
                 connectionLabel = moyoung.connectionLabel,
                 batteryPercent = moyoung.batteryPercent,
                 storageLabel = counts,
+                isVideoRecording = moyoung.isVideoRecording,
+                deviceInfoLabel = moyoung.versions,
                 transfer = state.transfer.copy(countsLabel = counts),
             )
         }
@@ -188,6 +210,16 @@ internal class DeviceConnectionCoordinator(
         trackWifiChipInfo(connected, family == com.fersaiyan.cyanbridge.shared.devices.DeviceClass.HEY_CYAN)
     }
 
+    private var guideLinkUp = false
+
+    /** EyeVue and TuneBuds: the controls guide, once per connection (HeyCyan: after its authorization, below). */
+    private fun trackControlsGuide(connected: Boolean) {
+        if (connected == guideLinkUp) return
+        guideLinkUp = connected
+        val guide = com.fersaiyan.cyanbridge.glasses.guide.GlassesControlsGuideService
+        if (connected) guide.onConnected(activity) else guide.onDisconnected()
+    }
+
     private var wifiChipLinkUp = false
     private var wifiChipReadJob: kotlinx.coroutines.Job? = null
 
@@ -199,10 +231,10 @@ internal class DeviceConnectionCoordinator(
         if (!connected) {
             if (wifiChipLinkUp) {
                 com.fersaiyan.cyanbridge.glasses.GlassesWifiChipInfo.clear()
-                com.fersaiyan.cyanbridge.glasses.HeyCyanClassicBond.cancel("glasses disconnected")
+                com.fersaiyan.cyanbridge.glasses.HeyCyanClassicBond.onHeyCyanDisconnected()
                 com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateTrigger.onHeyCyanDisconnected()
                 com.fersaiyan.cyanbridge.ota.customFirmwareHost?.get()?.onHeyCyanDisconnected()
-                com.fersaiyan.cyanbridge.glasses.guide.GlassesControlsGuideService.onHeyCyanDisconnected()
+                com.fersaiyan.cyanbridge.glasses.guide.GlassesControlsGuideService.onDisconnected()
                 com.fersaiyan.cyanbridge.glasses.GlassesDeviceInfoReader.clearCached()
                 com.fersaiyan.cyanbridge.ui.AutoPairManager.onHeyCyanDisconnected()
             }
@@ -222,7 +254,7 @@ internal class DeviceConnectionCoordinator(
             activity.lifecycleScope,
         ) { result ->
             com.fersaiyan.cyanbridge.ota.customFirmwareHost?.get()?.onHeyCyanAuthorizationSettled(result)
-            com.fersaiyan.cyanbridge.glasses.guide.GlassesControlsGuideService.onHeyCyanConnected(activity)
+            com.fersaiyan.cyanbridge.glasses.guide.GlassesControlsGuideService.onConnected(activity)
         }
         // Calls/media audio need a Classic bond, which the BLE link does not create (HeyCyanClassicBond).
         com.fersaiyan.cyanbridge.glasses.HeyCyanClassicBond.onHeyCyanConnected(

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS app shell: dashboard notices, the App Store update prompt and iPhone answers in the FAQ. -->
+    <string name="ios_shell_not_on_iphone">На iPhone это пока недоступно.</string>
+    <string name="ios_shell_update_needs_android">Пока для обновления очков нужно приложение для Android.</string>
+    <string name="ios_shell_glasses_busy">Очки заняты. Попробуйте ещё раз через минуту.</string>
+    <string name="ios_shell_no_answer">Очки не ответили. Выключите и включите их, затем попробуйте снова.</string>
+    <string name="ios_shell_connect_first">Сначала подключите очки.</string>
+    <string name="ios_shell_not_found">Очки не найдены. Включите их и держите рядом с iPhone.</string>
+    <string name="ios_shell_waiting">Очки вне зоны связи. Они подключатся сами, когда будут включены и окажутся рядом с iPhone.</string>
+    <string name="ios_shell_pair_again">Этот iPhone больше не знает эти очки. Нажмите «Сканировать» и подключите их заново.</string>
+    <string name="ios_shell_bluetooth_off">Включите Bluetooth, чтобы подключить очки.</string>
+    <string name="ios_shell_choose_type">Сначала выберите тип очков: нажмите «Сканировать» и подключите их заново.</string>
+    <string name="ios_shell_version_unknown">Очки не сообщили версию прошивки.</string>
+    <string name="ios_shell_clock_set">Часы очков установлены.</string>
+    <string name="ios_shell_settings_unread">Не удалось прочитать настройки очков.</string>
+    <string name="ios_shell_live_walking_aid">Gemini Live выключен, пока работает помощник при ходьбе.</string>
+    <string name="ios_shell_update_title">Доступно обновление</string>
+    <string name="ios_shell_update_message">CyanBridge %1$s есть в App Store. У вас версия %2$s.</string>
+    <string name="ios_shell_update_open">Открыть App Store</string>
+    <string name="ios_shell_update_later">Позже</string>
+    <string name="ios_shell_faq_local_models">В настройках нажмите «Настроить локальные модели», выберите модель и загрузите её на этот iPhone.</string>
+    <string name="ios_shell_faq_subscription">Нет. Локальные модели работают без подписки. Pro не обязателен.</string>
+</resources>

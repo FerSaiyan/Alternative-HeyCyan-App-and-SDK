@@ -26,6 +26,7 @@ class GlassesFamilyProfileTest {
                 DeviceClass.HEY_CYAN,
                 DeviceClass.EYEVUE,
                 DeviceClass.TUNEBUDS,
+                DeviceClass.MOYOUNG_W620,
                 DeviceClass.META_RAYBAN,
                 DeviceClass.MENTRA_LIVE,
                 DeviceClass.UNKNOWN,
@@ -41,7 +42,7 @@ class GlassesFamilyProfileTest {
             GlassesFamilyProfiles.genericAudio.cameraUnavailableReason,
         )
         assertEquals(
-            "The MoYoung / W620 adapter supports media sync, but direct camera capture is not validated yet.",
+            "Walking Aid is not available for MoYoung / W620 yet.",
             GlassesFamilyProfiles.moyoungW620.cameraUnavailableReason,
         )
         listOf(GlassesFamilyProfiles.heyCyan, GlassesFamilyProfiles.eyevue, GlassesFamilyProfiles.unknown)
@@ -56,7 +57,9 @@ class GlassesFamilyProfileTest {
         )
         assertEquals(setOf(DeviceClass.MENTRA_LIVE), classesWith(GlassesCapability.LIVE_BROADCAST))
         assertEquals(
-            setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.TUNEBUDS, DeviceClass.MENTRA_LIVE),
+            setOf(
+                DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.TUNEBUDS, DeviceClass.MOYOUNG_W620, DeviceClass.MENTRA_LIVE,
+            ),
             classesWith(GlassesCapability.AI_PHOTO_CAPTURE),
         )
         assertEquals(setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE), classesWith(GlassesCapability.WAKE_WORD))
@@ -86,7 +89,7 @@ class GlassesFamilyProfileTest {
     @Test
     fun metaRejectsHeyCyanSdkControlsWithTheShippedMessage() {
         assertEquals(
-            listOf(DeviceClass.META_RAYBAN),
+            listOf(DeviceClass.MOYOUNG_W620, DeviceClass.META_RAYBAN),
             GlassesFamilyProfiles.all.filter { it.heyCyanSdkControlsRejection != null }.map { it.deviceClass },
         )
         assertEquals(
@@ -128,7 +131,11 @@ class GlassesFamilyProfileTest {
             )
             assertEquals(GlassesFamilyProfiles.memoMind.unsupportedNativePlugins.keys, profile.unsupportedNativePlugins.keys)
         }
-        val withMessages = setOf(DeviceClass.MEIZU_MYVU, DeviceClass.META_RAYBAN, DeviceClass.MEMOMIND) +
+        assertEquals(
+            setOf(NativePluginIds.AUTO_AUDIO),
+            GlassesFamilyProfiles.moyoungW620.unsupportedNativePlugins.keys,
+        )
+        val withMessages = setOf(DeviceClass.MOYOUNG_W620, DeviceClass.MEIZU_MYVU, DeviceClass.META_RAYBAN, DeviceClass.MEMOMIND) +
             mentraDisplays.map { it.deviceClass }
         GlassesFamilyProfiles.all
             .filter { it.deviceClass !in withMessages }

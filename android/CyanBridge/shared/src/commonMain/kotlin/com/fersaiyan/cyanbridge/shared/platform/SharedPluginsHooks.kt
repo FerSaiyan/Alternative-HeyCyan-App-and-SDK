@@ -16,6 +16,9 @@ interface SharedPluginsPlatform {
     /** Native plugin ids this platform can run. */
     val availablePluginIds: Set<String>
 
+    /** Native plugins whose card only says that they are coming: they cannot be switched on here yet. */
+    val comingSoonPluginIds: Set<String> get() = emptySet()
+
     /** The plugins switched on in Plugins (their catalog flag; Android CommunityPluginPrefs.isNativePluginEnabled). */
     val enabledPluginIds: StateFlow<Set<String>>
 
@@ -63,8 +66,39 @@ interface NativePluginSettingsPlatform : NativePluginHost {
     fun startWalkingAid()
 
     fun stopWalkingAid()
+
+    /** Where the user tells Walking Aid which car to look for (iPhone); null: the ride app's notification does. */
+    val rideInput: RideInput? get() = null
+
+    /** Visual Diary on hosts that keep its schedule themselves (iPhone); null: the platform has its own screen. */
+    val visualDiary: VisualDiaryHost? get() = null
+}
+
+/** The ride's car, entered by the user. */
+interface RideInput {
+    /** False when [text] holds no whole plate: nothing changed then. */
+    fun enter(text: String): Boolean
+    fun paste(): Boolean
+    fun forget()
+
+    /** The car being looked for, with its plate spelled; null when there is none (any more). */
+    suspend fun current(): String?
+}
+
+/** Visual Diary's settings on a host without Tasker ([com.fersaiyan.cyanbridge.plugins.visualdiary.VisualDiarySchedule]). */
+interface VisualDiaryHost {
+    /** What it does now, in the app language. */
+    val status: StateFlow<String>
+
+    /** The interval or the switch changed. */
+    fun settingsChanged()
+
+    fun takeNow()
 }
 
 object SharedPluginsHooks {
     var platform: SharedPluginsPlatform? = null
+
+    /** The Plugins tab shows "coming soon" and no plugin runs or is offered by voice (iOS 2.6.1). */
+    var comingSoon: Boolean = false
 }

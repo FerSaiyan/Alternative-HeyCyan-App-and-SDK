@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: daily summary, Visual Diary, Walking Aid ride, live video and data import. -->
+    <string name="ios_more_daily_summary">Resumen del día</string>
+    <string name="ios_more_summary_today">Hoy</string>
+    <string name="ios_more_summary_yesterday">Ayer</string>
+    <string name="ios_more_summary_overnight">Escribirlo por la noche</string>
+    <string name="ios_more_summary_overnight_note">El resumen de ayer, mientras se carga el iPhone. iOS decide cuándo se ejecuta y puede saltarse una noche; un modelo que usa la GPU solo funciona con CyanBridge abierto. El botón siempre funciona.</string>
+    <string name="ios_more_summary_on_iphone">Se escribe en este iPhone; no se envía nada.</string>
+    <string name="ios_more_summary_in_cloud">Lo escribe tu modelo en la nube de Pro: se le envían los datos y las notas del día.</string>
+    <string name="ios_more_summary_on_server">Lo escribe tu propio servidor: se le envían los datos y las notas del día.</string>
+    <string name="ios_more_summary_needs_consent">Tu memoria se queda en este iPhone. Activa Ajustes ▸ Pro ▸ Usar mi memoria con modelos en la nube o elige un modelo en este iPhone.</string>
+    <string name="ios_more_summary_no_model">No hay ningún modelo listo. Descarga uno en Ajustes ▸ Local.</string>
+    <string name="ios_more_summary_needs_app">Este modelo solo funciona con CyanBridge abierto. Déjalo abierto e inténtalo de nuevo.</string>
+    <string name="ios_more_summary_question_first">Se detuvo: una pregunta necesitaba el modelo. Inténtalo de nuevo.</string>
+    <string name="ios_more_summary_nothing">Aún no hay nada guardado de este día: ni datos confirmados, ni notas, ni fotos del diario.</string>
+    <string name="ios_more_diary_name">Diario visual</string>
+    <string name="ios_more_diary_description">Las gafas hacen una foto de vez en cuando y un modelo en este iPhone escribe una frase sobre ella para tu memoria.</string>
+    <string name="ios_more_diary_no_camera">%1$s no puede enviar fotos a esta app.</string>
+    <string name="ios_more_diary_enabled">Diario visual activado</string>
+    <string name="ios_more_diary_interval">Una foto cada (aproximadamente)</string>
+    <string name="ios_more_diary_minutes">%1$s min</string>
+    <string name="ios_more_diary_honest">El tiempo es aproximado. iOS pausa las apps que no usas, así que las fotos pueden llegar tarde o detenerse hasta que abras CyanBridge o uses las gafas. Una pregunta, una grabación, el vídeo en directo, una sincronización o la batería baja siempre van primero; la foto espera.</string>
+    <string name="ios_more_diary_private">Las fotos se describen en este iPhone y luego se borran. Nunca van a la nube. Las frases esperan tu aprobación en la revisión de datos del día.</string>
+    <string name="ios_more_diary_now">Hacer una foto ahora</string>
+    <string name="ios_more_diary_prompt">Cómo describir la foto (opcional)</string>
+    <string name="ios_more_diary_off">Desactivado.</string>
+    <string name="ios_more_diary_waiting">Activado. Próxima foto en unos %1$s min.</string>
+    <string name="ios_more_diary_taking">Haciendo una foto…</string>
+    <string name="ios_more_diary_not_connected">En pausa: las gafas no están conectadas.</string>
+    <string name="ios_more_diary_low_battery">En pausa: la batería de las gafas está baja.</string>
+    <string name="ios_more_diary_busy">Esperando: las gafas están ocupadas con otra cosa.</string>
+    <string name="ios_more_diary_photo_failed">Las gafas no enviaron la foto. Lo intentará la próxima vez.</string>
+    <string name="ios_more_diary_open_app">%1$s fotos esperan una descripción: abre CyanBridge para que el modelo funcione.</string>
+    <string name="ios_more_diary_needs_model">El diario visual necesita un modelo en este iPhone que pueda ver fotos. Descarga uno en Ajustes ▸ Local.</string>
+    <string name="ios_more_diary_last">Última: %1$s</string>
+    <string name="ios_more_ride_title">El coche de tu viaje</string>
+    <string name="ios_more_ride_help">Escribe, dicta o pega la matrícula, y el coche y el color si los sabes, por ejemplo: ABC1D23 Onix blanco. Mientras Walking Aid funciona, lee las matrículas de los coches a la vista y te avisa cuando llegue el tuyo. Necesita la matrícula completa y puede no ver un coche: confirma siempre con el conductor.</string>
+    <string name="ios_more_ride_field">Matrícula, coche y color</string>
+    <string name="ios_more_ride_set">Buscar este coche</string>
+    <string name="ios_more_ride_paste">Pegar texto del viaje</string>
+    <string name="ios_more_ride_forget">Olvidar el coche</string>
+    <string name="ios_more_ride_none">Ningún coche indicado.</string>
+    <string name="ios_more_ride_no_plate">No encontré una matrícula completa en ese texto. No se cambió nada.</string>
+    <string name="ios_more_ride_kept">Se conserva 10 minutos solo en este iPhone. No se guarda, registra ni envía.</string>
+    <string name="ios_more_ride_found">Tu viaje: matrícula %1$s.</string>
+    <string name="ios_more_ride_found_described">Tu viaje: %1$s, matrícula %2$s.</string>
+    <string name="ios_more_ride_match">Tu viaje ha llegado, matrícula %1$s, %2$s.</string>
+    <string name="ios_more_ride_match_described">Tu viaje ha llegado: %1$s, matrícula %2$s, %3$s.</string>
+    <string name="ios_more_ride_reader_off">Activa antes la lectura de letreros de autobús; también lee matrículas.</string>
+    <string name="ios_more_ride_auto_title">Rellenarlo automáticamente (iOS 27 o posterior)</string>
+    <string name="ios_more_ride_auto_help">La app Atajos puede pasar la notificación de tu app de viajes a CyanBridge. 1: En Atajos, abre Automatización y añade una nueva. 2: Elige Notificación y luego tu app de viajes, como Uber o 99. 3: Desactiva Confirmar antes de ejecutar. 4: Añade la acción de CyanBridge Definir mi viaje y dale el mensaje de la notificación; el título y el subtítulo son opcionales. 5: En la información del atajo, en Privacidad, activa Permitir ejecución con pantalla bloqueada. Solo puede funcionar si la app de viajes envía una notificación normal con la matrícula, y no todas lo hacen. Un texto sin matrícula no cambia nada.</string>
+    <string name="ios_more_mentra_video_failed">Mentra Live no inició el vídeo. Inténtalo de nuevo.</string>
+    <string name="ios_more_status_stale">Sin actualizar: abre CyanBridge</string>
+    <string name="ios_more_import_choose_export">Elige el archivo ZIP de tu exportación de %1$s o el conversations.json que contiene.</string>
+</resources>

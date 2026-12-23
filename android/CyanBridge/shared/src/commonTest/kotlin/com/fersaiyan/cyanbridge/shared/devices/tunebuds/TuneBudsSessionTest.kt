@@ -70,22 +70,6 @@ class TuneBudsSessionTest {
     }
 
     @Test
-    fun aiPhotoChunksAreJoinedUntilTheFinalStatus() = runTest {
-        val glasses = FakeGlasses()
-        val session = sessionWith(glasses)
-        glasses.onRequest = { command ->
-            if (command == TuneBudsProtocol.CMD_CAMERA_ON) {
-                glasses.notify(TuneBudsProtocol.CMD_AI_PICTURE, byteArrayOf(1, 0xFF.toByte(), 0xD8.toByte()))
-                glasses.notify(TuneBudsProtocol.CMD_AI_PICTURE, byteArrayOf(0, 0xFF.toByte(), 0xD9.toByte()))
-            }
-        }
-
-        val photo = session.capturePhotoForAi(timeoutMs = 1_000L)
-
-        assertContentEquals(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()), photo)
-    }
-
-    @Test
     fun aiPhotoListenerSeesChunksPhotosAndFailures() = runTest {
         val glasses = FakeGlasses()
         val session = sessionWith(glasses)

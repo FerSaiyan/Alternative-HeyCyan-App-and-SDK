@@ -8,11 +8,15 @@ import android.util.Log
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
 import com.fersaiyan.cyanbridge.devices.mentra.HotspotJoinException
 import com.fersaiyan.cyanbridge.devices.mentra.MentraHotspotNetwork
+import com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateTrigger
 import com.fersaiyan.cyanbridge.network.GlassesNetworkSessionCoordinator
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
 import com.fersaiyan.cyanbridge.shared.glasses.AqcHotspotProtocol
 import com.fersaiyan.cyanbridge.shared.glasses.HeyCyanSyncChecks
+import com.fersaiyan.cyanbridge.shared.glasses.HotspotStep
+import com.fersaiyan.cyanbridge.shared.glasses.MediaSyncTally
+import com.fersaiyan.cyanbridge.shared.glasses.TransferReply
 import com.fersaiyan.cyanbridge.shared.network.GlassesWifiNotify
 import com.fersaiyan.cyanbridge.shared.network.session.GlassesLinkClient
 import com.oudmon.ble.base.bluetooth.DeviceManager
@@ -24,7 +28,6 @@ import java.io.IOException
 import java.net.Inet4Address
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -56,6 +59,12 @@ internal class HeyCyanHotspotSync(context: Context) {
     /** The last transfer-mode reply: dataType, errorCode, workTypeIng (busy work when errorCode is 0). */
     @Volatile private var lastTransferReply: Triple<Int, Int, Int>? = null
 
+    /** When the transfer command was last sent (uptime). */
+    @Volatile private var transferSentAt = 0L
+
+    /** When the unlock resent the transfer command (uptime), or null. */
+    @Volatile private var resentAfterUnlockAt: Long? = null
+
     private val notifyListener = object : GlassesDeviceNotifyListener() {
         override fun parseData(cmdType: Int, response: GlassesDeviceNotifyRsp) {
             val notify = GlassesWifiNotify.parse(response.loadData) as? GlassesWifiNotify.GlassesIp ?: return
@@ -66,7 +75,7 @@ internal class HeyCyanHotspotSync(context: Context) {
 
     /**
      * Runs one transfer: transfer mode (hotspot), join, list, then [onFile] for each downloaded
-     * file (only the newest photo when [latestPhotoOnly]). Returns the files [onFile] accepted.
+     * file (only the newest photo when [latestPhotoOnly]). Returns what was stored and what was left out.
      * [firstJoin]: the phone never joined these glasses' hotspot, so Android shows its approval dialog. The glasses
      * close an unjoined hotspot about 32 s after starting it, so while that dialog is open the request stays alive
      * (up to [FIRST_JOIN_TIMEOUT_MS]) and the glasses' hotspot is restarted every [HOTSPOT_REFRESH_AFTER_MS]: the
@@ -81,7 +90,7 @@ internal class HeyCyanHotspotSync(context: Context) {
         onListed: suspend (List<HotspotMediaFile>) -> Unit,
         onBytes: (HotspotMediaFile, Long, Long) -> Unit,
         onFile: suspend (HotspotMediaFile, File) -> Boolean,
-    ): Int {
+    ): MediaSyncTally {
         val link = MentraHotspotNetwork(context, GlassesLinkClient.HEYCYAN_HOTSPOT_SYNC, TAG)
         bleIp = null
         temporaryDirectory.mkdirs()
@@ -89,15 +98,31 @@ internal class HeyCyanHotspotSync(context: Context) {
         var transferModeSent = false
         try {
             onDetail("Asking the glasses to turn on their hotspot…")
-            val sentAt = SystemClock.uptimeMillis()
+            var sentAt = SystemClock.uptimeMillis()
             // C11M10A (M10A) starts its hotspot on 5 GHz by default, which many phones cannot join: ask it for 2.4 GHz
             // from the start. Only that firmware reads the 5th (band) byte; every other model stores the hotspot mode
             // only from the exact 4-byte command and already runs its hotspot on 2.4 GHz (channel 9).
             val fiveGhzFirmware = isFiveGhzHotspotFirmware()
             val firstCommand =
                 if (fiveGhzFirmware) AqcHotspotProtocol.TRANSFER_MODE_HOTSPOT_24GHZ else AqcHotspotProtocol.TRANSFER_MODE_HOTSPOT
-            val reply = sendTransferMode(firstCommand)
             transferModeSent = true
+            var reply = sendTransferMode(firstCommand)
+            if (transferReply() == TransferReply.REFUSED) {
+                // Not activated yet: the unlock (and its front-button prompt) is already running and sends the command
+                // again when it succeeds. Wait for that instead of joining a hotspot the glasses refused to start.
+                onDetail("Your glasses need to be activated first…")
+                val resentAt = awaitActivation()
+                if (resentAt != null) {
+                    sentAt = resentAt
+                    reply = "activated, then ${describeLastReply()}"
+                }
+                if (transferReply() == TransferReply.REFUSED) {
+                    DiagnosticEvents.info(DiagnosticSubsystem.SYNC, "hotspot not joined", mapOf("reply" to reply, "step" to HotspotStep.STOP_REFUSED.name))
+                    // Glasses that refuse this command refuse the exit command too; it would only start the unlock again.
+                    transferModeSent = false
+                    throw HotspotSyncException(STAGE_REFUSED, HeyCyanGateTrigger.refusalMessage())
+                }
+            }
             // Busy glasses (recording, camera, AI conversation, update) refuse the transfer: say so, as the official app
             // does, instead of joining a hotspot that never comes. A photo question goes on (its camera use is the photo).
             if (!latestPhotoOnly) {
@@ -108,6 +133,13 @@ internal class HeyCyanHotspotSync(context: Context) {
                 }
             }
             var hotspot = announcedOrDerivedHotspot(sentAt)
+            val step = HeyCyanSyncChecks.hotspotStep(transferReply(), announced = hotspot.source == "announced")
+            if (step != HotspotStep.JOIN) {
+                Log.w(TAG, "Transfer mode (hotspot) reply: $reply; no hotspot announced, not joining")
+                DiagnosticEvents.info(DiagnosticSubsystem.SYNC, "hotspot not joined", mapOf("reply" to reply, "step" to step.name))
+                if (step == HotspotStep.STOP_REFUSED) throw HotspotSyncException(STAGE_REFUSED, HeyCyanGateTrigger.refusalMessage())
+                throw HotspotSyncException(STAGE_NOT_RESPONDING, HeyCyanSyncChecks.NOT_RESPONDING)
+            }
             Log.i(TAG, "Transfer mode (hotspot) reply: $reply; joining ${hotspot.credentials.ssid} (${hotspot.source})")
             DiagnosticEvents.info(
                 DiagnosticSubsystem.SYNC,
@@ -166,19 +198,11 @@ internal class HeyCyanHotspotSync(context: Context) {
             if (latestPhotoOnly && wanted.isEmpty()) throw HotspotSyncException("no_photo", "The glasses have no photo to send.")
             onListed(wanted)
 
-            var accepted = 0
-            for (file in wanted) {
-                coroutineContext.ensureActive()
-                if (link.lost.value) throw HotspotSyncException("connection_lost", "The glasses hotspot connection was lost.")
-                val local = download(client, file, temporaryDirectory, onBytes)
-                try {
-                    if (onFile(file, local)) accepted++
-                } finally {
-                    local.delete()
-                }
-            }
-            return accepted
+            // One photo for a question is small, and is not kept: it needs no room check.
+            val hasRoom = { file: HotspotMediaFile -> latestPhotoOnly || PhoneRoomForSync.hasRoom(temporaryDirectory, file.type) }
+            return HotspotFileQueue(client, temporaryDirectory, { link.lost.value }, hasRoom, onBytes, onFile).run(wanted)
         } finally {
+            HeyCyanGateTrigger.clearGatedRetry()
             LargeDataHandler.getInstance().removeOutDeviceListener(NOTIFY_LISTENER_ID)
             if (transferModeSent) exitTransferMode()
             link.close()
@@ -315,24 +339,55 @@ internal class HeyCyanHotspotSync(context: Context) {
     }
 
     /**
-     * Sends `02 01 04 02`. The reply is only logged: the join that follows is the real proof that
-     * the hotspot is up, and a slow or missing reply must not stop it. Gated firmware answers
-     * with the 0x03 NAK; the gate trigger unlocks and resends the command once.
+     * Sends `02 01 04 02` and waits for the reply ([lastTransferReply]; "no reply" after [TRANSFER_REPLY_TIMEOUT_MS]).
+     * Glasses that are not activated answer with the 0x03 NAK; the gate trigger unlocks them and resends the command once.
      */
     private suspend fun sendTransferMode(command: ByteArray): String {
         hotspotModeRequested = true
+        resentAfterUnlockAt = null
+        HeyCyanGateTrigger.registerGatedRetry {
+            Log.i(TAG, "Glasses unlocked; sending transfer mode (hotspot) again")
+            writeTransferMode(command)
+            resentAfterUnlockAt = transferSentAt
+        }
+        writeTransferMode(command)
+        awaitTransferReply()
+        return describeLastReply()
+    }
+
+    private fun writeTransferMode(command: ByteArray) {
         lastTransferReply = null
-        val reply = CompletableDeferred<String>()
-        com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateTrigger.registerGatedRetry {
-            LargeDataHandler.getInstance().glassesControl(command) { _, resp ->
-                Log.i(TAG, "Transfer mode (hotspot) after unlock -> dataType=${resp.dataType}, error=${resp.errorCode}")
-            }
-        }
+        transferSentAt = SystemClock.uptimeMillis()
         LargeDataHandler.getInstance().glassesControl(command) { _, resp ->
-            lastTransferReply = Triple(resp.dataType, resp.errorCode, resp.workTypeIng)
-            reply.complete("dataType=${resp.dataType},error=${resp.errorCode},work=${resp.workTypeIng}")
+            // Media counts and empty frames share this callback: they must not replace the real reply (dataType 1).
+            if (lastTransferReply?.first != 1) lastTransferReply = Triple(resp.dataType, resp.errorCode, resp.workTypeIng)
         }
-        return withTimeoutOrNull(TRANSFER_REPLY_TIMEOUT_MS) { reply.await() } ?: "no reply"
+    }
+
+    /** Until the glasses answered, refused or announced their hotspot; at most [TRANSFER_REPLY_TIMEOUT_MS]. */
+    private suspend fun awaitTransferReply() {
+        withTimeoutOrNull(TRANSFER_REPLY_TIMEOUT_MS) {
+            while (lastTransferReply?.first != 1 && !transferRefused() && HeyCyanHotspotAnnouncement.since(transferSentAt) == null) delay(100)
+        }
+    }
+
+    private fun transferRefused(): Boolean = HeyCyanGateTrigger.lastControlRefusalAt >= transferSentAt
+
+    private fun describeLastReply(): String =
+        lastTransferReply?.let { (dataType, error, work) -> "dataType=$dataType,error=$error,work=$work" } ?: "no reply"
+
+    private fun transferReply(): TransferReply =
+        HeyCyanSyncChecks.transferReply(lastTransferReply?.first, lastTransferReply?.second, transferRefused())
+
+    /**
+     * After a refusal: waits until the unlock ended and, when it resent the command, for the new reply. Returns when
+     * the command was resent, or null when the glasses stay locked.
+     */
+    private suspend fun awaitActivation(): Long? {
+        HeyCyanGateTrigger.awaitUnlock { resentAfterUnlockAt != null }
+        val resentAt = resentAfterUnlockAt ?: return null
+        awaitTransferReply()
+        return resentAt
     }
 
     private fun exitTransferMode() {
@@ -433,45 +488,6 @@ internal class HeyCyanHotspotSync(context: Context) {
         Fetched(-1, "", error.message ?: error.javaClass.simpleName)
     }
 
-    private suspend fun download(
-        client: OkHttpClient,
-        file: HotspotMediaFile,
-        directory: File,
-        onBytes: (HotspotMediaFile, Long, Long) -> Unit,
-    ): File {
-        var lastError: IOException? = null
-        repeat(DOWNLOAD_ATTEMPTS) { attempt ->
-            coroutineContext.ensureActive()
-            val target = File(directory, "${System.nanoTime()}_${file.fileName}")
-            try {
-                client.newCall(Request.Builder().url(file.url).build()).execute().use { response ->
-                    if (!response.isSuccessful) throw IOException("HTTP ${response.code} for ${file.fileName}")
-                    val body = response.body ?: throw IOException("Empty response for ${file.fileName}")
-                    val total = body.contentLength()
-                    body.byteStream().use { input ->
-                        target.outputStream().use { output ->
-                            val buffer = ByteArray(64 * 1024)
-                            var copied = 0L
-                            while (true) {
-                                val read = input.read(buffer)
-                                if (read < 0) break
-                                output.write(buffer, 0, read)
-                                copied += read
-                                onBytes(file, copied, total)
-                            }
-                        }
-                    }
-                }
-                return target
-            } catch (error: IOException) {
-                target.delete()
-                lastError = error
-                Log.w(TAG, "Download of ${file.fileName} failed (attempt ${attempt + 1}/$DOWNLOAD_ATTEMPTS)", error)
-            }
-        }
-        throw HotspotSyncException("download_failed", "Could not download ${file.fileName}: ${lastError?.message}", lastError)
-    }
-
     companion object {
         const val TAG = "HotspotSync"
 
@@ -483,6 +499,10 @@ internal class HeyCyanHotspotSync(context: Context) {
             private set
         private const val NOTIFY_LISTENER_ID = 7_106
         private const val TRANSFER_REPLY_TIMEOUT_MS = 10_000L
+
+        /** The glasses answered the transfer command with a refusal, or not at all: nothing was joined. */
+        const val STAGE_REFUSED = "transfer_refused"
+        const val STAGE_NOT_RESPONDING = "not_responding"
 
         /** The announcement follows the acknowledgement once the Wi-Fi chip has the hotspot up. */
         private const val ANNOUNCEMENT_WAIT_MS = 6_000L
@@ -512,7 +532,6 @@ internal class HeyCyanHotspotSync(context: Context) {
         /** The glasses' server waits 5 s for its media index before closing: space retries past that, stop after 3. */
         private const val MEDIA_INDEX_ATTEMPTS = 3
         private const val MEDIA_INDEX_RETRY_MS = 6_000L
-        private const val DOWNLOAD_ATTEMPTS = 2
 
         private val BASE_CLIENT = OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)

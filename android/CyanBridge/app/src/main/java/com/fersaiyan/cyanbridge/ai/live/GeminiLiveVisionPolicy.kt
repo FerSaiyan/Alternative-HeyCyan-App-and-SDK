@@ -44,6 +44,7 @@ object GeminiLiveVisionPolicy {
 
         DeviceClass.EYEVUE,
         DeviceClass.TUNEBUDS,
+        DeviceClass.MOYOUNG_W620,
         DeviceClass.MENTRA_LIVE -> GeminiLiveVisionCapabilities(
             mode = GeminiLiveVisionCapabilities.Mode.OPPORTUNISTIC_STILL,
             audibleStillCapture = false,

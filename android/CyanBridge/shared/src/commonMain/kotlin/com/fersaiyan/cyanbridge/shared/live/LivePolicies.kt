@@ -97,6 +97,13 @@ object LiveSessionPolicy {
         nowMs >= expiresAtMs - EXPIRY_SLACK_MS ||
             (code == 1011 && reason.orEmpty().contains("expired", ignoreCase = true))
 
+    /**
+     * Gemini refused the window's session resumption handle: the window is on another key or project (an Economy
+     * session the server renewed as Private, 2026-12-11) or the session is gone. Only a new session connects then.
+     */
+    fun resumptionRejected(code: Int?, reason: String?): Boolean =
+        code == 1008 && reason.orEmpty().contains("session not found", ignoreCase = true)
+
     /** A short reason for a renewal after a non-expiry socket failure (the server cools that key down). */
     fun connectError(code: Int?, reason: String?): String =
         listOfNotNull(code?.let { "close $it" }, reason?.trim()?.takeIf { it.isNotEmpty() }?.take(120))

@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).daily-summary</string>
+	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleLocalizations</key>
@@ -29,6 +33,12 @@
 			</array>
 		</dict>
 	</array>
+	<key>HeyCyanAuthAltBaseURL</key>
+	<string>$(HEYCYAN_AUTH_ALT_BASE_URL)</string>
+	<key>HeyCyanAuthAppID</key>
+	<string>$(HEYCYAN_AUTH_APP_ID)</string>
+	<key>HeyCyanAuthBaseURL</key>
+	<string>$(HEYCYAN_AUTH_BASE_URL)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>MWDAT</key>
@@ -39,16 +49,16 @@
 			<true/>
 		</dict>
 		<key>AppLinkURLScheme</key>
-		<string>cyanbridge://</string>
+		<string>https://cyanbridgelabs.com/wearables</string>
 		<key>ClientToken</key>
-		<string></string>
+		<string>AR|1057183300587462|77e92a3d9f02778279c80f220a2d81a2</string>
 		<key>CrashReporting</key>
 		<dict>
 			<key>OptOut</key>
 			<true/>
 		</dict>
 		<key>MetaAppID</key>
-		<string>0</string>
+		<string>1057183300587462</string>
 		<key>TeamID</key>
 		<string>$(DEVELOPMENT_TEAM)</string>
 	</dict>
@@ -77,6 +87,7 @@
 	<array>
 		<string>audio</string>
 		<string>bluetooth-central</string>
+		<string>processing</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict/>

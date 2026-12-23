@@ -25,6 +25,8 @@ data class FamilyGlassesFirmware(
     val batteryPercent: Int? = null,
     /** What the glasses reported about their model and camera chip; null when not read. */
     val identity: GlassesIdentity? = null,
+    /** HeyCyan: the Wi-Fi chip's hardware version, which its firmware is built for. */
+    val wifiHardwareVersion: String? = null,
 )
 
 /** An image about to be installed, with what its source says about it. */

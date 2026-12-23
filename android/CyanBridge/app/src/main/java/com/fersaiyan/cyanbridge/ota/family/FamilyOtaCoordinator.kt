@@ -15,6 +15,7 @@ import com.fersaiyan.cyanbridge.audio.AudioSessionCoordinator
 import com.fersaiyan.cyanbridge.customization.AndroidCustomizationPlatform
 import com.fersaiyan.cyanbridge.customization.CustomFirmwareBundle
 import com.fersaiyan.cyanbridge.customization.CustomFirmwareBundleReader
+import com.fersaiyan.cyanbridge.customization.camera
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueCameraFirmwareInstaller
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueManager
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager

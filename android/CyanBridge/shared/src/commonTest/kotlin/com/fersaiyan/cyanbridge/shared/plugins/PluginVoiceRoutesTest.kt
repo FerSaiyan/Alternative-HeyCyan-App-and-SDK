@@ -97,10 +97,11 @@ class PluginVoiceRoutesTest {
     @Test
     fun walkingAidNeedsACameraThePluginsCanUse() {
         assertTrue(NativePluginSupport.supported(DeviceClass.HEY_CYAN, NativePluginIds.WALKING_AID))
+        assertTrue(NativePluginSupport.supported(DeviceClass.EYEVUE, NativePluginIds.WALKING_AID))
         assertTrue(NativePluginSupport.supported(null, NativePluginIds.WALKING_AID))
         assertFalse(NativePluginSupport.supported(DeviceClass.MEMOMIND, NativePluginIds.WALKING_AID))
         assertTrue(NativePluginSupport.supported(DeviceClass.MEMOMIND, NativePluginIds.LIVE_CAPTION_RELAY))
-        val offered = PluginVoiceRoutes.offered(enabled = { it != NativePluginIds.ERRAND_BRAIN }, selectedClass = DeviceClass.EYEVUE)
+        val offered = PluginVoiceRoutes.offered(enabled = { it != NativePluginIds.ERRAND_BRAIN }, selectedClass = DeviceClass.MEMOMIND)
         assertFalse(PluginVoiceRoute.WALK in offered)
         assertFalse(PluginVoiceRoute.REMIND in offered)
         assertTrue(PluginVoiceRoute.CAPTIONS in offered)
@@ -159,5 +160,14 @@ class PluginVoiceRoutesTest {
             PluginVoiceReply.Failed(PluginVoiceRoute.CAPTIONS),
             PluginVoiceCommands.run(SpokenRoute.CAPTIONS, PluginCommand.Start, FakeHost(starts = false)),
         )
+    }
+
+    @Test
+    fun aRunningPluginStopsByVoiceEvenWhenSwitchedOffInPlugins() = runTest {
+        val host = FakeHost(enabled = emptySet(), running = setOf(PluginVoiceRoute.WALK))
+        assertEquals(PluginVoiceReply.Stopped(PluginVoiceRoute.WALK), PluginVoiceCommands.run(SpokenRoute.WALK, PluginCommand.Stop, host))
+        assertEquals(listOf("stop WALK"), host.actions)
+        // Starting it again still needs the Plugins switch.
+        assertEquals(PluginVoiceReply.TurnOnFirst(PluginVoiceRoute.WALK), PluginVoiceCommands.run(SpokenRoute.WALK, PluginCommand.Start, host))
     }
 }

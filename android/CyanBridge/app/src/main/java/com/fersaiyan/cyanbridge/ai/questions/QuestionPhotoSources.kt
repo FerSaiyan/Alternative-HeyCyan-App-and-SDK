@@ -10,6 +10,7 @@ import com.fersaiyan.cyanbridge.devices.eyevue.EyevueManager
 import com.fersaiyan.cyanbridge.devices.mentra.MentraLiveManager
 import com.fersaiyan.cyanbridge.devices.mentra.MentraPhotoCapture
 import com.fersaiyan.cyanbridge.devices.metarayban.MetaRaybanManager
+import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620Manager
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsLinkTuning
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsLocalHotspot
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager
@@ -18,6 +19,7 @@ import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsMediaSync
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsMediaType
 import com.fersaiyan.cyanbridge.glasses.GlassesPhotoCapture
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungControlTexts
 import com.fersaiyan.cyanbridge.ui.hasBluetooth
 import com.fersaiyan.cyanbridge.ui.hasWifiP2pPermission
 import kotlinx.coroutines.Dispatchers
@@ -179,6 +181,32 @@ internal class EyevueQuestionPhoto(private val manager: () -> EyevueManager) : Q
             imageSource = ImageQuestionSource.HIGH_QUALITY,
             failureMessage = { "Eyevue did not return a photo. Please try again." },
             // Eyevue's AI-photo path streams over AA15 only for the 0x31 command.
+            takePhoto = { manager.capturePhotoForAi() },
+        )
+    }
+}
+
+/** MoYoung / W620: the SDK's AI-recognition photo over Bluetooth. */
+internal class MoyoungQuestionPhoto(private val manager: () -> MoyoungW620Manager) : QuestionPhotoSource {
+    private val busy = AtomicBoolean(false)
+    override val inProgress: Boolean get() = busy.get()
+
+    override fun capture(requests: QuestionPhotoRequests, sourceTag: String, offerSpokenQuestion: Boolean) {
+        val manager = manager()
+        if (!manager.isConnected()) {
+            requests.clearPendingQuestion(sourceTag)
+            requests.scope.launch(Dispatchers.Main) {
+                Toast.makeText(requests.context, MoyoungControlTexts.notConnected(), Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+        captureNative(
+            busy, requests, sourceTag, offerSpokenQuestion,
+            family = "MoYoung",
+            foregroundStatus = "Capturing image from MoYoung glasses",
+            filePrefix = "MoYoung_AI",
+            imageSource = ImageQuestionSource.FAST_PREVIEW,
+            failureMessage = { "MoYoung glasses did not send a photo. Please try again." },
             takePhoto = { manager.capturePhotoForAi() },
         )
     }

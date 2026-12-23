@@ -50,8 +50,11 @@ class GlassesManagerGatingMatrixTest {
         ),
         DeviceClass.MOYOUNG_W620 to setOf(
             Action.MEETING_CAPTURE,
+            Action.MOYOUNG_CONTROLS,
             Action.STATUS_BATTERY,
             Action.STATUS_STORAGE,
+            Action.ADVANCED_CONTROLS,
+            Action.ADVANCED_DEVICE_INFO,
         ),
         DeviceClass.META_RAYBAN to setOf(
             Action.MEETING_CAPTURE,

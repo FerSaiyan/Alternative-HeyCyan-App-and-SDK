@@ -13,7 +13,7 @@ import com.fersaiyan.cyanbridge.ai.router.CliRelayClient
 import com.fersaiyan.cyanbridge.ai.router.RelayErrorLocalizer
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionDefaults
 import com.fersaiyan.cyanbridge.localagent.LocalAgentController
-import com.fersaiyan.cyanbridge.localagent.context.LocalAgentContextBuilder
+import com.fersaiyan.cyanbridge.localagent.context.AndroidMemoryContextSource
 import com.fersaiyan.cyanbridge.localagent.context.SpokenMemoryContext
 import com.fersaiyan.cyanbridge.localagent.dailyfacts.DailyFactsStorage
 import com.fersaiyan.cyanbridge.localagent.memory.LocalAgentMemorySearch
@@ -30,9 +30,9 @@ import com.fersaiyan.cyanbridge.localmodels.remote.RemoteOpenAiPrefs
 import com.fersaiyan.cyanbridge.localmodels.session.DecideOnceUnsupportedException
 import com.fersaiyan.cyanbridge.localmodels.storage.LocalModelStorageRepository
 import com.fersaiyan.cyanbridge.memoryvault.MemoryPolicyService
+import com.fersaiyan.cyanbridge.shared.memorycontext.QuestionMemoryPrompt
 import com.fersaiyan.cyanbridge.shared.ai.RelayStreamException
 import com.fersaiyan.cyanbridge.shared.ai.RelayTurn
-import com.fersaiyan.cyanbridge.shared.assistant.AssistantMemorySelection
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantSystemPrompt
 import com.fersaiyan.cyanbridge.shared.settings.AgentProviderType
 import java.text.SimpleDateFormat
@@ -325,79 +325,33 @@ internal class AssistantProviderQueries(
     private fun memoryAwareSystemPrompt(queryText: String, date: String, ragProfile: RagProfile): String {
         if (ragProfile == RagProfile.NONE) return ""
         val light = ragProfile == RagProfile.LIGHT
-        val extraSections = mutableListOf<LocalAgentContextBuilder.Section>()
-
-        val retrieval = LocalAgentMemorySearch.buildRelevantMemoryBlock(
-            context = ctx,
+        fun searchEligible(file: java.io.File) =
+            MemoryPolicyService.isMemoryRefSearchEligible(ctx, LocalAgentMemoryStore.memoryRefForFile(ctx, file))
+        return QuestionMemoryPrompt.build(
+            source = AndroidMemoryContextSource(ctx),
             queryText = queryText,
             date = date,
-            lookbackDaysFacts = if (light) 3 else 5,
-            topFacts = if (light) 2 else 4,
-            topSummaryLines = if (light) 1 else 3,
-            maxChars = if (light) 500 else 900,
-            ragProfile = ragProfile,
+            light = light,
+            retrieval = LocalAgentMemorySearch.buildRelevantMemoryBlock(
+                context = ctx,
+                queryText = queryText,
+                date = date,
+                lookbackDaysFacts = if (light) 3 else 5,
+                topFacts = if (light) 2 else 4,
+                topSummaryLines = if (light) 1 else 3,
+                maxChars = if (light) 500 else 900,
+                ragProfile = ragProfile,
+            ),
+            draftFacts = if (searchEligible(LocalAgentMemoryStore.dailyFactsFileForDate(ctx, date))) {
+                runCatching { DailyFactsStorage.load(ctx, date).draft }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            },
+            candidateFacts = if (searchEligible(LocalAgentMemoryStore.userFactsCandidatesFileForDate(ctx, date))) {
+                runCatching { CandidateUserFactsStorage.load(ctx, date) }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            },
         )
-        if (retrieval.isNotBlank()) {
-            extraSections += LocalAgentContextBuilder.Section(
-                title = "Relevant memory (search hits)",
-                content = retrieval,
-            )
-        }
-
-        val draftFacts = runCatching { DailyFactsStorage.load(ctx, date).draft }.getOrDefault(emptyList())
-        val draftRef = LocalAgentMemoryStore.memoryRefForFile(
-            ctx,
-            LocalAgentMemoryStore.dailyFactsFileForDate(ctx, date),
-        )
-        val relevantDraft = if (MemoryPolicyService.isMemoryRefSearchEligible(ctx, draftRef)) {
-            AssistantMemorySelection.selectRelevant(draftFacts, queryText, maxItems = if (light) 1 else 4)
-        } else {
-            emptyList()
-        }
-        if (relevantDraft.isNotEmpty()) {
-            extraSections += LocalAgentContextBuilder.Section(
-                title = "Today's draft daily facts (unconfirmed)",
-                content = relevantDraft.joinToString("\n") { "- $it" },
-            )
-        }
-
-        val candidateFacts = runCatching { CandidateUserFactsStorage.load(ctx, date) }.getOrDefault(emptyList())
-        val candidateRef = LocalAgentMemoryStore.memoryRefForFile(
-            ctx,
-            LocalAgentMemoryStore.userFactsCandidatesFileForDate(ctx, date),
-        )
-        val relevantCandidates = if (MemoryPolicyService.isMemoryRefSearchEligible(ctx, candidateRef)) {
-            AssistantMemorySelection.selectRelevant(candidateFacts, queryText, maxItems = if (light) 1 else 3)
-        } else {
-            emptyList()
-        }
-        if (relevantCandidates.isNotEmpty()) {
-            extraSections += LocalAgentContextBuilder.Section(
-                title = "Candidate user facts (pending review)",
-                content = relevantCandidates.joinToString("\n") { "- $it" },
-            )
-        }
-
-        val builder = LocalAgentContextBuilder(
-            maxAgentPersonaChars = if (light) 300 else MAX_AGENT_PERSONA_CHARS,
-            maxUserFactsChars = if (light) 400 else MAX_USER_FACTS_CHARS,
-            maxConfirmedDailyFactsChars = if (light) 350 else MAX_CONFIRMED_FACTS_CHARS,
-            maxDailySummaryChars = if (light) 300 else MAX_DAILY_SUMMARY_CHARS,
-            maxTotalChars = if (light) 1_800 else MAX_TOTAL_CONTEXT_CHARS,
-        )
-
-        return builder.buildSystemMessage(
-            context = ctx,
-            date = date,
-            extraSections = extraSections,
-        )
-    }
-
-    private companion object {
-        const val MAX_AGENT_PERSONA_CHARS = 1200
-        const val MAX_USER_FACTS_CHARS = 1400
-        const val MAX_CONFIRMED_FACTS_CHARS = 1800
-        const val MAX_DAILY_SUMMARY_CHARS = 2200
-        const val MAX_TOTAL_CONTEXT_CHARS = 6500
     }
 }

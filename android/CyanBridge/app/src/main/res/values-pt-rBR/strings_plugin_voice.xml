@@ -49,4 +49,5 @@
     <string name="plugin_remind_me_exact_off">O Android pode atrasá-los alguns minutos. Toque para permitir “Alarmes e lembretes”.</string>
     <string name="plugin_remind_me_exact_on">Permitido: os lembretes tocam na hora.</string>
     <string name="plugin_paused_for_question">Pausado durante uma pergunta aos óculos</string>
+    <string name="plugin_permission_declined">%1$s não pode iniciar sem essa permissão.</string>
 </resources>

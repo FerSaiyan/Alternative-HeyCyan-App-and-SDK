@@ -7,7 +7,7 @@ import WidgetKit
 struct CyanStatusLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: CyanStatusAttributes.self) { context in
-            CyanStatusLockScreenView(state: context.state)
+            CyanStatusLockScreenView(state: context.state, isStale: context.isStale)
                 .padding(16)
         } dynamicIsland: { context in
             DynamicIsland {
@@ -23,7 +23,7 @@ struct CyanStatusLiveActivity: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(context.state.glassesTitle)
+                    Text(context.isStale ? context.state.staleTitle ?? context.state.glassesTitle : context.state.glassesTitle)
                         .font(.headline)
                         .lineLimit(1)
                 }
@@ -64,6 +64,7 @@ struct CyanStatusLiveActivity: Widget {
 
 struct CyanStatusLockScreenView: View {
     let state: CyanStatusAttributes.ContentState
+    var isStale = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -71,7 +72,7 @@ struct CyanStatusLockScreenView: View {
                 CyanGlassesIcon(connected: state.glassesConnected)
                     .font(.title2)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(state.glassesTitle)
+                    Text(isStale ? state.staleTitle ?? state.glassesTitle : state.glassesTitle)
                         .font(.headline)
                     if !state.glassesDetail.isEmpty {
                         Text(state.glassesDetail)
@@ -88,6 +89,7 @@ struct CyanStatusLockScreenView: View {
                 CyanDownloadRow(state: state)
             }
         }
+        .opacity(isStale ? 0.6 : 1)
         .accessibilityElement(children: .combine)
     }
 }

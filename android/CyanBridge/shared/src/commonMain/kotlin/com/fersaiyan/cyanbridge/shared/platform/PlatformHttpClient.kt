@@ -65,3 +65,13 @@ data class HttpResponse(
 ) {
     val isSuccessful: Boolean get() = statusCode in 200..299
 }
+
+/**
+ * Fails when a download is shorter (or longer) than the server announced: a glasses hotspot that drops can end a
+ * transfer early. [expected] is the announced length, unknown when null or not positive; a compressed reply ([encoded])
+ * announces another length than the file has.
+ */
+internal fun checkDownloadComplete(received: Long, expected: Long?, encoded: Boolean) {
+    if (encoded || expected == null || expected <= 0L) return
+    check(received == expected) { "Incomplete download: $received of $expected bytes" }
+}

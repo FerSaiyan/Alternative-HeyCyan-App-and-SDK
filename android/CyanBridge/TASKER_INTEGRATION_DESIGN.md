@@ -22,8 +22,11 @@ The Tasker Accessibility check is intentional. HIL validation showed `%WIN`-base
 
 Gemini and ChatGPT expose a real versioned handshake:
 
-- Gemini: `gemini-v3`
-- ChatGPT: `chatgpt-v1`
+- Gemini: `gemini-v4`
+- ChatGPT: `chatgpt-v2` (`chatgpt-v1` is still accepted)
+
+Every version has its own profile name and event action (`AI_EVENT_GEMINI_V4`), so an old profile left in Tasker stays
+silent. The tasks have no name: Tasker fails an import half way when a task's name exists. A unit test checks the files.
 
 CyanBridge stores verified versions **per assistant**, so verifying ChatGPT no longer overwrites the known Gemini profile and vice versa. The UI distinguishes:
 

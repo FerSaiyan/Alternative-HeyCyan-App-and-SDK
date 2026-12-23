@@ -457,6 +457,11 @@ class MetaRaybanManager private constructor(context: Context) {
         // A stalled REGISTERING is not a registration in progress: Meta AI already returned.
         val phase = if (_registrationStalled.value) com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationPhase.NOT_REGISTERED
         else current.toMetaRegistrationPhase()
+        if (!registrationStore.ageConfirmed) {
+            // Terms of Use: 18+. The pairing screen and dashboard ask for it before Register.
+            recordWarning("registration", "Not starting registration: the 18+ confirmation is not ticked")
+            return
+        }
         if (!registrationTracker.beginRegistration(phase)) {
             recordInfo("registration", "Not starting registration while $current")
             return
@@ -825,6 +830,7 @@ class MetaRaybanManager private constructor(context: Context) {
             pendingGlassesUpdate = GlassesUpdate.GLASSES_APP
             "The glasses app needs an update in Meta AI (DAT_APP_ON_THE_GLASSES_UPDATE_REQUIRED)"
         }
+        DeviceSessionError.DEVICE_NOT_WORN -> "Put the glasses on, then try again (DEVICE_NOT_WORN)"
         DeviceSessionError.NOT_REGISTERED -> "Meta AI registration is required (NOT_REGISTERED)"
         DeviceSessionError.INSUFFICIENT_SDK_VERSION ->
             "The installed glasses firmware requires a newer Meta DAT SDK (sdk update, INSUFFICIENT_SDK_VERSION)"

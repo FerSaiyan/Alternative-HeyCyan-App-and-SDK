@@ -35,7 +35,10 @@ import com.fersaiyan.cyanbridge.shared.plugins.settings.ErrandBrainSettingsViewM
 import com.fersaiyan.cyanbridge.shared.plugins.settings.HandsFreeTranslatorSettingsViewModel
 import com.fersaiyan.cyanbridge.shared.plugins.settings.LiveCaptionRelaySettingsViewModel
 import com.fersaiyan.cyanbridge.shared.plugins.settings.MeetingSparkNotesSettingsViewModel
+import com.fersaiyan.cyanbridge.shared.plugins.walkingaid.WalkingAidMode
+import com.fersaiyan.cyanbridge.shared.plugins.walkingaid.WalkingAidModelDownload
 import com.fersaiyan.cyanbridge.shared.plugins.walkingaid.WalkingAidSettingsViewModel
+import com.fersaiyan.cyanbridge.shared.plugins.walkingaid.WalkingAidVideoMode
 import org.jetbrains.compose.resources.stringResource
 
 /*
@@ -430,8 +433,8 @@ private fun RemindMeListCard(list: RemindMeList, formatTime: (Long) -> String, v
 }
 
 /**
- * Walking Aid (Android WalkingAidSettingsScreen) with the options of the periodic-photo walking mode: no live video
- * sources, depth, model downloads, benchmarks, cloud scene descriptions or the ride/goal question.
+ * Walking Aid on iPhone (Android WalkingAidSettingsScreen) with what it has there: no depth, ride help, image history,
+ * benchmarks or choice of models.
  */
 @Composable
 fun WalkingAidSettingsScreen(
@@ -439,6 +442,7 @@ fun WalkingAidSettingsScreen(
     onBack: () -> Unit,
     onKeepRunningChange: (Boolean) -> Unit,
     onShortcutChanged: () -> Unit = {},
+    ride: com.fersaiyan.cyanbridge.shared.platform.RideInput? = null,
 ) {
     LaunchedEffect(vm) { vm.followService() }
     val hasCamera = vm.hasCamera
@@ -459,7 +463,44 @@ fun WalkingAidSettingsScreen(
         // Walking Aid is started from the glasses shortcut or by voice and shows itself on the glasses shortcut while
         // it runs, so this screen has no on/off switch.
         PluginSettingsCard {
+            PluginNote(stringResource(Res.string.walk_iphone_limits))
+            Spacer(modifier = Modifier.height(12.dp))
+            PluginFieldLabel(stringResource(Res.string.walk_model_title))
+            PluginNote(
+                stringResource(
+                    when {
+                        vm.detectorReady -> Res.string.walk_model_ready
+                        vm.installingModel -> Res.string.walk_model_downloading
+                        vm.modelDownload is WalkingAidModelDownload.Failed -> Res.string.walk_download_failed
+                        else -> Res.string.walk_model_missing
+                    },
+                ),
+            )
+            if (!vm.detectorReady && !vm.installingModel) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(onClick = { vm.onDownloadModel(NativePluginIds.WALKING_AID, "") }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(Res.string.walk_model_download))
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
             KeepRunningRow(NativePluginIds.WALKING_AID, onKeepRunningChange)
+            Spacer(modifier = Modifier.height(12.dp))
+            PluginFieldLabel(stringResource(Res.string.walk_mode_title))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PluginFilterChip(vm.aidMode == WalkingAidMode.WALKING, { vm.onAidModeSelected(WalkingAidMode.WALKING) }, stringResource(Res.string.walk_mode_walking))
+                PluginFilterChip(vm.aidMode == WalkingAidMode.EXPLORE, { vm.onAidModeSelected(WalkingAidMode.EXPLORE) }, stringResource(Res.string.walk_mode_explore))
+            }
+            PluginNote(stringResource(if (vm.aidMode == WalkingAidMode.WALKING) Res.string.walk_mode_walking_help else Res.string.walk_mode_explore_help))
+            vm.liveVideoMode?.let { video ->
+                Spacer(modifier = Modifier.height(12.dp))
+                PluginFieldLabel(stringResource(Res.string.walk_camera_title))
+                val photos = vm.videoMode == WalkingAidVideoMode.PERIODIC_PHOTOS
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PluginFilterChip(!photos, { vm.onVideoModeSelected(video) }, stringResource(Res.string.walk_camera_video))
+                    PluginFilterChip(photos, { vm.onVideoModeSelected(WalkingAidVideoMode.PERIODIC_PHOTOS) }, stringResource(Res.string.walk_camera_photos))
+                }
+                PluginNote(stringResource(if (photos) Res.string.walk_camera_photos_help else Res.string.walk_camera_video_help))
+            }
             Spacer(modifier = Modifier.height(12.dp))
             PluginFieldLabel(stringResource(Res.string.walking_aid_capture_interval))
             Spacer(modifier = Modifier.height(8.dp))
@@ -503,18 +544,13 @@ fun WalkingAidSettingsScreen(
             }
             PluginSwitchRow(stringResource(Res.string.walking_aid_phone_vibration), vm.phoneVibration, vm::onPhoneVibrationChange)
             PluginSwitchRow(stringResource(Res.string.walking_aid_safety_disclaimer), vm.safetyDisclaimerEnabled, vm::onSafetyDisclaimerChange)
+            PluginSwitchRow(stringResource(Res.string.walk_sign_reader), vm.signReaderEnabled, vm::onSignReaderChange)
+            PluginSwitchRow(stringResource(Res.string.walk_fast_narration), vm.fastNarration, vm::onFastNarrationChange)
+            PluginNote(stringResource(Res.string.walk_fast_narration_description))
         }
 
-        PluginSettingsSectionTitle(stringResource(Res.string.walking_aid_history))
-        PluginHistoryCard(
-            maxHistoryLabel = stringResource(Res.string.compose_walking_max_descriptions, vm.historyMaxCount),
-            maxHistory = vm.historyMaxCount,
-            valueRange = 10f..100f,
-            steps = 8,
-            onMaxHistoryChange = vm::onHistoryMaxCountChange,
-            onClearHistory = vm::onClearHistory,
-            clearLabel = stringResource(Res.string.walking_aid_clear_history),
-        )
+        ride?.let { RideCarSection(it, readerOn = vm.signReaderEnabled) }
+
         Spacer(modifier = Modifier.height(32.dp))
     }
 }

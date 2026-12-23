@@ -13,19 +13,23 @@ import platform.UIKit.UIAccessibilityPostNotification
 import platform.UIKit.UIAccessibilitySpeechAttributeQueueAnnouncement
 
 /** The first value is read with the screen; only later changes are announced. */
-@OptIn(BetaInteropApi::class)
 @Composable
 actual fun Modifier.announceChanges(text: String): Modifier {
     val first = remember { arrayOf<String?>(null) }
     LaunchedEffect(text) {
         val previous = first[0]
         first[0] = text
-        if (previous == null || previous == text || !UIAccessibilityIsVoiceOverRunning()) return@LaunchedEffect
-        // Queued, so it waits for VoiceOver to finish the current element instead of cutting it off.
-        UIAccessibilityPostNotification(
-            UIAccessibilityAnnouncementNotification,
-            NSAttributedString.create(string = text, attributes = mapOf<Any?, Any?>(UIAccessibilitySpeechAttributeQueueAnnouncement to true)),
-        )
+        if (previous != null && previous != text) announceNow(text)
     }
     return this
+}
+
+/** VoiceOver says [text] once it has finished the current element, instead of cutting it off. */
+@OptIn(BetaInteropApi::class)
+internal fun announceNow(text: String) {
+    if (!UIAccessibilityIsVoiceOverRunning()) return
+    UIAccessibilityPostNotification(
+        UIAccessibilityAnnouncementNotification,
+        NSAttributedString.create(string = text, attributes = mapOf<Any?, Any?>(UIAccessibilitySpeechAttributeQueueAnnouncement to true)),
+    )
 }

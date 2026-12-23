@@ -23,6 +23,8 @@ import com.fersaiyan.cyanbridge.media.AdaptiveP2pSyncSession
 import com.fersaiyan.cyanbridge.media.AdaptiveSyncCheckpoint
 import com.fersaiyan.cyanbridge.media.HeyCyanP2pPolicy
 import com.fersaiyan.cyanbridge.media.OfficialHeyCyanApp
+import com.fersaiyan.cyanbridge.shared.glasses.MediaSyncTally
+import com.fersaiyan.cyanbridge.shared.glasses.MediaSyncTexts
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
 import com.fersaiyan.cyanbridge.shared.media.OggOpusWrapper
@@ -148,7 +150,6 @@ internal class GlassesMediaSyncCoordinator(
     private var officialFlowRetryCount = 0
     private val officialFlowRetryLimit = 1
     private var officialDisconnectRecoveryJob: Job? = null
-    private var officialMediaErrorCount = 0
     private var transferModeCommandAttempt = 0
     @Volatile
     private var transferModeCommandSequence = 0
@@ -325,7 +326,7 @@ internal class GlassesMediaSyncCoordinator(
         if (!afterP2pTeardown) {
         Log.i("DataDownload", "Starting BLE+WiFi P2P data download using ${mode.label}...")
         // Classic discovery slows Wi-Fi Direct: stop a pending audio-bond scan for the sync.
-        com.fersaiyan.cyanbridge.glasses.HeyCyanClassicBond.cancel("media sync started")
+        com.fersaiyan.cyanbridge.glasses.HeyCyanClassicBond.postpone("media sync started")
         Log.i("DataDownload", "Sync session flow=${mode.label}")
         com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.info(com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.SYNC, "sync started", mapOf("flow" to mode.name, "purpose" to purpose.name, "retry" to retryCount.toString()))
         Toast.makeText(activity, "Starting sync using ${mode.label}… Please do not exit the app during transfer.", Toast.LENGTH_LONG).show()
@@ -342,6 +343,21 @@ internal class GlassesMediaSyncCoordinator(
                 "Bluetooth not connected. Please connect to glasses first.",
                 Toast.LENGTH_LONG
             ).show()
+            return
+        }
+
+        // Without HeyCyan's Bluetooth service no command reaches the glasses: neither route could ever start.
+        com.fersaiyan.cyanbridge.glasses.HeyCyanServiceCheck.missing()?.let { missing ->
+            com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.info(
+                com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.SYNC,
+                "sync blocked: no HeyCyan service",
+                mapOf("looks_like" to (missing.family?.name ?: "unknown")),
+            )
+            if (isHighQualityImageTransfer()) {
+                finishHighQualityImageFailure(missing.reason, beforeStart = true)
+                return
+            }
+            com.fersaiyan.cyanbridge.glasses.HeyCyanServiceCheck.explain(activity, missing)
             return
         }
 
@@ -450,7 +466,6 @@ internal class GlassesMediaSyncCoordinator(
         lastDownloadBleIpAtMs = 0L
         officialDisconnectRecoveryJob?.cancel()
         officialDisconnectRecoveryJob = null
-        officialMediaErrorCount = 0
         resetDownloadSupportState()
         resetOfficialFlowState()
         createDownloadSession()
@@ -785,6 +800,35 @@ internal class GlassesMediaSyncCoordinator(
         Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
     }
 
+    /**
+     * Glasses that refuse the transfer (not activated) and stay locked refuse every retry and the hotspot too: stop
+     * with the activation step instead of waiting for the timeouts. [resent]: the unlock worked and sent it again.
+     */
+    private fun stopIfRefused(sessionId: Long, sentAt: Long, resent: () -> Boolean) {
+        val gate = com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateTrigger
+        launchDownloadSession {
+            withTimeoutOrNull(TRANSFER_MODE_COMMAND_TIMEOUT_MS) { while (gate.lastControlRefusalAt < sentAt) delay(200) }
+                ?: return@launchDownloadSession
+            setTransferDetailForSession(sessionId, "Your glasses need to be activated first…")
+            gate.awaitUnlock(resent)
+            if (resent()) return@launchDownloadSession
+            withContext(Dispatchers.Main) {
+                if (!isDownloadControlActive(sessionId)) return@withContext
+                val message = gate.refusalMessage()
+                Log.w("DataDownload", "Sync stopped: the glasses refused the transfer and stayed locked ($message)")
+                recordSyncCensus(success = false, stage = HeyCyanHotspotSync.STAGE_REFUSED)
+                if (isHighQualityImageTransfer()) {
+                    finishHighQualityImageFailure(message, beforeStart = true)
+                    return@withContext
+                }
+                downloadCancelledByUser = true
+                finishDownloadInitialPhase("transfer refused")
+                teardownDownloadP2pSession(sendExitTransfer = false, hideTransferUi = true)
+                Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     private fun sendTransferModeCommandWithRetry(
         sessionId: Long,
         attempt: Int = 1,
@@ -849,9 +893,12 @@ internal class GlassesMediaSyncCoordinator(
         }
         // If the gated transfer command gets the firmware's 0x03 NAK (pre-auth/pre-bind gate),
         // the gate trigger runs the offline unlock and then invokes this one-shot retry of the command.
+        val resent = java.util.concurrent.atomic.AtomicBoolean(false)
         com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateTrigger.registerGatedRetry {
+            resent.set(true)
             LargeDataHandler.getInstance().glassesControl(wifiDirectTransferModeCommand()) { _, _ -> }
         }
+        stopIfRefused(sessionId, android.os.SystemClock.uptimeMillis(), resent::get)
         LargeDataHandler.getInstance().glassesControl(
             wifiDirectTransferModeCommand()
         ) { _, resp ->
@@ -1311,7 +1358,6 @@ internal class GlassesMediaSyncCoordinator(
     private fun resetOfficialFlowState() {
         officialSystemSuccess = false
         officialBleCallbackSuccess = false
-        officialMediaErrorCount = 0
     }
 
     fun isOfficialSyncActive(): Boolean {
@@ -1862,15 +1908,16 @@ internal class GlassesMediaSyncCoordinator(
     ) {
         val downloader = vendorAlbumDownloader ?: return
         Log.i("DataDownload", "Starting HeyCyan vendor media queue: files=${files.size}")
-        officialMediaErrorCount = 0
+        val tally = MediaSyncTally()
 
         for (item in files) {
             coroutineContext.ensureActive()
             if (!isDownloadSessionActive(sessionId)) return
+            if (!PhoneRoomForSync.hasRoom(activity.cacheDir, item.type)) return stopForFullPhone(tally, sessionId)
 
             var imported = false
             for (attempt in 1..2) {
-                if (imported || !isDownloadSessionActive(sessionId) || officialMediaErrorCount > 1) break
+                if (imported || !isDownloadSessionActive(sessionId)) break
                 coroutineContext.ensureActive()
 
                 val url = "http://$deviceIp/files/${item.fileName}"
@@ -1906,21 +1953,16 @@ internal class GlassesMediaSyncCoordinator(
                     if (imported) {
                         Log.i("DataDownload", "HeyCyan queue imported: ${item.fileName}")
                     } else {
-                        officialMediaErrorCount++
-                        Log.e(
-                            "DataDownload",
-                            "HeyCyan queue could not import ${item.fileName}; errors=$officialMediaErrorCount"
-                        )
+                        Log.e("DataDownload", "HeyCyan queue could not import ${item.fileName} (attempt $attempt/2)")
                     }
                 } else {
-                    officialMediaErrorCount++
                     Log.w(
                         "DataDownload",
-                        "HeyCyan queue download failed for ${item.fileName} (attempt $attempt/2, errors=$officialMediaErrorCount): code=${result.errorCode}, detail=${result.errorDetail}"
+                        "HeyCyan queue download failed for ${item.fileName} (attempt $attempt/2): code=${result.errorCode}, detail=${result.errorDetail}"
                     )
                 }
 
-                if (!imported && officialMediaErrorCount <= 1) {
+                if (!imported && attempt == 1) {
                     withContext(Dispatchers.Main) {
                         if (isDownloadSessionActive(sessionId)) {
                             transferUi.setTransferDetail("Download failed; retrying ${item.fileName}...")
@@ -1930,16 +1972,11 @@ internal class GlassesMediaSyncCoordinator(
             }
 
             if (!imported) {
-                withContext(Dispatchers.Main) {
-                    if (isDownloadSessionActive(sessionId)) {
-                        showDownloadError(
-                            "HeyCyan flow stopped after repeated media download failures. Please retry sync.",
-                            stage = "download",
-                        )
-                    }
-                }
+                if (tally.skip(item.fileName)) continue
+                stopAfterRepeatedFailures(sessionId)
                 return
             }
+            tally.imported()
 
             withContext(Dispatchers.Main) {
                 if (!isDownloadSessionActive(sessionId)) return@withContext
@@ -1955,8 +1992,52 @@ internal class GlassesMediaSyncCoordinator(
         }
 
         withContext(Dispatchers.Main) {
-            if (isDownloadSessionActive(sessionId)) {
-                showDownloadSuccess("All ${files.size} files downloaded successfully!")
+            if (isDownloadSessionActive(sessionId)) finishMediaDownload(tally)
+        }
+    }
+
+    private suspend fun stopAfterRepeatedFailures(sessionId: Long) = withContext(Dispatchers.Main) {
+        if (isDownloadSessionActive(sessionId)) {
+            showDownloadError(
+                "The sync stopped after ${MediaSyncTally.MAX_IN_A_ROW} files in a row could not be downloaded. Please sync again.",
+                stage = "download",
+            )
+        }
+    }
+
+    /** Wi-Fi Direct works, so this is no failure and no reason to try the hotspot: the other files wait on the glasses. */
+    private suspend fun stopForFullPhone(tally: MediaSyncTally, sessionId: Long) {
+        val message = MediaSyncTexts.phoneFull()
+        withContext(Dispatchers.Main) {
+            if (!isDownloadSessionActive(sessionId)) return@withContext
+            showDownloadSuccess("${tally.imported} files downloaded")
+            showPhoneFull(tally.imported, message)
+        }
+    }
+
+    private fun showPhoneFull(imported: Int, message: String) {
+        com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.info(
+            com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.SYNC,
+            "sync stopped: phone almost full",
+            mapOf("flow" to downloadFlowMode.name, "imported" to imported.toString()),
+        )
+        if (activity.isFinishing || activity.isDestroyed) return
+        ExpressiveDialogs.alert(
+            activity,
+            title = MediaSyncTally.SKIPPED_TITLE,
+            message = message,
+            confirm = ExpressiveDialogs.Action("OK") {},
+        )
+    }
+
+    /** All files were tried: a success that names the files left out, or a failure when none came over. */
+    private fun finishMediaDownload(tally: MediaSyncTally) {
+        when {
+            tally.skipped.isEmpty() -> showDownloadSuccess("All ${tally.imported} files downloaded successfully!")
+            tally.imported == 0 -> showDownloadError("Could not download ${tally.skipped.joinToString()}.", stage = "download")
+            else -> {
+                showDownloadSuccess("${tally.imported} files downloaded")
+                showSkippedFiles(tally.imported, tally.skipped)
             }
         }
     }
@@ -1990,6 +2071,7 @@ internal class GlassesMediaSyncCoordinator(
                 transferUi.setTransferDetail("Downloading 0/$totalAll...")
             }
             
+            val tally = MediaSyncTally()
             var jpgSuccess = 0
             var jpgFail = 0
             var mp4Success = 0
@@ -2001,6 +2083,7 @@ internal class GlassesMediaSyncCoordinator(
                 try {
                     coroutineContext.ensureActive()
                     if (!isDownloadSessionActive(sessionId)) return
+                    if (!PhoneRoomForSync.hasRoom(activity.cacheDir, VendorMediaType.PHOTO)) return stopForFullPhone(tally, sessionId)
                     withContext(Dispatchers.Main) {
                         if (!isDownloadSessionActive(sessionId)) return@withContext
                         transferUi.setTransferDetail("Downloading photo ${index + 1}/${jpgFiles.size}...")
@@ -2010,10 +2093,12 @@ internal class GlassesMediaSyncCoordinator(
                     val success = downloadSingleJpgFile(fileName, deviceIp)
                     if (success) {
                         jpgSuccess++
+                        tally.imported()
                         Log.i("DataDownload", "✓ Successfully downloaded: $fileName")
                     } else {
                         jpgFail++
                         Log.e("DataDownload", "✗ Failed to download: $fileName")
+                        if (!tally.skip(fileName)) return stopAfterRepeatedFailures(sessionId)
                     }
 
                     withContext(Dispatchers.Main) {
@@ -2031,6 +2116,7 @@ internal class GlassesMediaSyncCoordinator(
                     if (!isDownloadSessionActive(sessionId)) return
                     jpgFail++
                     Log.e("DataDownload", "Error downloading $fileName: ${e.message}", e)
+                    if (!tally.skip(fileName)) return stopAfterRepeatedFailures(sessionId)
 
                     withContext(Dispatchers.Main) {
                         if (!isDownloadSessionActive(sessionId)) return@withContext
@@ -2044,6 +2130,7 @@ internal class GlassesMediaSyncCoordinator(
                 try {
                     coroutineContext.ensureActive()
                     if (!isDownloadSessionActive(sessionId)) return
+                    if (!PhoneRoomForSync.hasRoom(activity.cacheDir, VendorMediaType.VIDEO)) return stopForFullPhone(tally, sessionId)
                     withContext(Dispatchers.Main) {
                         if (!isDownloadSessionActive(sessionId)) return@withContext
                         transferUi.setTransferDetail("Downloading video ${index + 1}/${mp4Files.size}...")
@@ -2053,18 +2140,12 @@ internal class GlassesMediaSyncCoordinator(
                     val success = downloadSingleMp4File(fileName, deviceIp, sessionId)
                     if (success) {
                         mp4Success++
+                        tally.imported()
                         Log.i("DataDownload", "✓ Successfully downloaded: $fileName")
                     } else {
                         mp4Fail++
                         Log.e("DataDownload", "✗ Failed to download: $fileName")
-                        if (shouldAbortOfficialMediaTransfer(fileName)) {
-                            withContext(Dispatchers.Main) {
-                                if (isDownloadSessionActive(sessionId)) {
-                                    showDownloadError("Official flow stopped after repeated media download failures. Please retry sync.", stage = "download")
-                                }
-                            }
-                            return
-                        }
+                        if (!tally.skip(fileName)) return stopAfterRepeatedFailures(sessionId)
                     }
 
                     withContext(Dispatchers.Main) {
@@ -2081,14 +2162,7 @@ internal class GlassesMediaSyncCoordinator(
                     if (!isDownloadSessionActive(sessionId)) return
                     mp4Fail++
                     Log.e("DataDownload", "Error downloading $fileName: ${e.message}", e)
-                    if (shouldAbortOfficialMediaTransfer(fileName)) {
-                        withContext(Dispatchers.Main) {
-                            if (isDownloadSessionActive(sessionId)) {
-                                showDownloadError("Official flow stopped after repeated media download failures. Please retry sync.", stage = "download")
-                            }
-                        }
-                        return
-                    }
+                    if (!tally.skip(fileName)) return stopAfterRepeatedFailures(sessionId)
 
                     withContext(Dispatchers.Main) {
                         if (!isDownloadSessionActive(sessionId)) return@withContext
@@ -2102,6 +2176,7 @@ internal class GlassesMediaSyncCoordinator(
                 try {
                     coroutineContext.ensureActive()
                     if (!isDownloadSessionActive(sessionId)) return
+                    if (!PhoneRoomForSync.hasRoom(activity.cacheDir, VendorMediaType.AUDIO)) return stopForFullPhone(tally, sessionId)
                     withContext(Dispatchers.Main) {
                         if (!isDownloadSessionActive(sessionId)) return@withContext
                         transferUi.setTransferDetail("Downloading audio ${index + 1}/${opusFiles.size}...")
@@ -2111,10 +2186,12 @@ internal class GlassesMediaSyncCoordinator(
                     val success = downloadSingleOpusFile(fileName, deviceIp)
                     if (success) {
                         opusSuccess++
+                        tally.imported()
                         Log.i("DataDownload", "✓ Successfully downloaded: $fileName")
                     } else {
                         opusFail++
                         Log.e("DataDownload", "✗ Failed to download: $fileName")
+                        if (!tally.skip(fileName)) return stopAfterRepeatedFailures(sessionId)
                     }
 
                     withContext(Dispatchers.Main) {
@@ -2130,6 +2207,7 @@ internal class GlassesMediaSyncCoordinator(
                     if (!isDownloadSessionActive(sessionId)) return
                     opusFail++
                     Log.e("DataDownload", "Error downloading $fileName: ${e.message}", e)
+                    if (!tally.skip(fileName)) return stopAfterRepeatedFailures(sessionId)
 
                     withContext(Dispatchers.Main) {
                         if (!isDownloadSessionActive(sessionId)) return@withContext
@@ -2140,7 +2218,6 @@ internal class GlassesMediaSyncCoordinator(
             }
             
             // Show final result
-            val totalSuccess = jpgSuccess + mp4Success + opusSuccess
             val totalFail = jpgFail + mp4Fail + opusFail
             Log.i(
                 "DataDownload",
@@ -2156,24 +2233,10 @@ internal class GlassesMediaSyncCoordinator(
             
             withContext(Dispatchers.Main) {
                 if (!isDownloadSessionActive(sessionId)) return@withContext
-                if (totalFail == 0) {
-                    showDownloadSuccess("All $totalSuccess files downloaded successfully!")
-                } else {
-                    showDownloadError("Download completed with errors: $totalSuccess successful, $totalFail failed", stage = "download")
-                }
+                finishMediaDownload(tally)
             }
     }
 
-    private fun shouldAbortOfficialMediaTransfer(fileName: String): Boolean {
-        if (downloadFlowMode != GlassesSyncFlow.OFFICIAL_HEYCYAN) return false
-        officialMediaErrorCount++
-        Log.w(
-            "DataDownload",
-            "Official flow media error $officialMediaErrorCount/2 for $fileName; aborting=${officialMediaErrorCount > 1}"
-        )
-        return officialMediaErrorCount > 1
-    }
-    
     private suspend fun downloadSingleJpgFile(fileName: String, deviceIp: String): Boolean {
         return retryAdaptiveMediaFile(fileName) {
             downloadSingleJpgFileOnce(fileName, deviceIp)
@@ -3473,10 +3536,11 @@ internal class GlassesMediaSyncCoordinator(
         var lastBytesUiAtMs = 0L
         hotspotJob = activity.lifecycleScope.launch(Dispatchers.IO) {
             var imported = 0
+            var skipped = emptyList<String>()
             var failure: Throwable? = null
             var questionPhoto: java.io.File? = null
             try {
-                imported = hotspotSync.run(
+                skipped = hotspotSync.run(
                     temporaryDirectory = temporaryDirectory,
                     latestPhotoOnly = imageQuestion,
                     firstJoin = firstJoin,
@@ -3516,10 +3580,11 @@ internal class GlassesMediaSyncCoordinator(
                                 }
                                 transferUi.setTransferDetail("Downloaded ${transferUi.transferItemSummary()}")
                             }
+                            if (ok) imported++
                             ok
                         }
                     },
-                )
+                ).skipped
             } catch (error: Throwable) {
                 failure = error
                 if (error is kotlinx.coroutines.CancellationException) throw error
@@ -3530,7 +3595,7 @@ internal class GlassesMediaSyncCoordinator(
                     transferUi.setTransferUiVisible(false)
                     host.releaseExclusiveGlassesSession(lease)
                     host.mediaSessionLease = null
-                    finishHotspotDownload(imageQuestion, imported, failure, questionPhoto, startedAtMs)
+                    finishHotspotDownload(imageQuestion, imported, skipped, failure, questionPhoto, startedAtMs)
                 }
             }
         }
@@ -3539,6 +3604,7 @@ internal class GlassesMediaSyncCoordinator(
     private fun finishHotspotDownload(
         imageQuestion: Boolean,
         imported: Int,
+        skipped: List<String>,
         failure: Throwable?,
         questionPhoto: java.io.File?,
         startedAtMs: Long,
@@ -3573,6 +3639,13 @@ internal class GlassesMediaSyncCoordinator(
                 mediaDownloadPurpose = MediaDownloadPurpose.FULL_SYNC
                 Log.i(HeyCyanHotspotSync.TAG, "Hotspot sync cancelled after $imported files")
             }
+            hotspotStage(failure) == HotspotFileQueue.STAGE_PHONE_FULL -> {
+                // The hotspot worked; the files not asked for are still on the glasses.
+                mediaDownloadPurpose = MediaDownloadPurpose.FULL_SYNC
+                DeviceProfileStore.setHotspotPreferredSelected(activity, true)
+                recordSyncCensus(success = true, flow = GlassesSyncFlow.HOTSPOT, purpose = MediaDownloadPurpose.FULL_SYNC)
+                activity.lifecycleScope.launch { showPhoneFull(imported, MediaSyncTexts.phoneFull()) }
+            }
             hotspotStage(failure) == "glasses_busy" -> {
                 // Refused because the glasses are busy: not a failed sync (no census, no support prompt).
                 mediaDownloadPurpose = MediaDownloadPurpose.FULL_SYNC
@@ -3600,13 +3673,23 @@ internal class GlassesMediaSyncCoordinator(
                     purpose = MediaDownloadPurpose.FULL_SYNC,
                 )
                 if (hotspotStage(failure) == "media_index") downloadMediaIndexFailure = true
-                Toast.makeText(
-                    activity,
-                    if (hotspotStage(failure) == "media_index") com.fersaiyan.cyanbridge.shared.glasses.HeyCyanSyncChecks.MEDIA_INDEX_HINT
-                    else "Hotspot sync failed: $message",
-                    Toast.LENGTH_LONG,
-                ).show()
-                maybeShowP2pSyncLogHelp(reason = "Hotspot sync failed after $imported files. Error: $message", title = "Hotspot sync failed")
+                when (hotspotStage(failure)) {
+                    // The unlock's own popup (front button, other account…) is or was on screen: only repeat its step.
+                    HeyCyanHotspotSync.STAGE_REFUSED -> Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
+                    HeyCyanHotspotSync.STAGE_NOT_RESPONDING -> {
+                        Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
+                        maybeShowP2pSyncLogHelp(reason = message, title = "Your glasses aren't responding")
+                    }
+                    else -> {
+                        Toast.makeText(
+                            activity,
+                            if (hotspotStage(failure) == "media_index") com.fersaiyan.cyanbridge.shared.glasses.HeyCyanSyncChecks.MEDIA_INDEX_HINT
+                            else "Hotspot sync failed: $message",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                        maybeShowP2pSyncLogHelp(reason = "Hotspot sync failed after $imported files. Error: $message", title = "Hotspot sync failed")
+                    }
+                }
             }
             else -> {
                 mediaDownloadPurpose = MediaDownloadPurpose.FULL_SYNC
@@ -3617,9 +3700,29 @@ internal class GlassesMediaSyncCoordinator(
                     mapOf("flow" to GlassesSyncFlow.HOTSPOT.name, "imported" to imported.toString()),
                 )
                 recordSyncCensus(success = true, flow = GlassesSyncFlow.HOTSPOT, purpose = MediaDownloadPurpose.FULL_SYNC)
-                Toast.makeText(activity, "Hotspot sync complete: $imported files", Toast.LENGTH_LONG).show()
+                if (skipped.isEmpty()) {
+                    Toast.makeText(activity, "Hotspot sync complete: $imported files", Toast.LENGTH_LONG).show()
+                } else {
+                    showSkippedFiles(imported, skipped)
+                }
             }
         }
+    }
+
+    /** The sync finished, but some files could not be downloaded: name them. */
+    private fun showSkippedFiles(imported: Int, skipped: List<String>) {
+        com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.info(
+            com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.SYNC,
+            "files left out",
+            mapOf("flow" to downloadFlowMode.name, "imported" to imported.toString(), "skipped" to skipped.joinToString(",").take(300)),
+        )
+        if (activity.isFinishing || activity.isDestroyed) return
+        ExpressiveDialogs.alert(
+            activity,
+            title = MediaSyncTally.SKIPPED_TITLE,
+            message = MediaSyncTally.skippedMessage(imported, skipped),
+            confirm = ExpressiveDialogs.Action("OK") {},
+        )
     }
 
     /** Census stage of a failed hotspot run ([HotspotSyncException.stage], else `other`). */

@@ -118,13 +118,14 @@ Does not work:
   - Rejected workarounds: an always-on PlayAndRecord session (keeps the mic indicator on and HFP open, which broke the wake word and camera button); a silent loop (2.5.4); becoming the Now Playing app through `MPRemoteCommandCenter` (it would take over the glasses' media buttons). `AudioRecordingIntent` is the sanctioned background start, but only from Shortcuts/Action button/Controls, not from BLE.
 - **Joining the glasses Wi-Fi.** `NEHotspotConfiguration` only joins for a foreground app. The camera-button photo uses the BLE AI photo instead, and media sync needs the app open.
 - **GPU inference.** See above.
-- **Relaunch after termination.** Without CoreBluetooth state restoration, a CyanBridge that iOS terminated (memory pressure) gets no glasses events until it is opened. A user swipe-kill blocks relaunch even with restoration.
+- **Relaunch after termination.** iOS keeps the glasses link (or the wait for the glasses) when it ends the app to free memory, and starts the app in the background for the next glasses event (CoreBluetooth state restoration, below). Closing the app by hand (swipe) stops that until it is opened again: an iOS rule.
 
-CoreBluetooth state restoration is planned but not shipped (too risky for the 2.5.x submission):
+CoreBluetooth reconnect and state restoration:
 
-1. Create the central with `CBCentralManagerOptionRestoreIdentifierKey` and implement `centralManager(_:willRestoreState:)` in `IosBleManager.CentralDelegate`. The key and the delegate method go together.
-2. Create `IosBleManager` at launch from an app-level owner (`CyanBridgeKMPHostApp.init` or a `UIApplicationDelegateAdaptor`), not from the Compose view. A background relaunch connects no UI scene, so today's `IosAppController` (built by `MainViewController`) would never run. The assistant and its hosts must move with it.
-3. In `willRestoreState`, adopt `CBCentralManagerRestoredStatePeripheralsKey`, set `connectedPeripheral` and re-run `vendorBridge.attach`, because `didConnect` is not called again. QCSDK is a static archive with no central of its own, so ours is the only one to restore. The notification that caused the relaunch can arrive before QCSDK is attached; test whether the glasses resend it.
+1. `IosBleManager` keeps the chosen glasses connected. The decisions are in `GlassesReconnectPolicy` (commonMain, tested on Linux): a drop leaves a CoreBluetooth connect request without a time limit; it ends with the user's Disconnect, other glasses, or while a `GlassesSession.OTA` lease is held.
+2. The central has a restore identifier; `willRestoreState` keeps the peripherals, and the normal launch connect adopts a link that is still up. There is no `didConnect` for it. QCSDK has no central of its own and gets the peripheral once per link.
+3. `IosAppHost` owns the app's one `IosAppController`. `CyanBridgeAppDelegate` creates it at launch when iOS starts the app without a window; the Compose view attaches to it later.
+4. Events that arrive before the glasses are set up again are kept for 15 s and handed on, so the "Hey Cyan" that started the app is still answered.
 
 ## Mac Setup
 

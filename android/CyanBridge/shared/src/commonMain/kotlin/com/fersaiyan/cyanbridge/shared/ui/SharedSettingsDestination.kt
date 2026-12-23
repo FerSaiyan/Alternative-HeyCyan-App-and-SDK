@@ -342,6 +342,7 @@ internal class SharedSettingsScreenActions(
         update { it.copy(keepAiReady = enabled) }
     }
     override fun openGlassesControls() { platform?.openGlassesControls() }
+    override fun openDailySummary() { platform?.openDailySummary() }
     override fun setVisionAssistanceEnabled(enabled: Boolean) {
         // Stored apart from the other shared settings so an unrelated save never turns UNSET into DISABLED.
         AccessibleMode.setEnabled(enabled)
@@ -477,6 +478,10 @@ internal fun loadSharedSettings(): SettingsUiState {
         questionRoutingMode = QuestionRoutingSetting.mode(),
         // Settings ▸ Glasses controls (the controls guide).
         glassesControlsAvailable = SharedSettingsHooks.platform?.glassesControlsAvailable ?: false,
+        dailySummaryAvailable = SharedSettingsHooks.platform?.dailySummaryAvailable ?: false,
+        // Screen capture and the memory exports that read these switches are Android's.
+        passiveCaptureAvailable = false,
+        transcriptExportOptionsAvailable = false,
     )
 }
 

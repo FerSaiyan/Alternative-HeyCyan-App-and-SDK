@@ -1,0 +1,7 @@
+<resources>
+    <!-- iOS: one-time choice for the daily anonymous analytics ping (Android asks in the install-reason question) -->
+    <string name="analytics_share_title">Share anonymous app analytics?</string>
+    <string name="analytics_share_body">Shares a random install ID, app version, channel, and one daily activity signal. Never photos, audio, prompts, transcripts, contacts, or files.</string>
+    <string name="analytics_share_yes">Share</string>
+    <string name="analytics_share_no">Don't share</string>
+</resources>

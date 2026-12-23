@@ -49,4 +49,5 @@
     <string name="plugin_remind_me_exact_off">Android kann sie um einige Minuten verzögern. Tippe, um „Wecker und Erinnerungen“ zu erlauben.</string>
     <string name="plugin_remind_me_exact_on">Erlaubt: Erinnerungen kommen pünktlich.</string>
     <string name="plugin_paused_for_question">Pausiert während einer Frage an die Brille</string>
+    <string name="plugin_permission_declined">%1$s kann ohne diese Berechtigung nicht starten.</string>
 </resources>

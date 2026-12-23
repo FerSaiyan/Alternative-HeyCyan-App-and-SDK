@@ -81,7 +81,9 @@ final class QCSDKGlassesBridge: NSObject, VendorGlassesBridge, QCSDKManagerDeleg
     }
 
     func requestVersion(completion: VendorVersionCallback) {
-        QCSDKCmdCreator.getDeviceVersionInfoSuccess({ hardware, firmware, wifiHardware, wifiFirmware in
+        // QCSDK's header names the hardware version first, but it passes the strings in the order the glasses send them:
+        // firmware, hardware, Wi-Fi firmware, Wi-Fi hardware (Android SDK DeviceInfoResponse).
+        QCSDKCmdCreator.getDeviceVersionInfoSuccess({ firmware, hardware, wifiFirmware, wifiHardware in
             completion.onResult(
                 success: true,
                 hardware: hardware,
@@ -104,6 +106,12 @@ final class QCSDKGlassesBridge: NSObject, VendorGlassesBridge, QCSDKManagerDeleg
 
     func syncTime(completion: VendorResultCallback) {
         QCSDKCmdCreator.setupDeviceDateTime { success, _ in
+            completion.onResult(success: success)
+        }
+    }
+
+    func openClassicBluetooth(completion: VendorResultCallback) {
+        QCSDKCmdCreator.setBTStatus(true) { success, _ in
             completion.onResult(success: success)
         }
     }
@@ -204,13 +212,7 @@ final class QCSDKGlassesBridge: NSObject, VendorGlassesBridge, QCSDKManagerDeleg
         })
     }
 
-    func deleteMedia(filename: String, completion: VendorResultCallback) {
-        QCSDKCmdCreator.deleleteMedia(filename, success: {
-            completion.onResult(success: true)
-        }, fail: {
-            completion.onResult(success: false)
-        })
-    }
+    // No media delete here on purpose: QCSDK's per-file delete drops the file name, and the glasses then erase everything.
 
     func setVoiceWakeup(enabled: Bool, completion: VendorResultCallback) {
         QCSDKCmdCreator.setVoiceWakeup(enabled) { success, _, _ in
@@ -222,13 +224,18 @@ final class QCSDKGlassesBridge: NSObject, VendorGlassesBridge, QCSDKManagerDeleg
     /// payload as [0xBC, 0x41, length LE16, CRC16-Modbus LE16, payload] and write it to the
     /// glasses' serial-port characteristic (the AI-photo quality command needs it).
     func sendGlassesControl(payload: Data, completion: VendorResultCallback) {
-        completion.onResult(success: writeSerialFrame(command: 0x41, payload: payload))
+        writeSerialFrame(command: 0x41, payload: payload) { completion.onResult(success: $0) }
+    }
+
+    /// A complete serial frame built by the app (activation, live-video heartbeat).
+    func sendSerialFrame(frame: Data, completion: VendorResultCallback) {
+        enqueueSerialFrame(Data(frame)) { completion.onResult(success: $0) }
     }
 
     /// Android's LargeDataHandler.syncPictureThumbnails(index): big-data 0xFD with [01, index LE16].
     func requestThumbnailPacket(index: Int32, completion: VendorResultCallback) {
         let payload = Data([0x01, UInt8(index & 0xFF), UInt8((index >> 8) & 0xFF)])
-        completion.onResult(success: writeSerialFrame(command: 0xFD, payload: payload))
+        writeSerialFrame(command: 0xFD, payload: payload) { completion.onResult(success: $0) }
     }
 
     /// While active, whole 0xFD frames go to the app (its own thumbnail download) instead of QCSDK.
@@ -239,21 +246,69 @@ final class QCSDKGlassesBridge: NSObject, VendorGlassesBridge, QCSDKManagerDeleg
     }
 
     /// [0xBC, command, length LE16, CRC16-Modbus LE16, payload] written to the serial-port characteristic.
-    private func writeSerialFrame(command: UInt8, payload: Data) -> Bool {
+    private func writeSerialFrame(command: UInt8, payload: Data, done: @escaping (Bool) -> Void) {
+        var packet = Data([0xBC, command])
+        packet.append(Self.littleEndian(UInt16(payload.count)))
+        packet.append(Self.littleEndian(Self.crc16Modbus(payload)))
+        packet.append(payload)
+        enqueueSerialFrame(packet, done: done)
+    }
+
+    /// Frames waiting to be written; the first one is on its way. Main thread only.
+    private var outgoing: [(frame: Data, done: (Bool) -> Void)] = []
+    private var outgoingOffset = 0
+    private var outgoingDeadline = Date.distantPast
+
+    private func enqueueSerialFrame(_ frame: Data, done: @escaping (Bool) -> Void) {
+        outgoing.append((frame, done))
+        guard outgoing.count == 1 else { return }
+        startNextFrame()
+        drainOutgoing()
+    }
+
+    private func startNextFrame() {
+        outgoingOffset = 0
+        outgoingDeadline = Date().addingTimeInterval(3)
+    }
+
+    /// Cuts each frame to the link's write size (the activation ticket is 274 bytes). The glasses join the pieces by the
+    /// length in the header, so one frame is finished before the next starts.
+    private func drainOutgoing() {
+        while let next = outgoing.first {
+            guard let target = serialWriteTarget(), Date() < outgoingDeadline else {
+                finishFrame(false)
+                continue
+            }
+            let (peripheral, characteristic) = target
+            let type: CBCharacteristicWriteType =
+                characteristic.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
+            // iOS drops writes without response while its queue is full. Not asked for the first piece: the flag can be
+            // false on a new link until something was written.
+            if outgoingOffset > 0, type == .withoutResponse, !peripheral.canSendWriteWithoutResponse {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { [weak self] in self?.drainOutgoing() }
+                return
+            }
+            let end = min(next.frame.count, outgoingOffset + max(20, peripheral.maximumWriteValueLength(for: type)))
+            peripheral.writeValue(next.frame.subdata(in: outgoingOffset..<end), for: characteristic, type: type)
+            outgoingOffset = end
+            if end == next.frame.count { finishFrame(true) }
+        }
+    }
+
+    private func finishFrame(_ written: Bool) {
+        let finished = outgoing.removeFirst()
+        startNextFrame()
+        finished.done(written)
+    }
+
+    private func serialWriteTarget() -> (CBPeripheral, CBCharacteristic)? {
         let service = CBUUID(string: "DE5BF728-D711-4E47-AF26-65E3012A5DC7")
         let write = CBUUID(string: "DE5BF72A-D711-4E47-AF26-65E3012A5DC7")
         guard let peripheral = attachedPeripheral,
               let characteristic = peripheral.services?.first(where: { $0.uuid == service })?
                   .characteristics?.first(where: { $0.uuid == write })
-        else { return false }
-        var packet = Data([0xBC, command])
-        packet.append(Self.littleEndian(UInt16(payload.count)))
-        packet.append(Self.littleEndian(Self.crc16Modbus(payload)))
-        packet.append(payload)
-        let type: CBCharacteristicWriteType =
-            characteristic.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
-        peripheral.writeValue(packet, for: characteristic, type: type)
-        return true
+        else { return nil }
+        return (peripheral, characteristic)
     }
 
     private static let serialNotify = CBUUID(string: "DE5BF729-D711-4E47-AF26-65E3012A5DC7")
@@ -324,6 +379,71 @@ final class QCSDKGlassesBridge: NSObject, VendorGlassesBridge, QCSDKManagerDeleg
             return
         }
         QCSDKCmdCreator.setAISpeekModel(speakMode) { success, _ in
+            completion.onResult(success: success)
+        }
+    }
+
+    // MARK: Bluetooth firmware update (HeyCyanBluetoothUpdate decides the order)
+
+    // QCSDK's documented update calls, by their Objective-C selectors: Swift shortens these names on import
+    // (switchToDFU:, sendFilePacketData:…), and a wrong guess must not become another call.
+    private typealias DfuDone = @convention(block) (NSError?) -> Void
+    private typealias DfuBlockDone = @convention(block) (UInt, NSError?) -> Void
+    private typealias DfuSimpleCall = @convention(c) (AnyClass, Selector, @escaping DfuDone) -> Void
+    private typealias DfuDataCall = @convention(c) (AnyClass, Selector, NSData?, @escaping DfuDone) -> Void
+    private typealias DfuInitCall = @convention(c) (AnyClass, Selector, UInt32, UInt32, UInt16, UInt16, @escaping DfuDone) -> Void
+    private typealias DfuBlockCall = @convention(c) (AnyClass, Selector, NSData, UInt, @escaping DfuBlockDone) -> Void
+
+    private static func dfuCall(_ name: String, _ completion: VendorDfuCallback) -> (Selector, IMP)? {
+        let selector = NSSelectorFromString(name)
+        guard let method = class_getClassMethod(QCSDKCmdCreator.self, selector) else {
+            completion.onResult(problem: "the vendor SDK has no \(name)")
+            return nil
+        }
+        return (selector, method_getImplementation(method))
+    }
+
+    private static func dfuDone(_ completion: VendorDfuCallback) -> DfuDone {
+        return { error in
+            let problem = error.map { "\($0.domain) \($0.code): \($0.userInfo)" }
+            DispatchQueue.main.async { completion.onResult(problem: problem) }
+        }
+    }
+
+    func dfuStart(completion: VendorDfuCallback) {
+        guard let (selector, imp) = Self.dfuCall("switchToDFU:", completion) else { return }
+        unsafeBitCast(imp, to: DfuSimpleCall.self)(QCSDKCmdCreator.self, selector, Self.dfuDone(completion))
+    }
+
+    func dfuDescribeImage(size: Int32, checksum: Int32, crc16: Int32, completion: VendorDfuCallback) {
+        let name = "initDFUFirmwareType:binFileSize:checkSum:crc16:finished:"
+        guard let (selector, imp) = Self.dfuCall(name, completion) else { return }
+        // Firmware type 1 = application, as Android's DfuHandle sends.
+        unsafeBitCast(imp, to: DfuInitCall.self)(
+            QCSDKCmdCreator.self, selector, 1, UInt32(size), UInt16(checksum), UInt16(crc16), Self.dfuDone(completion)
+        )
+    }
+
+    func dfuSendBlock(number: Int32, block: Data, completion: VendorDfuCallback) {
+        guard let (selector, imp) = Self.dfuCall("sendFilePacketData:serialNumber:finished:", completion) else { return }
+        let done = Self.dfuDone(completion)
+        let blockDone: DfuBlockDone = { _, error in done(error) }
+        unsafeBitCast(imp, to: DfuBlockCall.self)(QCSDKCmdCreator.self, selector, block as NSData, UInt(number), blockDone)
+    }
+
+    func dfuVerify(completion: VendorDfuCallback) {
+        guard let (selector, imp) = Self.dfuCall("checkMyFirmwareWithData:finished:", completion) else { return }
+        unsafeBitCast(imp, to: DfuDataCall.self)(QCSDKCmdCreator.self, selector, nil, Self.dfuDone(completion))
+    }
+
+    func dfuActivate(completion: VendorDfuCallback) {
+        guard let (selector, imp) = Self.dfuCall("finishDFU:", completion) else { return }
+        unsafeBitCast(imp, to: DfuSimpleCall.self)(QCSDKCmdCreator.self, selector, Self.dfuDone(completion))
+    }
+
+    /// The Wi-Fi chip's image: the glasses fetch it from the iPhone (HeyCyanWifiUpdate).
+    func sendFirmwareLink(url: String, completion: VendorResultCallback) {
+        QCSDKCmdCreator.sendOTAFileLink(url) { success, _ in
             completion.onResult(success: success)
         }
     }
@@ -407,6 +527,9 @@ enum PeripheralNotifyTap {
                     DispatchQueue.main.async { sink(copy) }
                     continue
                 }
+                // Activation replies (bind 0x71, ticket 0x72) are the app's own exchange; QCSDK has no glasses command for them.
+                if frame.count > 1, frame[frame.startIndex] == 0xBC,
+                   frame[frame.startIndex + 1] == 0x71 || frame[frame.startIndex + 1] == 0x72 { continue }
                 #if canImport(QCSDK)
                 if frame.count > 1, frame[frame.startIndex] == 0xBC, frame[frame.startIndex + 1] == 0x59 {
                     GlassesVoiceStream.shared.handle(frame: frame, characteristic: key)

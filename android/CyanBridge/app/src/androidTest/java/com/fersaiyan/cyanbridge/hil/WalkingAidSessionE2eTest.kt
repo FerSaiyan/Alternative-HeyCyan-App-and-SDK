@@ -54,19 +54,18 @@ import java.util.concurrent.CopyOnWriteArrayList
 /**
  * A whole Walking Aid session on the emulator with a recorded glasses clip in place of the live stream
  * ([WalkingAidTestHooks.videoPath]: only the transport is replaced; LibVLC frame output, the detector (the YOLOX
- * walking detector, or YOLO11n), tracking, Explore narration, PP-OCR, speech, the goal question, the voice filter and
+ * walking detector, or YOLO11n), tracking, Explore narration, PP-OCR, speech, the voice filter and
  * the Pro relay are the production ones).
  *
- * Session "bus" (Explore mode, session_bus.mp4, 60 s): the wearer answers the goal question "I'm waiting for the bus
- * to Cabral"; the clip turns the head right over a street and back, then shows a 545 TRABALHADOR bus and a 216 CABRAL
- * bus approaching (both with plates and fleet numbers on the front). Mid-session another voice asks a question
- * (blocked, no AI request) and the wearer asks "What is in front of me right now?" (answered by the Pro relay from
- * Walking Aid's own newest frame, while Walking Aid holds its narration).
+ * Session "bus" (Explore mode, session_bus.mp4, 60 s): nothing is asked at the start; the clip turns the head right over
+ * a street and back, then shows a 545 TRABALHADOR bus and a 216 CABRAL bus approaching (both with plates and fleet
+ * numbers on the front), and both signs are read. Mid-session another voice asks a question (blocked, no AI request) and
+ * the wearer asks "What is in front of me right now?" (answered by the Pro relay from Walking Aid's own newest frame,
+ * while Walking Aid holds its narration).
  *
- * Session "ride" (session_ride.mp4, 52 s): an Uber-style notification ("Renault Duster prata • AYO9034") is showing;
- * another voice answers the goal question first ("Not your voice", asked again), then the wearer says "I'm waiting for
- * my Uber". A black car with another plate approaches (no match), then the silver Duster (match, named by model and
- * colour).
+ * Session "ride" (session_ride.mp4, 52 s): an Uber-style notification ("Renault Duster prata • AYO9034") arrives while
+ * Walking Aid runs and is announced. A black car with another plate approaches (no match), then the silver Duster
+ * (match, named by model and colour).
  * The access popup itself is covered by WalkingAidRideAccessTest.
  *
  * Arguments: wa_e2e_dir (device dir with both clips and their .json timelines, staged by
@@ -105,6 +104,8 @@ class WalkingAidSessionE2eTest {
         saved = PREFS.associateWith { name -> context.getSharedPreferences(name, Context.MODE_PRIVATE).all.toMap() }
         shell("pm grant ${context.packageName} android.permission.RECORD_AUDIO")
         shell("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
+        // Without it the session would use photos.
+        shell("pm grant ${context.packageName} android.permission.NEARBY_WIFI_DEVICES")
         listenerWasAllowed = NotificationForwarderService.isListenerBound(context)
         context.getSharedPreferences("cyanbridge_prefs", Context.MODE_PRIVATE).edit()
             .putBoolean("onboarding_completed", true)
@@ -129,7 +130,7 @@ class WalkingAidSessionE2eTest {
         WalkingAidPreferences.setAnnouncementPauseMs(context, 1_000L)
         WalkingAidPreferences.setImageDescriptionSource(context, "local")
         context.getSharedPreferences("walking_aid_prefs", Context.MODE_PRIVATE).edit()
-            .putBoolean("tts_enabled", true).putBoolean("goal_question_enabled", true).putBoolean("enabled", false).commit()
+            .putBoolean("tts_enabled", true).putBoolean("sign_reader_enabled", true).putBoolean("enabled", false).commit()
         // The runner stages the YOLOX walking detector (default) or YOLO11n (WALKING_AID_E2E_DETECTOR=yolo11n).
         detector = WalkingAidModelInstaller.activeDetector(context)?.id
         assumeTrue("no Walking Aid detector installed (the runner stages it)", detector != null)
@@ -171,10 +172,8 @@ class WalkingAidSessionE2eTest {
 
     @Test
     fun busSession_exploreDeltaPaceSignNotPlateAndMidSessionQuestions() {
-        val session = runSession("bus", "session_bus.mp4", answers = listOf(fixture("en_goal_bus_cabral__piper-lessac.wav"))) { s ->
-            val goal = s.await("wa", "goal", 60_000)
-            assertNotNull("no session goal", goal)
-            assertTrue("goal not 'bus to Cabral': ${goal!!.detail}", "goal=Bus" in goal.detail && "cabral" in goal.detail.lowercase())
+        val session = runSession("bus", "session_bus.mp4") { s ->
+            assertNotNull("no video frame was analyzed", s.await("wa", "frame", 60_000))
             // Mid-session: another person speaks, then the wearer asks about the scene.
             SystemClock.sleep(4_000)
             ask(s, "stranger", fixture("ptbr_read_sign__piper-faber.wav"))
@@ -216,10 +215,12 @@ class WalkingAidSessionE2eTest {
         val reader = session.spoken("reader")
         val signs = session.of("wa", "reader_read").mapNotNull { Regex("sign=(.*)$").find(it.detail)?.groupValues?.get(1) }
         report.appendLine("reader said=${reader.map { it.detail.substringAfter("text=") }} signs=$signs")
-        val cabral = reader.firstOrNull { "cabral" in it.detail.lowercase() }
-        assertNotNull("the 216 CABRAL bus was not announced", cabral)
-        assertTrue("Cabral announced before its bus was in view", cabral!!.t >= session.firstFrameT + 38_000)
-        assertTrue("the wrong bus (545 Trabalhador) was announced as the wearer's", reader.none { "trabalhador" in it.detail.lowercase() })
+        for ((name, inViewMs) in listOf("trabalhador" to 24_000L, "cabral" to 38_000L)) {
+            val said = reader.filter { name in it.detail.lowercase() }
+            assertTrue("the sign $name was said ${said.size} times", said.size == 1)
+            assertTrue("$name announced before its bus was in view", said.single().t >= session.firstFrameT + inViewMs)
+        }
+        assertTrue("something else was said as a bus sign", reader.size == 2)
         val spokenText = session.spoken().joinToString(" ") { it.detail.substringAfter("text=") }
         assertFalse("a plate was spoken: $spokenText", Regex("(?i)\\b[A-Z]{3}[ -]?[0-9][A-Z0-9][0-9]{2}\\b").containsMatchIn(spokenText))
         assertFalse("a fleet number was spoken: $spokenText", Regex("(?i)\\b(PI ?006|CA ?001)\\b").containsMatchIn(spokenText))
@@ -234,7 +235,7 @@ class WalkingAidSessionE2eTest {
         assertTrue("the wearer's question was not answered: ${wearer.detail}", "blocked=false" in wearer.detail && "reply=true" in wearer.detail)
         val context = session.of("q", "turn_context").lastOrNull()?.detail.orEmpty()
         report.appendLine("model context=$context")
-        assertTrue("the session goal did not reach the model: '$context'", "waiting for a bus" in context && "Cabral" in context)
+        assertTrue("the session did not reach the model: '$context'", "Walking Aid running" in context)
         val overlaps = speechDuringAssistant(session)
         report.appendLine("walking aid speech while the assistant was busy=${overlaps.map { it.detail }}")
         assertTrue("Walking Aid talked over the assistant: $overlaps", overlaps.isEmpty())
@@ -242,15 +243,15 @@ class WalkingAidSessionE2eTest {
     }
 
     /**
-     * Fast narration (two groups per sentence, short pauses) on the bus clip's street pan. No goal question and no
+     * Fast narration (two groups per sentence, short pauses) on the bus clip's street pan. No sign reader and no
      * mid-session questions: pacing only, no Pro quota. A sentence cut off after its first group keeps that group
      * heard, so the listener never gets the same kind again moments later with a fresh count.
      */
     @Test
     fun busExplore_fastNarration_pairsWithoutRepeats() {
         context.getSharedPreferences("walking_aid_prefs", Context.MODE_PRIVATE).edit()
-            .putBoolean("fast_narration", true).putBoolean("goal_question_enabled", false).commit()
-        val session = runSession("bus_fast", "session_bus.mp4", answers = emptyList()) { }
+            .putBoolean("fast_narration", true).putBoolean("sign_reader_enabled", false).commit()
+        val session = runSession("bus_fast", "session_bus.mp4") { }
         val explore = session.spoken("explore")
         val phrases = phrases(explore)
         val street = phrases.filter { it.t < session.firstFrameT + 23_000 }
@@ -274,7 +275,7 @@ class WalkingAidSessionE2eTest {
     }
 
     /**
-     * Walking mode with no goal answer (the default Describe): the scene is described next to the hazard warnings,
+     * Walking mode (the default): the scene is described and bus signs are read next to the hazard warnings,
      * per direction ("2 cars on your right", never a running total "around you"), without exact repeats, and never
      * within moments of a warning. Warnings are news only: the same words are not warned again moments later (re-found
      * boxes, "Bus ahead." / "bus approaching" ping-pong), and on the bus clip the head turn over parked cars and the bus
@@ -284,12 +285,12 @@ class WalkingAidSessionE2eTest {
     fun busWalking_describeNarratesBesideWarnings() {
         WalkingAidPreferences.setMode(context, WalkingAidMode.WALKING)
         context.getSharedPreferences("walking_aid_prefs", Context.MODE_PRIVATE).edit()
-            .putBoolean("goal_question_enabled", false).putBoolean("safety_disclaimer_enabled", false).commit()
+            .putBoolean("safety_disclaimer_enabled", false).commit()
         // -e wa_walking_clip <name>.mp4 (staged next to the bus clip, with its .json) runs the same session on another
         // street clip (tools/hil/run_walking_aid_e2e.sh: WALKING_AID_E2E_WALKING_CLIPS).
         val clip = args.getString("wa_walking_clip") ?: "session_bus.mp4"
         val name = if (clip == "session_bus.mp4") "bus_walking" else "walking_" + clip.removeSuffix(".mp4")
-        val session = runSession(name, clip, answers = emptyList()) { }
+        val session = runSession(name, clip) { }
         val explore = session.spoken("explore")
         val warnings = session.spoken("warning")
         val report = StringBuilder()
@@ -306,6 +307,12 @@ class WalkingAidSessionE2eTest {
         assertTrue("a warning was repeated: ${repeated.map { "${text(it)} @${(it.t - session.firstFrameT) / 1000}s" }}", repeated.isEmpty())
         if (clip == "session_bus.mp4") {
             assertTrue("warnings outnumber descriptions: $report", warnings.size <= explore.size)
+            val signs = session.spoken("reader")
+            report.appendLine("reader=${signs.map { it.detail.substringAfter("text=") }}")
+            assertTrue("bus signs were not read in Walking mode: $report", signs.any { "cabral" in it.detail.lowercase() })
+            // A warning is heard to its end: a sign waits for it (or is said again after it).
+            val overWarning = signs.filter { r -> warnings.any { w -> r.t > w.t && r.t - w.t < 2_500 } }
+            assertTrue("a sign was said over a warning: ${overWarning.map(::text)}", overWarning.isEmpty())
             val turn = warnings.filter { it.t - session.firstFrameT in 5_000..21_000 && "approaching" in it.detail }
             assertTrue("parked cars passing during the head turn were warned as approaching: ${turn.map(::text)}", turn.isEmpty())
         }
@@ -328,50 +335,64 @@ class WalkingAidSessionE2eTest {
     }
 
     @Test
-    fun rideSession_notificationCarColourPlateAndVoiceGatedGoal() {
+    fun rideSession_notificationDuringTheSessionFindsTheCar() {
         WalkingAidTestHooks.extraRidePackages = setOf("com.android.shell")
         shell("cmd notification allow_listener $listener")
         SystemClock.sleep(2_000)
-        shellScript("cmd notification post -S bigtext -t 'Seu motorista está chegando' ride-e2e 'Ricardo • Renault Duster prata • AYO9034'")
-        val session = runSession(
-            "ride", "session_ride.mp4",
-            answers = listOf(fixture("ptbr_goal_bus__piper-faber.wav"), fixture("en_goal_ride__piper-lessac.wav")),
-        ) { s ->
-            assertNotNull("another voice's goal answer was not blocked", s.await("wa", "goal_blocked", 60_000))
-            val goal = s.await("wa", "goal", 60_000)
-            assertNotNull("no session goal", goal)
-            assertTrue("goal not ride: ${goal!!.detail}", "goal=Ride" in goal.detail)
+        val session = runSession("ride", "session_ride.mp4") { s ->
+            assertNotNull("no video frame was analyzed", s.await("wa", "frame", 60_000))
+            SystemClock.sleep(3_000)
+            shellScript("cmd notification post -S bigtext -t 'Seu motorista está chegando' ride-e2e 'Ricardo • Renault Duster prata • AYO9034'")
+            assertNotNull("the ride notification was not seen", s.await("wa", "ride", 30_000))
         }
         val report = StringBuilder()
         val ride = session.of("wa", "ride").lastOrNull()
         report.appendLine("ride notification=${ride?.detail}")
         assertTrue("ride notification not parsed: ${ride?.detail}", ride != null && "plate=AYO9034" in ride.detail && "Duster" in ride.detail)
-        val goalSpeech = session.spoken("goal").joinToString { it.detail.substringAfter("text=") }
-        report.appendLine("goal speech=$goalSpeech")
-        assertTrue("the ride was not described at the start: $goalSpeech", "Duster" in goalSpeech && "A Y O 9 0 3 4" in goalSpeech)
-        val system = session.spoken("system").map { it.detail.substringAfter("text=") }
-        assertTrue("'Not your voice' was not said: $system", system.any { "voice" in it.lowercase() })
         val explore = session.spoken("explore")
         report.appendLine("explore=${explore.map { it.detail.substringAfter("text=") }}")
         assertTrue("the same description was repeated: ${repeats(explore)}", repeats(explore).isEmpty())
         val reader = session.spoken("reader")
         val plates = session.of("wa", "reader_read").mapNotNull { Regex("plate=(\\S+)").find(it.detail)?.groupValues?.get(1) }
         report.appendLine("reader said=${reader.map { it.detail.substringAfter("text=") }} plates=$plates")
-        val match = reader.firstOrNull { "Duster" in it.detail && "A Y O 9 0 3 4" in it.detail && it.t > 0 }
+        // The ride is told when its notification arrives, and again when its car is in view.
+        val told = reader.filter { "Duster" in it.detail && "A Y O 9 0 3 4" in it.detail }
+        assertTrue("the ride was not announced from its notification: $report", told.isNotEmpty() && told.first().t < session.firstFrameT + 20_000)
+        val match = told.drop(1).firstOrNull()
         assertNotNull("the ride (silver Duster AYO9034) was not announced", match)
         assertTrue("ride announced before the Duster was in view", match!!.t >= session.firstFrameT + 32_000)
         println("WA_E2E report ride\n$report")
     }
 
+    /**
+     * The video freezes for ten seconds: the wearer hears that nothing can be warned about, once, and hears when the
+     * picture is back.
+     */
+    @Test
+    fun cameraLost_isSaidOnceAndWhenItIsBack() {
+        val session = runSession("camera_lost", "session_bus.mp4") { s ->
+            assertNotNull("no video frame was analyzed", s.await("wa", "frame", 60_000))
+            SystemClock.sleep(3_000)
+            WalkingAidTestHooks.dropFrames = true
+            SystemClock.sleep(10_000)
+            WalkingAidTestHooks.dropFrames = false
+            SystemClock.sleep(4_000)
+        }
+        val camera = session.of("wa", "camera").map { it.detail }
+        assertTrue("camera events: $camera", camera == listOf("lost", "back"))
+        val said = session.spoken("system").map { it.detail.substringAfter("text=") }
+        assertTrue("the wearer was not told: $said", said.size == 2 && "can't see" in said[0] && "again" in said[1])
+        println("WA_E2E report camera_lost\n$said")
+    }
+
     // --- Session plumbing -------------------------------------------------------------------------------------------
 
-    private fun runSession(name: String, clip: String, answers: List<File>, during: (Session) -> Unit): Session {
+    private fun runSession(name: String, clip: String, during: (Session) -> Unit): Session {
         val meta = JSONObject(File(dir, clip.replace(".mp4", ".json")).readText())
         val durationMs = (meta.getDouble("duration_s") * 1000).toLong()
         val session = Session(name, SystemClock.elapsedRealtime())
         session.add("test", "detector", detector.orEmpty())
-        val queue = ArrayDeque(answers)
-        GlassesQuestionTestHooks.questionAudio = { queue.removeFirstOrNull() }
+        GlassesQuestionTestHooks.questionAudio = { null }
         WalkingAidTestHooks.events = { event, detail -> session.add("wa", event, detail.replace("\n", " ")) }
         GlassesQuestionTestHooks.events = { event, detail -> session.add("q", event, detail.replace("\n", " ").take(400)) }
         WalkingAidTestHooks.videoPath = File(dir, clip).absolutePath

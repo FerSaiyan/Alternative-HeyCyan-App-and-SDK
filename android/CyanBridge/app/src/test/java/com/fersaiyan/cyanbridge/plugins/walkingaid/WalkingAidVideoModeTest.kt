@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.VisionFrame
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
+import com.fersaiyan.cyanbridge.shared.plugins.walkingaid.WalkingAidSettings
+import com.fersaiyan.cyanbridge.shared.prefs.store
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,12 +27,19 @@ class WalkingAidVideoModeTest {
         assertTrue(WalkingAidVideoMode.EYEVUE_VIDEO.supports(DeviceClass.EYEVUE, 29))
     }
 
-    @Test fun photosRemainDefaultAndVideoChoicePersists() {
+    @Test fun liveVideoIsTheDefaultWhereTheGlassesHaveItAndTheChoicePersists() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = com.fersaiyan.cyanbridge.shared.prefs.PluginPrefs.WalkingAid.store(context)
         context.getSharedPreferences("walking_aid_prefs", Context.MODE_PRIVATE).edit().clear().commit()
-        assertEquals(WalkingAidVideoMode.PERIODIC_PHOTOS, WalkingAidPreferences.getVideoMode(context))
+        fun mode(device: DeviceClass, sdk: Int = 34) = WalkingAidSettings.videoMode(store, device, sdk)
+        assertEquals(WalkingAidVideoMode.HEYCYAN_VIDEO, mode(DeviceClass.HEY_CYAN))
+        assertEquals(WalkingAidVideoMode.META_VIDEO, mode(DeviceClass.META_RAYBAN))
+        assertEquals(WalkingAidVideoMode.PERIODIC_PHOTOS, mode(DeviceClass.UNKNOWN))
+        assertEquals("Android too old for its video", WalkingAidVideoMode.PERIODIC_PHOTOS, mode(DeviceClass.EYEVUE, sdk = 28))
+        WalkingAidPreferences.setVideoMode(context, WalkingAidVideoMode.PERIODIC_PHOTOS)
+        assertEquals(WalkingAidVideoMode.PERIODIC_PHOTOS, mode(DeviceClass.HEY_CYAN))
         WalkingAidPreferences.setVideoMode(context, WalkingAidVideoMode.META_VIDEO)
-        assertEquals(WalkingAidVideoMode.META_VIDEO, WalkingAidPreferences.getVideoMode(context))
+        assertEquals("a choice made for other glasses", WalkingAidVideoMode.HEYCYAN_VIDEO, mode(DeviceClass.HEY_CYAN))
     }
 
     @Test fun slowDetectorGetsLatestFrameAndDroppedBitmapsAreReleased() {

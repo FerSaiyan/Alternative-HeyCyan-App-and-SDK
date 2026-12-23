@@ -30,6 +30,7 @@ final class MentraGlassesBridge: NSObject, SdkGlassesBridge {
     private var listener: SdkGlassesListener?
     private var pendingConnect: SdkResultCallback?
     private var connectedId = ""
+    private var buttonReserved = false
 
     private init(model: DeviceModel, deviceClassName: String) {
         self.model = model
@@ -138,7 +139,103 @@ final class MentraGlassesBridge: NSObject, SdkGlassesBridge {
                 }
             }
         default:
-            completion.onResult(success: false, value: "\(self.modelName) does not support \(action) on iOS")
+            guard model == .mentraLive else {
+                return completion.onResult(success: false, value: "\(self.modelName) does not support \(action) on iOS")
+            }
+            Task { @MainActor in
+                do {
+                    completion.onResult(success: true, value: try await self.performLive(action, argument))
+                } catch {
+                    completion.onResult(success: false, value: error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    // MARK: - Mentra Live camera, volume, version and gallery hotspot (Android: MentraLiveManager)
+
+    @MainActor
+    private func performLive(_ action: String, _ argument: String) async throws -> String {
+        guard sdk.glasses.ready else { throw MentraBridgeError("Mentra Live is not ready") }
+        switch action {
+        case SdkGlassesActions.shared.SAVE_PHOTO:
+            let event = try await sdk.requestPhoto(PhotoRequest(
+                size: .high,
+                webhookUrl: "",
+                compress: PhotoCompression.none,
+                save: true,
+                sound: true
+            ))
+            if case let .error(_, _, message, _) = event.response { throw MentraBridgeError(message) }
+            return ""
+        case SdkGlassesActions.shared.START_VIDEO:
+            let requestId = "cyanbridge-video-\(UUID().uuidString)"
+            let event = try await sdk.startVideoRecording(
+                VideoRecordingRequest(requestId: requestId, save: true, sound: true)
+            )
+            guard event.success else { throw MentraBridgeError(event.details ?? "Video recording did not start") }
+            return requestId
+        case SdkGlassesActions.shared.STOP_VIDEO:
+            _ = try await sdk.stopVideoRecording(requestId: argument)
+            return ""
+        case SdkGlassesActions.shared.MEDIA_COUNT:
+            let gallery = try await sdk.queryGalleryStatus()
+            return "\(gallery.photos) \(gallery.videos)"
+        case SdkGlassesActions.shared.VOLUME:
+            guard let level = try await sdk.getGlassesMediaVolume().level else {
+                throw MentraBridgeError("The glasses did not report their volume")
+            }
+            return String(level)
+        case SdkGlassesActions.shared.VERSION:
+            let info = try await sdk.requestVersionInfo()
+            let version = info.firmwareVersion.isEmpty ? (sdk.glasses.firmware?.version ?? "") : info.firmwareVersion
+            guard !version.isEmpty else { throw MentraBridgeError("The glasses did not report their version") }
+            return info.buildNumber.isEmpty ? version : "\(version) (build \(info.buildNumber))"
+        case SdkGlassesActions.shared.HOTSPOT_ON:
+            // Name, password, address, and "1" when it was off before: only then it is ours to turn off.
+            if case let .enabled(ssid, password, localIp)? = sdk.glasses.hotspot {
+                return [ssid, password, localIp, "0"].joined(separator: "\n")
+            }
+            guard case let .enabled(ssid, password, localIp) = try await sdk.setHotspotState(enabled: true).status else {
+                throw MentraBridgeError("The glasses hotspot did not turn on")
+            }
+            return [ssid, password, localIp, "1"].joined(separator: "\n")
+        case SdkGlassesActions.shared.HOTSPOT_OFF:
+            _ = try await sdk.setHotspotState(enabled: false)
+            return ""
+        case SdkGlassesActions.shared.WIFI_ADDRESS:
+            if case let .connected(_, localIp)? = sdk.glasses.wifi { return localIp ?? "" }
+            return ""
+        case SdkGlassesActions.shared.START_STREAM:
+            // Android's values: light to decode, the start sound as a privacy cue, and the microphone stays free.
+            let event = try await sdk.startStream(StreamRequest(
+                streamUrl: argument,
+                streamId: "cyanbridge-preview-\(UUID().uuidString)",
+                sound: true,
+                video: StreamVideoConfig(width: 1280, height: 720, bitrate: 2_000_000, fps: 15),
+                captureAudio: false
+            ))
+            return event.state.rawValue
+        case SdkGlassesActions.shared.STOP_STREAM:
+            return try await sdk.stopStream().state.rawValue
+        default:
+            throw MentraBridgeError("Mentra Live does not support \(action) on iOS")
+        }
+    }
+
+    /// Gallery mode makes the camera button take photos on the glasses; here it asks the assistant
+    /// (Android: MentraLiveManager.reserveButtonForAssistant). Once per connection.
+    @MainActor
+    private func reserveButton(_ glasses: GlassesRuntimeState) {
+        if !glasses.connected { buttonReserved = false }
+        guard model == .mentraLive, glasses.ready, !buttonReserved else { return }
+        buttonReserved = true
+        Task { @MainActor in
+            do {
+                _ = try await self.sdk.setGalleryModeEnabled(false)
+            } catch {
+                NSLog("[CyanBridge] Mentra gallery mode could not be turned off: \(error.localizedDescription)")
+            }
         }
     }
 
@@ -146,6 +243,7 @@ final class MentraGlassesBridge: NSObject, SdkGlassesBridge {
 
     @MainActor
     fileprivate func publish(_ glasses: GlassesRuntimeState) {
+        reserveButton(glasses)
         if glasses.ready {
             listener?.onConnectionChanged(state: SdkConnectionState.shared.CONNECTED, label: "\(modelName) connected")
             finishConnect(success: true, message: connectedId)

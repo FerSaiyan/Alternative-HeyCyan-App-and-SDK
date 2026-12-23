@@ -10,6 +10,7 @@ import com.fersaiyan.cyanbridge.R
 import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs.VersionCheck
 import com.fersaiyan.cyanbridge.shared.prefs.get
 import com.fersaiyan.cyanbridge.shared.prefs.set
+import com.fersaiyan.cyanbridge.shared.update.RatingRule
 import com.fersaiyan.cyanbridge.ui.dialog.ExpressiveDialogs
 import com.google.android.play.core.review.ReviewManagerFactory
 
@@ -19,25 +20,11 @@ import com.google.android.play.core.review.ReviewManagerFactory
  * directly. Every way out (rate, "Remind me later", back or outside) ends on the store listing for the update.
  *
  * Shown only to installs from Google Play, never again once Google's card was launched (it does not say whether the
- * person rated), and after "Remind me later" (or a dismiss) only at a later update at least [SNOOZE_MS] later.
+ * person rated), and after "Remind me later" (or a dismiss) only at a later update at least [RatingRule.SNOOZE_MS] later.
  */
 object RatePrompt {
     private const val TAG = "RatePrompt"
     private const val PLAY_STORE_PACKAGE = "com.android.vending"
-    internal const val SNOOZE_MS = 14L * 24 * 60 * 60 * 1000
-
-    internal fun shouldAsk(
-        installedFromPlay: Boolean,
-        reviewed: Boolean,
-        snoozedAt: Long,
-        snoozedVersion: String,
-        updateVersion: String,
-        now: Long,
-    ): Boolean {
-        if (!installedFromPlay || reviewed) return false
-        if (snoozedAt == 0L) return true
-        return updateVersion != snoozedVersion && now - snoozedAt >= SNOOZE_MS
-    }
 
     /** The app came from Google Play (the In-App Review card works only for those installs). */
     fun installedFromPlay(context: Context): Boolean = runCatching {
@@ -56,8 +43,8 @@ object RatePrompt {
      * [openStore] runs (always, whichever way the popup closes).
      */
     fun beforePlayStore(activity: Activity, updateVersion: String, openStore: () -> Unit) {
-        val due = shouldAsk(
-            installedFromPlay = installedFromPlay(activity),
+        val due = RatingRule.shouldAsk(
+            installedFromStore = installedFromPlay(activity),
             reviewed = VersionCheck.ratePromptReviewed[activity],
             snoozedAt = VersionCheck.ratePromptSnoozedAt[activity],
             snoozedVersion = VersionCheck.ratePromptSnoozedVersion[activity],

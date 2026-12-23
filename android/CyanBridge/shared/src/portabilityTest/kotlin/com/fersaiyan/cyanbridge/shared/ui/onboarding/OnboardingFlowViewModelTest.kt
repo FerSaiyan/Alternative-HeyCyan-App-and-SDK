@@ -77,6 +77,20 @@ class OnboardingFlowViewModelTest {
     }
 
     @Test
+    fun choosingNoModelStopsOnlyADownloadThatSetupStarted() {
+        val flow = flow(Stores("no_model"))
+        val started = flow.modelToDownload
+        assertEquals(null, flow.downloadToStop(started), "the chosen model keeps downloading")
+
+        flow.selectModel(OnboardingFlowViewModel.NO_MODEL_ID)
+        assertEquals(null, flow.modelToDownload)
+        assertTrue(started != null)
+        assertEquals(started, flow.downloadToStop(started))
+        assertEquals(null, flow.downloadToStop(null), "nothing is downloading")
+        assertEquals(null, flow.downloadToStop("a-model-from-settings"))
+    }
+
+    @Test
     fun purposeQuestionComesFirstForEveryoneAndStoresTheAnswer() {
         val sighted = Stores("purpose_sighted")
         flow(sighted, screenReader = false).run {

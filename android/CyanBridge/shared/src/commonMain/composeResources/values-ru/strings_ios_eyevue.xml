@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: EyeVue glasses (Wi-Fi, media sync, photos). -->
+    <string name="i18n_ios_eyevue_not_connected">Сначала подключите очки по Bluetooth, затем повторите попытку.</string>
+    <string name="i18n_ios_eyevue_wifi_starting">Включается Wi-Fi очков</string>
+    <string name="i18n_ios_eyevue_wifi_recording">Очки ведут запись. Остановите запись и повторите попытку.</string>
+    <string name="i18n_ios_eyevue_wifi_low_battery">Заряд очков %1$s%, этого мало, чтобы включить их Wi-Fi. Зарядите очки и повторите попытку.</string>
+    <string name="i18n_ios_eyevue_wifi_refused">Очки не включили Wi-Fi, потому что камера занята. Подождите несколько секунд и повторите попытку.</string>
+    <string name="i18n_ios_eyevue_wifi_no_name">Очки не включили Wi-Fi. Выключите и включите очки, затем повторите попытку.</string>
+    <string name="i18n_ios_eyevue_wifi_unreachable">iPhone не нашёл очки в сети Wi-Fi %1$s. Повторите попытку и нажмите «Подключиться», когда iPhone спросит.</string>
+    <string name="i18n_ios_eyevue_wifi_in_use">Wi-Fi очков уже используется. Сначала остановите синхронизацию или видео в реальном времени.</string>
+    <string name="i18n_ios_eyevue_join_instructions">Откройте Настройки, затем Wi-Fi, и подключитесь к сети %1$s с паролем %2$s. Затем вернитесь в CyanBridge.</string>
+    <string name="i18n_ios_eyevue_sync_empty">На очках нет фотографий, видео и записей.</string>
+    <string name="i18n_ios_eyevue_sync_cleared">Всё сохранено на этом iPhone. Очкам дана команда освободить память.</string>
+    <string name="i18n_ios_eyevue_sync_kept">Файлы также остались на очках.</string>
+    <string name="i18n_ios_eyevue_photo_link_small">Bluetooth-соединение этого iPhone слишком ограничено для фотографий с очков (%1$s из 508 байт на сообщение). Выключите и включите Bluetooth, затем снова подключите очки.</string>
+    <string name="i18n_ios_eyevue_photo_no_answer">Очки не сделали снимок. Подождите несколько секунд и повторите попытку.</string>
+    <string name="i18n_ios_eyevue_photo_incomplete">Фото пришло не полностью. Держите очки рядом с iPhone и повторите попытку.</string>
+    <string name="i18n_ios_eyevue_photo_wifi">Очки не могут сделать фото для ассистента, пока включён их Wi-Fi.</string>
+    <string name="i18n_ios_eyevue_command_failed">Очки не получили команду. Проверьте соединение Bluetooth и повторите попытку.</string>
+    <string name="i18n_ios_eyevue_clock_synced">Часы очков настроены.</string>
+    <string name="i18n_ios_eyevue_no_battery">Очки не сообщили уровень заряда.</string>
+    <string name="i18n_ios_eyevue_no_media_count">Очки не сообщили, сколько на них файлов.</string>
+    <string name="i18n_ios_eyevue_no_version">Очки не сообщили свою версию.</string>
+</resources>

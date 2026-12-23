@@ -608,10 +608,7 @@
     <string name="i18n_ios_glasses_sync_failed">Ошибка синхронизации</string>
     <string name="i18n_ios_glasses_sync_flow_hotspot">Wi-Fi очков (точка доступа)</string>
     <string name="i18n_ios_glasses_sync_complete_saved">Синхронизация завершена: новых файлов — %1$s, сохранено в «Фото» — %2$s</string>
-    <string name="i18n_ios_glasses_delete_title">Удалить с очков?</string>
-    <string name="i18n_ios_glasses_delete_message">Файлов на этом iPhone: %1$s. Удалить их с очков, чтобы освободить место?</string>
-    <string name="i18n_ios_glasses_keep">Оставить</string>
-    <string name="i18n_ios_glasses_sync_complete_deleted">Синхронизация завершена. Удалено с очков файлов: %1$s из %2$s.</string>
+    <string name="i18n_ios_glasses_sync_left_out">Не загружено, возможно, повреждено на очках: %1$s</string>
     <string name="i18n_ios_glasses_sync_asking_24ghz">Запрос точки доступа 2,4 ГГц у очков…</string>
     <string name="i18n_ios_glasses_sync_preparing">Подготовка очков к передаче по Wi-Fi</string>
     <string name="i18n_ios_glasses_sync_connect_bluetooth_first">Сначала подключитесь к очкам по Bluetooth</string>
@@ -778,4 +775,9 @@
     <string name="i18n_knowledge_create_folder_failed">Не удалось создать папку хранилища Obsidian.</string>
     <string name="i18n_knowledge_create_managed_folder_failed">Не удалось создать папку CyanBridge в хранилище Obsidian.</string>
     <string name="i18n_knowledge_write_failed">Не удалось записать заметку Obsidian.</string>
+    <string name="i18n_meta_switch_title">Перейти с %1$s на Meta Ray-Ban?</string>
+    <string name="i18n_meta_switch_message">CyanBridge настроен для ваших очков %1$s%2$s. Очки Meta Ray-Ban подключаются через приложение Meta AI и называются «Ray-Ban Meta…» или «Oakley Meta…». Если переключиться, CyanBridge перестанет подключаться к очкам %1$s, пока вы снова их не выберете.</string>
+    <string name="i18n_meta_switch_confirm">Настроить Meta Ray-Ban</string>
+    <string name="i18n_meta_switch_keep">Оставить %1$s</string>
+    <string name="i18n_pairing_checking">Проверка очков…</string>
 </resources>

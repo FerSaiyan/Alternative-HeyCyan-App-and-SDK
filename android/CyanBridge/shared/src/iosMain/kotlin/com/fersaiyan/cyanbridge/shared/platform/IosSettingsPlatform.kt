@@ -7,6 +7,7 @@ import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticReport
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticReportComposer
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticReportInput
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticTrigger
+import com.fersaiyan.cyanbridge.shared.diagnostics.StoredLogRedactor
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import com.fersaiyan.cyanbridge.shared.memoryvault.MemoryVaultMaintenance
 import com.fersaiyan.cyanbridge.shared.persistence.ChatEntity
@@ -14,7 +15,6 @@ import com.fersaiyan.cyanbridge.shared.persistence.ChatMessageEntity
 import com.fersaiyan.cyanbridge.shared.persistence.ChatRepository
 import com.fersaiyan.cyanbridge.shared.persistence.MediaRecordRepository
 import com.fersaiyan.cyanbridge.shared.persistence.NotesRepository
-import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
 import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogAction
 import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -30,12 +31,10 @@ import org.jetbrains.compose.resources.getString
 import platform.Foundation.NSData
 import platform.Foundation.NSDate
 import platform.Foundation.NSDateFormatter
-import platform.Foundation.NSFileManager
 import platform.Foundation.NSLocale
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
 import platform.Foundation.dataWithContentsOfURL
-import platform.UIKit.UIDevice
 import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
 import platform.UniformTypeIdentifiers.UTType
@@ -53,10 +52,12 @@ class IosSettingsPlatform(
     private val mediaRecordRepository: MediaRecordRepository,
     private val meetingRecorder: IosMeetingRecorder,
     private val relayBaseUrl: String,
+    /** The glasses section of a support report. */
+    private val glassesReport: () -> Map<String, String>,
 ) : SharedSettingsPlatform {
     override val geminiLiveAvailable: Boolean get() = true
 
-    override val geminiLivePeriodicPhotos: Boolean get() = true
+    override val geminiLivePeriodicPhotos: Boolean get() = !com.fersaiyan.cyanbridge.shared.live.video.IosGlassesLiveVideo.available
 
     override val voiceShortcuts: com.fersaiyan.cyanbridge.shared.assistant.VoiceShortcutBook get() = IosLocalAnswers.shortcuts
 
@@ -89,6 +90,10 @@ class IosSettingsPlatform(
     override val glassesControlsAvailable: Boolean get() = true
 
     override fun openGlassesControls() = IosGlassesGuide.open(tour = false)
+
+    override val dailySummaryAvailable: Boolean get() = true
+
+    override fun openDailySummary() = IosDailySummary.open()
 
     // ── Data (Android: LocalDataBackupManager, LocalDataClearer) ──
 
@@ -142,11 +147,13 @@ class IosSettingsPlatform(
 
     private fun importExternal(provider: ExternalChatExportParser.Provider) {
         scope.launch {
-            val text = pickFile(listOf(UTTypeJSON))?.decodeToString() ?: return@launch
-            val conversations = runCatching { ExternalChatExportParser.parse(text, provider) }.getOrElse {
+            val file = pickFile(listOf(UTTypeZIP, UTTypeJSON)) ?: return@launch
+            val conversations = withContext(Dispatchers.Default) {
+                runCatching { ExternalChatExportParser.parseFile(file, provider, IosZlibInflater) }
+            }.getOrElse {
                 showMessage(
                     getString(Res.string.i18n_ios_settings_import_failed_title),
-                    getString(Res.string.i18n_ios_settings_import_choose_export, provider.label),
+                    getString(Res.string.ios_more_import_choose_export, provider.label),
                 )
                 return@launch
             }
@@ -185,7 +192,6 @@ class IosSettingsPlatform(
 
     override suspend fun buildDebugReport(issueType: String, note: String, contactEmail: String): DiagnosticReport {
         val now = platformCurrentTimeMillis()
-        val device = UIDevice.currentDevice
         val window = VOLUNTARY_EVENT_WINDOW_MS
         return DiagnosticReportComposer.compose(
             DiagnosticReportInput(
@@ -198,25 +204,12 @@ class IosSettingsPlatform(
                 appVersion = bundleValue("CFBundleShortVersionString"),
                 versionCode = bundleValue("CFBundleVersion").toLongOrNull() ?: 0L,
                 buildType = if (Platform.isDebugBinary) "debug" else "release",
-                header = linkedMapOf(
-                    "app" to linkedMapOf(
-                        "platform" to "iOS",
-                        "version" to bundleValue("CFBundleShortVersionString"),
-                        "build" to bundleValue("CFBundleVersion"),
-                        "language" to IosAppLanguage.selectedId,
-                    ),
-                    "device" to linkedMapOf(
-                        "model" to device.model,
-                        "system" to "${device.systemName} ${device.systemVersion}",
-                        "free_storage_mb" to freeStorageMb(),
-                    ),
-                    "ai" to linkedMapOf("provider" to AppPrefs.SharedSettings.providerType.get()),
-                ),
+                header = IosDiagnosticsHeader.build(glassesReport()),
                 extraDiagnostics = "",
                 events = DiagnosticEvents.log.recent(now - window),
                 eventWindowMs = window,
-                lastExit = null,
-                logcat = PlatformLogger.recentLogs(),
+                lastExit = IosSessionLog.previousRun(),
+                logcat = PlatformLogger.recentLogs().lineSequence().joinToString("\n", transform = StoredLogRedactor::redact),
                 createdAtMs = now,
                 destination = relayBaseUrl.substringAfter("://").substringBefore('/'),
             ),
@@ -231,6 +224,7 @@ class IosSettingsPlatform(
         }
         val response = PlatformHttpClient().post("$relayBaseUrl/logs/submit", report.serialized, headers)
         check(response.isSuccessful) { "HTTP ${response.statusCode}: ${response.body.take(200)}" }
+        IosSessionLog.forgetCrash()
         runCatching { Json.parseToJsonElement(response.body).jsonObject["log_id"]?.jsonPrimitive?.content }
             .getOrNull()?.takeIf { it.isNotBlank() } ?: "submitted"
     }
@@ -300,14 +294,7 @@ class IosSettingsPlatform(
         AppDialogs.alert(title = title, message = message, confirm = AppDialogAction(getString(Res.string.i18n_ios_app_ok)))
     }
 
-    private fun bundleValue(key: String): String =
-        platform.Foundation.NSBundle.mainBundle.objectForInfoDictionaryKey(key) as? String ?: "unknown"
-
-    private fun freeStorageMb(): String {
-        val attributes = NSFileManager.defaultManager.attributesOfFileSystemForPath(PlatformFilePaths.dataDirectory(), error = null)
-        val free = (attributes?.get(platform.Foundation.NSFileSystemFreeSize) as? Number)?.toLong() ?: return "unknown"
-        return (free / (1024 * 1024)).toString()
-    }
+    private fun bundleValue(key: String): String = IosDiagnosticsHeader.bundleValue(key)
 
     private companion object {
         /** Android DebugLogSupport.VOLUNTARY_EVENT_WINDOW_MS. */

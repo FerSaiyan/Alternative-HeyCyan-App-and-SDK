@@ -7,72 +7,21 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONObject
-import org.xmlpull.v1.XmlPullParserFactory
 import java.io.File
 import java.io.IOException
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
-enum class EyevueMediaType(val progressLabel: String) {
-    PHOTO("photo"),
-    VIDEO("video"),
-    AUDIO("audio"),
-}
-
-data class EyevueMediaProfile(
-    val mode: EyevueWifiMode,
-    val baseIp: String,
-    val project: String,
-) {
-    companion object {
-        fun fromProject(project: String?): EyevueMediaProfile {
-            val normalized = project.orEmpty().uppercase()
-            return when {
-                "SK" in normalized -> EyevueMediaProfile(
-                    mode = EyevueWifiMode.AP,
-                    baseIp = "192.168.1.254",
-                    project = project.orEmpty(),
-                )
-                "T" in normalized -> EyevueMediaProfile(
-                    mode = EyevueWifiMode.AP,
-                    baseIp = "192.168.169.1",
-                    project = project.orEmpty(),
-                )
-                else -> EyevueMediaProfile(
-                    mode = EyevueWifiMode.P2P,
-                    baseIp = "192.168.49.207",
-                    project = project.orEmpty(),
-                )
-            }
-        }
-    }
-
-    val isTSeries: Boolean
-        get() = mode == EyevueWifiMode.AP && baseIp == "192.168.169.1"
-
-    val liveControlUrl: String?
-        get() = if (isTSeries) null else "http://$baseIp/?custom=1&cmd=3001&par=1"
-
-    val liveStreamUrl: String
-        get() = if (isTSeries) "rtsp://$baseIp/h264" else "rtsp://$baseIp/xxx.mov"
-}
+// The model profile and the media list are shared with iOS.
+typealias EyevueMediaType = com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueMediaType
+typealias EyevueMediaProfile = com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueMediaProfile
+typealias EyevueMediaItem = com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueMediaItem
 
 object EyevueLivePreviewPolicy {
     const val MIN_ANDROID_SDK = 29
 
     fun isSupported(androidSdk: Int): Boolean = androidSdk >= MIN_ANDROID_SDK
 }
-
-data class EyevueMediaItem(
-    val remoteName: String,
-    val fileName: String,
-    val type: EyevueMediaType,
-    val sizeBytes: Long = -1L,
-    val timecode: Long = 0L,
-)
 
 data class EyevueMediaSyncState(
     val isActive: Boolean = false,
@@ -188,14 +137,10 @@ class EyevueMediaSync(
 
     suspend fun fetchManifest(profile: EyevueMediaProfile): List<EyevueMediaItem> =
         withContext(Dispatchers.IO) {
-            val url = if (profile.isTSeries) {
-                "http://${profile.baseIp}/app/getfilelist"
-            } else {
-                "http://${profile.baseIp}/?custom=1&cmd=3015"
-            }
+            val url = profile.manifestUrl
             val body = getText(url)
             Log.d(TAG, "Eyevue manifest response from $url: ${body.take(300)}")
-            if (profile.isTSeries) parseTManifest(body) else parseXmlManifest(body)
+            profile.parseManifest(body).items
         }
 
     private suspend fun download(
@@ -203,7 +148,7 @@ class EyevueMediaSync(
         item: EyevueMediaItem,
         onProgress: suspend (EyevueMediaItem, Long, Long) -> Unit,
     ): File = withContext(Dispatchers.IO) {
-        val url = mediaUrl(profile, item)
+        val url = profile.mediaUrl(item)
         val output = File(temporaryDirectory, item.fileName).apply {
             parentFile?.mkdirs()
             delete()
@@ -238,97 +183,4 @@ class EyevueMediaSync(
             return response.body?.string() ?: throw IOException("Eyevue returned an empty response for $url")
         }
     }
-
-    private fun parseTManifest(body: String): List<EyevueMediaItem> {
-        val root = JSONObject(body)
-        val groups = root.optJSONArray("info") ?: return emptyList()
-        val items = mutableListOf<EyevueMediaItem>()
-        for (groupIndex in 0 until groups.length()) {
-            val files = groups.optJSONObject(groupIndex)?.optJSONArray("files") ?: continue
-            for (fileIndex in 0 until files.length()) {
-                val file = files.optJSONObject(fileIndex) ?: continue
-                val remote = normalizeRemoteName(file.optString("name"))
-                mediaItem(
-                    remoteName = remote,
-                    sizeBytes = file.optLong("size", -1L),
-                    timecode = file.optString("createtimestr").toLongOrNull() ?: 0L,
-                )?.let(items::add)
-            }
-        }
-        return items.distinctBy { it.remoteName }
-    }
-
-    private fun parseXmlManifest(body: String): List<EyevueMediaItem> {
-        val parser = XmlPullParserFactory.newInstance().newPullParser()
-        parser.setInput(body.reader())
-        val items = mutableListOf<EyevueMediaItem>()
-        var current: MutableMap<String, String>? = null
-        var event = parser.eventType
-        while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
-            when (event) {
-                org.xmlpull.v1.XmlPullParser.START_TAG -> {
-                    if (parser.name.equals("File", ignoreCase = true)) {
-                        current = linkedMapOf()
-                    } else if (current != null) {
-                        val tag = parser.name
-                        val text = parser.nextText().trim()
-                        current?.set(tag, text)
-                    }
-                }
-                org.xmlpull.v1.XmlPullParser.END_TAG -> {
-                    if (parser.name.equals("File", ignoreCase = true)) {
-                        val values = current
-                        val remote = normalizeRemoteName(values?.get("NAME").orEmpty())
-                        mediaItem(
-                            remoteName = remote,
-                            sizeBytes = values?.get("SIZE")?.toLongOrNull() ?: -1L,
-                            timecode = values?.get("TIMECODE")?.toLongOrNull() ?: 0L,
-                        )?.let(items::add)
-                        current = null
-                    }
-                }
-            }
-            event = parser.next()
-        }
-        return items.distinctBy { it.remoteName }
-    }
-
-    private fun mediaItem(remoteName: String, sizeBytes: Long, timecode: Long): EyevueMediaItem? {
-        if (remoteName.isBlank()) return null
-        val fileName = File(remoteName).name
-        val lower = fileName.lowercase()
-        val type = when {
-            lower.endsWith(".jpg") || lower.endsWith(".jpeg") -> EyevueMediaType.PHOTO
-            lower.endsWith(".mp4") -> EyevueMediaType.VIDEO
-            lower.endsWith(".opus") || lower.endsWith(".ogg") || lower.endsWith(".wav") -> EyevueMediaType.AUDIO
-            else -> return null
-        }
-        return EyevueMediaItem(remoteName, fileName, type, sizeBytes, timecode)
-    }
-
-    private fun mediaUrl(profile: EyevueMediaProfile, item: EyevueMediaItem): String {
-        val path = item.remoteName.trimStart('/')
-        return if (profile.isTSeries) {
-            "http://${profile.baseIp}/${encodePath(path)}"
-        } else {
-            val relative = if (path.startsWith("DCIM/", ignoreCase = true)) {
-                path
-            } else {
-                "DCIM/100HUNTI/$path"
-            }
-            "http://${profile.baseIp}/${encodePath(relative)}"
-        }
-    }
-
-    private fun normalizeRemoteName(value: String): String = value
-        .trim()
-        .replace('\\', '/')
-        .replace(Regex("^[A-Za-z]:/"), "")
-        .trimStart('/')
-
-    private fun encodePath(path: String): String = path.split('/')
-        .filter { it.isNotBlank() }
-        .joinToString("/") { segment ->
-            URLEncoder.encode(segment, StandardCharsets.UTF_8.name()).replace("+", "%20")
-        }
 }

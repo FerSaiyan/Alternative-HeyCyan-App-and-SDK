@@ -49,4 +49,5 @@
     <string name="plugin_remind_me_exact_off">Android가 몇 분 늦출 수 있어요. 눌러서 ‘알람 및 리마인더’를 허용하세요.</string>
     <string name="plugin_remind_me_exact_on">허용됨: 알림이 제시간에 울려요.</string>
     <string name="plugin_paused_for_question">안경 질문 중 일시 정지됨</string>
+    <string name="plugin_permission_declined">이 권한이 없으면 %1$s을(를) 시작할 수 없어요.</string>
 </resources>

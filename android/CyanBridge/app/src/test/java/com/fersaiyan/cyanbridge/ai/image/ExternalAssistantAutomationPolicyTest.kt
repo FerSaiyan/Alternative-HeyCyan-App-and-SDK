@@ -84,7 +84,7 @@ class ExternalAssistantAutomationPolicyTest {
         autoInputVersion = "3.0.12",
         autoInputAccessibilityEnabled = true,
         profileCompatible = true,
-        imageShareAvailable = true,
+        imageSharePackage = target.sharePackageNames.firstOrNull(),
         phoneLocked = false,
     )
 }

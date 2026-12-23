@@ -9,8 +9,8 @@ import com.fersaiyan.cyanbridge.shared.prefs.set
  * The "Live images" choice, stored where Android keeps it (AssistantPrefs.GeminiLive.imageDelaySeconds). Port of
  * Android 2.6.0's GeminiLiveVisionPreferences: 2 = a fresh image every time the wearer speaks, 3 = live video. "Only
  * the first image" (0) is no longer offered: an unset key or a stored 0 reads as the glasses' default
- * ([defaultMode]: HeyCyan every turn, everyone else live video) and is not rewritten. iOS cannot open the glasses'
- * video, so 3 becomes a photo every 30 s ([LiveVisionMode.INTERVAL]).
+ * ([defaultMode]: HeyCyan every turn, everyone else live video) and is not rewritten. Without the glasses' video on
+ * iOS, 3 becomes a photo every 30 s ([LiveVisionMode.INTERVAL]).
  */
 object LiveVisionChoice {
     /** Retired "only the first image"; kept so older callers compile. It now reads as [defaultMode]. */
@@ -50,12 +50,20 @@ object LiveVisionChoice {
      * The current mode. [deviceClass]: the selected glasses (iOS: HeyCyan unless told otherwise, the only family whose
      * AI photos Live uses there).
      */
-    fun stored(deviceClass: DeviceClass = DeviceClass.HEY_CYAN): Int {
+    fun stored(deviceClass: DeviceClass = DeviceClass.HEY_CYAN): Int = resolve(chosen(), deviceClass)
+
+    /**
+     * The user picked live video themselves. Only then does Live on the iPhone open the glasses' video: it has to join
+     * their Wi-Fi first, and when that fails Live starts up to a minute late. As a mere default, 3 means a photo every
+     * 30 s there.
+     */
+    fun videoPicked(): Boolean = chosen() == VIDEO
+
+    // Only the selectors write this key, so an unset key means the user never chose.
+    private fun chosen(): Int? {
         val store = AssistantPrefs.GeminiLive.store()
         val pref = AssistantPrefs.GeminiLive.imageDelaySeconds
-        // Only the selectors write this key, so an unset key means the user never chose.
-        val value = if (pref.isSet(store)) store[pref] else null
-        return resolve(value, deviceClass)
+        return if (pref.isSet(store)) store[pref] else null
     }
 
     fun save(value: Int): Int = normalize(value).also { AssistantPrefs.GeminiLive.store()[AssistantPrefs.GeminiLive.imageDelaySeconds] = it }

@@ -6,6 +6,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.fersaiyan.cyanbridge.ai.image.ImageQuestionSource
 import com.fersaiyan.cyanbridge.ai.image.ImageThumbnailQuality
 import com.fersaiyan.cyanbridge.ai.router.AssistantTestKind
+import com.fersaiyan.cyanbridge.shared.assistant.QuestionProblem
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -50,8 +51,20 @@ internal interface QuestionEnvironment {
 
     fun runOnUiThread(block: () -> Unit)
 
+    /** Says [problem] through the glasses and shows it, then runs [then] (the question's own clean-up). */
+    fun tellUser(problem: QuestionProblem, vararg args: Any, then: () -> Unit = {})
+
     /** A question is starting: prepare the Pro relay now (see RelayPrepare). */
     fun warmRelayForQuestion() = Unit
+}
+
+/** Where a captured question photo goes, and the question state a failed capture clears ([ImageQuestionFlow]). */
+internal interface QuestionPhotoReceiver {
+    fun startParallelAudioQuestionIfEligible(offerSpokenQuestion: Boolean, settleMs: Long = 500L)
+
+    fun clearPendingVoiceImageQuestion(sourceTag: String)
+
+    fun onImageReadyForQuestion(imagePath: String, source: ImageQuestionSource, transferDurationMs: Long)
 }
 
 /** A glasses family's own photo transport for image questions (HeyCyan's SDK path is [ImageQuestionCapture]). */

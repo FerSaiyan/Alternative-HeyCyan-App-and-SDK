@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: EyeVue glasses (Wi-Fi, media sync, photos). -->
+    <string name="i18n_ios_eyevue_not_connected">Connectez d'abord les lunettes en Bluetooth, puis réessayez.</string>
+    <string name="i18n_ios_eyevue_wifi_starting">Activation du Wi-Fi des lunettes</string>
+    <string name="i18n_ios_eyevue_wifi_recording">Les lunettes enregistrent. Arrêtez l'enregistrement, puis réessayez.</string>
+    <string name="i18n_ios_eyevue_wifi_low_battery">La batterie des lunettes est à %1$s%, trop faible pour activer leur Wi-Fi. Chargez les lunettes et réessayez.</string>
+    <string name="i18n_ios_eyevue_wifi_refused">Les lunettes n'ont pas activé leur Wi-Fi car leur caméra est occupée. Attendez quelques secondes et réessayez.</string>
+    <string name="i18n_ios_eyevue_wifi_no_name">Les lunettes n'ont pas activé leur Wi-Fi. Éteignez-les et rallumez-les, puis réessayez.</string>
+    <string name="i18n_ios_eyevue_wifi_unreachable">L'iPhone n'a pas trouvé les lunettes sur le réseau Wi-Fi %1$s. Réessayez et touchez Rejoindre quand l'iPhone le demande.</string>
+    <string name="i18n_ios_eyevue_wifi_in_use">Le Wi-Fi des lunettes est déjà utilisé. Arrêtez d'abord la synchronisation ou la vidéo en direct.</string>
+    <string name="i18n_ios_eyevue_join_instructions">Ouvrez Réglages, puis Wi-Fi, et rejoignez le réseau %1$s avec le mot de passe %2$s. Revenez ensuite dans CyanBridge.</string>
+    <string name="i18n_ios_eyevue_sync_empty">Il n'y a ni photo, ni vidéo, ni enregistrement sur les lunettes.</string>
+    <string name="i18n_ios_eyevue_sync_cleared">Tout est sur cet iPhone. Les lunettes ont reçu l'ordre de libérer leur mémoire.</string>
+    <string name="i18n_ios_eyevue_sync_kept">Les fichiers sont aussi toujours sur les lunettes.</string>
+    <string name="i18n_ios_eyevue_photo_link_small">La connexion Bluetooth de cet iPhone est trop limitée pour recevoir les photos des lunettes (%1$s octets sur 508 par message). Désactivez puis réactivez le Bluetooth et reconnectez les lunettes.</string>
+    <string name="i18n_ios_eyevue_photo_no_answer">Les lunettes n'ont pas pris la photo. Attendez quelques secondes et réessayez.</string>
+    <string name="i18n_ios_eyevue_photo_incomplete">La photo n'est pas arrivée complète. Gardez les lunettes près de l'iPhone et réessayez.</string>
+    <string name="i18n_ios_eyevue_photo_wifi">Les lunettes ne peuvent pas prendre de photo pour l'assistant pendant que leur Wi-Fi est activé.</string>
+    <string name="i18n_ios_eyevue_command_failed">Les lunettes n'ont pas reçu la commande. Vérifiez la connexion Bluetooth et réessayez.</string>
+    <string name="i18n_ios_eyevue_clock_synced">L'horloge des lunettes est à l'heure.</string>
+    <string name="i18n_ios_eyevue_no_battery">Les lunettes n'ont pas indiqué le niveau de leur batterie.</string>
+    <string name="i18n_ios_eyevue_no_media_count">Les lunettes n'ont pas indiqué combien de fichiers elles contiennent.</string>
+    <string name="i18n_ios_eyevue_no_version">Les lunettes n'ont pas indiqué leur version.</string>
+</resources>

@@ -1,0 +1,5 @@
+/* Siri phrases (CyanBridgeShortcuts). Every phrase must contain ${applicationName}. */
+"Ask ${applicationName}" = "${applicationName}에 질문하기";
+"What am I looking at with ${applicationName}" = "${applicationName}로 지금 뭘 보고 있는지 알려줘";
+"Start Gemini Live in ${applicationName}" = "${applicationName}에서 Gemini Live 시작";
+"Stop ${applicationName}" = "${applicationName} 중지";

@@ -55,7 +55,7 @@
     <string name="compose_include_action_items">Incluir tareas</string>
     <string name="compose_meeting_when_ends">Cuando termina la grabación de una reunión</string>
     <string name="compose_meeting_auto_process">Transcribir y resumir automáticamente</string>
-    <string name="compose_meeting_auto_process_note">Desactivado: solo cuando toques \"Resumir la última reunión\" o uses el atajo de las gafas.</string>
+    <string name="compose_meeting_auto_process_note">Desactivado: solo cuando toques "Resumir la última reunión" o uses el atajo de las gafas.</string>
     <string name="compose_meeting_transcript">Transcripción</string>
     <string name="compose_meeting_timestamps">Marcas de tiempo en la transcripción</string>
     <string name="compose_meeting_saved_where">Cada reunión se guarda como nota en Notas: el resumen y luego la transcripción completa.</string>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ios_ota_description_heycyan">Обновляет прошивку Bluetooth очков по Bluetooth. Прошивка камеры (Wi-Fi) не меняется.</string>
+    <string name="ios_ota_install_on_android">Здесь можно проверить наличие обновлений. Установка с iPhone ещё не проверена: чтобы обновить очки, подключите их к CyanBridge на телефоне Android.</string>
+    <string name="ios_ota_available_heycyan">Для этих очков доступна прошивка CyanBridge %1$s.</string>
+    <string name="ios_ota_none_heycyan">Для этих очков нет обновления прошивки CyanBridge.</string>
+    <string name="ios_ota_confirm_heycyan">CyanBridge скачает прошивку %1$s, проверит её размер, контрольную сумму и то, что она собрана для прошивки этих очков, и установит её.</string>
+    <string name="ios_ota_custom_on_android">Когда придёт письмо, установите прошивку через CyanBridge на телефоне Android. Установка с iPhone ещё не проверена.</string>
+</resources>

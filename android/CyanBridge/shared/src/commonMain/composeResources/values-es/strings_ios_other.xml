@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: TuneBuds, Mentra and Meta glasses. -->
+    <string name="ios_other_wifi_low_battery">La batería de las gafas está demasiado baja para encender su Wi-Fi. Carga las gafas e inténtalo de nuevo.</string>
+    <string name="ios_other_no_hotspot">Estas gafas no pueden encender una red Wi-Fi propia, que el iPhone necesita para esto.</string>
+    <string name="ios_other_no_live_video">Estas gafas no tienen vídeo en directo.</string>
+    <string name="ios_other_camera_busy">La cámara de las gafas está ocupada. Espera unos segundos e inténtalo de nuevo.</string>
+    <string name="ios_other_wifi_gone">Las gafas apagaron su Wi-Fi.</string>
+    <string name="ios_other_no_answer">Las gafas están conectadas, pero no respondieron. Apágalas y enciéndelas, y vuelve a conectarlas.</string>
+    <string name="ios_other_storage_full">El almacenamiento de las gafas está lleno.</string>
+    <string name="ios_other_photo_on_glasses">Foto hecha. Está guardada en las gafas.</string>
+    <string name="ios_other_volume">Volumen de las gafas: %1$s de 15</string>
+    <string name="ios_other_sync_unsupported">Archivos que siguen en las gafas porque la galería del iPhone no admite su formato: %1$s</string>
+    <string name="ios_other_photo_to_gallery">Hacer una foto para la galería</string>
+    <string name="ios_other_photo_saved">Foto guardada en la galería.</string>
+    <string name="ios_other_photo_not_saved">No se pudo guardar la foto.</string>
+    <string name="ios_other_display_description">Las respuestas del asistente aparecen en las gafas.</string>
+    <string name="ios_other_display_show_test">Mostrar texto de prueba</string>
+    <string name="ios_other_display_clear">Borrar pantalla</string>
+    <string name="ios_other_display_test_text">CyanBridge está conectado a %1$s. Las respuestas del asistente aparecen aquí.</string>
+</resources>

@@ -8,6 +8,7 @@ import com.fersaiyan.cyanbridge.ai.speaker.VoiceEnrollmentRecorderPort
 import com.fersaiyan.cyanbridge.shared.audio.PcmEnergy
 import com.fersaiyan.cyanbridge.shared.audio.QuestionEndpoint
 import com.fersaiyan.cyanbridge.shared.platform.IosChatPlatform
+import com.fersaiyan.cyanbridge.shared.platform.IosRecordingGuard
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -65,7 +66,7 @@ internal class IosVoiceEnrollmentRecorder(
             // The HFP link is silent for its first moments after the switch (Android: the question's 500 ms settle).
             delay(HFP_SETTLE_MS)
         } catch (notRecording: Throwable) {
-            IosChatPlatform.releaseAudioSession()
+            IosRecordingGuard.releaseAudio()
             throw notRecording
         }
 
@@ -76,7 +77,7 @@ internal class IosVoiceEnrollmentRecorder(
         val format = input.outputFormatForBus(0u)
         // Without an input route the format is 0 Hz / 0 channels and installTap throws (IosVoiceQuestion.capture).
         if (format.sampleRate <= 0.0 || format.channelCount == 0u) {
-            IosChatPlatform.releaseAudioSession()
+            IosRecordingGuard.releaseAudio()
             error("No microphone input")
         }
         input.installTapOnBus(0u, bufferSize = 1024u, format = format) { buffer, _ ->
@@ -85,7 +86,7 @@ internal class IosVoiceEnrollmentRecorder(
         engine.prepare()
         if (!engine.startAndReturnError(null)) {
             input.removeTapOnBus(0u)
-            IosChatPlatform.releaseAudioSession()
+            IosRecordingGuard.releaseAudio()
             error("Could not start the microphone")
         }
         val route = routeName()
@@ -94,7 +95,7 @@ internal class IosVoiceEnrollmentRecorder(
             engine.stop()
             input.removeTapOnBus(0u)
             chunks.close()
-            IosChatPlatform.releaseAudioSession()
+            IosRecordingGuard.releaseAudio()
             throw GlassesMicrophoneRequiredException()
         }
         try {
@@ -129,7 +130,7 @@ internal class IosVoiceEnrollmentRecorder(
             engine.stop()
             input.removeTapOnBus(0u)
             chunks.close()
-            IosChatPlatform.releaseAudioSession()
+            IosRecordingGuard.releaseAudio()
         }
     }
 

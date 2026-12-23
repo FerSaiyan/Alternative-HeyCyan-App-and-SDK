@@ -28,6 +28,9 @@ interface CustomizationPlatform {
     /** The locally verified Pro plan id (`standard`, `max`, `cheap`, ...). */
     fun plan(): String
 
+    /** False while this phone cannot install the built firmware (iPhone: ota/IosFirmwareUpdates); ordering still works. */
+    val canInstallFirmware: Boolean get() = true
+
     /** Finds the connected glasses and reads their base firmware versions. */
     suspend fun detectGlasses(): GlassesDetection
 

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS app shell: dashboard notices, the App Store update prompt and iPhone answers in the FAQ. -->
+    <string name="ios_shell_not_on_iphone">iPhone에서는 아직 사용할 수 없습니다.</string>
+    <string name="ios_shell_update_needs_android">지금은 안경을 업데이트하려면 Android 앱이 필요합니다.</string>
+    <string name="ios_shell_glasses_busy">안경이 사용 중입니다. 잠시 후 다시 시도하세요.</string>
+    <string name="ios_shell_no_answer">안경이 응답하지 않았습니다. 안경을 껐다 켠 뒤 다시 시도하세요.</string>
+    <string name="ios_shell_connect_first">먼저 안경을 연결하세요.</string>
+    <string name="ios_shell_not_found">안경을 찾을 수 없습니다. 안경을 켜고 iPhone 가까이에 두세요.</string>
+    <string name="ios_shell_waiting">안경이 연결 범위를 벗어났습니다. 안경이 켜져 있고 iPhone 가까이에 있으면 자동으로 연결됩니다.</string>
+    <string name="ios_shell_pair_again">이 iPhone이 더 이상 이 안경을 인식하지 못합니다. 검색을 눌러 다시 페어링하세요.</string>
+    <string name="ios_shell_bluetooth_off">안경을 연결하려면 Bluetooth를 켜세요.</string>
+    <string name="ios_shell_choose_type">먼저 안경 종류를 선택하세요. 검색을 눌러 다시 페어링하세요.</string>
+    <string name="ios_shell_version_unknown">안경이 펌웨어 버전을 알려 주지 않았습니다.</string>
+    <string name="ios_shell_clock_set">안경의 시계를 맞췄습니다.</string>
+    <string name="ios_shell_settings_unread">안경의 설정을 읽을 수 없습니다.</string>
+    <string name="ios_shell_live_walking_aid">걷기 보조가 실행 중일 때는 Gemini Live가 꺼집니다.</string>
+    <string name="ios_shell_update_title">업데이트 가능</string>
+    <string name="ios_shell_update_message">App Store에 CyanBridge %1$s 버전이 있습니다. 현재 버전은 %2$s입니다.</string>
+    <string name="ios_shell_update_open">App Store 열기</string>
+    <string name="ios_shell_update_later">나중에</string>
+    <string name="ios_shell_faq_local_models">설정에서 로컬 모델 구성을 누르고 모델을 선택해 이 iPhone에 다운로드하세요.</string>
+    <string name="ios_shell_faq_subscription">아니요. 로컬 모델은 구독 없이 사용할 수 있습니다. Pro는 선택 사항입니다.</string>
+</resources>

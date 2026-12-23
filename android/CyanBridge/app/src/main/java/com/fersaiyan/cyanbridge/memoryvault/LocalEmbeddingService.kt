@@ -1,15 +1,14 @@
 package com.fersaiyan.cyanbridge.memoryvault
 
 import com.fersaiyan.cyanbridge.data.local.entity.LocalEmbeddingStoreEntity
+import com.fersaiyan.cyanbridge.shared.memorycontext.LocalTextEmbedding
 import com.fersaiyan.cyanbridge.ui.MyApplication
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.util.Locale
-import kotlin.math.sqrt
 
 object LocalEmbeddingService {
-    private const val DIM = 64
     private const val MODEL_VERSION = "local_hash_v1"
 
     suspend fun upsertEmbedding(
@@ -35,38 +34,7 @@ object LocalEmbeddingService {
         )
     }
 
-    fun embed(text: String): FloatArray {
-        val out = FloatArray(DIM)
-        val tokens = text
-            .lowercase(Locale.US)
-            .split(Regex("[^\\p{L}\\p{N}]+"))
-            .map { it.trim() }
-            .filter { it.length >= 2 }
-            .take(2048)
-
-        if (tokens.isEmpty()) return out
-
-        for (token in tokens) {
-            val idx = (token.hashCode().toLong() and 0x7fffffffL).toInt() % DIM
-            out[idx] += 1f
-        }
-
-        var norm = 0f
-        for (v in out) norm += v * v
-        norm = sqrt(norm)
-        if (norm > 0f) {
-            for (i in out.indices) out[i] = out[i] / norm
-        }
-        return out
-    }
-
-    fun cosine(a: FloatArray, b: FloatArray): Float {
-        if (a.isEmpty() || b.isEmpty()) return 0f
-        val n = minOf(a.size, b.size)
-        var dot = 0f
-        for (i in 0 until n) dot += a[i] * b[i]
-        return dot
-    }
+    fun embed(text: String): FloatArray = LocalTextEmbedding.embed(text)
 
     fun extractTags(text: String): List<String> {
         val counts = linkedMapOf<String, Int>()

@@ -6,10 +6,10 @@ import android.util.Log
 import com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidLiveVideoCapture
 import com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidVideoMode
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.VisionFrame
+import com.fersaiyan.cyanbridge.shared.live.LiveSceneSignature
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.math.abs
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionPreferences
 import com.fersaiyan.cyanbridge.ai.image.ImageThumbnailQuality
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
@@ -335,21 +335,14 @@ class GeminiLiveVisionController(
         return true
     }
 
-    private fun sceneChanged(signature: IntArray): Boolean {
-        val previous = lastSentSignature ?: return true
-        val meanDiff = signature.indices.sumOf { abs(signature[it] - previous[it]) } / signature.size
-        return meanDiff >= SCENE_CHANGE_THRESHOLD
-    }
+    private fun sceneChanged(signature: IntArray): Boolean = LiveSceneSignature.changed(lastSentSignature, signature)
 
     private fun Bitmap.signature(): IntArray {
         val small = Bitmap.createScaledBitmap(this, SIGNATURE_EDGE, SIGNATURE_EDGE, true)
         val pixels = IntArray(SIGNATURE_EDGE * SIGNATURE_EDGE)
         small.getPixels(pixels, 0, SIGNATURE_EDGE, 0, 0, SIGNATURE_EDGE, SIGNATURE_EDGE)
         if (small !== this) small.recycle()
-        return IntArray(pixels.size) { i ->
-            val p = pixels[i]
-            (((p shr 16) and 0xff) * 3 + ((p shr 8) and 0xff) * 6 + (p and 0xff)) / 10
-        }
+        return LiveSceneSignature.of(pixels)
     }
 
     private fun maybeCaptureAutomaticStill() {
@@ -528,8 +521,6 @@ class GeminiLiveVisionController(
         /** Longest a per-turn photo waits for the reply audio to finish. */
         const val REPLY_DRAIN_WAIT_MS = 1_500L
         const val MANUAL_IMAGE_DEDUPE_MS = 4_000L
-        const val SIGNATURE_EDGE = 8
-        /** Mean grey-level change (0-255) over the 8x8 signature that counts as a new view. */
-        const val SCENE_CHANGE_THRESHOLD = 6
+        const val SIGNATURE_EDGE = LiveSceneSignature.EDGE
     }
 }

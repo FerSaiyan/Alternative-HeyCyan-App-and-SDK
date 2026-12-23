@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plugins on iPhone. The walk_ texts that Android has too come from its walking_aid_ resources; keep them in sync. -->
+<resources>
+    <string name="walk_explore_multiple">%1$d %2$s %3$s.</string>
+    <string name="walk_position_around">around you</string>
+    <string name="walk_warning_ground">Caution: step or curb ahead.</string>
+    <string name="walk_bus_read">Bus sign: %1$s, %2$s.</string>
+    <string name="walk_mode_title">Mode</string>
+    <string name="walk_mode_walking">Walking</string>
+    <string name="walk_mode_explore">Explore</string>
+    <string name="walk_fast_narration">Fast narration</string>
+    <string name="walk_fast_narration_description">Shorter pauses, and two things in one sentence.</string>
+    <string name="walk_said_camera_lost">I can't see through your glasses right now, so I can't warn you.</string>
+    <string name="walk_said_camera_back">I can see again.</string>
+    <string name="walk_said_photos_instead">The video isn't working. I'm using photos instead, so warnings come later.</string>
+    <string name="walk_said_not_connected">Walking Aid is off: your glasses aren't connected.</string>
+    <string name="walk_said_downloading">Walking Aid isn't ready yet. It is downloading. Try again in a few minutes.</string>
+    <string name="walk_said_not_ready">Walking Aid isn't ready. Open CyanBridge to finish its setup.</string>
+    <string name="walk_said_failed">Walking Aid stopped because of a problem. Start it again.</string>
+    <string name="walk_said_no_camera">Walking Aid can't start: these glasses have no camera.</string>
+    <string name="walk_said_meeting">Walking Aid can't start while a meeting is being recorded.</string>
+    <string name="ios_plugin_coming_soon">Coming soon on iPhone.</string>
+    <string name="ios_meeting_paused">Paused: another app or a call is using the microphone</string>
+    <string name="ios_meeting_paused_title">Meeting recording paused</string>
+    <string name="ios_meeting_paused_body">Open CyanBridge to continue recording.</string>
+    <string name="walk_starting">Starting the camera. I'll tell you when I can see.</string>
+    <string name="walk_started">I can see now. Walking Aid is working.</string>
+    <string name="walk_paused_locked">Walking Aid is paused because CyanBridge isn't on the screen. I can't warn you now. Unlock the iPhone and open CyanBridge to continue.</string>
+    <string name="walk_open_app">Unlock the iPhone and open CyanBridge to start Walking Aid.</string>
+    <string name="walk_downloaded">Walking Aid is ready. You can start it now.</string>
+    <string name="walk_download_failed">Walking Aid couldn't be downloaded. Check your internet connection and try again.</string>
+    <string name="walk_model_title">Object detector</string>
+    <string name="walk_model_ready">Ready on this iPhone.</string>
+    <string name="walk_model_missing">Not downloaded yet. Walking Aid needs it to start.</string>
+    <string name="walk_model_download">Download</string>
+    <string name="walk_model_downloading">Downloading…</string>
+    <string name="walk_mode_walking_help">Warns you about obstacles and things coming at you, and describes what is around.</string>
+    <string name="walk_mode_explore_help">Only describes what is around. It gives no warnings.</string>
+    <string name="walk_camera_title">Camera</string>
+    <string name="walk_camera_video">Live video</string>
+    <string name="walk_camera_photos">Photos</string>
+    <string name="walk_camera_video_help">Live video warns you sooner. The iPhone joins the glasses' Wi-Fi, and iOS may ask you to confirm.</string>
+    <string name="walk_camera_photos_help">One photo every few seconds. Warnings come later, and fast things can be missed.</string>
+    <string name="walk_iphone_limits">Walking Aid only works while CyanBridge is on the screen and the iPhone is unlocked. It tells you when it stops seeing. It does not check for steps and curbs by depth. It never replaces your cane or guide dog.</string>
+    <string name="walk_sign_reader">Read bus signs</string>
+    <plurals name="walk_object_person"><item quantity="one">person</item><item quantity="other">people</item></plurals>
+    <plurals name="walk_object_bicycle"><item quantity="one">bicycle</item><item quantity="other">bicycles</item></plurals>
+    <plurals name="walk_object_car"><item quantity="one">car</item><item quantity="other">cars</item></plurals>
+    <plurals name="walk_object_motorcycle"><item quantity="one">motorcycle</item><item quantity="other">motorcycles</item></plurals>
+    <plurals name="walk_object_bus"><item quantity="one">bus</item><item quantity="other">buses</item></plurals>
+    <plurals name="walk_object_truck"><item quantity="one">truck</item><item quantity="other">trucks</item></plurals>
+    <plurals name="walk_object_dog"><item quantity="one">dog</item><item quantity="other">dogs</item></plurals>
+    <plurals name="walk_object_traffic_light"><item quantity="one">traffic light</item><item quantity="other">traffic lights</item></plurals>
+    <plurals name="walk_object_stop_sign"><item quantity="one">stop sign</item><item quantity="other">stop signs</item></plurals>
+    <plurals name="walk_object_traffic_sign"><item quantity="one">traffic sign</item><item quantity="other">traffic signs</item></plurals>
+    <plurals name="walk_object_fire_hydrant"><item quantity="one">fire hydrant</item><item quantity="other">fire hydrants</item></plurals>
+    <plurals name="walk_object_bench"><item quantity="one">bench</item><item quantity="other">benches</item></plurals>
+    <plurals name="walk_object_chair"><item quantity="one">chair</item><item quantity="other">chairs</item></plurals>
+    <plurals name="walk_object_stairs"><item quantity="one">stairs</item><item quantity="other">flights of stairs</item></plurals>
+    <plurals name="walk_object_door"><item quantity="one">door</item><item quantity="other">doors</item></plurals>
+    <plurals name="walk_object_pole"><item quantity="one">pole</item><item quantity="other">poles</item></plurals>
+    <plurals name="walk_object_bollard"><item quantity="one">bollard</item><item quantity="other">bollards</item></plurals>
+    <plurals name="walk_object_tree"><item quantity="one">tree</item><item quantity="other">trees</item></plurals>
+    <plurals name="walk_object_trash_can"><item quantity="one">trash can</item><item quantity="other">trash cans</item></plurals>
+    <plurals name="walk_object_traffic_cone"><item quantity="one">traffic cone</item><item quantity="other">traffic cones</item></plurals>
+    <plurals name="walk_object_road_barrier"><item quantity="one">barrier</item><item quantity="other">barriers</item></plurals>
+    <plurals name="walk_object_guard_rail"><item quantity="one">guardrail</item><item quantity="other">guardrails</item></plurals>
+    <plurals name="walk_object_manhole"><item quantity="one">manhole</item><item quantity="other">manholes</item></plurals>
+    <plurals name="walk_object_crosswalk"><item quantity="one">crosswalk</item><item quantity="other">crosswalks</item></plurals>
+    <plurals name="walk_object_tactile_paving"><item quantity="one">tactile paving</item><item quantity="other">strips of tactile paving</item></plurals>
+    <plurals name="walk_object_potted_plant"><item quantity="one">potted plant</item><item quantity="other">potted plants</item></plurals>
+    <plurals name="walk_object_electrical_box"><item quantity="one">electrical box</item><item quantity="other">electrical boxes</item></plurals>
+    <plurals name="walk_object_bicycle_rack"><item quantity="one">bike rack</item><item quantity="other">bike racks</item></plurals>
+    <plurals name="walk_object_street_light"><item quantity="one">street light</item><item quantity="other">street lights</item></plurals>
+    <plurals name="walk_object_bus_stop"><item quantity="one">bus stop</item><item quantity="other">bus stops</item></plurals>
+    <plurals name="walk_object_table"><item quantity="one">table</item><item quantity="other">tables</item></plurals>
+    <plurals name="walk_object_couch"><item quantity="one">sofa</item><item quantity="other">sofas</item></plurals>
+    <plurals name="walk_object_bed"><item quantity="one">bed</item><item quantity="other">beds</item></plurals>
+    <plurals name="walk_object_toilet"><item quantity="one">toilet</item><item quantity="other">toilets</item></plurals>
+    <plurals name="walk_object_sink"><item quantity="one">sink</item><item quantity="other">sinks</item></plurals>
+    <plurals name="walk_object_refrigerator"><item quantity="one">refrigerator</item><item quantity="other">refrigerators</item></plurals>
+    <plurals name="walk_object_tv"><item quantity="one">television</item><item quantity="other">televisions</item></plurals>
+    <plurals name="walk_object_elevator"><item quantity="one">elevator</item><item quantity="other">elevators</item></plurals>
+    <plurals name="walk_object_escalator"><item quantity="one">escalator</item><item quantity="other">escalators</item></plurals>
+    <plurals name="walk_object_handrail"><item quantity="one">handrail</item><item quantity="other">handrails</item></plurals>
+    <plurals name="walk_object_unknown"><item quantity="one">object</item><item quantity="other">objects</item></plurals>
+    <plurals name="walk_position_clock"><item quantity="one">at %1$d o'clock</item><item quantity="other">at %1$d o'clock</item></plurals>
+</resources>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Glasses questions that end without an answer, and the setup of the phone assistant (Gemini, ChatGPT) with Tasker. -->
+    <string name="handoff_glasses_busy">안경이 다른 작업을 하고 있어요. 잠시 후 다시 물어보세요.</string>
+    <string name="handoff_glasses_not_connected">안경이 연결되어 있지 않아요.</string>
+    <string name="handoff_no_photo">안경이 사진을 찍지 못했어요. 다시 시도해 주세요.</string>
+    <string name="handoff_photo_transfer">사진이 도착하지 않았어요. 다시 시도해 주세요.</string>
+    <string name="handoff_assistant_voice_refused">%1$s 앱이 열리지 않았어요. 이 휴대폰에서는 Google이 다른 앱의 음성 모드 실행을 허용하지 않아요. CyanBridge에서 음성 질문용으로 다른 어시스턴트를 선택하세요.</string>
+    <string name="handoff_assistant_needs_headset">안경에서 %1$s 앱을 열려면 휴대폰의 블루투스 설정에서 안경을 통화 및 오디오용으로 연결하세요.</string>
+    <string name="handoff_assistant_did_not_open">%1$s 앱이 열리지 않았어요. 휴대폰에서 한 번 연 다음 다시 시도해 주세요.</string>
+    <string name="handoff_assistant_blocked_in_background">%1$s 앱이 열리지 않았어요. 휴대폰 설정에서 CyanBridge가 다른 앱 위에 표시되도록 허용하거나 CyanBridge를 먼저 여세요.</string>
+    <string name="handoff_no_assistant">휴대폰에 설정된 어시스턴트가 없어요. 휴대폰 설정에서 선택하세요.</string>
+    <string name="handoff_tasker_silent">Tasker가 응답하지 않았어요. Tasker를 열고 CyanBridge 프로필이 켜져 있는지 확인하세요.</string>
+    <string name="handoff_photo_not_shared">%1$s에 사진을 보내지 못했어요.</string>
+    <string name="handoff_photo_in_lens">사진이 %1$s 대신 Google 렌즈에서 열렸어요. 사진에 대해 물어보려면 %1$s 앱을 설치하세요.</string>
+    <string name="handoff_photo_question_not_sent">%1$s에 질문이 전송되지 않았어요. 휴대폰에서 사진을 공유할지 물으면 직접 답한 뒤 다시 질문하세요.</string>
+    <string name="assistant_setup_voice">음성 질문으로 %1$s 열기</string>
+    <string name="assistant_setup_voice_ok">지난번에 열렸어요.</string>
+    <string name="assistant_setup_voice_untested">아직 테스트하지 않았어요. 이 화면의 음성 테스트를 사용하세요.</string>
+    <string name="assistant_setup_voice_failed">지난번에 열리지 않았어요. %1$s 앱을 한 번 연 다음 이 화면의 음성 테스트를 사용하세요.</string>
+    <string name="assistant_setup_voice_refused">지난번에 열리지 않았어요. 많은 휴대폰에서 Google은 Tasker를 포함한 다른 앱의 음성 실행을 거부해요. 사진 질문은 별개라 작동할 수 있어요.</string>
+    <string name="assistant_setup_overlay">다른 앱 위에 표시</string>
+    <string name="assistant_setup_overlay_detail">CyanBridge가 화면에 없을 때도 호출어로 %1$s 앱을 열 수 있게 해요.</string>
+    <string name="assistant_setup_share_lens">사진이 %1$s 대신 Google 렌즈에서 열려요. Google Play에서 %1$s 앱을 설치하세요.</string>
+    <string name="assistant_setup_photo">사진 질문이 %1$s에 전달됨</string>
+    <string name="assistant_setup_photo_ok">마지막 사진 질문이 전송되었어요.</string>
+    <string name="assistant_setup_photo_untested">아직 확인되지 않았어요. 휴대폰을 손에 들고 사진 질문을 한 번 해 보세요. %1$s 앱이 사진을 공유할지 물으면 직접 답하세요. CyanBridge는 대신 답하지 않아요.</string>
+    <string name="assistant_setup_photo_failed">마지막 사진 질문이 전송되지 않았어요. 휴대폰을 손에 들고 질문한 다음 %1$s 앱이 무엇을 묻는지 확인하세요.</string>
+    <string name="assistant_setup_profile_current">%1$s 프로필이 설치되어 응답하고 있어요. 가져올 것이 없어요.</string>
+    <string name="assistant_setup_profile_notice">%1$s 프로필이 응답하지 않아요. 가져온 뒤 Tasker에서 켜 두고 이 화면에서 확인하세요. 이전 CyanBridge 프로필은 그대로 두어도 돼요. 더 이상 사용되지 않으며 Tasker에서 삭제할 수 있어요.</string>
+    <string name="assistant_setup_import_title">Tasker로 가져오기</string>
+    <string name="assistant_setup_import_body">Tasker가 가져오기, 프로젝트(Base 선택), 프로필 켜기에 대해 차례로 물어봐요. %1$s 덮어쓰기를 물을 때도 포함해 모두 예로 답하세요. 잘 되었는데도 Tasker가 마지막에 오류를 표시할 수 있으니, 여기로 돌아와 프로필을 확인하세요.\n\n이전 CyanBridge 프로필은 그대로 두어도 돼요. 더 이상 사용되지 않으며 삭제할 수 있어요.\n\n그래도 프로필이 응답하지 않으면 Tasker의 프로필 탭에서 %1$s 항목을 길게 눌러 삭제하고, 휴대폰을 다시 시작한 뒤 한 번 더 가져오세요.</string>
+    <string name="assistant_setup_import_confirm">가져오기</string>
+    <string name="assistant_setup_import_cancel">취소</string>
+</resources>

@@ -107,6 +107,9 @@ interface GlassesDashboardHost {
 
     fun requestTransportPermission() = onActionUnavailable(GlassesDashboardAction.RequestTransportPermission)
 
+    /** Pairs the glasses' Bluetooth audio; iOS can't do it from an app. */
+    fun pairGlassesAudio() = onActionUnavailable(GlassesDashboardAction.PairGlassesAudio)
+
     /** Opens the controls guide; hosts without it ignore the action. */
     fun openControlsGuide() = onActionUnavailable(GlassesDashboardAction.OpenControlsGuide)
 }
@@ -176,6 +179,7 @@ class GlassesDashboardController(
                 host.onAdvancedToggled()
                 host.updateDashboard { state -> state.copy(advancedExpanded = !state.advancedExpanded) }
             }
+            GlassesDashboardAction.PairGlassesAudio -> host.pairGlassesAudio()
             GlassesDashboardAction.OpenControlsGuide -> host.openControlsGuide()
             GlassesDashboardAction.StartAgent -> host.startLocalAgent()
             GlassesDashboardAction.StopAgent -> host.stopLocalAgent()

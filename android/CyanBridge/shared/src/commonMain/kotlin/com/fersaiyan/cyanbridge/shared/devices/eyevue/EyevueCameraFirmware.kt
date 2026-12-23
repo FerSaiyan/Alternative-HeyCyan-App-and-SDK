@@ -24,6 +24,7 @@ object EyevueCameraUpdateProtocol {
     const val CMD_SET_CAMERA_VERSION = 101
     const val CMD_CAMERA_UPDATE_RESULT = 150
     const val PARAM_P2P = 0x31
+    const val PARAM_AP = 0x30
     const val RESULT_SUCCESS = 1
 
     const val DEFAULT_HOST = "192.168.49.207"
@@ -36,6 +37,12 @@ object EyevueCameraUpdateProtocol {
     fun uploadUrl(host: String = DEFAULT_HOST) = "http://$host$UPLOAD_PATH"
 
     fun buildEnterCameraUpdatePacket(): ByteArray = EyevueProtocol.valuePacket(CMD_ENTER_CAMERA_UPDATE, PARAM_P2P)
+
+    /**
+     * The update mode over the glasses' own hotspot, for phones without Wi-Fi Direct (iPhone). By analogy with the other
+     * Wi-Fi commands, which take the same two values; no glasses were seen taking it.
+     */
+    fun buildEnterCameraUpdateHotspotPacket(): ByteArray = EyevueProtocol.valuePacket(CMD_ENTER_CAMERA_UPDATE, PARAM_AP)
 
     /** Ends the camera chip's Wi-Fi mode after a failed or cancelled update (the vendor app's failure path). */
     fun buildEndWifiModePacket(): ByteArray = EyevueProtocol.buildFinishTransferPacket()

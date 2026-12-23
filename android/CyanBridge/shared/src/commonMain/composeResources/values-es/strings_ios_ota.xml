@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ios_ota_description_heycyan">Actualiza el firmware Bluetooth de las gafas por Bluetooth. El firmware de la cámara (Wi-Fi) no cambia.</string>
+    <string name="ios_ota_install_on_android">Aquí puedes buscar actualizaciones. La instalación desde un iPhone aún no está verificada: para actualizar, conecta las gafas a CyanBridge en un teléfono Android.</string>
+    <string name="ios_ota_available_heycyan">El firmware CyanBridge %1$s está disponible para estas gafas.</string>
+    <string name="ios_ota_none_heycyan">No hay ninguna actualización de firmware de CyanBridge para estas gafas.</string>
+    <string name="ios_ota_confirm_heycyan">CyanBridge descarga el firmware %1$s, comprueba su tamaño, su suma de verificación y que se creó para el firmware de estas gafas, y lo instala.</string>
+    <string name="ios_ota_custom_on_android">Cuando llegue el correo, instala el firmware con CyanBridge en un teléfono Android. La instalación desde un iPhone aún no está verificada.</string>
+</resources>

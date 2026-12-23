@@ -998,8 +998,9 @@ object LocalChatSessionManager {
     /** Called after every [unload] (readiness: a deferred preparation may run now). */
     @Volatile var modelUnloadedListener: (() -> Unit)? = null
 
+    /** Off the caller's thread: freeing a GPU engine takes seconds (Play ANR 2.6.1, model removed in settings). */
     suspend fun unload() {
-        try { unloadLocked() } finally { runCatching { modelUnloadedListener?.invoke() } }
+        try { withContext(Dispatchers.IO) { unloadLocked() } } finally { runCatching { modelUnloadedListener?.invoke() } }
     }
 
     private suspend fun unloadLocked() {

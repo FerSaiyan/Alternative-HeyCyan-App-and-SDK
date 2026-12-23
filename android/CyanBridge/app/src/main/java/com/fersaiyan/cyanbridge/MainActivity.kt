@@ -588,7 +588,6 @@ class MainActivity : AppCompatActivity() {
             mainScreenHost,
             glassesDevices,
             meetingCaptureUi,
-            transportPermissions,
         )
     }
     private val dashboardActionHost: DashboardActionHost = object : DashboardActionHost {

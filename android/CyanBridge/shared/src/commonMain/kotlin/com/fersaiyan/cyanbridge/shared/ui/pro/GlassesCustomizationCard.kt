@@ -277,6 +277,14 @@ private fun BuildsAndInstall(state: GlassesCustomizationUiState, actions: Glasse
             }
         }
     }
+    if (!state.installsHere) {
+        Text(
+            stringResource(Res.string.ios_ota_custom_on_android),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.testTag("customization_install_on_android"),
+        )
+        return
+    }
     Text(stringResource(Res.string.customization_install_hint), style = MaterialTheme.typography.bodySmall)
     OutlinedButton(
         onClick = actions::installFirmware,

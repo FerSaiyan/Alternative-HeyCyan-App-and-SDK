@@ -36,18 +36,50 @@ Checked end to end on the emulator with `WalkingAidSessionE2eTest` (docs/WALKING
   ("2 people around you"); crowds of 4+ are news only when they grow by about a third; the same words are not said
   again within 20 s. Order: traffic, people, animals, landmarks, obstacles, then small things (bigger and more
   central first). Accessories worn by a detected person and tiny everyday objects are not narrated.
+- **Nothing is asked at the start** (owner, 2026-12-22; the "What do you need help with?" question confused people).
+  The scene is described and hazards are warned of right away, in both modes. The reader decides by itself: a ride app
+  notification with a plate (they are checked every 15 s and as they arrive) makes it look for that car; with no
+  ride it reads the sign of every bus in view. One setting turns the reader off. A ride ends 10 min after its
+  notification was last showing.
+- **Permissions are asked at the switch** (`NativePluginPermissions`, every native plugin): in Plugins, on the plugin's
+  settings screen and at a start from the glasses tab. Walking Aid needs Bluetooth and notifications, plus nearby
+  Wi-Fi devices for live video (explained first). Declined: the switch stays off.
+- **Live video by default** where the glasses have it (`WalkingAidVideoMode.defaultFor`); photos 5 s apart are the choice of the
+  user, of glasses without video, and of a phone that did not allow nearby Wi-Fi devices. A stream that breaks off is
+  opened again up to three times; if it does not work, the session goes on with photos and says so.
+- **Stream settings** (benches of 2026-12-22). 360p loses mid-distance objects and signs. 640x480 at 10 fps is enough, but
+  it needs about 800 kbit/s: on real street video it then gives 63 of 203 readable bus signs right, 45 at 500 kbit/s, and
+  53 with a stream like HeyCyan's stock one (1440x1080, 30 fps, 1.5 Mbit/s). 960x720 at 10 fps and 1 Mbit/s gives 67,
+  within noise of 640x480 at 800 kbit/s. Encoded with x264, not by glasses. Frames are scaled to 640x480 before
+  detection; without that limit a 960x720 stream finds somewhat more at mid distance.
+- **Nothing fails silently.** With no picture for 5 s of video (25 s at the start; three intervals of photos) the wearer hears
+  that Walking Aid cannot see and cannot warn, and hears when it can again. Every start that is refused and every stop
+  that was not asked for is said too (`PluginSpeech`, as the service is gone by then).
 - **Bus signs, not plates.** The reader speaks only the destination sign row (tallest text on the bus front's top
-  strip); plates, fleet numbers and windshield stickers are dropped. A match names the route number from the sign
-  and the destination as the wearer said it ("Bus 216 Cabral arriving, ahead").
-- **Rides.** The ride app's notification gives plate, car and colour; notifications already showing are read when
-  ride mode starts; with several cars in view, one of the notification's colour is read first; the match names the
-  car. Settings show whether notification access is allowed and ask for it when ride and bus help is turned on (and
-  once per app run at Start).
+  strip); plates, fleet numbers, windshield stickers and door labels ("ENTRADA", "SAÍDA") are dropped. A sign is said
+  once while it stays in view and not again for a minute after. An announced bus is still read every 3 s, because the
+  next bus pulling in at the same spot keeps its track; a changed sign needs three agreeing reads.
+- **Which reads are trusted** (reader bench, 2026-12-22: 1,396 Curitiba bus photos as simulated approaches, half to
+  choose and half to check). Of the crops that arrive while a read runs, the sharpest is read next. A sign needs two
+  reads of at least 0.8 confidence that agree (the same route digits, about one letter in seven may differ); with
+  periodic photos one read of 0.9 is enough. A ride's plate must match exactly: once at 0.95, else twice. Reads are at least
+  0.5 s apart: frames moments apart repeat the same misreading, which then outvotes itself. Accepting one
+  confident sign in live video was tried and dropped (half as many wrong signs again).
+- **Known problem, to fix later: adverts and operator names are read as signs.** On real street video (421 buses, 29
+  videos, 640x480 at 10 fps, 2026-12-22) 49 of 119 announcements were other text on the bus: the operator
+  ("GONTIJO", "FLIXBUS"), an advert or a slogan. 54 were right, 9 partly right, 3 misread and 4 had a wrong route number. The cause is `OcrText.busSign`,
+  which takes the tallest text on the top strip of the bus box, also on buses seen from the side or the back. Requiring a
+  route number leaves 8 of the 49 but also drops 9 of the 54 right ones, and 95 % of the Curitiba signs have no
+  number, so it cannot be a general rule. Ideas, none tested: require a number only after numbered buses were seen in
+  the session; ignore text that comes back on many buses.
+- **Warnings come first.** A sign or ride message waits until a hazard warning was said, and is said again if a warning
+  cut it off.
+- **Rides.** The ride app's notification gives plate, car and colour; it is told when it arrives or at the start; with
+  several cars in view, one of the notification's colour is read first; the match names the car. Settings show whether
+  notification access is allowed. A popup offers it when Walking Aid is switched on (and once at a start from the screen
+  if it never did); it is optional, and a start by voice does not need it. Ride details stay on the phone: cloud answers are not told about a ride.
 - **Questions during a session.** Walking Aid holds narration and reader news while the assistant listens or
-  answers; a photo question uses Walking Aid's newest frame instead of a second capture. The goal question waits for
-  the safety notice, gets "Not your voice" and a second try for another voice, parses keywords first (no multi-GB
-  local model load next to the vision stack) and falls back to Parakeet or the Pro relay when the phone has no
-  on-device recognizer.
+  answers; a photo question uses Walking Aid's newest frame instead of a second capture.
 - Walking warnings and the safety notice are localized; video history, cloud enrichment and notification updates
   are limited to about once per second.
 

@@ -1,10 +1,15 @@
 package com.fersaiyan.cyanbridge.shared.devices.tunebuds
 
 import com.fersaiyan.cyanbridge.shared.platform.PlatformLogger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -15,6 +20,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.Volatile
@@ -72,7 +78,15 @@ data class TuneBudsSessionState(
     val wifiSupportMask: Int? = null,
     /** Last 0xEC notification: the glasses' Wi-Fi state during hotspot media or livestream. */
     val wifiState: Int? = null,
-)
+) {
+    /** False only when the glasses say so: some models that can do it do not report it at all. */
+    val canOpenHotspot: Boolean
+        get() = wifiSupportMask == null || wifiSupportMask and TuneBudsProtocol.WIFI_SUPPORT_GLASSES_HOTSPOT != 0
+}
+
+/** The glasses answered [command] with an error [status]. */
+class TuneBudsRefusedException internal constructor(val command: Int, val status: Int) :
+    IllegalStateException("TuneBuds command 0x${command.toString(16)} failed with status $status")
 
 /** The AB Mate command session of TuneBuds glasses, independent of the link. */
 class TuneBudsSession(private val transport: TuneBudsTransport) {
@@ -83,7 +97,6 @@ class TuneBudsSession(private val transport: TuneBudsTransport) {
     private var maxPacketSize = TuneBudsProtocol.DEFAULT_MAX_PACKET_SIZE
     private val aiPicture = TuneBudsPhotoAssembler()
     private val _frames = MutableSharedFlow<TuneBudsFrame>(extraBufferCapacity = 64)
-    private val _aiPhotos = MutableSharedFlow<ByteArray>(extraBufferCapacity = 1)
     private val _state = MutableStateFlow(TuneBudsSessionState())
 
     val state: StateFlow<TuneBudsSessionState> = _state.asStateFlow()
@@ -91,9 +104,7 @@ class TuneBudsSession(private val transport: TuneBudsTransport) {
     /** Every frame received, after the session has applied it to [state]. */
     val frames: SharedFlow<TuneBudsFrame> = _frames.asSharedFlow()
 
-    /** AI photos pushed by the glasses (their AI button or [capturePhotoForAi]). */
-    val aiPhotos: SharedFlow<ByteArray> = _aiPhotos.asSharedFlow()
-
+    /** Every AI photo: requested ([requestAiPhoto]), or sent by the glasses on their own (their AI button). */
     var aiPhotoListener: TuneBudsAiPhotoListener? = null
 
     /** Logs one line per AI photo chunk (a summary is always logged). */
@@ -175,23 +186,57 @@ class TuneBudsSession(private val transport: TuneBudsTransport) {
         _state.value = _state.value.copy(lastError = message)
     }
 
+    /** [message] was shown: later states no longer carry it. */
+    fun clearError(message: String) {
+        if (_state.value.lastError == message) _state.value = _state.value.copy(lastError = null)
+    }
+
+    /**
+     * The setup after a connection for hosts where one refused query must not stop the rest: packet size, clock, status,
+     * capabilities, storage and counts. Returns what failed. Throws only when the glasses do not answer at all.
+     * [readStatus] false (a transfer runs) stops after the packet size.
+     */
+    suspend fun setUp(readStatus: Boolean = true): List<String> {
+        negotiatePacketSize()
+        if (!readStatus) return emptyList()
+        val failed = mutableListOf<String>()
+        suspend fun step(name: String, block: suspend () -> Unit) {
+            if (!transport.isConnected) return
+            try {
+                block()
+            } catch (timeout: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                failed += "$name: no answer"
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                failed += "$name: ${error.message}"
+            }
+        }
+        step("clock") { syncTime() }
+        step("status") {
+            requestDeviceInfo(
+                TuneBudsProtocol.INFO_BATTERY,
+                TuneBudsProtocol.INFO_FIRMWARE_VERSION,
+                TuneBudsProtocol.INFO_MODEL,
+                TuneBudsProtocol.INFO_SERIAL_NUMBER,
+                TuneBudsProtocol.INFO_WIFI_SUPPORT,
+            )
+        }
+        step("capabilities") { requestCapabilities() }
+        step("camera version") { requireSuccess(request(TuneBudsProtocol.CMD_COPROCESSOR_VERSION)) }
+        step("work state") { requestWorkState() }
+        step("storage") { requireSuccess(request(TuneBudsProtocol.CMD_STORAGE)) }
+        step("media count") { requestMediaCounts() }
+        return failed
+    }
+
     /**
      * Negotiates the packet size and reads status. [readCapabilities] adds the limits, Wi-Fi
      * support and capability values that Android's hotspot media and livestream use.
      */
     suspend fun initialize(readCapabilities: Boolean = false) {
-        val capabilities = requestDeviceInfo(TuneBudsProtocol.INFO_MAX_PACKET_SIZE, TuneBudsProtocol.INFO_AI_KIT_SUPPORT)
-        capabilities[TuneBudsProtocol.INFO_MAX_PACKET_SIZE]
-            ?.firstOrNull()
-            ?.toInt()
-            ?.and(0xFF)
-            ?.takeIf { it > TuneBudsProtocol.HEADER_SIZE }
-            ?.let { size ->
-                maxPacketSize = size.coerceAtMost(transport.maxWriteLength).coerceAtMost(260)
-                _state.value = _state.value.copy(protocolPacketSize = size)
-            }
-        val aiKitSupport = capabilities[TuneBudsProtocol.INFO_AI_KIT_SUPPORT]?.firstOrNull()?.toInt()?.and(0xFF) ?: 1
-        _state.value = _state.value.copy(aiKitSupport = aiKitSupport)
+        negotiatePacketSize()
         val limits = if (readCapabilities) {
             intArrayOf(
                 TuneBudsProtocol.INFO_VIDEO_LIMIT,
@@ -218,24 +263,44 @@ class TuneBudsSession(private val transport: TuneBudsTransport) {
         requestWorkState()
     }
 
+    private suspend fun negotiatePacketSize() {
+        val capabilities = requestDeviceInfo(TuneBudsProtocol.INFO_MAX_PACKET_SIZE, TuneBudsProtocol.INFO_AI_KIT_SUPPORT)
+        capabilities[TuneBudsProtocol.INFO_MAX_PACKET_SIZE]
+            ?.firstOrNull()
+            ?.toInt()
+            ?.and(0xFF)
+            ?.takeIf { it > TuneBudsProtocol.HEADER_SIZE }
+            ?.let { size ->
+                maxPacketSize = size.coerceAtMost(transport.maxWriteLength).coerceAtMost(260)
+                _state.value = _state.value.copy(protocolPacketSize = size)
+            }
+        val aiKitSupport = capabilities[TuneBudsProtocol.INFO_AI_KIT_SUPPORT]?.firstOrNull()?.toInt()?.and(0xFF) ?: 1
+        _state.value = _state.value.copy(aiKitSupport = aiKitSupport)
+    }
+
     suspend fun takePhoto() {
         awaitPendingMediaCounts()
         requireSuccess(request(TuneBudsProtocol.CMD_CAMERA_ON, byteArrayOf(0)))
     }
 
-    /** Takes an AI photo and waits for its bytes; null on timeout. */
-    suspend fun capturePhotoForAi(timeoutMs: Long = AI_PHOTO_TIMEOUT_MS): ByteArray? = coroutineScope {
-        resetAiPhoto()
-        val photo = async(start = CoroutineStart.UNDISPATCHED) { aiPhotos.first() }
+    /**
+     * [takePhoto], then closes the camera (as Android's TuneBudsManager.takePhoto): without that the glasses answer
+     * "busy" to whatever needs their camera next. Not after a refusal, which can mean that a recording runs.
+     */
+    suspend fun takeSavedPhoto() {
+        var refused = false
         try {
-            requestAiPhoto()
-            withTimeoutOrNull(timeoutMs) { photo.await() }
+            takePhoto()
+            delay(PHOTO_SAVE_MS)
+        } catch (error: TuneBudsRefusedException) {
+            refused = true
+            throw error
         } finally {
-            photo.cancel()
+            if (!refused && transport.isConnected) withContext(NonCancellable) { closeCamera() }
         }
     }
 
-    /** Asks for an AI photo; its chunks arrive as notifications (see [aiPhotoListener], [aiPhotos]). */
+    /** Asks for an AI photo; its chunks arrive as notifications (see [aiPhotoListener]). */
     suspend fun requestAiPhoto() {
         awaitPendingMediaCounts()
         lastPhotoFailureRetryable = false
@@ -435,7 +500,7 @@ class TuneBudsSession(private val transport: TuneBudsTransport) {
     private fun requireSuccess(response: TuneBudsFrame) {
         val status = TuneBudsProtocol.parseStatus(response.payload)
             ?: error("TuneBuds command 0x${response.command.toString(16)} returned no status")
-        check(status == 0) { "TuneBuds command 0x${response.command.toString(16)} failed with status $status" }
+        if (status != 0) throw TuneBudsRefusedException(response.command, status)
     }
 
     private fun handleFrame(frame: TuneBudsFrame) {
@@ -551,7 +616,6 @@ class TuneBudsSession(private val transport: TuneBudsTransport) {
             finishPhotoStats(stats, "ok", image.size, payload)
             PlatformLogger.i(TAG, "TuneBuds AI photo completed bytes=${image.size}")
             listener?.onPhoto(image)
-            _aiPhotos.tryEmit(image)
         }
     }
 
@@ -597,8 +661,9 @@ class TuneBudsSession(private val transport: TuneBudsTransport) {
     private companion object {
         const val TAG = "TuneBudsSession"
         const val REQUEST_TIMEOUT_MS = 10_000L
-        // BLE notifications are 20-byte frames, so a photo takes far longer than over RFCOMM.
-        const val AI_PHOTO_TIMEOUT_MS = 60_000L
+
+        /** The photo is written before the camera is closed. */
+        const val PHOTO_SAVE_MS = 2_500L
         const val CAMERA_CLOSE_RETRY_MS = 1_000L
         const val CAMERA_CLOSE_MAX_ATTEMPTS = 15
         const val MEDIA_COUNTS_WAIT_MS = 20_000L

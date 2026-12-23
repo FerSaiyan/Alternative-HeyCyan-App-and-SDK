@@ -29,6 +29,9 @@ interface VendorGlassesBridge {
     fun requestMediaCounts(completion: VendorMediaCountsCallback)
     fun syncTime(completion: VendorResultCallback)
 
+    /** Turns the glasses' Classic Bluetooth (calls, media) on, so the iPhone can see and pair it. */
+    fun openClassicBluetooth(completion: VendorResultCallback)
+
     /** Puts the glasses in a Wi-Fi mode and returns the hotspot SSID and passphrase. */
     fun openWifi(mode: Int, completion: VendorWifiCallback)
     fun requestWifiIp(completion: VendorTextCallback)
@@ -42,7 +45,6 @@ interface VendorGlassesBridge {
     fun setVideoSettings(angle: Int, durationSeconds: Int, completion: VendorResultCallback)
     fun requestAudioSettings(completion: VendorRecordingSettingsCallback)
     fun setAudioSettings(angle: Int, durationSeconds: Int, completion: VendorResultCallback)
-    fun deleteMedia(filename: String, completion: VendorResultCallback)
 
     /** Turns the glasses' onboard "Hey Cyan" detector on or off (Android: aiVoiceWake). */
     fun setVoiceWakeup(enabled: Boolean, completion: VendorResultCallback)
@@ -53,6 +55,12 @@ interface VendorGlassesBridge {
      * [VendorGlassesEventListener.onSerialFrame].
      */
     fun sendGlassesControl(payload: NSData, completion: VendorResultCallback)
+
+    /**
+     * Writes a complete serial frame `[0xBC, cmd, len LE16, crc LE16, payload]`, cut to the link's write size. The
+     * result only says it was written; the reply arrives as [VendorGlassesEventListener.onSerialFrame].
+     */
+    fun sendSerialFrame(frame: NSData, completion: VendorResultCallback)
 
     /** Thumbnail of the photo at [pocket] (QCSDK getThumbnail); empty data on failure. */
     fun requestThumbnail(pocket: Int, completion: VendorThumbnailCallback)
@@ -85,6 +93,25 @@ interface VendorGlassesBridge {
      * changing their mode: no second beep. [stopVoiceStream] still closes it.
      */
     fun listenVoiceStream(completion: VendorResultCallback)
+
+    // QCSDK's documented Bluetooth firmware update, one call each (switchToDFU, initDFUFirmwareType, sendFilePacketData,
+    // checkMyFirmware, finishDFU). Only HeyCyanBluetoothUpdate decides their order.
+
+    fun dfuStart(completion: VendorDfuCallback)
+    fun dfuDescribeImage(size: Int, checksum: Int, crc16: Int, completion: VendorDfuCallback)
+
+    /** [number] counts from 1; [block] has at most 1024 bytes. */
+    fun dfuSendBlock(number: Int, block: NSData, completion: VendorDfuCallback)
+    fun dfuVerify(completion: VendorDfuCallback)
+    fun dfuActivate(completion: VendorDfuCallback)
+
+    /** Tells the glasses to fetch and write the Wi-Fi chip's image at [url] (QCSDK sendOTAFileLink); only HeyCyanWifiUpdate. */
+    fun sendFirmwareLink(url: String, completion: VendorResultCallback)
+}
+
+/** [problem] null: the glasses accepted the step; otherwise what QCSDK reported (a refusal or no answer in time). */
+fun interface VendorDfuCallback {
+    fun onResult(problem: String?)
 }
 
 fun interface VendorThumbnailCallback {
@@ -214,10 +241,50 @@ data class VendorMediaCounts(val photos: Int, val videos: Int, val audio: Int)
 
 private const val VENDOR_COMMAND_TIMEOUT_MS = 8_000L
 
-suspend fun VendorGlassesBridge.awaitModeAccepted(mode: Int): Boolean = withTimeoutOrNull(VENDOR_COMMAND_TIMEOUT_MS) {
-    suspendCancellableCoroutine { continuation ->
-        setDeviceMode(mode) { success, _ ->
-            if (continuation.isActive) continuation.resume(success)
+/** An update step that QCSDK never answers. Generous: QCSDK reports its own time limit first. */
+private const val VENDOR_DFU_TIMEOUT_MS = 20_000L
+
+/** One firmware update step; null when the glasses accepted it, else why not. Never repeated here. */
+suspend fun VendorGlassesBridge.awaitDfuStep(call: VendorGlassesBridge.(VendorDfuCallback) -> Unit): String? {
+    var answered = false
+    val problem = withTimeoutOrNull(VENDOR_DFU_TIMEOUT_MS) {
+        suspendCancellableCoroutine<String?> { continuation ->
+            call(VendorDfuCallback { problem ->
+                if (continuation.isActive) {
+                    answered = true
+                    continuation.resume(problem)
+                }
+            })
+        }
+    }
+    return if (answered) problem else "no answer"
+}
+
+/**
+ * Counts the refusals of glasses that are not activated yet (Android: HeyCyanAuthRawChannel's NAK). QCSDK takes that
+ * one-byte reply for a success, so [unlessRefused] turns it into a failure. The host reports the frame before QCSDK
+ * completes the command.
+ */
+internal object VendorCommandRefusals {
+    var count = 0
+        private set
+
+    fun onRefused() {
+        count++
+    }
+}
+
+private suspend fun <T : Any> unlessRefused(command: suspend () -> T?): T? {
+    val before = VendorCommandRefusals.count
+    return command().takeIf { VendorCommandRefusals.count == before }
+}
+
+suspend fun VendorGlassesBridge.awaitModeAccepted(mode: Int): Boolean = unlessRefused {
+    withTimeoutOrNull(VENDOR_COMMAND_TIMEOUT_MS) {
+        suspendCancellableCoroutine { continuation ->
+            setDeviceMode(mode) { success, _ ->
+                if (continuation.isActive) continuation.resume(success)
+            }
         }
     }
 } ?: false
@@ -242,10 +309,12 @@ suspend fun VendorGlassesBridge.awaitVersion(): VendorVersionInfo? = withTimeout
     }
 }
 
-suspend fun VendorGlassesBridge.awaitMediaCounts(): VendorMediaCounts? = withTimeoutOrNull(VENDOR_COMMAND_TIMEOUT_MS) {
-    suspendCancellableCoroutine { continuation ->
-        requestMediaCounts { success, photos, videos, audio ->
-            if (continuation.isActive) continuation.resume(if (success) VendorMediaCounts(photos, videos, audio) else null)
+suspend fun VendorGlassesBridge.awaitMediaCounts(): VendorMediaCounts? = unlessRefused {
+    withTimeoutOrNull(VENDOR_COMMAND_TIMEOUT_MS) {
+        suspendCancellableCoroutine { continuation ->
+            requestMediaCounts { success, photos, videos, audio ->
+                if (continuation.isActive) continuation.resume(if (success) VendorMediaCounts(photos, videos, audio) else null)
+            }
         }
     }
 }
@@ -255,6 +324,8 @@ suspend fun VendorGlassesBridge.awaitSyncTime(): Boolean = withTimeoutOrNull(VEN
         syncTime { success -> if (continuation.isActive) continuation.resume(success) }
     }
 } ?: false
+
+suspend fun VendorGlassesBridge.awaitOpenClassicBluetooth(): Boolean = awaitResult { openClassicBluetooth(it) }
 
 data class VendorWifiCredentials(val ssid: String, val passphrase: String)
 
@@ -321,19 +392,16 @@ suspend fun VendorGlassesBridge.awaitSetWearingDetection(enabled: Boolean): Bool
     awaitResult { setWearingDetection(enabled, it) }
 
 suspend fun VendorGlassesBridge.awaitVideoSettings(): VendorRecordingSettings? =
-    awaitRecordingSettings { requestVideoSettings(it) }
+    unlessRefused { awaitRecordingSettings { requestVideoSettings(it) } }
 
 suspend fun VendorGlassesBridge.awaitAudioSettings(): VendorRecordingSettings? =
-    awaitRecordingSettings { requestAudioSettings(it) }
+    unlessRefused { awaitRecordingSettings { requestAudioSettings(it) } }
 
 suspend fun VendorGlassesBridge.awaitSetVideoSettings(angle: Int, durationSeconds: Int): Boolean =
-    awaitResult { setVideoSettings(angle, durationSeconds, it) }
+    unlessRefused { awaitResult { setVideoSettings(angle, durationSeconds, it) } } ?: false
 
 suspend fun VendorGlassesBridge.awaitSetAudioSettings(angle: Int, durationSeconds: Int): Boolean =
-    awaitResult { setAudioSettings(angle, durationSeconds, it) }
-
-suspend fun VendorGlassesBridge.awaitDeleteMedia(filename: String): Boolean =
-    awaitResult { deleteMedia(filename, it) }
+    unlessRefused { awaitResult { setAudioSettings(angle, durationSeconds, it) } } ?: false
 
 private suspend fun awaitResult(call: (VendorResultCallback) -> Unit): Boolean =
     withTimeoutOrNull(VENDOR_COMMAND_TIMEOUT_MS) {
@@ -379,6 +447,10 @@ suspend fun VendorGlassesBridge.awaitGlassesControl(payload: ByteArray): Boolean
         }
     }
 } ?: false
+
+suspend fun VendorGlassesBridge.awaitFirmwareLink(url: String): Boolean = awaitResult { sendFirmwareLink(url, it) }
+
+suspend fun VendorGlassesBridge.awaitSerialFrame(frame: ByteArray): Boolean = awaitResult { sendSerialFrame(frame.toNSData(), it) }
 
 suspend fun VendorGlassesBridge.awaitVoiceWakeup(enabled: Boolean): Boolean = withTimeoutOrNull(VENDOR_COMMAND_TIMEOUT_MS) {
     suspendCancellableCoroutine { continuation ->

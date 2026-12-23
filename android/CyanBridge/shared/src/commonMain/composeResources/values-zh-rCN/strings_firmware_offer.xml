@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CyanBridge's own update for HeyCyan glasses on the iPhone (Android: res/values/strings_firmware_offer.xml). -->
+<resources>
+    <string name="fw_offer_title">更新您的眼镜</string>
+    <string name="fw_offer_body">实验性功能：这是一个早期功能，可能存在风险，包括导致眼镜需要恢复。 只需更新一次眼镜，以后就不必在 HeyCyan 应用中解绑，也不用在每次重启后重新验证。更新需要几分钟。请让眼镜保持充电，并放在手机附近。</string>
+    <string name="fw_offer_not_now">以后再说</string>
+    <string name="fw_offer_started">正在更新眼镜。请把眼镜放在手机附近。</string>
+    <string name="fw_offer_busy">眼镜正忙，请稍后再试。</string>
+    <string name="fw_offer_done_title">眼镜已更新</string>
+    <string name="fw_offer_done_body">您的眼镜已是最新版本。</string>
+    <string name="fw_offer_failed_title">更新未完成</string>
+    <string name="fw_offer_failed_body">更新没有完成。请让眼镜保持充电并放在手机附近，然后重新连接再试一次。</string>
+    <string name="fw_offer_ok">确定</string>
+    <string name="fw_offer_sent_title">更新已发送</string>
+    <string name="fw_offer_sent_body">眼镜已收到更新，正在重新启动。重新连接后，CyanBridge 会确认新版本。</string>
+    <string name="ios_fw_offer_accept">接受风险并更新</string>
+    <string name="ios_fw_offer_keep_open">在完成之前，请让 CyanBridge 保持在屏幕上打开。</string>
+</resources>

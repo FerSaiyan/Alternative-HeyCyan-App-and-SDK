@@ -3,6 +3,7 @@ package com.fersaiyan.cyanbridge.shared.platform
 import com.fersaiyan.cyanbridge.ai.image.ImageThumbnailQuality
 import com.fersaiyan.cyanbridge.shared.assistant.GlassesAssistant
 import com.fersaiyan.cyanbridge.shared.glasses.AiWakeWordRoute
+import com.fersaiyan.cyanbridge.shared.glasses.FamilyFirmwareCommand
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesAssistantMode
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardAction
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardHost
@@ -33,17 +34,22 @@ internal class IosDashboardHost(
     private val meetingRecorder: IosMeetingRecorder,
     private val pluginsRuntime: IosPluginsRuntime,
     private val launchGeminiLive: () -> Boolean,
+    private val familyOta: () -> IosFamilyOta,
+    /** Every write of [state], with the state before it. */
+    private val onStateWritten: (before: GlassesDashboardUiState) -> Unit = {},
 ) : GlassesDashboardHost {
     override val selectedDevice: GlassesDevice get() = selectedGlasses()
 
     override var dashboard: GlassesDashboardUiState
         get() = state.value
         set(value) {
+            val before = state.value
             state.value = value
+            onStateWritten(before)
         }
 
     override fun updateDashboard(transform: (GlassesDashboardUiState) -> GlassesDashboardUiState) {
-        state.value = transform(state.value)
+        dashboard = transform(state.value)
     }
 
     override fun onBlockedByExclusiveSession(session: GlassesSession) = updateDashboard {
@@ -61,6 +67,13 @@ internal class IosDashboardHost(
                 else -> IOS_CONTROL_NOT_IMPLEMENTED
             },
         )
+    }
+
+    /** The firmware section; the updater refuses to install while the family's update is not verified on iPhone. */
+    override fun familyFirmware(command: FamilyFirmwareCommand) = familyOta().updater.onCommand(command)
+
+    override fun cancelOta() {
+        familyOta().updater.cancel()
     }
 
     /** The iOS shell switches destinations itself. */

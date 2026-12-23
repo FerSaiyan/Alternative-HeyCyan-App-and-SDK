@@ -16,13 +16,39 @@ object HeyCyanGateTrigger {
 
     private const val TAG = "HeyCyanGate"
 
-    private val controller = HeyCyanGateController()
+    private val controller = HeyCyanGateController(::androidOfflineAuthCoordinator)
     private var activityRef: WeakReference<Activity> = WeakReference(null)
     @Volatile private var promptHandle: ExpressiveDialogs.Handle? = null
     @Volatile private var resultHandle: ExpressiveDialogs.Handle? = null
 
     /** The current gated-command retry (set by the media sync coordinator while a sync is running). */
     @Volatile private var syncRetry: (suspend () -> Unit)? = null
+
+    private val refusalsInWork = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** A refused command is being dealt with: the unlock, its prompt, or the resend of the command. */
+    val isHandlingRefusal: Boolean get() = refusalsInWork.get() > 0
+
+    /** After a refusal: until the unlock ended or [resent] says that it sent the refused command again. */
+    suspend fun awaitUnlock(resent: () -> Boolean) {
+        // The refusal reaches the unlock through its own listener, about when it reaches the caller.
+        kotlinx.coroutines.delay(500)
+        kotlinx.coroutines.withTimeoutOrNull(UNLOCK_TIMEOUT_MS) {
+            while (!resent() && isHandlingRefusal) kotlinx.coroutines.delay(200)
+        }
+    }
+
+    /** Why the glasses refused, from the unlock that followed; the general activation step when it did not say. */
+    fun refusalMessage(): String {
+        val result = HeyCyanGateState.lastUnlockResult
+            ?.takeIf { it != OfflineUnlockResult.SUCCESS && it != OfflineUnlockResult.ALREADY_UNLOCKED }
+        return result?.let(HeyCyanGatePrompt::textFor)?.second
+            ?: com.fersaiyan.cyanbridge.shared.glasses.HeyCyanSyncChecks.TRANSFER_REFUSED
+    }
+
+    /** Uptime of the last refused glasses command (`0x41`), 0 when none was refused. */
+    @Volatile var lastControlRefusalAt: Long = 0L
+        private set
 
     var enabled: Boolean
         get() = controller.enabled
@@ -43,15 +69,10 @@ object HeyCyanGateTrigger {
      * refuse the Wi-Fi start, so the sync should stop at once with [explain] instead of timing out.
      */
     fun syncBlockedBy(): OfflineUnlockResult? =
-        HeyCyanGateState.lastUnlockResult?.takeIf { it in SYNC_BLOCKING_RESULTS }
+        HeyCyanGateState.lastUnlockResult?.takeIf { it in HeyCyanGateController.SYNC_BLOCKING_RESULTS }
 
     /** Shows the explanation for [result] (same popup as after an unlock attempt). */
     fun explain(activity: Activity, result: OfflineUnlockResult) = dismissPromptAndReport(activity, result)
-
-    private val SYNC_BLOCKING_RESULTS = setOf(
-        OfflineUnlockResult.ACTIVATION_UNAVAILABLE,
-        OfflineUnlockResult.BOUND_TO_OTHER,
-    )
 
     /** True while the front-button prompt or a result popup from this flow is on screen. */
     fun isShowingPopup(): Boolean = promptHandle?.isOpen == true || resultHandle?.isOpen == true
@@ -95,6 +116,10 @@ object HeyCyanGateTrigger {
     }
 
     private const val NOTIFY_WAIT_MS = 10_000L
+    private const val GLASSES_CONTROL = 0x41
+
+    /** The front-button window is 20 s; the rest is the unlock's own exchange. */
+    private const val UNLOCK_TIMEOUT_MS = 45_000L
 
     fun onHeyCyanDisconnected() {
         controller.onConnectionReset()
@@ -107,6 +132,8 @@ object HeyCyanGateTrigger {
     private fun onGatedNak(cmdId: Int, scope: CoroutineScope) {
         val activity = activityRef.get()
         val retry = syncRetry
+        if (cmdId == GLASSES_CONTROL) lastControlRefusalAt = android.os.SystemClock.uptimeMillis()
+        refusalsInWork.incrementAndGet()
         scope.launch {
             controller.onGatedNak(
                 cmdId = cmdId,
@@ -114,7 +141,7 @@ object HeyCyanGateTrigger {
                 onResult = { activity?.let { a -> dismissPromptAndReport(a, it) } },
                 retry = retry,
             )
-        }
+        }.invokeOnCompletion { refusalsInWork.decrementAndGet() }
     }
 
     private fun showPrompt(activity: Activity) {

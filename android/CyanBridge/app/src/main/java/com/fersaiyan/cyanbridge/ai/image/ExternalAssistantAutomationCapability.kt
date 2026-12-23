@@ -16,9 +16,15 @@ data class ExternalAssistantAutomationCapability(
     val autoInputVersion: String?,
     val autoInputAccessibilityEnabled: Boolean,
     val profileCompatible: Boolean,
-    val imageShareAvailable: Boolean,
+    /** The app that gets a shared photo, or null when none takes one. */
+    val imageSharePackage: String?,
     val phoneLocked: Boolean,
-)
+) {
+    val imageShareAvailable: Boolean get() = imageSharePackage != null
+
+    /** False when the share opens something else (Google Lens). */
+    val sharedPhotoReachesAssistant: Boolean get() = target.sharedPhotoReachesAssistant(imageSharePackage)
+}
 
 object ExternalAssistantAutomationPolicy {
     /**
@@ -81,7 +87,9 @@ object ExternalAssistantAutomationInspector {
                 importedTarget = importedVersion?.let { target.wireName } ?: TaskerImageProfileStore.target(context),
                 importedVersion = importedVersion ?: TaskerImageProfileStore.version(context),
             ),
-            imageShareAvailable = targetPackage?.let { canResolveImageShare(context, it) } == true,
+            imageSharePackage = target.sharePackageNames.firstOrNull {
+                isPackageInstalled(context, it) && canResolveImageShare(context, it)
+            },
             phoneLocked = isDeviceLocked(context),
         )
     }

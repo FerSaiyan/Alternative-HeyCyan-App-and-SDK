@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.glasses.offlineauth.OfflineUnlockResult
 import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
 import com.fersaiyan.cyanbridge.shared.ble.advertisedServiceUuids
 import com.fersaiyan.cyanbridge.shared.ble.manufacturerData
@@ -26,13 +27,13 @@ import com.fersaiyan.cyanbridge.shared.devices.BleDeviceClassifier
 import com.fersaiyan.cyanbridge.shared.devices.GlassesProtocolDetector
 import com.fersaiyan.cyanbridge.shared.devices.PairingAction
 import com.fersaiyan.cyanbridge.shared.devices.PairingScanCheck
-import com.fersaiyan.cyanbridge.shared.devices.ProtocolEvidence
 import com.fersaiyan.cyanbridge.shared.devices.ScanCheckAction
 import com.fersaiyan.cyanbridge.shared.devices.ScanEvidence
 import com.fersaiyan.cyanbridge.shared.devices.ScanEvidenceStrength
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
+import com.fersaiyan.cyanbridge.shared.devices.DeviceProfile
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
 import com.fersaiyan.cyanbridge.shared.devices.ScannedDevice
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueProtocol
@@ -46,7 +47,10 @@ import com.fersaiyan.cyanbridge.shared.glasses.GlassesAssistantMode
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardAction
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardController
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardUiState
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesSessionCoordinator
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesTransferUiState
 import com.fersaiyan.cyanbridge.shared.glasses.withIosFamilyGating
+import com.fersaiyan.cyanbridge.shared.live.video.IosGlassesLiveVideo
 import com.fersaiyan.cyanbridge.shared.media.IosMediaTransfer
 import com.fersaiyan.cyanbridge.shared.persistence.ChatEntity
 import com.fersaiyan.cyanbridge.shared.persistence.ChatMessageEntity
@@ -67,6 +71,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -82,17 +87,26 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import platform.CoreBluetooth.CBAdvertisementDataManufacturerDataKey
 import platform.Foundation.NSData
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSOperationQueue
+import platform.UIKit.UIApplicationDidBecomeActiveNotification
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import org.jetbrains.compose.resources.getString
+import kotlinx.coroutines.flow.collectLatest
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesAudioPairing
+import com.fersaiyan.cyanbridge.shared.ui.accessible.glassesAudioConnected
 
+/** Glasses whose calls and media use a Classic Bluetooth link next to the app's BLE one. */
+private val CLASSIC_AUDIO_FAMILIES = setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.TUNEBUDS)
+private const val AUDIO_CONNECT_GRACE_MS = 10_000L
+private const val AUDIO_CHECK_INTERVAL_MS = 3_000L
 private const val IOS_BLE_CONNECT_TIMEOUT_MS = 20_000L
 
-/** How long the pairing check waits for the new link's GATT services. */
-private const val PROTOCOL_CHECK_TIMEOUT_MS = 8_000L
-
-/** Pairings whose protocol is checked on the BLE link itself (MoYoung connects through its SDK). */
-private val BLE_CHECKED_CLASSES = setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.TUNEBUDS)
 private const val GLASSES_CHAT_ID = "glasses-assistant"
+
+/** Families with a controls guide. */
+private val GUIDE_FAMILIES = setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.TUNEBUDS)
+
 /** Classes the app does not reconnect at launch (audio-only devices; Meizu's relay is RFCOMM-only). */
 private val NO_LINK_CLASSES = setOf(DeviceClass.GENERIC_AUDIO, DeviceClass.MEIZU_MYVU)
 
@@ -107,6 +121,13 @@ internal const val ASSISTANT_TAG = "IosGlassesAssistant"
 /** Photo with every question: how long the question waits for the wake photo's shutter, then the settle after it. */
 private const val WAKE_SHOT_TIMEOUT_MS = 4_000L
 private const val WAKE_SHOT_SETTLE_MS = 300L
+
+/** After a connection: the family's setup reads the firmware first. */
+private const val SNAPSHOT_DELAY_MS = 15_000L
+
+/** HeyCyan's device notify 0x73 of type 3 with 1: "Hey Cyan" or the AI button (IosHeyCyanGlasses.onRawNotify). */
+private fun isHeyCyanWake(data: ByteArray): Boolean =
+    data.size > 7 && data[0] == 0xBC.toByte() && data[1] == 0x73.toByte() && data[6].toInt() == 3 && data[7].toInt() == 1
 
 /**
  * Small iOS host controller for the shared dashboard. It owns platform jobs so
@@ -136,7 +157,7 @@ internal class IosAppController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val pluginsRuntime: IosPluginsRuntime = IosPluginsRuntime(
         chatAiService = chatAiService,
-        imageAiService = imageAiService,
+        selectedGlassesDevice = { selectedDevice },
         relayBaseUrl = DEFAULT_RELAY_URL,
         onShortcutChanged = { shortcut -> updateState { it.copy(nativePluginShortcut = shortcut) } },
         // Android GlassesAiPhotoCapture: the selected glasses' AI photo (HeyCyan, Meta, Mentra Live, …).
@@ -145,6 +166,7 @@ internal class IosAppController {
         meetingRecorder = meetingRecorder,
         questionBusy = { assistant.isBusy },
         showOnGlasses = { title, text -> showCardOnGlasses(title, text) },
+        glassesBattery = { _dashboardState.value.batteryPercent },
     )
 
     /** The plugins' voice tags in both question paths (Android PluginVoiceCommands in the SMART decision). */
@@ -180,7 +202,12 @@ internal class IosAppController {
         override fun disconnect() = onDisconnect()
     }
 
-    private val bleConnection = glassesConnection { scope.launch { bleManager.disconnect() } }
+    private val bleConnection = glassesConnection {
+        scope.launch {
+            IosGlassesLiveVideo.stopBeforeDisconnect()
+            bleManager.disconnect()
+        }
+    }
 
     private val glassesHost: IosGlassesHost = object : IosGlassesHost {
         override val dashboard: GlassesDashboardUiState get() = _dashboardState.value
@@ -215,6 +242,7 @@ internal class IosAppController {
 
         override fun onSdkConnectionChanged(connected: Boolean) {
             updateConnectionCapabilities()
+            if (reconnectsSdk) if (connected) sdkReconnect.onConnected() else sdkReconnect.onLost()
             if (connected) {
                 otherGlasses.sdkBridge?.requestBattery()
                 otherGlasses.sdkBridge?.requestMediaCounts()
@@ -230,7 +258,7 @@ internal class IosAppController {
 
     private val assistantOutput = object : AssistantOutput {
         override fun status(text: String) {
-            updateState { it.copy(agentLastError = text) }
+            dashboardNotices.asAssistant { updateState { it.copy(agentLastError = text) } }
             // Accessible mode says why a question got no answer: otherwise a blind user only hears silence.
             val notice = com.fersaiyan.cyanbridge.shared.ui.accessible.assistantNotice(text)
             when {
@@ -257,7 +285,7 @@ internal class IosAppController {
 
     val spokenQuestions = IosSpokenQuestions(
         scope = scope,
-        glassesHooks = { selectedDevice.assistantHooks.afterWakeRelease() },
+        glassesHooks = { pluginsRuntime.questionHooks(selectedDevice.assistantHooks).afterWakeRelease() },
         output = assistantOutput,
         // The Pro audio path applies the same pre-checks to the model's [heard] line.
         localAnswers = IosLocalAnswers.answers,
@@ -270,13 +298,14 @@ internal class IosAppController {
         voice = IosAssistantVoice,
         brain = assistantBrain,
         output = assistantOutput,
-        glassesHooks = { selectedDevice.assistantHooks.afterWakeRelease() },
+        glassesHooks = { pluginsRuntime.questionHooks(selectedDevice.assistantHooks).afterWakeRelease() },
         // Speech must start within Android's 5 s after the cue, on the transcript path as on the audio path.
         settings = GlassesAssistantSettings(voiceQuestionListeningMs = IOS_QUESTION_ONSET_MS),
         spokenQuestions = spokenQuestions::flowForTurn,
         runSpokenQuestion = spokenQuestions::runTurn,
         // "Hey Cyan, modo live" on the transcript path; the audio path routes `[live]` through spokenQuestions.startLive.
-        liveCommand = { text -> com.fersaiyan.cyanbridge.shared.live.LiveVoiceCommand.isStartLive(text) && startGeminiLive() },
+        // "Hey Cyan, Live mode": the photo the wake took (photo with every question) opens the session.
+        liveCommand = { text -> com.fersaiyan.cyanbridge.shared.live.LiveVoiceCommand.isStartLive(text) && startGeminiLive(useWakePhoto = true) },
         // SMART pre-checks before any model: voice shortcuts, photo keywords, time / notifications / weather.
         localAnswers = IosLocalAnswers.answers,
         shortcuts = IosLocalAnswers.shortcuts,
@@ -311,19 +340,31 @@ internal class IosAppController {
     }
 
     /** Gemini Live with the selected glasses' AI photo as its camera (HeyCyan: QCSDK AI-photo mode). */
-    fun startGeminiLive(openingPrompt: String? = null, photo: com.fersaiyan.cyanbridge.shared.assistant.LivePhoto? = null): Boolean {
+    fun startGeminiLive(
+        openingPrompt: String? = null,
+        photo: com.fersaiyan.cyanbridge.shared.assistant.LivePhoto? = null,
+        useWakePhoto: Boolean = false,
+    ): Boolean {
         // Android GeminiLiveQuestions: Live stays off while the walking aid runs (both want the camera and the voice).
         if (pluginsRuntime.isWalkingAidActive) {
             PlatformLogger.i(ASSISTANT_TAG, "Gemini Live not started: the walking aid is running")
             return false
         }
+        val wakeShot = if (useWakePhoto && photo == null) IosQuestionPhotoPrefetch.takeEarly() else null
+        if (wakeShot != null) PlatformLogger.i(ASSISTANT_TAG, "Gemini Live opens with the wake word's photo")
+        // A running live preview has the camera only for now: Live may still need photos after it.
+        val camera = selectedDevice.takeIf { it.canTakeAiPhoto || IosGlassesLiveVideo.state.value.holdsGlasses }
         return com.fersaiyan.cyanbridge.shared.live.IosGeminiLive.start(
             scope,
-            imageProvider = selectedDevice.takeIf { it.canTakeAiPhoto }?.let { device -> suspend { device.requestAiPhoto() } },
+            imageProvider = camera?.let { device -> suspend { device.requestAiPhoto() } },
             openingPrompt = openingPrompt,
             // Android 2.6.0: a photo question routed to Live opens it with that photo when it arrives in time.
             openingPhoto = photo,
             deviceClass = selectedDeviceClass.takeIf { it != DeviceClass.UNKNOWN },
+            openingShot = wakeShot,
+            stillProvider = camera?.let { device -> suspend { device.captureLiveStill() } },
+            onStillsEnded = selectedDevice.let { device -> { device.endLiveStills() } },
+            liveVideo = selectedDevice.liveVideo,
         )
     }
 
@@ -354,6 +395,16 @@ internal class IosAppController {
             override suspend fun onAiVoice() = onGlassesAiVoice()
 
             override fun onPhoto(bytes: ByteArray) = answerGlassesPhoto(bytes)
+
+            override suspend fun switchFamily(family: DeviceClass) {
+                val identifier = bleManager.connectedDeviceMac.value ?: return
+                val glasses = ScannedDevice(identifier, bleManager.connectedDeviceName ?: selectedName, 0, family, family, userOverridden = true)
+                reconnectAs(DeviceBindConnection(glasses, family))
+            }
+
+            override fun onActivationSettled(result: OfflineUnlockResult) = familyOta.offer.onActivationSettled(result)
+
+            override fun onVendorDisconnected() = familyOta.offer.onDisconnected()
         },
         connection = bleConnection,
     )
@@ -428,6 +479,8 @@ internal class IosAppController {
         GlassesDashboardUiState(
             connectionLabel = "Bluetooth unavailable",
             agentStatus = "iOS shared host",
+            // No firmware updates on iOS yet: the section stays hidden.
+            ota = com.fersaiyan.cyanbridge.shared.glasses.OtaSectionUiState(canStart = false),
             showExternalAutomationSetup = false,
             // Live images, as on Android (Glasses ▸ Live images); the third choice is a photo every 30 s here.
             showGeminiLiveImageDelay = true,
@@ -439,6 +492,38 @@ internal class IosAppController {
     )
     val dashboardState: StateFlow<GlassesDashboardUiState> = _dashboardState.asStateFlow()
 
+    private val dashboardNotices = IosDashboardNotices(scope) { notice -> updateState { it.copy(hostNotice = notice) } }
+
+    /** The dashboard's firmware section and custom builds; what may be installed: IosFirmwareUpdates. */
+    private val familyOta: IosFamilyOta = IosFamilyOta(
+        scope = scope,
+        bleManager = bleManager,
+        app = object : IosFamilyOtaApp {
+            override val dashboard: GlassesDashboardUiState get() = _dashboardState.value
+
+            override fun updateDashboard(transform: (GlassesDashboardUiState) -> GlassesDashboardUiState) = updateState(transform)
+
+            override val assistantBusy: Boolean
+                get() = assistant.isBusy || com.fersaiyan.cyanbridge.shared.live.IosGeminiLive.isRunning
+        },
+        eyevue = IosEyevueOta(
+            bleManager = bleManager,
+            session = { eyevue.firmwareSession },
+            isLinked = { isBleConnected && selectedDeviceClass == DeviceClass.EYEVUE },
+        ),
+        heyCyan = IosHeyCyanOta(
+            bleManager = bleManager,
+            vendor = { heyCyan.vendor.takeIf { selectedDeviceClass == DeviceClass.HEY_CYAN } },
+            bleVersions = { heyCyan.bleVersions },
+            batteryPercent = { _dashboardState.value.batteryPercent },
+        ),
+        tuneBuds = IosTuneBudsOta(
+            bleManager = bleManager,
+            glasses = otherGlasses.tuneBuds,
+            isLinked = { isBleConnected && selectedDeviceClass == DeviceClass.TUNEBUDS },
+        ),
+    )
+
     /** Session policy, family gating and device dispatch are shared; [IosDashboardHost] runs the effects. */
     private val dashboardController = GlassesDashboardController(
         IosDashboardHost(
@@ -449,6 +534,8 @@ internal class IosAppController {
             meetingRecorder = meetingRecorder,
             pluginsRuntime = pluginsRuntime,
             launchGeminiLive = { startGeminiLive() },
+            familyOta = { familyOta },
+            onStateWritten = ::onDashboardWritten,
         ),
     )
 
@@ -463,8 +550,19 @@ internal class IosAppController {
 
     private var isBleConnected = false
 
+    /** The saved Bluetooth name of the selected glasses. */
+    private var selectedName: String? = null
+
+    /** MoYoung's SDK does not reconnect by itself; the Mentra and Meta SDKs do (Android AutoPairManager). */
+    private val reconnectsSdk: Boolean get() = selectedDeviceClass == DeviceClass.MOYOUNG_W620
+    private val sdkReconnect = IosSdkReconnect(scope) { identifier ->
+        dashboardNotices.quietly { connectSdk(identifier, selectedName.orEmpty()) }
+    }
+
     init {
+        IosSessionLog.start()
         IosMediaPlatform.installSharedMediaHooks()
+        IosGlassesLiveVideo.install { live -> updateState { it.copy(livePreview = live) } }
         IosChatPlatform.installSharedChatHooks()
         IosChatPlatform.glassesConnected = { bleManager.isConnected() }
         // Android 2.6.1 ModelResidency: "Keep AI ready while glasses are connected" (the selected family's link). A bench
@@ -472,6 +570,18 @@ internal class IosAppController {
         if (!IosPromptCacheBench.isRequested) IosModelResidency.install { selectedDevice.isLinked }
         IosPromptCacheBench.runIfRequested(scope)
         SharedRecordingsHooks.provider = meetingRecorder
+        // Siri, Shortcuts and the Action button (CyanBridgeIntents.swift).
+        IosIntentActions.register(
+            IosAssistantActions(
+                askByVoice = { handle(GlassesDashboardAction.TestVoiceQuestion) },
+                askAboutView = { handle(GlassesDashboardAction.TestImageQuestion) },
+                canTakePhoto = { selectedDevice.canTakeAiPhoto },
+                startLive = { startGeminiLive() },
+                stopQuestion = assistant::stop,
+            ),
+        )
+        // Which plugins work on iPhone: IOS_READY_PLUGINS.
+        SharedPluginsHooks.comingSoon = IOS_PLUGINS_COMING_SOON
         SharedPluginsHooks.platform = pluginsRuntime
         // Firmware flashing needs account auth and hardware validation on iOS (plan tasks 5.7-5.9).
         scope.launch {
@@ -487,10 +597,14 @@ internal class IosAppController {
                 )
             }
         }
-        // The controls guide of the HeyCyan glasses (Settings ▸ Glasses controls, "Tutorial: glasses features").
+        // The controls guide of the glasses (Settings ▸ Glasses controls, "Tutorial: glasses features").
         IosGlassesGuide.currentIdentifier = { bleManager.connectedDeviceMac.value ?: lastDiscoveredIdentifier }
-        IosGlassesGuide.isConnected = { isBleConnected && selectedDeviceClass == DeviceClass.HEY_CYAN }
-        IosGlassesGuide.bleVersions = { heyCyan.bleVersions }
+        IosGlassesGuide.family = { selectedDeviceClass }
+        IosGlassesGuide.isConnected = { isBleConnected && selectedDeviceClass in GUIDE_FAMILIES }
+        IosGlassesGuide.bleVersions = {
+            if (selectedDeviceClass == DeviceClass.EYEVUE) eyevue.guideVersions else heyCyan.bleVersions
+        }
+        IosGlassesGuide.firmwareOfferActive = { familyOta.offer.isActive }
         IosGlassesGuide.glassesBusy = { _dashboardState.value.transfer.isVisible }
         IosGlassesGuide.otherPopupShowing = {
             IosLocalModels.isOpen || com.fersaiyan.cyanbridge.shared.voiceprofile.IosVoiceEnrollment.isOpen || _deviceBindState.value != null
@@ -503,6 +617,7 @@ internal class IosAppController {
             mediaRecordRepository = mediaRecordRepository,
             meetingRecorder = meetingRecorder,
             relayBaseUrl = DEFAULT_RELAY_URL,
+            glassesReport = ::glassesReport,
         )
         // Chats: the provider/model behind the badge and "Change model", and the local agent memory behind daily
         // review chats and chat memory extraction (Android: chatModelInfo, LocalAgentMemoryStore).
@@ -556,26 +671,53 @@ internal class IosAppController {
             )
             // Android's AutoPair reconnects the last glasses on launch; do the same here.
             val identifier = selectedProfile?.macAddress
+            selectedName = selectedProfile?.advertisedName
             if (identifier != null && selectedDeviceClass !in NO_LINK_CLASSES) {
+                lastDiscoveredIdentifier = identifier
                 val poweredOn = withTimeoutOrNull(10_000L) { bleManager.isBluetoothEnabled.first { it } } ?: false
-                if (poweredOn && !isBleConnected) {
-                    lastDiscoveredIdentifier = identifier
-                    connectTo(identifier)
+                // Unless other glasses were chosen meanwhile.
+                if (!isBleConnected && lastDiscoveredIdentifier == identifier) {
+                    if (poweredOn || otherGlasses.usesSdk) {
+                        connectTo(identifier, selectedName, automatic = true)
+                    } else {
+                        bleManager.keepConnected(identifier)
+                    }
                 }
+            } else {
+                // Also drops a link iOS kept for glasses that are no longer selected.
+                bleManager.stopReconnecting()
+            }
+        }
+        scope.launch { bleManager.isBluetoothEnabled.collect(sdkReconnect::onBluetooth) }
+        NSNotificationCenter.defaultCenter.addObserverForName(
+            UIApplicationDidBecomeActiveNotification,
+            `object` = null,
+            queue = NSOperationQueue.mainQueue,
+        ) { _ ->
+            sdkReconnect.onForeground()
+            bleManager.retryNow()
+        }
+        // iOS started the app again for "Hey Cyan": the event came before QCSDK had the glasses back.
+        scope.launch {
+            bleManager.isVendorAttached.collect { attached ->
+                if (attached && bleManager.takeEarlyNotifications().any { (_, data) -> isHeyCyanWake(data) }) {
+                    PlatformLogger.i(ASSISTANT_TAG, "Wake word from before the glasses were set up again")
+                    onGlassesAiVoice()
+                }
+            }
+        }
+        // The anonymous glasses census, once the family's setup had time to read the firmware.
+        scope.launch {
+            _dashboardState.map { it.connectionLabel == "Connected" }.distinctUntilChanged().collectLatest { connected ->
+                if (!connected) return@collectLatest
+                delay(SNAPSHOT_DELAY_MS)
+                recordGlassesSnapshot()
             }
         }
         scope.launch {
             bleManager.connectionState.collect { connectionState ->
                 val wasBleConnected = isBleConnected
                 isBleConnected = connectionState == BleConnectionState.CONNECTED
-                // A new pairing's protocol check, once its link is up.
-                val pendingCheck = pendingProtocolCheck
-                if (!wasBleConnected && isBleConnected && pendingCheck != null) {
-                    pendingProtocolCheck = null
-                    if (bleManager.connectedDeviceMac.value == pendingCheck.device.macAddress) {
-                        scope.launch { checkProtocolAfterConnect(pendingCheck) }
-                    }
-                }
                 if (!wasBleConnected && isBleConnected && selectedDeviceClass == DeviceClass.EYEVUE) {
                     scope.launch { eyevue.onConnected() }
                 }
@@ -603,6 +745,20 @@ internal class IosAppController {
                     }
                 }
                 updateConnectionCapabilities()
+            }
+        }
+        // The glasses' audio pairs apart from the app's BLE link, and only Settings can do it when iOS did not bring it
+        // up itself: say so on the dashboard. The first seconds are left to iOS.
+        scope.launch {
+            bleManager.connectionState.collectLatest { link ->
+                updateState { it.copy(audioPairing = null) }
+                if (link != BleConnectionState.CONNECTED) return@collectLatest
+                delay(AUDIO_CONNECT_GRACE_MS)
+                while (true) {
+                    val missing = selectedDeviceClass in CLASSIC_AUDIO_FAMILIES && glassesAudioConnected() == false
+                    updateState { it.copy(audioPairing = if (missing) GlassesAudioPairing.PAIR_IN_SETTINGS else null) }
+                    delay(AUDIO_CHECK_INTERVAL_MS)
+                }
             }
         }
         // iOS counterpart of Android's ongoing glasses notification: the Live Activity, and a notification when the
@@ -633,7 +789,13 @@ internal class IosAppController {
         )
     }
 
-    fun handle(action: GlassesDashboardAction) = dashboardController.handle(action)
+    fun handle(action: GlassesDashboardAction) {
+        dashboardNotices.onUserAction()
+        // A second try must be answered again, also with the same line.
+        updateState { it.copy(agentLastError = "") }
+        if (action == GlassesDashboardAction.Disconnect) sdkReconnect.stop()
+        dashboardController.handle(action)
+    }
 
     /** Device bind over the dashboard, or over first-run setup ("Find available glasses"). */
     fun openDeviceBind() {
@@ -671,6 +833,7 @@ internal class IosAppController {
                             manufacturerData = manufacturerData,
                         )
                     }
+                    IosTuneBudsAdvert.onScanned(found.identifier, found.manufacturerData)
                     // What the advert says about the family, for the pairing check (Android PairingScanCheck).
                     scanEvidence[found.identifier] = PairingScanCheck.evidence(
                         name = found.name,
@@ -742,14 +905,14 @@ internal class IosAppController {
     /** Scan-row evidence by identifier, from the current scan. */
     private val scanEvidence = mutableMapOf<String, ScanEvidence>()
 
-    /** A pairing whose GATT services are checked once connected (Android checks them with a short connection first). */
-    private var pendingProtocolCheck: DeviceBindConnection? = null
+    private var protocolCheckRunning = false
 
     /**
      * The instant scan-row check: glasses that look like another family warn first; families with a protocol check get
-     * it once connected. Meta, MYVU and MemoMind only get the scan-row warning, as on Android.
+     * it before they connect. Meta, MYVU and MemoMind only get the scan-row warning, as on Android.
      */
     private fun checkThenConnect(connection: DeviceBindConnection) {
+        if (protocolCheckRunning) return
         val evidence = scanEvidence[connection.device.macAddress] ?: ScanEvidence(null, ScanEvidenceStrength.NONE)
         val check = PairingScanCheck.decide(connection.deviceClass, evidence)
         DiagnosticEvents.info(
@@ -767,11 +930,7 @@ internal class IosAppController {
                 val suggested = check.suggested ?: return connect(connection)
                 scope.launch { warnLooksLikeOtherGlasses(connection, suggested) }
             }
-            ScanCheckAction.PROBE -> {
-                // iOS checks the services of the real connection (no separate probe link); SDK glasses report none here.
-                if (connection.deviceClass in BLE_CHECKED_CLASSES) pendingProtocolCheck = connection
-                connect(connection)
-            }
+            ScanCheckAction.PROBE -> scope.launch { checkProtocolThenConnect(connection) }
         }
     }
 
@@ -804,34 +963,48 @@ internal class IosAppController {
     }
 
     /**
-     * After a pairing connected: the glasses' GATT services must be the chosen family's ([GlassesProtocolDetector]).
-     * Another family's: switch (default) or keep; none we know: keep or disconnect. AQC firmware is recognised by the
-     * connection's own firmware read ([IosAqcMode.onFirmwareVersion]).
+     * Before the pairing connects (Android checkProtocolThenConnect): a short link reads the glasses' GATT services and
+     * firmware ([IosBleManager.probe]). Another family's: switch (default) or keep; none we know: connect anyway or
+     * cancel; AQC firmware: AQC mode on without asking. A failed check connects as chosen.
      */
-    private suspend fun checkProtocolAfterConnect(connection: DeviceBindConnection) {
-        val services = withTimeoutOrNull(PROTOCOL_CHECK_TIMEOUT_MS) {
-            var found = bleManager.discoveredServiceUuids()?.takeIf { it.isNotEmpty() }
-            while (found == null) {
-                delay(250L)
-                found = bleManager.discoveredServiceUuids()?.takeIf { it.isNotEmpty() }
-            }
-            found
-        }
+    private suspend fun checkProtocolThenConnect(connection: DeviceBindConnection) {
         val chosen = connection.deviceClass
-        val detection = services?.let { GlassesProtocolDetector.detect(ProtocolEvidence(gattServices = it)) }
+        val address = connection.device.macAddress
+        // The check ends a link these glasses already have (or the wait for it); a cancelled pairing gets it back.
+        val wasSelected = lastDiscoveredIdentifier == address &&
+            (bleManager.connectedDeviceMac.value == address || bleManager.isWaitingForGlasses)
+        protocolCheckRunning = true
+        AppDialogs.toast(getString(Res.string.i18n_pairing_checking))
+        val evidence = try {
+            scanJob?.cancel()
+            bleManager.stopScan()
+            bleManager.probe(address)
+        } finally {
+            protocolCheckRunning = false
+        }
+        val detection = evidence?.let(GlassesProtocolDetector::detect)
         val decision = GlassesProtocolDetector.decide(chosen, connection.aqcMode, detection)
         DiagnosticEvents.info(
             DiagnosticSubsystem.BLE,
             "pairing protocol check",
             mapOf(
                 "chosen" to chosen.name + if (connection.aqcMode) "+AQC" else "",
-                "detected" to (detection?.family?.name ?: if (services == null) "check failed" else "none"),
+                "detected" to (detection?.family?.name ?: if (evidence == null) "check failed" else "none") +
+                    if (detection?.aqc == true) "+AQC" else "",
+                "source" to detection?.source.orEmpty(),
+                "firmware" to detection?.firmware.orEmpty(),
                 "action" to decision.action.name,
-                "services" to services.orEmpty().joinToString(","),
+                "services" to evidence?.gattServices.orEmpty().joinToString(","),
             ),
         )
+        val cancelled = { if (wasSelected) bleManager.keepConnected(address) }
         when (decision.action) {
-            PairingAction.CONNECT, PairingAction.CONNECT_UNVERIFIED, PairingAction.CONNECT_WITH_AQC_SWITCHED -> Unit
+            PairingAction.CONNECT, PairingAction.CONNECT_UNVERIFIED -> connect(connection)
+            PairingAction.CONNECT_WITH_AQC_SWITCHED -> {
+                IosAqcMode.setEnabled(address, true)
+                AppDialogs.toast(getString(Res.string.i18n_pairing_aqc_switched, detection?.firmware.orEmpty()), long = true)
+                connect(connection.copy(aqcMode = true))
+            }
             PairingAction.ASK_SWITCH_FAMILY -> {
                 val detected = decision.family
                 val familyName = if (decision.aqc) "AQC" else detected.displayName()
@@ -844,24 +1017,27 @@ internal class IosAppController {
                     cancelLabel = getString(Res.string.action_cancel),
                 )
                 when (choice) {
-                    0 -> reconnectAs(connection.copy(deviceClass = detected, aqcMode = decision.aqc))
-                    1 -> Unit
-                    else -> bleManager.disconnect()
+                    0 -> {
+                        if (detected == DeviceClass.HEY_CYAN) IosAqcMode.setEnabled(address, decision.aqc)
+                        connect(connection.copy(deviceClass = detected, aqcMode = decision.aqc))
+                    }
+                    1 -> connect(connection)
+                    else -> cancelled()
                 }
             }
-            PairingAction.ASK_UNKNOWN -> if (chosen != DeviceClass.META_RAYBAN) {
+            PairingAction.ASK_UNKNOWN -> {
                 val keep = AppDialogs.confirm(
                     title = getString(Res.string.i18n_pairing_unknown_title),
                     message = getString(Res.string.i18n_pairing_unknown_message, chosen.displayName()),
                     confirmLabel = getString(Res.string.i18n_pairing_connect_anyway),
                     cancelLabel = getString(Res.string.action_cancel),
                 )
-                if (!keep) bleManager.disconnect()
+                if (keep) connect(connection) else cancelled()
             }
         }
     }
 
-    /** "Connect as …" after the check: drops this link, then pairs as the detected family. */
+    /** Drops this link, then pairs as another family. */
     private suspend fun reconnectAs(connection: DeviceBindConnection) {
         bleManager.disconnect()
         withTimeoutOrNull(5_000L) { bleManager.connectionState.first { it == BleConnectionState.DISCONNECTED } }
@@ -894,9 +1070,44 @@ internal class IosAppController {
         }
     }
 
-    /** Meta glasses pair through the Meta AI app, not a BLE scan (Android: MetaPairingActivity). */
+    /**
+     * Meta glasses pair through the Meta AI app, not a BLE scan (Android: MetaPairingActivity). Other glasses already set
+     * up are replaced only once the user confirms (Android DeviceBindDestination.pairMetaGlassesFromButton).
+     */
     fun pairMetaGlasses() {
-        pairSdkGlasses(DeviceClass.META_RAYBAN, "Meta glasses")
+        scope.launch {
+            val saved = deviceProfileRepository.getAll().maxByOrNull { it.lastConnectedAt }
+            val savedClass = saved?.selectedClass?.let { value -> DeviceClass.entries.firstOrNull { it.name == value } }
+            val family = PairingScanCheck.savedGlassesBeforeMetaSetup(
+                saved?.let { profile ->
+                    DeviceProfile(
+                        macAddress = profile.macAddress,
+                        advertisedName = profile.advertisedName,
+                        detectedClass = DeviceClass.entries.firstOrNull { it.name == profile.detectedClass } ?: DeviceClass.UNKNOWN,
+                        selectedClass = savedClass ?: DeviceClass.UNKNOWN,
+                        userOverridden = profile.userOverridden,
+                    )
+                },
+                metaProfileId = DeviceClass.META_RAYBAN.name,
+            )
+            if (family != null) {
+                val label = if (family == DeviceClass.HEY_CYAN) "HeyCyan / AQC" else family.displayName()
+                val name = saved?.advertisedName?.takeIf { it.isNotBlank() }?.let { " \"$it\"" }.orEmpty()
+                PlatformLogger.i(ASSISTANT_TAG, "Meta setup asked while $family glasses are set up; asking first")
+                val switch = IosMediaPlatform.confirm(
+                    title = getString(Res.string.i18n_meta_switch_title, label),
+                    message = getString(Res.string.i18n_meta_switch_message, label, name),
+                    confirmTitle = getString(Res.string.i18n_meta_switch_confirm),
+                    cancelTitle = getString(Res.string.i18n_meta_switch_keep, label),
+                )
+                if (!switch) {
+                    PlatformLogger.i(ASSISTANT_TAG, "Kept $family glasses instead of Meta setup")
+                    return@launch
+                }
+                PlatformLogger.i(ASSISTANT_TAG, "Switching from $family glasses to Meta setup")
+            }
+            pairSdkGlasses(DeviceClass.META_RAYBAN, "Meta glasses")
+        }
     }
 
     /** [identifier] empty: the SDK connects to the first glasses it finds (Meta pairs in the Meta AI app). */
@@ -912,7 +1123,7 @@ internal class IosAppController {
         scope.launch {
             // Meta finishes pairing in the Meta AI app, so keep the choice even if that is still pending.
             if (deviceClass == DeviceClass.META_RAYBAN) saveProfile(deviceClass.name, name, deviceClass)
-            otherGlasses.connectSdk(identifier = identifier, name = name).onSuccess { connected ->
+            connectSdk(identifier, name).onSuccess { connected ->
                 lastDiscoveredIdentifier = connected
                 saveProfile(connected.ifBlank { deviceClass.name }, name, deviceClass)
                 updateState { it.copy(agentLastError = "") }
@@ -921,6 +1132,7 @@ internal class IosAppController {
     }
 
     private suspend fun saveProfile(identifier: String, name: String?, deviceClass: DeviceClass) {
+        selectedName = name
         deviceProfileRepository.upsert(
             DeviceProfileEntity(
                 macAddress = identifier,
@@ -941,22 +1153,41 @@ internal class IosAppController {
             updateState { it.copy(agentLastError = IosOtherGlasses.MEIZU_UNSUPPORTED) }
         }
         scope.launch {
+            if (deviceClass == DeviceClass.TUNEBUDS) IosTuneBudsAdvert.onPaired(device.macAddress)
             saveProfile(device.macAddress, device.advertisedName, deviceClass)
-            if (connect) connectTo(device.macAddress, device.advertisedName)
+            if (connect) connectTo(device.macAddress, device.advertisedName) else bleManager.disconnect()
         }
     }
 
-    private suspend fun connectTo(identifier: String, name: String? = null) {
+    /** [automatic]: nobody asked for it now (app launch), so a failure is not shown. */
+    private suspend fun connectTo(identifier: String, name: String? = null, automatic: Boolean = false) {
         // MemoMind prefers iAP2 when this build may open it; otherwise it connects over BLE below.
         if (selectedDeviceClass == DeviceClass.MEMOMIND && memoMindGlasses.connectAccessoryIfAvailable()) return
         if (otherGlasses.usesSdk) {
-            otherGlasses.connectSdk(identifier.takeIf { it != selectedDeviceClass.name }.orEmpty(), name.orEmpty())
+            val target = identifier.takeIf { it != selectedDeviceClass.name }.orEmpty()
+            if (automatic) dashboardNotices.quietly { connectSdk(target, name.orEmpty()) } else connectSdk(target, name.orEmpty())
             return
         }
         runCatching { withTimeout(IOS_BLE_CONNECT_TIMEOUT_MS) { bleManager.connect(identifier) } }
             .onFailure { error ->
-                updateState { it.copy(agentLastError = error.message ?: "Connection failed") }
+                PlatformLogger.i(ASSISTANT_TAG, "Not connected (automatic=$automatic, waiting=${bleManager.isWaitingForGlasses}): ${error.message}")
+                if (automatic) return
+                val message = when {
+                    // The request stays with iOS, so the glasses still connect when they appear.
+                    error is TimeoutCancellationException -> getString(Res.string.ios_shell_waiting)
+                    // Another choice of the user ended this one.
+                    !bleManager.isWaitingForGlasses -> return
+                    else -> error.message ?: "Connection failed"
+                }
+                updateState { it.copy(agentLastError = message) }
             }
+    }
+
+    /** Connects through the family's SDK, and keeps trying for SDKs that do not do so themselves. */
+    private suspend fun connectSdk(identifier: String, name: String): Result<String> {
+        if (!reconnectsSdk) return otherGlasses.connectSdk(identifier, name)
+        sdkReconnect.started(identifier)
+        return otherGlasses.connectSdk(identifier, name).onFailure { sdkReconnect.onLost() }
     }
 
     private fun reconnect() {
@@ -1157,7 +1388,7 @@ internal class IosAppController {
         IosChatPlatform.stopSpeaking()
         scope.launch {
             IosChatPlatform.speak(text)
-            IosChatPlatform.releaseAudioSession()
+            IosRecordingGuard.releaseAudio()
         }
     }
 
@@ -1178,7 +1409,10 @@ internal class IosAppController {
     }
 
     private fun applySelectedClass(deviceClass: DeviceClass) {
+        if (selectedDeviceClass != deviceClass) updateState { it.copy(wearingDetectionEnabled = null) }
         selectedDeviceClass = deviceClass
+        sdkReconnect.stop()
+        bleManager.commandsAllowed = deviceClass != DeviceClass.UNKNOWN && deviceClass != DeviceClass.GENERIC_AUDIO
         bleManager.attachVendorOnConnect = deviceClass == DeviceClass.HEY_CYAN
         bleManager.preferredWriteCharacteristicUuid = when (deviceClass) {
             DeviceClass.EYEVUE -> EyevueProtocol.COMMAND_WRITE_UUID
@@ -1187,6 +1421,7 @@ internal class IosAppController {
             else -> null
         }
         otherGlasses.select(deviceClass)
+        if (otherGlasses.usesSdk || deviceClass in NO_LINK_CLASSES) bleManager.stopReconnecting()
         memoMindGlasses.select(deviceClass == DeviceClass.MEMOMIND)
         updateState { it.copy(deviceClassLabel = deviceClass.displayName()) }
         // Android 2.6.0: the Live images default depends on the glasses (HeyCyan a still every turn, others video).
@@ -1201,13 +1436,96 @@ internal class IosAppController {
     }
 
     private fun updateState(transform: (GlassesDashboardUiState) -> GlassesDashboardUiState) {
-        _dashboardState.value = transform(_dashboardState.value)
+        val before = _dashboardState.value
+        _dashboardState.value = transform(before)
+        onDashboardWritten(before)
+    }
+
+    /** What follows from a change of the dashboard, whoever made it. */
+    private fun onDashboardWritten(before: GlassesDashboardUiState) {
+        val now = _dashboardState.value
+        if (now.agentLastError != before.agentLastError) dashboardNotices.onStatusLine(now.agentLastError)
+        // The wearing switch shows once the glasses reported its state.
+        if ((now.wearingDetectionEnabled == null) != (before.wearingDetectionEnabled == null)) updateConnectionCapabilities()
+        if (now.transfer.isFinished && !before.transfer.isFinished) onMediaSyncEnded(now.transfer)
+    }
+
+    /** A family's sync card reached its result: a full bar is a success, on every family. */
+    private fun onMediaSyncEnded(result: GlassesTransferUiState) {
+        val success = result.progress == 1f
+        val stage = when {
+            success -> ""
+            result.progress == null -> "other"
+            else -> "download_failed"
+        }
+        val fields = mapOf("family" to selectedDeviceClass.name, "success" to success.toString(), "counts" to result.countsLabel, "result" to result.detail)
+        if (success) {
+            DiagnosticEvents.info(DiagnosticSubsystem.SYNC, "media sync ended", fields)
+        } else {
+            DiagnosticEvents.error(DiagnosticSubsystem.SYNC, "media sync failed", fields)
+        }
+        IosProductAnalytics.recordSyncAttempt(selectedDeviceClass.name, success, stage, firmwareVersion())
+    }
+
+    private fun firmwareVersion(): String? = when (selectedDeviceClass) {
+        DeviceClass.HEY_CYAN -> heyCyan.bleVersions?.second
+        DeviceClass.TUNEBUDS -> otherGlasses.tuneBuds.state.value.firmwareVersion
+        else -> selectedDevice.reportedFirmware
+    }
+
+    private suspend fun recordGlassesSnapshot() {
+        if (selectedDeviceClass == DeviceClass.UNKNOWN) return
+        val identifier = lastDiscoveredIdentifier
+        val saved = deviceProfileRepository.getAll().firstOrNull { it.macAddress == identifier }
+        IosProductAnalytics.recordGlassesSnapshot(
+            mapOf(
+                "family" to selectedDeviceClass.name,
+                "selected_class" to selectedDeviceClass.name,
+                "detected_class" to (saved?.detectedClass ?: selectedDeviceClass.name),
+                "ble_name" to (bleManager.connectedDeviceName ?: selectedName),
+                "ble_firmware" to (firmwareVersion() ?: runCatching { bleManager.requestFirmwareVersion() }.getOrNull()),
+                "ble_hardware" to heyCyan.bleVersions?.first?.takeIf { selectedDeviceClass == DeviceClass.HEY_CYAN },
+            ),
+            aqcMode = selectedDeviceClass == DeviceClass.HEY_CYAN && IosAqcMode.isEnabled(identifier),
+        )
+    }
+
+    /** The glasses section of a support report (Android DiagnosticsCollector.glasses). */
+    private fun glassesReport(): Map<String, String> {
+        val state = _dashboardState.value
+        return buildMap {
+            put("family", selectedDeviceClass.name)
+            (bleManager.connectedDeviceName ?: selectedName)?.let { put("ble_name", it) }
+            firmwareVersion()?.let { put("firmware_version", it) }
+            heyCyan.bleVersions?.first?.takeIf { selectedDeviceClass == DeviceClass.HEY_CYAN }?.let { put("hardware_version", it) }
+            state.deviceInfoLabel?.let { put("device_info", it.replace('\n', ' ')) }
+            put("connection", state.connectionLabel)
+            put("linked", selectedDevice.isLinked.toString())
+            put("connects_by_itself", bleManager.isWaitingForGlasses.toString())
+            put("bluetooth_on", bleManager.isBluetoothEnabled.value.toString())
+            put("battery_pct", state.batteryPercent?.toString() ?: "unknown")
+            state.mediaCounts?.let { put("media_on_glasses", "${it.photos} photos, ${it.videos} videos, ${it.audio} audio") }
+            put("audio_connected", glassesAudioConnected()?.toString() ?: "unknown")
+            if (selectedDeviceClass == DeviceClass.HEY_CYAN) {
+                put("vendor_sdk_attached", (vendor != null).toString())
+                put("aqc_mode", IosAqcMode.isEnabled(lastDiscoveredIdentifier).toString())
+            }
+            if (bleManager.isConnected()) {
+                put("write_limit_bytes", bleManager.maximumWriteLength().toString())
+                bleManager.discoveredServiceUuids()?.let { put("gatt_services", it.joinToString(",")) }
+            }
+            put("video_recording", state.isVideoRecording.toString())
+            put("exclusive_session", GlassesSessionCoordinator.currentSession()?.name ?: "none")
+        }
     }
 
     /** The shared family gating of the selected glasses, with the iOS differences. */
     private fun updateConnectionCapabilities() {
         val device = selectedDevice
-        updateState { it.withIosFamilyGating(device.profile) }
+        IosGlassesLiveVideo.onGlassesChanged(device)
+        updateState {
+            it.withIosFamilyGating(device, IosGlassesLiveVideo.preview.value.takeIf { device.liveVideo != null }, IosFamilyOta::canInstall)
+        }
         // Android GlassesLinkState -> ModelResidency: "Keep AI ready while glasses are connected".
         IosModelResidency.onGlassesLink(device.isLinked, device.profile.deviceClass.name.lowercase())
     }

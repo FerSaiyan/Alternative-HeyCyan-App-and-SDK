@@ -37,11 +37,6 @@ private fun OtaFirmwareSource.serverRiskChannel(): String? = when (this) {
     OtaFirmwareSource.DEBUG_CATALOG -> "debug"
 }
 
-/** A server artifact is valid only when it was built from the exact reported base. */
-internal fun isExactFirmwareBaseMatch(baseFirmwareVersion: String, currentFirmwareVersion: String): Boolean =
-    baseFirmwareVersion.trim().isNotEmpty() &&
-        baseFirmwareVersion.trim().equals(currentFirmwareVersion.trim(), ignoreCase = true)
-
 /** All values come from one fresh syncDeviceInfo response before either OTA file is resolved. */
 data class InstalledFirmwareVersions(
     val wifiHardwareVersion: String,
@@ -66,15 +61,6 @@ data class InstalledFirmwareVersions(
         OtaTarget.JIELI_BLE -> bleFirmwareVersion
     }
 }
-
-internal fun isSha256Hex(value: String): Boolean = value.matches(Regex("[a-fA-F0-9]{64}"))
-
-/** A bare file name from the server: no path separators, nothing that resolves elsewhere. */
-internal fun isSafeFirmwareFilename(filename: String): Boolean =
-    filename.isNotBlank() &&
-        !filename.contains('/') &&
-        !filename.contains('\\') &&
-        File(filename).name == filename
 
 internal fun firmwareSha256Hex(file: File): String {
     val digest = MessageDigest.getInstance("SHA-256")

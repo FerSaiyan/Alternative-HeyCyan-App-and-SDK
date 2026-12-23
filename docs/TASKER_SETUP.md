@@ -31,7 +31,7 @@ Current projects include:
 - AutoDiary
 - Visual Diary
 
-After importing a project, accept Tasker's replace/import prompt and ensure its profiles are enabled.
+After importing a project, accept Tasker's import prompt and ensure its profiles are enabled.
 
 ## Local Agent screenshots (optional, off by default)
 
@@ -47,19 +47,36 @@ The Local Agent normally plans from the screen text and structure that AutoInput
 
 The assistant projects expose a version handshake:
 
-- Gemini requires `gemini-v3`
-- ChatGPT requires `chatgpt-v1`
+- Gemini requires `gemini-v4` (profile **CyanBridge Gemini v4**)
+- ChatGPT uses `chatgpt-v2` (profile **CyanBridge ChatGPT v2**); `chatgpt-v1` still works
 
-Open **Tasker integrations**, select the desired assistant as Android's default assistant, then press **Verify profile**. CyanBridge stores the verified version separately for Gemini and ChatGPT so both profiles can coexist.
+Open **Tasker integrations**, select the desired assistant as Android's default assistant, then verify the profile. CyanBridge stores the verified version separately for Gemini and ChatGPT so both profiles can coexist.
 
-### Migrating an old `Tasker_AI.xml`
+Each version has its own profile name and its own event, and CyanBridge only opens Tasker's importer when the current profile does not answer.
 
-Older CyanBridge releases shipped assistant profiles that did not implement the current handshake. If Tasker is installed and configured but CyanBridge says the profile is unverified/outdated:
+## Questions to the phone's assistant
 
-1. Open **Tasker integrations**.
-2. Press **Import / update profile** for the selected assistant.
-3. Replace the old Tasker project when prompted and enable the imported profiles.
-4. Return to CyanBridge and press **Verify profile**.
+Photo questions need all of these:
+
+1. The assistant is Android's default digital assistant.
+2. For Gemini, the **Gemini app** is installed. The Google app alone opens shared photos in Google Lens.
+3. Tasker, AutoInput with its accessibility access, and the current profile.
+4. The phone is unlocked. For questions while CyanBridge is not on the screen, CyanBridge also needs Android's **Display over other apps** permission.
+5. Once, with the phone in your hand: ask a photo question and answer Gemini's own question about sharing the photo. CyanBridge and its Tasker profile never answer that question for you.
+
+Voice questions start the assistant with Android's voice command. The Google app refuses that command from other apps, Tasker included, on many phones. CyanBridge checks whether the assistant opened, says so through the glasses when it did not, and shows the last result in **Tasker integrations**.
+
+### Coming from an older profile
+
+If CyanBridge says the profile is unverified or outdated (an old `Tasker_AI.xml`, **CyanBridge Gemini v3** or **CyanBridge ChatGPT v1**):
+
+1. Open **Tasker integrations** and import the profile of the selected assistant.
+2. In Tasker, answer Yes to the import, choose **Base**, and answer Yes when it asks to enable the profile. If it asks to overwrite an earlier copy, answer Yes. Tasker may show "Couldn't try to import" at the very end although the import worked.
+3. Return to CyanBridge and verify the profile.
+
+The old profile can stay. It listens to an event CyanBridge no longer sends once the new profile has answered, so it does nothing. To delete it, hold it in Tasker's **Profiles** tab and delete it, then hold **CyanBridge Gemini Handler** (or **CyanBridge ChatGPT Handler**) in the **Tasks** tab and delete that too.
+
+If the new profile still does not answer, delete it in the **Profiles** tab, restart the phone and import once more. (Force stopping Tasker instead would also switch off its accessibility access.)
 
 Do not troubleshoot this as a Tasker package-name issue. CyanBridge intentionally targets the standard Tasker package `net.dinglisch.android.taskerm`.
 

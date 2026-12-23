@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: TuneBuds, Mentra and Meta glasses. -->
+    <string name="ios_other_wifi_low_battery">A bateria dos óculos está baixa demais para ligar o Wi-Fi deles. Carregue os óculos e tente de novo.</string>
+    <string name="ios_other_no_hotspot">Estes óculos não conseguem ligar uma rede Wi-Fi própria, e o iPhone precisa dela para isto.</string>
+    <string name="ios_other_no_live_video">Estes óculos não têm vídeo ao vivo.</string>
+    <string name="ios_other_camera_busy">A câmera dos óculos está ocupada. Espere alguns segundos e tente de novo.</string>
+    <string name="ios_other_wifi_gone">Os óculos desligaram o Wi-Fi deles.</string>
+    <string name="ios_other_no_answer">Os óculos estão conectados, mas não responderam. Desligue e ligue os óculos e conecte de novo.</string>
+    <string name="ios_other_storage_full">O armazenamento dos óculos está cheio.</string>
+    <string name="ios_other_photo_on_glasses">Foto tirada. Ela está salva nos óculos.</string>
+    <string name="ios_other_volume">Volume dos óculos: %1$s de 15</string>
+    <string name="ios_other_sync_unsupported">Arquivos que ficaram nos óculos porque a galeria do iPhone não aceita o formato: %1$s</string>
+    <string name="ios_other_photo_to_gallery">Tirar uma foto para a galeria</string>
+    <string name="ios_other_photo_saved">Foto salva na galeria.</string>
+    <string name="ios_other_photo_not_saved">Não foi possível salvar a foto.</string>
+    <string name="ios_other_display_description">As respostas do assistente aparecem nos óculos.</string>
+    <string name="ios_other_display_show_test">Mostrar texto de teste</string>
+    <string name="ios_other_display_clear">Limpar tela</string>
+    <string name="ios_other_display_test_text">O CyanBridge está conectado a %1$s. As respostas do assistente aparecem aqui.</string>
+</resources>

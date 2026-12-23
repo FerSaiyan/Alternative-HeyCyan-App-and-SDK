@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ios_ota_description_heycyan">通过蓝牙更新眼镜的蓝牙固件，不会更改摄像头（Wi-Fi）固件。</string>
+    <string name="ios_ota_install_on_android">您可以在这里检查更新。目前尚未验证从 iPhone 安装：如需更新，请将眼镜连接到安卓手机上的 CyanBridge。</string>
+    <string name="ios_ota_available_heycyan">有适用于这副眼镜的 CyanBridge 固件 %1$s。</string>
+    <string name="ios_ota_none_heycyan">没有适用于这副眼镜的 CyanBridge 固件更新。</string>
+    <string name="ios_ota_confirm_heycyan">CyanBridge 会下载固件 %1$s，检查其大小、校验和以及是否为这副眼镜当前的固件制作，然后安装。</string>
+    <string name="ios_ota_custom_on_android">收到邮件后，请用安卓手机上的 CyanBridge 安装固件。目前尚未验证从 iPhone 安装。</string>
+</resources>

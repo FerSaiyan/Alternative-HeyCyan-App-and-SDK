@@ -49,4 +49,5 @@
     <string name="plugin_remind_me_exact_off">Android puede retrasarlos unos minutos. Toca para permitir “Alarmas y recordatorios”.</string>
     <string name="plugin_remind_me_exact_on">Permitido: los recordatorios suenan a su hora.</string>
     <string name="plugin_paused_for_question">En pausa durante una pregunta a las gafas</string>
+    <string name="plugin_permission_declined">%1$s no puede iniciarse sin ese permiso.</string>
 </resources>

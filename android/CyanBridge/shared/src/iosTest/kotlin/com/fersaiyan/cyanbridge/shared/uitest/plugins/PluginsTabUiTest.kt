@@ -82,6 +82,7 @@ class PluginsTabUiTest {
         override fun walkingAidSettings(): WalkingAidSettingsPlatform = object : WalkingAidSettingsPlatform {
             override val hasCamera = true
             override val cameraUnavailableReason: String? = null
+            override fun videoMode(store: com.fersaiyan.cyanbridge.shared.platform.PlatformPreferences) = com.fersaiyan.cyanbridge.shared.plugins.walkingaid.WalkingAidVideoMode.PERIODIC_PHOTOS
             override fun isServiceRunning() = false
             override fun checkReadiness() = WalkingAidReadinessResult(true, true, true, true, false, emptyList())
             override suspend fun installModel(entryId: String, onProgress: (percent: Int) -> Unit) = Unit

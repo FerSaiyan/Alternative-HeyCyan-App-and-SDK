@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: daily summary, Visual Diary, Walking Aid ride, live video and data import. -->
+    <string name="ios_more_daily_summary">Tageszusammenfassung</string>
+    <string name="ios_more_summary_today">Heute</string>
+    <string name="ios_more_summary_yesterday">Gestern</string>
+    <string name="ios_more_summary_overnight">Über Nacht schreiben</string>
+    <string name="ios_more_summary_overnight_note">Die Zusammenfassung von gestern, während das iPhone lädt. iOS entscheidet, wann das läuft, und kann eine Nacht auslassen; ein Modell auf der GPU arbeitet nur, wenn CyanBridge offen ist. Die Taste geht immer.</string>
+    <string name="ios_more_summary_on_iphone">Wird auf diesem iPhone geschrieben; nichts wird gesendet.</string>
+    <string name="ios_more_summary_in_cloud">Dein Pro-Cloud-Modell schreibt sie: Fakten und Notizen des Tages werden dorthin gesendet.</string>
+    <string name="ios_more_summary_on_server">Dein eigener Server schreibt sie: Fakten und Notizen des Tages werden dorthin gesendet.</string>
+    <string name="ios_more_summary_needs_consent">Dein Gedächtnis bleibt auf diesem iPhone. Schalte in den Einstellungen unter Pro die Nutzung mit Cloud-Modellen ein oder wähle ein Modell auf diesem iPhone.</string>
+    <string name="ios_more_summary_no_model">Kein Modell ist bereit. Lade eines unter Einstellungen ▸ Lokal herunter.</string>
+    <string name="ios_more_summary_needs_app">Dieses Modell arbeitet nur, solange CyanBridge offen ist. Lass die App offen und versuche es noch einmal.</string>
+    <string name="ios_more_summary_question_first">Angehalten: Eine Frage brauchte das Modell. Versuche es noch einmal.</string>
+    <string name="ios_more_summary_nothing">Für diesen Tag ist noch nichts gespeichert: keine bestätigten Fakten, Notizen oder Tagebuchbilder.</string>
+    <string name="ios_more_diary_name">Visuelles Tagebuch</string>
+    <string name="ios_more_diary_description">Die Brille macht ab und zu ein Bild, und ein Modell auf diesem iPhone schreibt dazu einen Satz für dein Gedächtnis.</string>
+    <string name="ios_more_diary_no_camera">%1$s kann keine Bilder an diese App senden.</string>
+    <string name="ios_more_diary_enabled">Visuelles Tagebuch ein</string>
+    <string name="ios_more_diary_interval">Ein Bild etwa alle</string>
+    <string name="ios_more_diary_minutes">%1$s Min.</string>
+    <string name="ios_more_diary_honest">Die Zeit ist ungefähr. iOS pausiert Apps, die du nicht benutzt; Bilder können deshalb später kommen oder ausbleiben, bis du CyanBridge öffnest oder die Brille benutzt. Eine Frage, eine Aufnahme, Live-Video, eine Übertragung oder ein schwacher Akku gehen immer vor; das Bild wartet.</string>
+    <string name="ios_more_diary_private">Die Bilder werden auf diesem iPhone beschrieben und dann gelöscht. Sie gehen nie in die Cloud. Die Sätze warten in der Tagesübersicht auf deine Bestätigung.</string>
+    <string name="ios_more_diary_now">Jetzt ein Bild machen</string>
+    <string name="ios_more_diary_prompt">Wie das Bild beschrieben werden soll (optional)</string>
+    <string name="ios_more_diary_off">Aus.</string>
+    <string name="ios_more_diary_waiting">Ein. Nächstes Bild in etwa %1$s Min.</string>
+    <string name="ios_more_diary_taking">Bild wird gemacht …</string>
+    <string name="ios_more_diary_not_connected">Pausiert: Die Brille ist nicht verbunden.</string>
+    <string name="ios_more_diary_low_battery">Pausiert: Der Akku der Brille ist schwach.</string>
+    <string name="ios_more_diary_busy">Wartet: Die Brille ist gerade anderweitig beschäftigt.</string>
+    <string name="ios_more_diary_photo_failed">Die Brille hat das Bild nicht gesendet. Beim nächsten Mal wird es wieder versucht.</string>
+    <string name="ios_more_diary_open_app">%1$s Bilder warten auf eine Beschreibung: Öffne CyanBridge, damit das Modell laufen kann.</string>
+    <string name="ios_more_diary_needs_model">Das visuelle Tagebuch braucht ein Modell auf diesem iPhone, das Bilder sehen kann. Lade eines unter Einstellungen ▸ Lokal herunter.</string>
+    <string name="ios_more_diary_last">Zuletzt: %1$s</string>
+    <string name="ios_more_ride_title">Dein bestelltes Auto</string>
+    <string name="ios_more_ride_help">Tippe, diktiere oder füge das Kennzeichen ein, dazu Auto und Farbe, wenn du sie kennst, zum Beispiel: ABC1D23 weißer Onix. Während Walking Aid läuft, liest es die Kennzeichen der sichtbaren Autos und sagt dir, wenn deines da ist. Es braucht das ganze Kennzeichen und kann ein Auto übersehen: Frage immer den Fahrer.</string>
+    <string name="ios_more_ride_field">Kennzeichen, Auto und Farbe</string>
+    <string name="ios_more_ride_set">Nach diesem Auto suchen</string>
+    <string name="ios_more_ride_paste">Fahrttext einfügen</string>
+    <string name="ios_more_ride_forget">Auto vergessen</string>
+    <string name="ios_more_ride_none">Kein Auto angegeben.</string>
+    <string name="ios_more_ride_no_plate">In diesem Text steht kein vollständiges Kennzeichen. Es wurde nichts geändert.</string>
+    <string name="ios_more_ride_kept">Bleibt 10 Minuten nur auf diesem iPhone. Es wird nicht gespeichert, protokolliert oder gesendet.</string>
+    <string name="ios_more_ride_found">Deine Fahrt: Kennzeichen %1$s.</string>
+    <string name="ios_more_ride_found_described">Deine Fahrt: %1$s, Kennzeichen %2$s.</string>
+    <string name="ios_more_ride_match">Deine Fahrt ist da, Kennzeichen %1$s, %2$s.</string>
+    <string name="ios_more_ride_match_described">Deine Fahrt ist da: %1$s, Kennzeichen %2$s, %3$s.</string>
+    <string name="ios_more_ride_reader_off">Schalte zuerst das Lesen von Busschildern ein; es liest auch Kennzeichen.</string>
+    <string name="ios_more_ride_auto_title">Automatisch ausfüllen (ab iOS 27)</string>
+    <string name="ios_more_ride_auto_help">Die App Kurzbefehle kann die Mitteilung deiner Fahrdienst-App an CyanBridge weitergeben. 1: Öffne in Kurzbefehle den Bereich Automation und füge eine neue hinzu. 2: Wähle Mitteilung und dann deine Fahrdienst-App, etwa Uber oder 99. 3: Schalte Vor dem Ausführen bestätigen aus. 4: Füge die CyanBridge-Aktion Meine Fahrt festlegen hinzu und gib ihr den Text der Mitteilung; Titel und Untertitel sind optional. 5: Erlaube in den Infos des Kurzbefehls unter Datenschutz das Ausführen bei gesperrtem Gerät. Das kann nur klappen, wenn die App eine normale Mitteilung mit Kennzeichen sendet, und das tut nicht jede. Ein Text ohne Kennzeichen ändert nichts.</string>
+    <string name="ios_more_mentra_video_failed">Mentra Live hat das Video nicht gestartet. Versuche es noch einmal.</string>
+    <string name="ios_more_status_stale">Nicht aktuell: CyanBridge öffnen</string>
+    <string name="ios_more_import_choose_export">Wähle die ZIP-Datei deines %1$s-Exports oder die conversations.json darin.</string>
+</resources>

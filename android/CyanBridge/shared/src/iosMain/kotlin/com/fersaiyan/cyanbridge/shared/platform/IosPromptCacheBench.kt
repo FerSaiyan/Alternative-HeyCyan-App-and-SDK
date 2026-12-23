@@ -1,6 +1,5 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
-import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelCaches
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -46,8 +45,8 @@ internal object IosPromptCacheBench {
             val audio = PlatformFilePaths.dataDirectory() + "/ble_question_last.wav"
             // `-cleanModelCache`: start without the runtime's compiled programs (does a load work from scratch?).
             if (NSProcessInfo.processInfo.arguments.any { it == "-cleanModelCache" }) {
-                val removed = NSFileManager.defaultManager.removeItemAtPath(LocalModelCaches.liteRtLmDir(), null)
-                line("model cache ${LocalModelCaches.liteRtLmDir()} removed=$removed")
+                val removed = NSFileManager.defaultManager.removeItemAtPath(IosLiteRtLmCache.shared.directory(), null)
+                line("model cache ${IosLiteRtLmCache.shared.directory()} removed=$removed")
             }
             line("model ${model.substringAfterLast('/')}, decision prompt ${system.length} chars, audio $audio")
             if (pipeline) {
@@ -67,7 +66,7 @@ internal object IosPromptCacheBench {
                 if ((gpu || visionGpu) && !bridge.gpuAvailable()) continue
                 val result = suspendCancellableCoroutine { continuation ->
                     bridge.runPromptCacheBench(
-                        model, gpu, visionGpu, if (images) photos else "", 4096, LocalModelCaches.liteRtLmDir(), system,
+                        model, gpu, visionGpu, if (images) photos else "", 4096, IosLiteRtLmCache.shared.directory(), system,
                         QUESTION, audio, if (images) 2 else REPEATS,
                     ) { _, message -> if (continuation.isActive) continuation.resume(message) }
                 }

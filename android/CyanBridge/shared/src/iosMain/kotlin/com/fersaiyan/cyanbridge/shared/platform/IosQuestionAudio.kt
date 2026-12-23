@@ -293,6 +293,34 @@ internal class IosSpokenTexts(private val languageTag: String) {
             ru = "Режим Live на iPhone пока недоступен.",
         )
 
+    /** A glasses question the on-device model cannot answer while the iPhone is locked ([IosLockedQuestions]). */
+    val openAppForAnswer: String
+        get() = pick(
+            en = "Your on-device AI can't run while the iPhone is locked. Open CyanBridge to get the answer.",
+            pt = "A IA do seu iPhone não funciona com a tela bloqueada. Abra o CyanBridge para ouvir a resposta.",
+            es = "La IA de tu iPhone no funciona con la pantalla bloqueada. Abre CyanBridge para oír la respuesta.",
+            de = "Die KI auf deinem iPhone läuft bei gesperrtem Bildschirm nicht. Öffne CyanBridge, um die Antwort zu hören.",
+            fr = "L'IA de votre iPhone ne fonctionne pas quand il est verrouillé. Ouvrez CyanBridge pour entendre la réponse.",
+            it = "L'IA del tuo iPhone non funziona con lo schermo bloccato. Apri CyanBridge per ascoltare la risposta.",
+            zh = "iPhone 锁定时无法运行本地 AI。打开 CyanBridge 即可听到回答。",
+            ko = "iPhone이 잠겨 있으면 기기 내 AI를 실행할 수 없어요. CyanBridge를 열면 답변을 들을 수 있어요.",
+            ru = "ИИ на iPhone не работает, пока экран заблокирован. Откройте CyanBridge, чтобы услышать ответ.",
+        )
+
+    /** A chat answer that stopped because the app left the screen (iOS stops the on-device model's GPU work). */
+    val modelStoppedInBackground: String
+        get() = pick(
+            en = "The on-device model stopped because CyanBridge left the screen. Keep it open and ask again.",
+            pt = "O modelo local parou porque o CyanBridge saiu da tela. Deixe o app aberto e pergunte de novo.",
+            es = "El modelo local se detuvo porque CyanBridge salió de la pantalla. Déjalo abierto y pregunta de nuevo.",
+            de = "Das lokale Modell wurde gestoppt, weil CyanBridge nicht mehr im Vordergrund war. Lass die App offen und frag noch einmal.",
+            fr = "Le modèle local s'est arrêté car CyanBridge n'était plus à l'écran. Gardez l'app ouverte et reposez la question.",
+            it = "Il modello locale si è fermato perché CyanBridge non era più sullo schermo. Tieni l'app aperta e chiedi di nuovo.",
+            zh = "CyanBridge 离开屏幕后，本地模型已停止。请保持应用打开并重新提问。",
+            ko = "CyanBridge가 화면에서 벗어나 로컬 모델이 멈췄어요. 앱을 열어 둔 채 다시 질문해 주세요.",
+            ru = "Локальная модель остановилась, потому что CyanBridge ушёл с экрана. Оставьте приложение открытым и спросите ещё раз.",
+        )
+
     val phoneUnavailable: String
         get() = pick(
             en = "Sorry, I can't control your iPhone.",
@@ -358,6 +386,20 @@ internal class IosSpokenTexts(private val languageTag: String) {
             zh = "请在 iPhone 设置中允许 CyanBridge 使用麦克风。",
             ko = "iPhone 설정에서 CyanBridge의 마이크 접근을 허용해 주세요.",
             ru = "Разрешите CyanBridge доступ к микрофону в настройках iPhone.",
+        )
+
+    /** Voice questions as text need both. */
+    val speechPermission: String
+        get() = pick(
+            en = "I can't hear questions yet. Allow the microphone and speech recognition for CyanBridge in the iPhone Settings.",
+            pt = "Ainda não consigo ouvir perguntas. Permita o microfone e o reconhecimento de fala para o CyanBridge nos Ajustes do iPhone.",
+            es = "Todavía no puedo oír preguntas. Permite el micrófono y el reconocimiento de voz para CyanBridge en los Ajustes del iPhone.",
+            de = "Ich kann noch keine Fragen hören. Erlaube CyanBridge Mikrofon und Spracherkennung in den iPhone-Einstellungen.",
+            fr = "Je ne peux pas encore entendre les questions. Autorisez le micro et la reconnaissance vocale pour CyanBridge dans les Réglages de l'iPhone.",
+            it = "Non posso ancora sentire le domande. Consenti il microfono e il riconoscimento vocale per CyanBridge nelle Impostazioni dell'iPhone.",
+            zh = "我还听不到提问。请在 iPhone 设置中允许 CyanBridge 使用麦克风和语音识别。",
+            ko = "아직 질문을 들을 수 없어요. iPhone 설정에서 CyanBridge의 마이크와 음성 인식을 허용해 주세요.",
+            ru = "Я пока не слышу вопросы. Разрешите CyanBridge микрофон и распознавание речи в настройках iPhone.",
         )
 
     val microphoneFailed: String

@@ -49,4 +49,5 @@
     <string name="plugin_remind_me_exact_off">Android peut les retarder de quelques minutes. Touchez pour autoriser « Alarmes et rappels ».</string>
     <string name="plugin_remind_me_exact_on">Autorisé : les rappels sonnent à l\'heure.</string>
     <string name="plugin_paused_for_question">En pause pendant une question aux lunettes</string>
+    <string name="plugin_permission_declined">%1$s ne peut pas démarrer sans cette autorisation.</string>
 </resources>

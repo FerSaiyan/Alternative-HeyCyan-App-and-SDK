@@ -33,7 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.fersaiyan.cyanbridge.R
 import com.fersaiyan.cyanbridge.media.autocapture.AutoAudioCaptureService
-import com.fersaiyan.cyanbridge.plugins.PluginVoicePermissions
+import com.fersaiyan.cyanbridge.plugins.NativePluginPermissions
 import com.fersaiyan.cyanbridge.plugins.settings.nativePluginViewModel
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
 import com.fersaiyan.cyanbridge.shared.plugins.settings.AutoAudioSettingsViewModel
@@ -53,11 +53,12 @@ class AutoAudioSettingsDestination : NavScreen() {
 
     /** Capture starts from the Activity: the permission prompts, and the service's own Bluetooth one, need it. */
     internal fun onEnabledChange(enabled: Boolean) {
-        viewModel.onEnabledChange(enabled)
-        if (!enabled) return
-        PluginVoicePermissions.ensure(activity) {
-            viewModel.setCatalogEnabled(true)
-            AutoAudioCaptureService.start(this)
+        NativePluginPermissions.onSwitch(activity, NativePluginIds.AUTO_AUDIO, enabled) { on ->
+            viewModel.onEnabledChange(on)
+            if (on) {
+                viewModel.setCatalogEnabled(true)
+                AutoAudioCaptureService.start(this)
+            }
         }
     }
 }

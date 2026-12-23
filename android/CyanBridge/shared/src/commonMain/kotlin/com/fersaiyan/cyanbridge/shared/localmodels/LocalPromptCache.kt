@@ -1,6 +1,5 @@
 package com.fersaiyan.cyanbridge.shared.localmodels
 
-import com.fersaiyan.cyanbridge.shared.platform.PlatformFilePaths
 
 /**
  * System-prompt cache rules for on-device LiteRT-LM models, shared by Android (LiteRtLocalInferenceEngine) and iOS
@@ -86,13 +85,3 @@ data class PromptCacheRequest(
     /** Android's structured route-only decision (its own response format). */
     val decideOnce: Boolean = false,
 )
-
-/** Cache folders of the on-device runtimes. */
-object LocalModelCaches {
-    /**
-     * LiteRT-LM's compiled programs and weight caches: in the app's cache folder, kept between launches (iOS empties
-     * the temporary folder, which made the first load after a while compile again). The system may still clear it
-     * when storage runs low; the runtime then rebuilds it.
-     */
-    fun liteRtLmDir(): String = PlatformFilePaths.cacheDirectory() + PlatformFilePaths.separator() + "litertlm"
-}

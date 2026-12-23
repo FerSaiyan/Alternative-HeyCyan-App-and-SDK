@@ -12,6 +12,7 @@ enum class GlassesControlPanel {
     META_RAYBAN,
     MEIZU_MYVU,
     MEMOMIND,
+    MOYOUNG,
 
     /** Display glasses over the Mentra SDK (G1, G2, Mentra Display, NIMO, AR99): test text and notifications. */
     MENTRA_DISPLAY,
@@ -203,13 +204,27 @@ object GlassesFamilyProfiles {
     val moyoungW620 = GlassesFamilyProfile(
         deviceClass = DeviceClass.MOYOUNG_W620,
         capabilities = setOf(
+            GlassesCapability.PHOTO_CAPTURE,
+            GlassesCapability.AI_PHOTO_CAPTURE,
+            GlassesCapability.VIDEO_RECORDING,
             GlassesCapability.MEDIA_COUNT,
             GlassesCapability.MEDIA_SYNC,
             GlassesCapability.BATTERY_STATUS,
             GlassesCapability.STORAGE_STATUS,
+            GlassesCapability.DEVICE_INFO,
+            GlassesCapability.TIME_SYNC,
         ),
-        cameraUnavailableReason =
-            "The MoYoung / W620 adapter supports media sync, but direct camera capture is not validated yet.",
+        // Only what the real firmware was seen doing. Audio files, live video, the recording limit, the wake word, the
+        // volume and the glasses' buttons and microphone wait for a test on real glasses.
+        controlPanel = GlassesControlPanel.MOYOUNG,
+        heyCyanSdkControlsRejection = HeyCyanSdkControlsRejection(
+            familyName = "MoYoung / W620",
+            hint = "Use the dashboard controls instead.",
+        ),
+        cameraUnavailableReason = "Walking Aid is not available for MoYoung / W620 yet.",
+        unsupportedNativePlugins = mapOf(
+            NativePluginIds.AUTO_AUDIO to "Auto Audio records HeyCyan onboard files and is unavailable for MoYoung / W620.",
+        ),
     )
 
     val metaRayban = GlassesFamilyProfile(

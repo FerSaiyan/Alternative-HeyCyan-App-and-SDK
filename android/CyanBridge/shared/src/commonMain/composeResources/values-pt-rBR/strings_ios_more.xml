@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: daily summary, Visual Diary, Walking Aid ride, live video and data import. -->
+    <string name="ios_more_daily_summary">Resumo do dia</string>
+    <string name="ios_more_summary_today">Hoje</string>
+    <string name="ios_more_summary_yesterday">Ontem</string>
+    <string name="ios_more_summary_overnight">Escrever durante a noite</string>
+    <string name="ios_more_summary_overnight_note">O resumo de ontem, enquanto o iPhone carrega. O iOS decide quando roda e pode pular uma noite; um modelo que usa a GPU só funciona com o CyanBridge aberto. O botão sempre funciona.</string>
+    <string name="ios_more_summary_on_iphone">Escrito neste iPhone; nada é enviado.</string>
+    <string name="ios_more_summary_in_cloud">Escrito pelo seu modelo de nuvem do Pro: os fatos e as notas do dia são enviados a ele.</string>
+    <string name="ios_more_summary_on_server">Escrito pelo seu próprio servidor: os fatos e as notas do dia são enviados a ele.</string>
+    <string name="ios_more_summary_needs_consent">Sua memória fica neste iPhone. Ative Ajustes ▸ Pro ▸ Usar minha memória com modelos de nuvem ou escolha um modelo neste iPhone.</string>
+    <string name="ios_more_summary_no_model">Nenhum modelo está pronto. Baixe um em Ajustes ▸ Local.</string>
+    <string name="ios_more_summary_needs_app">Este modelo só funciona com o CyanBridge aberto. Deixe-o aberto e tente de novo.</string>
+    <string name="ios_more_summary_question_first">Parou: uma pergunta precisou do modelo. Tente de novo.</string>
+    <string name="ios_more_summary_nothing">Ainda não há nada salvo neste dia: nenhum fato confirmado, nota ou foto do diário.</string>
+    <string name="ios_more_diary_name">Diário Visual</string>
+    <string name="ios_more_diary_description">Os óculos tiram uma foto de tempos em tempos, e um modelo neste iPhone escreve uma frase sobre ela para a sua memória.</string>
+    <string name="ios_more_diary_no_camera">%1$s não envia fotos para este app.</string>
+    <string name="ios_more_diary_enabled">Diário Visual ligado</string>
+    <string name="ios_more_diary_interval">Uma foto a cada (aproximadamente)</string>
+    <string name="ios_more_diary_minutes">%1$s min</string>
+    <string name="ios_more_diary_honest">O tempo é aproximado. O iOS pausa os apps que você não está usando, então as fotos podem atrasar ou parar até você abrir o CyanBridge ou usar os óculos. Uma pergunta, uma gravação, o vídeo ao vivo, uma sincronização ou a bateria fraca sempre vêm antes; a foto espera.</string>
+    <string name="ios_more_diary_private">As fotos são descritas neste iPhone e depois apagadas. Elas nunca vão para a nuvem. As frases esperam sua aprovação na revisão dos fatos do dia.</string>
+    <string name="ios_more_diary_now">Tirar uma foto agora</string>
+    <string name="ios_more_diary_prompt">Como descrever a foto (opcional)</string>
+    <string name="ios_more_diary_off">Desligado.</string>
+    <string name="ios_more_diary_waiting">Ligado. Próxima foto em cerca de %1$s min.</string>
+    <string name="ios_more_diary_taking">Tirando uma foto…</string>
+    <string name="ios_more_diary_not_connected">Em pausa: os óculos não estão conectados.</string>
+    <string name="ios_more_diary_low_battery">Em pausa: a bateria dos óculos está fraca.</string>
+    <string name="ios_more_diary_busy">Esperando: os óculos estão ocupados com outra coisa.</string>
+    <string name="ios_more_diary_photo_failed">Os óculos não enviaram a foto. Tenta de novo na próxima vez.</string>
+    <string name="ios_more_diary_open_app">%1$s fotos esperam descrição: abra o CyanBridge para o modelo funcionar.</string>
+    <string name="ios_more_diary_needs_model">O Diário Visual precisa de um modelo neste iPhone que enxergue fotos. Baixe um em Ajustes ▸ Local.</string>
+    <string name="ios_more_diary_last">Última: %1$s</string>
+    <string name="ios_more_ride_title">O carro da sua corrida</string>
+    <string name="ios_more_ride_help">Digite, dite ou cole a placa, e o carro e a cor se souber, por exemplo: ABC1D23 Onix branco. Enquanto o Walking Aid funciona, ele lê as placas dos carros à vista e avisa quando o seu chegar. Ele precisa da placa inteira e pode não ver um carro: confirme sempre com o motorista.</string>
+    <string name="ios_more_ride_field">Placa, carro e cor</string>
+    <string name="ios_more_ride_set">Procurar este carro</string>
+    <string name="ios_more_ride_paste">Colar texto da corrida</string>
+    <string name="ios_more_ride_forget">Esquecer o carro</string>
+    <string name="ios_more_ride_none">Nenhum carro definido.</string>
+    <string name="ios_more_ride_no_plate">Não encontrei uma placa inteira nesse texto. Nada mudou.</string>
+    <string name="ios_more_ride_kept">Guardado por 10 minutos só neste iPhone. Não é salvo, registrado nem enviado.</string>
+    <string name="ios_more_ride_found">Sua corrida: placa %1$s.</string>
+    <string name="ios_more_ride_found_described">Sua corrida: %1$s, placa %2$s.</string>
+    <string name="ios_more_ride_match">Seu carro chegou, placa %1$s, %2$s.</string>
+    <string name="ios_more_ride_match_described">Sua corrida chegou: %1$s, placa %2$s, %3$s.</string>
+    <string name="ios_more_ride_reader_off">Ative antes a leitura de letreiros de ônibus; ela também lê placas.</string>
+    <string name="ios_more_ride_auto_title">Preencher automaticamente (iOS 27 ou mais novo)</string>
+    <string name="ios_more_ride_auto_help">O app Atalhos pode passar a notificação do seu app de corrida ao CyanBridge. 1: Em Atalhos, abra Automação e adicione uma nova. 2: Escolha Notificação e depois o app de corrida, como Uber ou 99. 3: Desative Confirmar Antes de Executar. 4: Adicione a ação do CyanBridge Definir minha corrida e entregue a ela a mensagem da notificação; título e subtítulo são opcionais. 5: Nas informações do atalho, em Privacidade, ative Permitir Execução com Tela Bloqueada. Isso só pode funcionar quando o app de corrida envia uma notificação comum com a placa, e nem todos enviam. Um texto sem placa não muda nada.</string>
+    <string name="ios_more_mentra_video_failed">O Mentra Live não iniciou o vídeo. Tente de novo.</string>
+    <string name="ios_more_status_stale">Desatualizado: abra o CyanBridge</string>
+    <string name="ios_more_import_choose_export">Escolha o arquivo ZIP da sua exportação do %1$s ou o conversations.json dentro dele.</string>
+</resources>

@@ -97,13 +97,13 @@ class AutoAudioSettingsDestinationTest {
     }
 
     @Test
-    fun enablingWithoutPermissionsPersistsSwitchButWaitsForGrant() {
+    fun enablingWithoutPermissionsStaysOffUntilTheyAreGranted() {
         val screen = createSettingsScreen<AutoAudioSettingsDestination>(AppRoute.AUTO_AUDIO_SETTINGS)
 
         screen.onEnabledChange(true)
 
-        assertTrue(screen.viewModel.state.enabled)
-        assertTrue(AutoAudioCapturePrefs.isEnabled(context))
+        assertFalse(screen.viewModel.state.enabled)
+        assertFalse(AutoAudioCapturePrefs.isEnabled(context))
         assertFalse(CommunityPluginPrefs.isNativePluginEnabled(context, NativePluginIds.AUTO_AUDIO))
         assertNull(screen.nextStartedServiceIntent())
     }

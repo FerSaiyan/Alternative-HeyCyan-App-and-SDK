@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.plugins.walkingaid
 
+import com.fersaiyan.cyanbridge.plugins.PluginSpeech
+import com.fersaiyan.cyanbridge.R
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
 import com.fersaiyan.cyanbridge.plugins.PluginSessions
 import com.fersaiyan.cyanbridge.ui.findFragmentActivity
@@ -61,9 +63,11 @@ import java.util.concurrent.atomic.AtomicLong
 import com.fersaiyan.cyanbridge.devices.DeviceCapabilityHelper
 import com.fersaiyan.cyanbridge.localmodels.session.LocalChatSessionManager
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.AcceleratorType
+import com.fersaiyan.cyanbridge.bridge.notifications.NotificationForwarderService
 import com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.OcrModelStore
-import com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.WalkingAidGoal
-import com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.WalkingAidGoalParser
+import com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.OcrText
+import com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.RideDetails
+import com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.RideNotificationPlate
 import com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.WalkingAidReader
 
 class WalkingAidService : Service() {
@@ -74,7 +78,11 @@ class WalkingAidService : Service() {
     private var enrichmentJob: Job? = null
     private var cleanupJob: Job? = null
     private var exploreNarrationJob: Job? = null
-    private var goalJob: Job? = null
+    private var readerJob: Job? = null
+    private var cameraWatchJob: Job? = null
+    /** When the newest picture arrived (elapsed realtime), 0 before the first. */
+    @Volatile private var lastFrameAtMs = 0L
+    @Volatile private var usingPhotos = false
     private var reader: WalkingAidReader? = null
     private val exploreEngine = WalkingAidExploreEngine()
     private var activeMode = WalkingAidMode.WALKING
@@ -105,14 +113,12 @@ class WalkingAidService : Service() {
 
     private var tts: TtsSpeaker? = null
     private var runtimeInitialized = false
-    /** Completes when the session goal is known (or not asked): Explore narration starts after it. */
-    @Volatile private var goalSettled = CompletableDeferred<Unit>().apply { complete(Unit) }
     @Volatile private var lastHistorySavedAtMs = 0L
     @Volatile private var lastNotificationAtMs = 0L
     @Volatile private var lastAssistantBusyAtMs = 0L
     /** When the last hazard warning was spoken (elapsed realtime): the scene description keeps quiet for a moment after. */
     @Volatile private var lastWarningAtMs = 0L
-    private val pendingSpeech = java.util.concurrent.atomic.AtomicReference<Pair<String, Long>?>(null)
+    private val pendingSpeech = java.util.concurrent.atomic.AtomicReference<HeldSpeech?>(null)
     private var pendingSpeechJob: Job? = null
     private var safetyDisclaimerSpoken = false
     private var wasAutoAudioEnabled = false
@@ -147,17 +153,15 @@ class WalkingAidService : Service() {
 
         if (!DeviceCapabilityHelper.hasCamera(this)) {
             Log.w(TAG, "Stopping WalkingAidService: selected device profile has no camera")
-            return rejectStart(startId)
-        }
-        if (!WalkingAidPreferences.getVideoMode(this).supports(DeviceProfileStore.selectedClass(this), Build.VERSION.SDK_INT)) {
-            reportFailure("The selected video source does not match your glasses. Choose a source in Walking Aid settings.")
+            sayAfterStop(R.string.walking_aid_said_no_camera)
             return rejectStart(startId)
         }
         val readiness = WalkingAidReadinessChecker.checkReadiness(this)
         if (!readiness.isReady) {
             Log.w(TAG, "Stopping WalkingAidService: model readiness check failed: ${readiness.missingDetails}")
             // Started (voice, glasses shortcut) before the object detector was downloaded: fetch it now.
-            WalkingAidDetectorDownload.startIfMissing(this)
+            val downloading = WalkingAidDetectorDownload.startIfMissing(this)
+            sayAfterStop(if (downloading) R.string.walking_aid_said_downloading else R.string.walking_aid_said_not_ready)
             return rejectStart(startId)
         }
         initializeRuntimeIfNeeded()
@@ -172,6 +176,7 @@ class WalkingAidService : Service() {
      */
     override fun onTimeout(startId: Int, fgsType: Int) {
         Log.w(TAG, "Foreground-service time limit reached (type=$fgsType); stopping")
+        if (RUNNING.get()) sayAfterStop(R.string.walking_aid_said_failed)
         stopLoop(reason = "fgs_time_limit")
         // stopLoop() finishes its cleanup asynchronously; the deadline is only a few seconds.
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
@@ -238,7 +243,7 @@ class WalkingAidService : Service() {
             Log.i(TAG, "Already running")
             return
         }
-        PluginSessions.begin(this, NativePluginIds.WALKING_AID, com.fersaiyan.cyanbridge.R.string.plugin_voice_name_walk) { WalkingAidService.stop(it) }
+        PluginSessions.begin(this, NativePluginIds.WALKING_AID, R.string.plugin_voice_name_walk) { WalkingAidService.stop(it) }
         val isMetaRayban = isMetaRaybanSelected()
         val videoMode = WalkingAidPreferences.getVideoMode(this)
         activeMode = WalkingAidPreferences.getMode(this)
@@ -251,7 +256,7 @@ class WalkingAidService : Service() {
 
         if (!isMetaRayban && !WalkingAidTestHooks.videoActive && !areGlassesConnected()) {
             Log.w(TAG, "Glasses not connected")
-            reportFailure(getString(com.fersaiyan.cyanbridge.R.string.walking_aid_not_connected))
+            reportFailure(getString(R.string.walking_aid_not_connected), R.string.walking_aid_said_not_connected)
             RUNNING.set(false)
             PluginSessions.end(NativePluginIds.WALKING_AID)
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -265,7 +270,8 @@ class WalkingAidService : Service() {
 
         if (MeetingCapturePrefs.getState(this).isRecording) {
             Log.w(TAG, "Meeting capture is active")
-            showToast(this, getString(com.fersaiyan.cyanbridge.R.string.walking_aid_meeting_active))
+            showToast(this, getString(R.string.walking_aid_meeting_active))
+            sayAfterStop(R.string.walking_aid_said_meeting)
             RUNNING.set(false)
             PluginSessions.end(NativePluginIds.WALKING_AID)
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -293,10 +299,10 @@ class WalkingAidService : Service() {
         if (!motionEstimator.start()) {
             Log.w(TAG, "Rotation-vector sensor unavailable; temporal tracking will run without camera-motion compensation")
         }
-        // The safety notice finishes before the goal question starts: they are spoken by two speech engines.
+        // The scene description starts after the safety notice.
         val safetyNotice = CompletableDeferred<Boolean>()
         if (activeMode == WalkingAidMode.WALKING && WalkingAidPreferences.isSafetyDisclaimerEnabled(this)) {
-            val notice = localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_safety_notice)
+            val notice = localizedString(R.string.walking_aid_safety_notice)
             // The speech engine was created just now; speaking before it is ready drops the notice.
             scope.launch(Dispatchers.Main) {
                 tts?.awaitReady(5_000L)
@@ -324,29 +330,20 @@ class WalkingAidService : Service() {
         startDepthWorker(videoMode != WalkingAidVideoMode.PERIODIC_PHOTOS)
         val detectorOnNpu = accelInfo?.type == AcceleratorType.NPU_ON_DEVICE
 
-        // Ride and bus help: ask the session goal, then read plates or bus signs that YOLO finds.
-        reader = WalkingAidReader(this, scope) { speakWhenAssistantIdle(it, kind = "reader") }
-        goalSettled = CompletableDeferred()
-        if (WalkingAidPreferences.isGoalQuestionEnabled(this)) {
-            goalJob = scope.launch {
-                try {
-                    withTimeoutOrNull(15_000L) { safetyNotice.await() }
-                    askSessionGoal()
-                } finally {
-                    goalSettled.complete(Unit)
-                }
+        // Bus signs and the wearer's ride, without asking anything (owner, 2026-12-22: the opening question confused
+        // people): a ride app notification with a plate makes the reader look for that car; otherwise it reads the
+        // sign of every bus that comes into view.
+        if (WalkingAidPreferences.isSignReaderEnabled(this)) {
+            reader = WalkingAidReader(this, scope, photos = videoMode == WalkingAidVideoMode.PERIODIC_PHOTOS) {
+                speakWhenAssistantIdle(it, kind = "reader")
             }
-        } else {
-            goalSettled.complete(Unit)
+            readerJob = scope.launch(Dispatchers.IO) { watchRidesAndReader(safetyNotice) }
         }
 
-        // Explore narrates the scene. Walking does too when the wearer wants their surroundings described (the goal
-        // question's default, owner 2026-12-11), next to the hazard warnings; ride and bus help keep Walking quiet.
+        // The scene is described in both modes: Explore at its own pace, Walking next to the hazard warnings.
         exploreNarrationJob = scope.launch {
-            // Narration never talks over the goal question (its recording would hear it).
-            goalSettled.await()
+            withTimeoutOrNull(15_000L) { safetyNotice.await() }
             val walking = activeMode == WalkingAidMode.WALKING
-            if (walking && !describesScene(sessionGoal)) return@launch
             WalkingAidTestHooks.emit("narration", "mode=$activeMode")
             while (isActive) {
                 if (!WalkingAidPreferences.isTtsEnabled(this@WalkingAidService) || assistantBusy() ||
@@ -420,8 +417,7 @@ class WalkingAidService : Service() {
                     focusDescription = focusDescription,
                     frameTimestampMs = frame.timestampMs,
                     // The scene description names what is ahead; warnings keep to what comes at the wearer.
-                    sceneDescribed = goalSettled.isCompleted && describesScene(sessionGoal) &&
-                        WalkingAidPreferences.isTtsEnabled(this@WalkingAidService),
+                    sceneDescribed = WalkingAidPreferences.isTtsEnabled(this@WalkingAidService),
                 ) else null
                 // Scene memory for the narration (Explore, and Walking's scene description; cheap when unused).
                 exploreEngine.update(detectionResult, frame.timestampMs, cameraMotion = cameraMotion)
@@ -533,7 +529,7 @@ class WalkingAidService : Service() {
                 throw cancelled
             } catch (error: Exception) {
                 Log.e(TAG, "Walking Aid vision worker failed", error)
-                reportFailure("Walking Aid processing stopped: ${error.message}")
+                reportFailure("Walking Aid processing stopped: ${error.message}", R.string.walking_aid_said_failed)
                 stopLoop(reason = "vision_failed")
             } finally {
                 withContext(NonCancellable) { frameEnrichment?.cancelAndJoin() }
@@ -542,22 +538,18 @@ class WalkingAidService : Service() {
         }
 
         // 2. Launch Camera Capture Loop
+        lastFrameAtMs = 0L
+        usingPhotos = videoMode == WalkingAidVideoMode.PERIODIC_PHOTOS
+        cameraWatchJob = scope.launch { watchCamera() }
         captureLoopJob = scope.launch {
             if (videoMode != WalkingAidVideoMode.PERIODIC_PHOTOS) {
-                try {
-                    WalkingAidLiveVideoCapture(this@WalkingAidService).collect(videoMode) { frame ->
-                        lastCaptureStartAtMs.set(frame.timestampMs)
-                        lastMeasuredCaptureMs.set(frame.receivedAtMs - frame.estimatedExposureAtMs)
-                        frameQueue.offer(frame)
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    Log.e(TAG, "Walking Aid live video failed", error)
-                    reportFailure("Walking Aid video stopped: ${error.message}")
-                    stopLoop(reason = "video_failed")
-                }
-                return@launch
+                captureVideo(videoMode)
+                if (!isActive) return@launch
+                // Photos see less, but a walker without any warnings is worse off.
+                Log.w(TAG, "Live video does not work; continuing with photos")
+                reader?.photos = true
+                usingPhotos = true
+                speakWhenAssistantIdle(localizedString(R.string.walking_aid_said_photos_instead), kind = "system")
             }
             var captureIndex = 0
             if (isMetaRayban) {
@@ -566,6 +558,7 @@ class WalkingAidService : Service() {
                     val detail = metaManager.lastError.value ?: "Register and connect a Meta camera before using Walking Aid"
                     Log.e(TAG, "Meta Walking Aid cannot start: $detail\n${metaManager.diagnosticsSnapshot()}")
                     WalkingAidNotificationHelper.updateNotification(this@WalkingAidService, "Meta camera unavailable: ${detail.take(120)}", 0)
+                    sayAfterStop(R.string.walking_aid_said_not_connected)
                     stopLoop(reason = "meta_camera_unavailable")
                     return@launch
                 }
@@ -603,6 +596,7 @@ class WalkingAidService : Service() {
                             captureIndex = captureIndex,
                             sourcePath = imageFile.absolutePath,
                         )
+                        lastFrameAtMs = android.os.SystemClock.elapsedRealtime()
                         frameQueue.offer(frame)
                     }
                 } else {
@@ -616,6 +610,67 @@ class WalkingAidService : Service() {
                 if (remainingMs > 0) delay(remainingMs)
             }
             stopLoop(reason = "loop_end")
+        }
+    }
+
+    /**
+     * Live video until it cannot be had: a stream that worked and broke off is opened again (after the glasses are back,
+     * if they disconnected), up to [MAX_VIDEO_FAILURES] times in a row; one that never gave a picture is not retried.
+     */
+    private suspend fun captureVideo(mode: WalkingAidVideoMode) {
+        var failures = 0
+        while (true) {
+            val startedAt = android.os.SystemClock.elapsedRealtime()
+            var frames = 0
+            try {
+                WalkingAidLiveVideoCapture(this).collect(mode) { frame ->
+                    if (WalkingAidTestHooks.dropFrames) {
+                        frame.bitmap.recycle()
+                        return@collect
+                    }
+                    frames++
+                    lastFrameAtMs = android.os.SystemClock.elapsedRealtime()
+                    lastCaptureStartAtMs.set(frame.timestampMs)
+                    lastMeasuredCaptureMs.set(frame.receivedAtMs - frame.estimatedExposureAtMs)
+                    frameQueue.offer(frame)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.e(TAG, "Walking Aid live video failed after $frames frames", error)
+            }
+            if (frames == 0) return
+            if (android.os.SystemClock.elapsedRealtime() - startedAt >= VIDEO_WORKED_MS) failures = 0
+            if (++failures >= MAX_VIDEO_FAILURES) return
+            while (!isMetaRaybanSelected() && !WalkingAidTestHooks.videoActive && !areGlassesConnected()) delay(1_000)
+            delay(VIDEO_RETRY_MS)
+        }
+    }
+
+    /**
+     * Tells the wearer when no picture has come for a while (glasses disconnected, video frozen, photos failing), as
+     * then nothing is warned about, and when the pictures are back.
+     */
+    private suspend fun watchCamera() {
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        var lost = false
+        while (RUNNING.get()) {
+            delay(500)
+            val last = lastFrameAtMs
+            val quietMs = android.os.SystemClock.elapsedRealtime() - maxOf(last, startedAt)
+            val limitMs = when {
+                last == 0L -> CAMERA_START_MS
+                usingPhotos -> 3 * WalkingAidPreferences.getCaptureIntervalSeconds(this) * 1_000L + PHOTO_LOST_EXTRA_MS
+                else -> VIDEO_LOST_MS
+            }
+            val nowLost = quietMs > limitMs
+            if (nowLost == lost) continue
+            lost = nowLost
+            WalkingAidTestHooks.emit("camera", if (lost) "lost" else "back")
+            speakWhenAssistantIdle(
+                localizedString(if (lost) R.string.walking_aid_said_camera_lost else R.string.walking_aid_said_camera_back),
+                kind = "system",
+            )
         }
     }
 
@@ -762,11 +817,8 @@ class WalkingAidService : Service() {
     private fun warningJustSpoken(): Boolean =
         android.os.SystemClock.elapsedRealtime() - lastWarningAtMs < WARNING_QUIET_MS
 
-    /** Walking mode describes the surroundings unless the wearer asked for ride or bus help (no answer = describe). */
-    private fun describesScene(goal: WalkingAidGoal?): Boolean = goal == null || goal == WalkingAidGoal.Describe
-
     /**
-     * The assistant is listening to or answering a question (glasses button, wake word, the goal question): Walking
+     * The assistant is listening to or answering a question (glasses button, wake word): Walking
      * Aid holds its narration and reader messages until it has been quiet for [ASSISTANT_HOLD_OFF_MS], so neither
      * talks over the other and the question recording does not hear Walking Aid. Hazard warnings are not held.
      */
@@ -778,25 +830,48 @@ class WalkingAidService : Service() {
         return busy || now - lastAssistantBusyAtMs < ASSISTANT_HOLD_OFF_MS
     }
 
-    /** Speaks [message] now, or once the assistant is quiet; a newer message replaces an older one, stale ones drop. */
+    /** Reader news waiting to be said: [queuedAtMs] is when it was read (elapsed realtime). */
+    private class HeldSpeech(val text: String, val kind: String, val queuedAtMs: Long)
+
+    /**
+     * Speaks [message] once the assistant is quiet and no hazard warning is being said; a newer message replaces one
+     * still waiting. A message a warning cut off is said again after it. Older than [HELD_SPEECH_MAX_AGE_MS]: dropped.
+     */
     private fun speakWhenAssistantIdle(message: String, kind: String) {
-        if (!assistantBusy()) {
-            scope.launch(Dispatchers.Main) { if (RUNNING.get()) speakTts(message, kind = kind, flush = true) }
-            return
+        if (assistantBusy() || warningJustSpoken()) WalkingAidTestHooks.emit("hold", "kind=$kind text=$message")
+        pendingSpeech.set(HeldSpeech(message, kind, android.os.SystemClock.elapsedRealtime()))
+        synchronized(pendingSpeech) {
+            if (pendingSpeechJob?.isActive == true) return
+            pendingSpeechJob = scope.launch { sayHeldSpeech() }
         }
-        WalkingAidTestHooks.emit("hold", "kind=$kind text=$message")
-        pendingSpeech.set(message to System.currentTimeMillis())
-        if (pendingSpeechJob?.isActive == true) return
-        pendingSpeechJob = scope.launch {
-            while (isActive && RUNNING.get()) {
-                delay(200)
-                if (assistantBusy()) continue
-                val (text, queuedAt) = pendingSpeech.getAndSet(null) ?: break
-                if (System.currentTimeMillis() - queuedAt <= HELD_SPEECH_MAX_AGE_MS) {
-                    withContext(Dispatchers.Main) { speakTts(text, kind = kind, flush = true) }
+    }
+
+    private suspend fun sayHeldSpeech() {
+        while (RUNNING.get()) {
+            if (pendingSpeech.get() == null) {
+                // Stay a moment for the next message, then end; a message set while ending starts a new job.
+                synchronized(pendingSpeech) {
+                    if (pendingSpeech.get() == null) {
+                        pendingSpeechJob = null
+                        return
+                    }
                 }
-                break
             }
+            if (assistantBusy() || warningJustSpoken()) {
+                delay(200)
+                continue
+            }
+            val held = pendingSpeech.getAndSet(null) ?: continue
+            if (android.os.SystemClock.elapsedRealtime() - held.queuedAtMs > HELD_SPEECH_MAX_AGE_MS) continue
+            val warningsBefore = lastWarningAtMs
+            val done = CompletableDeferred<Boolean>()
+            val queued = withContext(Dispatchers.Main) {
+                // Checked again on the main thread, where warnings are spoken: a warning is never cut off here.
+                if (!RUNNING.get() || lastWarningAtMs != warningsBefore) null
+                else speakTts(held.text, done, kind = held.kind, flush = true)
+            }
+            val completed = queued != null && withTimeoutOrNull(15_000L) { done.await() } == true
+            if (!completed && lastWarningAtMs != warningsBefore) pendingSpeech.compareAndSet(null, held)
         }
     }
 
@@ -920,14 +995,14 @@ class WalkingAidService : Service() {
         }
         PluginSessions.end(NativePluginIds.WALKING_AID)
         Log.i(TAG, "Stopping: $reason")
-        val jobs = listOfNotNull(captureLoopJob, visionWorkerJob, enrichmentJob, depthWorkerJob, exploreNarrationJob, goalJob, pendingSpeechJob)
+        val jobs = listOfNotNull(captureLoopJob, visionWorkerJob, enrichmentJob, depthWorkerJob, exploreNarrationJob, readerJob, cameraWatchJob, pendingSpeechJob)
         pendingSpeech.set(null)
         pendingSpeechJob = null
         latestQuestionFrame = null
-        sessionGoal = null
-        com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.RideNotificationPlate.listener = null
+        RideNotificationPlate.listener = null
         jobs.forEach(Job::cancel)
-        goalJob = null
+        readerJob = null
+        cameraWatchJob = null
         captureLoopJob = null
         visionWorkerJob = null
         enrichmentJob = null
@@ -966,109 +1041,34 @@ class WalkingAidService : Service() {
     }
 
     /**
-     * Gemma (the local model, when one is installed) asks what the wearer needs and interprets the spoken answer;
-     * without a model, keywords decide. Ride and bus goals download the reader models on first use.
+     * The reader's background work: gets its models on installs that do not have them yet, then checks the ride apps'
+     * notifications every [RIDE_CHECK_MS] while the session runs. New notifications also arrive on their own
+     * (NotificationForwarderService); the check finds rides booked before the start and keeps a ride that is still
+     * showing current, so it ends [RideNotificationPlate.MAX_AGE_MS] after its notification is gone.
      */
-    private suspend fun askSessionGoal() {
-        val prompt = localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_goal_prompt)
-        val questions = com.fersaiyan.cyanbridge.ai.questions.GlassesQuestions.get(this)
-        var answer: String? = null
-        // "Answer only my voice": another voice gets "Not your voice." and the wearer is asked once more.
-        for (attempt in 0 until 2) {
-            val captured = runCatching { questions.askShortAnswerCaptured(prompt) }
-                .onFailure { Log.w(TAG, "Goal question failed: ${it.message}") }.getOrNull() ?: break
-            if (captured.blockedByVoiceFilter) {
-                WalkingAidTestHooks.emit("goal_blocked", "attempt=$attempt")
-                speakAndAwait(captured.error.orEmpty(), kind = "system")
-                continue
-            }
-            answer = captured.text
-            break
+    private suspend fun watchRidesAndReader(safetyNotice: CompletableDeferred<Boolean>) {
+        withTimeoutOrNull(15_000L) { safetyNotice.await() }
+        RideNotificationPlate.listener = { ride ->
+            if (RUNNING.get()) speakWhenAssistantIdle(rideAnnouncement(ride), kind = "reader")
         }
-        val goal = answer?.let { classifyGoal(it) } ?: WalkingAidGoal.Describe
-        Log.i(TAG, "Session goal: ${goal.javaClass.simpleName}")
-        WalkingAidTestHooks.emit("goal", "goal=${goal.javaClass.simpleName} target=${(goal as? WalkingAidGoal.Ride)?.plate ?: (goal as? WalkingAidGoal.Bus)?.route}")
-        reader?.goal = goal
-        sessionGoal = goal
-        val ride = (goal as? WalkingAidGoal.Ride)?.takeIf { it.plate == null }?.let { startRideWatch() }
-        speakTts(
-            when (goal) {
-                WalkingAidGoal.Describe -> localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_goal_describe)
-                is WalkingAidGoal.Ride -> goal.plate?.let {
-                    localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_goal_ride_plate, it.toCharArray().joinToString(" "))
-                } ?: ride?.let(::rideAnnouncement)
-                    ?: localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_goal_ride)
-                is WalkingAidGoal.Bus -> goal.route?.let {
-                    localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_goal_bus_route, it)
-                } ?: localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_goal_bus)
-            },
-            kind = "goal",
-        )
-        if (goal is WalkingAidGoal.Ride && goal.plate == null && ride == null &&
-            !com.fersaiyan.cyanbridge.bridge.notifications.NotificationForwarderService.isListenerBound(this)
-        ) {
-            // Without notification access the plate can only come from the wearer: say how to fix it.
-            speakTts(localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_ride_access_spoken), kind = "system")
+        val known = RideNotificationPlate.current()
+        NotificationForwarderService.scanActiveRideNotifications()
+        // A ride already known before this session is not news to the listener: say it once.
+        RideNotificationPlate.current()?.takeIf { it == known }?.let { speakWhenAssistantIdle(rideAnnouncement(it), kind = "reader") }
+        if (!OcrModelStore.isInstalled(this)) {
+            runCatching { OcrModelStore.install(this) }
+                .onFailure { Log.w(TAG, "Reader models not installed: ${it.message}") }
         }
-        if (goal != WalkingAidGoal.Describe && !OcrModelStore.isInstalled(this)) {
-            speakTts(localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_reader_downloading), kind = "system")
-            withContext(Dispatchers.IO) {
-                runCatching { OcrModelStore.install(this@WalkingAidService) }
-                    .onFailure { Log.w(TAG, "Reader models not installed: ${it.message}") }
-            }
+        while (true) {
+            delay(RIDE_CHECK_MS)
+            NotificationForwarderService.scanActiveRideNotifications()
         }
     }
 
-    /**
-     * Ride mode without a spoken plate: the ride app's notification supplies it. Notifications already showing are
-     * read now; a ride that appears later is announced when it arrives. Returns the ride already known, if any.
-     */
-    private fun startRideWatch(): com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.RideNotificationPlate.Ride? {
-        val rides = com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.RideNotificationPlate
-        rides.listener = { ride ->
-            if (RUNNING.get() && reader?.goal is WalkingAidGoal.Ride) speakWhenAssistantIdle(rideAnnouncement(ride), kind = "reader")
-        }
-        com.fersaiyan.cyanbridge.bridge.notifications.NotificationForwarderService.scanActiveRideNotifications()
-        return rides.current()
-    }
-
-    private fun rideAnnouncement(ride: com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.RideNotificationPlate.Ride): String {
-        val plate = WalkingAidReader.spell(com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.OcrText.plateFormatFix(ride.plate))
-        return ride.description?.let { localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_ride_found_described, it, plate) }
-            ?: localizedString(com.fersaiyan.cyanbridge.R.string.walking_aid_goal_ride_plate, plate)
-    }
-
-    /** Speaks [text] and waits (bounded) until it has been said. */
-    private suspend fun speakAndAwait(text: String, kind: String) {
-        if (text.isBlank()) return
-        val done = CompletableDeferred<Boolean>()
-        withContext(Dispatchers.Main) { speakTts(text, done, kind = kind) } ?: return
-        withTimeoutOrNull(10_000L) { done.await() }
-    }
-
-    /**
-     * Keywords first (bus/ride words, plates, route numbers, "bus to <destination>"). The local model only reads
-     * answers the keywords do not understand, and only when it is already loaded: loading Gemma (several GB) next
-     * to YOLO, the reader and the video decoder got the whole app killed by the low-memory killer on the emulator,
-     * and takes longer than the 10 s the question may wait.
-     */
-    private suspend fun classifyGoal(answer: String): WalkingAidGoal {
-        val keywords = WalkingAidGoalParser.parseKeywords(answer)
-        if (keywords != WalkingAidGoal.Describe) return keywords
-        if (!com.fersaiyan.cyanbridge.localmodels.session.LocalChatSessionManager.hasLoadedModel()) return keywords
-        val reply = withTimeoutOrNull(10_000L) {
-            runCatching {
-                com.fersaiyan.cyanbridge.localmodels.provider.LocalModelsProvider().streamChat(
-                    context = this@WalkingAidService,
-                    messages = listOf(
-                        mapOf("role" to "system", "content" to WalkingAidGoalParser.MODEL_INSTRUCTION),
-                        mapOf("role" to "user", "content" to answer),
-                    ),
-                    maxTokens = 24,
-                )
-            }.getOrNull()
-        }
-        return reply?.let(WalkingAidGoalParser::parseModelReply) ?: keywords
+    private fun rideAnnouncement(ride: RideDetails): String {
+        val plate = WalkingAidReader.spell(OcrText.plateFormatFix(ride.plate))
+        return ride.description?.let { localizedString(R.string.walking_aid_ride_found_described, it, plate) }
+            ?: localizedString(R.string.walking_aid_ride_found, plate)
     }
 
     private fun localizedString(id: Int, vararg args: Any): String {
@@ -1085,11 +1085,15 @@ class WalkingAidService : Service() {
         }
     }
 
-    private fun reportFailure(message: String) {
+    private fun reportFailure(message: String, @androidx.annotation.StringRes said: Int) {
         WalkingAidPreferences.setEnabled(this, false)
         _lastFailure.value = message
         showToast(this, message)
+        sayAfterStop(said)
     }
+
+    /** Says why Walking Aid is not running, on a speech engine that outlives this service. */
+    private fun sayAfterStop(@androidx.annotation.StringRes id: Int) = PluginSpeech.speak(this, localizedString(id))
 
     companion object {
         private const val TAG = "WalkingAidService"
@@ -1100,31 +1104,32 @@ class WalkingAidService : Service() {
         private const val VIDEO_HISTORY_INTERVAL_MS = 1_000L
         private const val ASSISTANT_HOLD_OFF_MS = 1_200L
         private const val HELD_SPEECH_MAX_AGE_MS = 15_000L
+        /** No picture for this long: the wearer is told. Starting a stream (hotspot, first key frame) takes longer. */
+        private const val VIDEO_LOST_MS = 5_000L
+        private const val PHOTO_LOST_EXTRA_MS = 5_000L
+        private const val CAMERA_START_MS = 25_000L
+        private const val VIDEO_RETRY_MS = 2_000L
+        private const val VIDEO_WORKED_MS = 60_000L
+        private const val MAX_VIDEO_FAILURES = 3
+        /** How often the ride apps' notifications are checked for the wearer's car. */
+        private const val RIDE_CHECK_MS = 15_000L
         /** Quiet after a hazard warning before the scene description goes on. */
         private const val WARNING_QUIET_MS = 3_000L
         /** Walking mode's minimum gap between scene descriptions. */
         private const val WALKING_NARRATION_PAUSE_MS = 2_500L
 
-        @Volatile private var sessionGoal: WalkingAidGoal? = null
-
         /**
-         * Context for a question asked while Walking Aid runs (owner, 2026-12-03: the session goal helps cloud and local
-         * models): what the wearer is doing and waiting for, in English like the other model instructions. [cloud]
-         * leaves out what came from the ride app's notification: Walking Aid promises that stays on the phone.
+         * Context for a question asked while Walking Aid runs, in English like the other model instructions. A ride
+         * comes only from the ride app's notification, which Walking Aid promises stays on the phone: with [cloud] it is
+         * not mentioned at all.
          */
         fun sessionContextNote(cloud: Boolean): String? {
             if (!RUNNING.get()) return null
-            val activity = when (val goal = sessionGoal) {
-                is WalkingAidGoal.Bus -> "waiting for a bus" + (goal.route?.let { " (line or destination: $it)" } ?: "")
-                is WalkingAidGoal.Ride -> {
-                    val ride = com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.RideNotificationPlate.current()
-                    when {
-                        goal.plate != null -> "waiting for a ride car with plate ${goal.plate}"
-                        ride != null && !cloud -> "waiting for a ride car: ${ride.description ?: "car"}, plate ${ride.plate}"
-                        else -> "waiting for a ride car (Uber, 99 or similar)"
-                    }
-                }
-                WalkingAidGoal.Describe, null -> "exploring the surroundings"
+            val ride = RideNotificationPlate.current()?.takeIf { !cloud }
+            val activity = if (ride != null) {
+                "waiting for a ride car: ${ride.description ?: "car"}, plate ${ride.plate}"
+            } else {
+                "exploring the surroundings"
             }
             return "Context: the user is blind and is walking with CyanBridge Walking Aid running on their smart glasses, " +
                 "$activity. A photo, if any, is Walking Aid's newest camera frame. Answer briefly and practically for " +

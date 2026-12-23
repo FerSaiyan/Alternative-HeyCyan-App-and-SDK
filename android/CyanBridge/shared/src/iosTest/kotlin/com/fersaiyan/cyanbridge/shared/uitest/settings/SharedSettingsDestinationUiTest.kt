@@ -49,7 +49,7 @@ import kotlin.test.assertTrue
 /**
  * The shared Settings destination as the iOS host shows it, against Android 2.6.1's SettingsDestination:
  * sections open by default except Accessibility and remembered, the recording banner with Stop, and the
- * Material 3 dialogs (vault reset, passive OCR, language, debug logs).
+ * Material 3 dialogs (vault reset, language, debug logs).
  */
 @OptIn(ExperimentalTestApi::class)
 class SharedSettingsDestinationUiTest {
@@ -134,7 +134,7 @@ class SharedSettingsDestinationUiTest {
     }
 
     @Test
-    fun resetVaultAsksFirstAndPassiveOcrDeleteConfirms() = runComposeUiTest {
+    fun resetVaultAsksFirst() = runComposeUiTest {
         val platform = FakeSettingsPlatform()
         SharedSettingsHooks.platform = platform
         setContent {
@@ -158,14 +158,8 @@ class SharedSettingsDestinationUiTest {
         waitUntilReal("Reset memory vault? shown") { onAllNodes(hasText("Reset memory vault?")).fetchSemanticsNodes().isNotEmpty() }
         dialogButton("Reset").performClick()
         waitUntilReal("platform.fakeVault.resets == 1") { platform.fakeVault.resets == 1 }
-
-        list.performScrollToNode(hasText("Delete passive OCR capture"))
-        onNodeWithText("Delete passive OCR capture").performClick()
-        waitUntilReal("Delete passive OCR capture? shown") { onAllNodes(hasText("Delete passive OCR capture?")).fetchSemanticsNodes().isNotEmpty() }
-        dialogButton("Delete").performClick()
-        waitUntilReal("platform.passiveDeletes == 1") { platform.passiveDeletes == 1 }
-        // The bug this replaces: the action stopped the meeting recorder instead.
-        runOnIdle { assertEquals(0, platform.meetingStops) }
+        // iOS captures no screen text, so there is nothing to delete.
+        onNodeWithText("Delete passive OCR capture").assertDoesNotExist()
     }
 
     @Test
@@ -286,7 +280,6 @@ private class FakeVault : SharedVaultControl {
 
 private class FakeSettingsPlatform : SharedSettingsPlatform {
     val fakeVault = FakeVault()
-    var passiveDeletes = 0
     var meetingStops = 0
     val sentReports = mutableListOf<String>()
     override var selectedAppLanguageId: String = "SYSTEM"
@@ -319,7 +312,5 @@ private class FakeSettingsPlatform : SharedSettingsPlatform {
         meetingStops++
     }
     override val vault: SharedVaultControl = fakeVault
-    override suspend fun deletePassiveCapture() {
-        passiveDeletes++
-    }
+    override suspend fun deletePassiveCapture() = Unit
 }

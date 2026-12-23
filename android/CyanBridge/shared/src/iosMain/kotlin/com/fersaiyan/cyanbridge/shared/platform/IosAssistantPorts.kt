@@ -59,9 +59,12 @@ internal object IosAssistantVoice : AssistantVoice {
 
     override fun questionCue(): String = IosChatPlatform.questionCue()
 
-    override fun usePlaybackRoute() = IosChatPlatform.useSpeechPlaybackRoute()
+    override fun usePlaybackRoute() = IosRecordingGuard.usePlaybackRoute()
 
     /** The voice shortcut dialogue: its questions play on the route that is up (the glasses' HFP after listening). */
+    override fun notHeardCue(): String =
+        if (IosVoiceQuestion.permissionMissing) IosSpokenTexts(platformLanguageTag()).speechPermission else super.notHeardCue()
+
     override suspend fun speakAndWait(text: String) = IosChatPlatform.speak(text)
 
     override suspend fun listenFor(initialTimeoutMs: Long, maxDurationMs: Long): String? =
@@ -69,7 +72,7 @@ internal object IosAssistantVoice : AssistantVoice {
 
     /** The end of a transcript-path turn (GlassesAssistant releases audio after every answer): its latency line. */
     override fun releaseAudio() {
-        IosChatPlatform.releaseAudioSession()
+        IosRecordingGuard.releaseAudio()
         IosQuestionLatency.finish("transcript turn ended")
         // Android GlassesQuestions.finish: a later load (chat, Keep AI ready) stays silent.
         IosLocalModelLoadCue.disarm()
@@ -108,7 +111,12 @@ internal class IosAssistantBrain(
         }
     }
 
-    override suspend fun answerImage(image: ByteArray, question: String, onToken: (String) -> Unit): String =
+    override suspend fun answerImage(image: ByteArray, question: String, onToken: (String) -> Unit): String {
+        IosPhotoQuestionWait.end() // The photo is here: a failure reported later is about another one.
+        return answerOrKeep(question, image, onToken) { describePhoto(image, question, onToken) }
+    }
+
+    private suspend fun describePhoto(image: ByteArray, question: String, onToken: (String) -> Unit): String =
         if (useLocalModel) {
             IosQuestionLatency.step("model request: photo + question (on-device)")
             IosLocalModels.describeImage(image, question, firstTokenMarked(onToken))
@@ -136,16 +144,54 @@ internal class IosAssistantBrain(
         }.also { IosQuestionLatency.mark(QuestionLatencyStage.FIRST_TOKEN) }
 
     override suspend fun answerText(question: String, onToken: (String) -> Unit): String {
-        val messages = listOf(ChatMessage("user", question))
         IosQuestionLatency.step("model request: question" + if (useLocalModel) " (on-device)" else if (IosFreeCloud.isActive) " (free cloud)" else " (cloud)")
         return if (useLocalModel) {
-            IosLocalModels.chat(messages, onToken = firstTokenMarked(onToken))
+            answerOrKeep(question, image = null, onToken) { answerOnDevice(question, firstTokenMarked(onToken)) }
         } else if (IosFreeCloud.relayAnswers) {
-            IosProRelay.chat(messages, glassesQuestionsModel(), firstTokenMarked(onToken))
+            IosProRelay.chat(memoryTurn(question) + ChatMessage("user", question), glassesQuestionsModel(), firstTokenMarked(onToken))
         } else {
-            chatAiService.chat(messages, glassesQuestionsModel()).message.content
+            chatAiService.chat(memoryTurn(question) + ChatMessage("user", question), glassesQuestionsModel()).message.content
         }.also { IosQuestionLatency.mark(QuestionLatencyStage.FIRST_TOKEN) }
     }
+
+    /**
+     * The on-device model takes the memory in its system prompt (LiteRT-LM takes no other system turn), like Android's
+     * local transcript questions. When it has to wait for the app, [IosLocalModels.chat] decides: the cloud if a user
+     * setting allows it, else [IosLocalModels.OnDeviceModelWaits] ([answerOrKeep]).
+     */
+    private suspend fun answerOnDevice(question: String, onToken: (String) -> Unit): String =
+        try {
+            IosLocalModels.generateSpoken(
+                systemPrompt = listOf(IosLocalAgentMemory.forTranscript(question, onDevice = true), IosLocalModels.systemPrompt)
+                    .filter { it.isNotBlank() }.joinToString("\n\n"),
+                text = question,
+                audioPath = null, imagePath = null, imageNote = null, maxTokens = null,
+                onToken = onToken,
+            ).ifBlank { error("The model returned an empty reply") }
+        } catch (waits: IosLocalModels.OnDeviceModelWaits) {
+            IosLocalModels.chat(memoryTurn(question) + ChatMessage("user", question), onToken = onToken)
+        }
+
+    /**
+     * Runs [answer]; when the on-device model has to wait for the app (iPhone locked, GPU model, no cloud answers allowed),
+     * the question is kept for when the app opens and the glasses say so. Nothing is sent to the cloud.
+     */
+    private suspend fun answerOrKeep(question: String, image: ByteArray?, onToken: (String) -> Unit, answer: suspend () -> String): String =
+        try {
+            answer()
+        } catch (waits: IosLocalModels.OnDeviceModelWaits) {
+            IosLockedQuestions.keep(question, image).also(onToken)
+        }
+
+    /**
+     * What the app knows about the user, as a system turn for a cloud answer (Android: the transcript questions'
+     * memory-aware prompt): only with Settings ▸ Pro ▸ "Use my memory with cloud models" on and the memory vault unlocked.
+     */
+    private fun memoryTurn(question: String): List<ChatMessage> =
+        IosLocalAgentMemory.forTranscript(question, onDevice = false)
+            .takeIf { it.isNotBlank() }
+            ?.let { listOf(ChatMessage("system", it)) }
+            .orEmpty()
 
     /**
      * The routing / no-web note as a system turn before the question (the relay forwards system messages after the Pro
@@ -154,7 +200,9 @@ internal class IosAssistantBrain(
      */
     override suspend fun answerTextWithInstruction(question: String, instruction: String, onToken: (String) -> Unit): String {
         if (useLocalModel) return answerText(question, onToken)
-        val messages = listOf(ChatMessage("system", instruction), ChatMessage("user", question))
+        // One system turn, memory first (AssistantSystemPrompt's order).
+        val system = (memoryTurn(question).map { it.content } + instruction).joinToString("\n\n")
+        val messages = listOf(ChatMessage("system", system), ChatMessage("user", question))
         val free = IosFreeCloud.isActive
         IosQuestionLatency.step("model request: question with the SMART instruction (${if (free) "free cloud" else "cloud"})")
         val reply = if (IosFreeCloud.relayAnswers) {
@@ -245,7 +293,9 @@ internal class QcsdkAssistantHooks(
         bridge.awaitAiSpeakMode(mode)
     }
 
-    override suspend fun onNoQuestion() = releaseAiMode()
+    override suspend fun onNoQuestion() {
+        releaseAiMode()
+    }
 
     override fun photoQuestionIs(ask: String) = IosQuestionPhotoPrefetch.hintQuestion(ask)
 
@@ -260,12 +310,7 @@ internal class QcsdkAssistantHooks(
             IosQuestionLatency.route("wake-photo")
             return true
         }
-        val decision = TranscriptVisionIntent.classify(question)
-        val route = if (decision.needsCamera) "camera" else "voice"
-        PlatformLogger.i(ASSISTANT_TAG, "SMART: $route for \"$question\"" + (decision.rule?.let { " (rule $it)" } ?: ""))
-        IosQuestionLatency.step("SMART rules: $route" + (decision.rule?.let { " ($it)" } ?: ""))
-        IosQuestionLatency.route("text-$route")
-        return decision.needsCamera
+        return questionWantsPhoto(question)
     }
 
     override suspend fun photoForQuestion(): ByteArray? = questionPhoto?.invoke()
@@ -274,10 +319,11 @@ internal class QcsdkAssistantHooks(
 
     override fun photoProblemCue(): String? = photoProblem()
 
-    /** Leaves the glasses' AI voice mode, or the camera button stops reporting photos. */
-    suspend fun releaseAiMode() {
+    /** Leaves the glasses' AI voice mode, or the camera button stops reporting photos. True when the glasses accepted. */
+    suspend fun releaseAiMode(): Boolean {
         val released = bridge.awaitModeAccepted(VendorGlassesMode.SPEECH_RECOGNITION_STOP)
         PlatformLogger.i("IosGlassesAssistant", "Glasses AI mode released=$released")
+        return released
     }
 }
 

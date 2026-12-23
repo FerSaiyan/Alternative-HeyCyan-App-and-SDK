@@ -55,7 +55,7 @@
     <string name="compose_include_action_items">Aufgaben einbeziehen</string>
     <string name="compose_meeting_when_ends">Wenn eine Besprechungsaufnahme endet</string>
     <string name="compose_meeting_auto_process">Automatisch transkribieren und zusammenfassen</string>
-    <string name="compose_meeting_auto_process_note">Aus: nur wenn du auf \"Letzte Besprechung zusammenfassen\" tippst oder die Brillen-Verknüpfung nutzt.</string>
+    <string name="compose_meeting_auto_process_note">Aus: nur wenn du auf "Letzte Besprechung zusammenfassen" tippst oder die Brillen-Verknüpfung nutzt.</string>
     <string name="compose_meeting_transcript">Transkript</string>
     <string name="compose_meeting_timestamps">Zeitangaben im Transkript</string>
     <string name="compose_meeting_saved_where">Jede Besprechung wird als Notiz in Notizen gespeichert: die Zusammenfassung, dann das vollständige Transkript.</string>

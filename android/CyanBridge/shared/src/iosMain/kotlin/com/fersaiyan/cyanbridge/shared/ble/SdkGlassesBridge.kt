@@ -81,19 +81,62 @@ object SdkGlassesActions {
     const val START_FILE_SYNC = "start_file_sync"
     const val STOP_FILE_SYNC = "stop_file_sync"
 
+    /** MoYoung: the identifier of the connected glasses, as [SdkGlassesBridge.connect] answers it. */
+    const val GLASSES_IDENTIFIER = "glasses_identifier"
+
     /** Meta: registration with the Meta AI app (opens it). */
     const val META_REGISTER = "meta_register"
     const val META_UNREGISTER = "meta_unregister"
     const val META_OPEN_META_AI = "meta_open_meta_ai"
     const val META_DIAGNOSTICS = "meta_diagnostics"
 
+    /**
+     * Meta: keep the camera video open for Gemini Live; while it runs, [SdkGlassesBridge.captureAiPhoto] answers with
+     * its latest frame (Android GeminiLiveVisionController.startMetaLiveFrames). Stop closes it.
+     */
+    const val META_LIVE_VIDEO_START = "meta_live_video_start"
+    const val META_LIVE_VIDEO_STOP = "meta_live_video_stop"
+
+    /** Meta: Meta AI's firmware or glasses-app update page, whichever the glasses asked for (Android openGlassesUpdate). */
+    const val META_OPEN_UPDATE = "meta_open_update"
+
     /** Mentra display glasses: show the argument (one wrapped screen) / clear the display. */
     const val DISPLAY_TEXT = "display_text"
     const val CLEAR_DISPLAY = "clear_display"
+
+    /** Mentra Live: a photo that stays in the glasses' gallery. */
+    const val SAVE_PHOTO = "save_photo"
+
+    /**
+     * A video that stays on the glasses. Mentra Live: start answers with the id that stop takes as its argument.
+     * MoYoung: a refusal fails; what runs arrives as [SdkGlassesStatus.VIDEO_RECORDING].
+     */
+    const val START_VIDEO = "start_video"
+    const val STOP_VIDEO = "stop_video"
+
+    /** Mentra Live: "photos videos" in the glasses' gallery. MoYoung: how many files the glasses list. */
+    const val MEDIA_COUNT = "media_count"
+
+    /** Mentra Live: the media volume, 0 to 15. */
+    const val VOLUME = "volume"
+
+    /** Mentra Live: the glasses' Wi-Fi for the gallery; on answers four lines: name, password, address, "1" if it was off. */
+    const val HOTSPOT_ON = "hotspot_on"
+    const val HOTSPOT_OFF = "hotspot_off"
+
+    /** Mentra Live: the glasses' own address on the Wi-Fi network they are in, or nothing. */
+    const val WIFI_ADDRESS = "wifi_address"
+
+    /** Mentra Live: publish the camera, without sound, to the RTMP address in the argument; stop ends it. */
+    const val START_STREAM = "start_stream"
+    const val STOP_STREAM = "stop_stream"
 }
 
 /** Keys for [SdkGlassesListener.onStatus]. */
 object SdkGlassesStatus {
+    /** MoYoung: "true" while the glasses record a video. */
+    const val VIDEO_RECORDING = "video_recording"
+
     const val META_REGISTRATION = "meta_registration"
     const val META_DEVICE_NAME = "meta_device_name"
     const val META_DEVICE_COUNT = "meta_device_count"

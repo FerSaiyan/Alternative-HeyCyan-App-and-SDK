@@ -90,7 +90,9 @@ internal class LegacyGlassesControlsBinder(
             return false
         }
 
-        if (glasses.selectedProfile().heyCyanSdkControlsRejection != null && view in setOf(
+        // A family with its own sync answers this button itself.
+        val ownSync = view == binding.btnDataDownload && glasses.selected().legacyDataDownload != null
+        if (!ownSync && glasses.selectedProfile().heyCyanSdkControlsRejection != null && view in setOf(
                 binding.btnConnect,
                 binding.btnDisconnect,
                 binding.btnAddListener,
@@ -144,9 +146,10 @@ internal class LegacyGlassesControlsBinder(
             view == binding.btnTestHijackVoice ||
             view == binding.btnTestHijackImage ||
             view == binding.btnPullOtaTest
-        // The stop is a HeyCyan SDK command: with EyeVue or TuneBuds selected the SDK never answers,
+        // The stop is a HeyCyan SDK command: with EyeVue, TuneBuds or MoYoung selected the SDK never answers,
         // and its one-shot permit would block media sync, live preview and firmware updates.
-        val heyCyanSdkFamily = glasses.selectedProfile().deviceClass !in setOf(DeviceClass.EYEVUE, DeviceClass.TUNEBUDS)
+        val heyCyanSdkFamily = glasses.selectedProfile().deviceClass !in
+            setOf(DeviceClass.EYEVUE, DeviceClass.TUNEBUDS, DeviceClass.MOYOUNG_W620)
         val shouldStopGlassesAudio = view != binding.btnScan &&
             view != binding.btnConnect &&
             view != binding.btnTransferStop &&

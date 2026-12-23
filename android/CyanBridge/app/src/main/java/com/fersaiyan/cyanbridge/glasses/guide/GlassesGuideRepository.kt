@@ -10,6 +10,7 @@ import com.fersaiyan.cyanbridge.shared.glasses.guide.GlassesControlsGuide
 import com.fersaiyan.cyanbridge.shared.glasses.guide.GuideCacheMeta
 import com.fersaiyan.cyanbridge.shared.glasses.guide.GuideCachePolicy
 import com.fersaiyan.cyanbridge.shared.glasses.guide.GuideFetchDecision
+import com.fersaiyan.cyanbridge.shared.glasses.guide.GuideLoopPass
 import com.fersaiyan.cyanbridge.shared.glasses.guide.GuideRequestKey
 import com.fersaiyan.cyanbridge.shared.glasses.guide.parseGlassesControlsGuide
 import org.json.JSONObject
@@ -39,8 +40,8 @@ internal sealed interface GuideHttpResult {
 internal interface GuideTransport {
     fun fetchGuide(request: GuideRequestKey, etag: String?): GuideHttpResult
 
-    /** Downloads [url] into [target]; false when it failed or was too large. */
-    fun download(url: String, target: File): Boolean
+    /** Downloads [url] into [target]; false when the server refused or it was too large, null without an answer. */
+    fun download(url: String, target: File): Boolean?
 }
 
 /**
@@ -124,11 +125,14 @@ internal class GlassesGuideRepository(
         val nowMs = now()
         if (lastTry in 1..nowMs && nowMs - lastTry < ASSET_RETRY_MS) return
         assetsDir.mkdirs()
-        var failed = 0
+        var saved = 0
+        val pass = GuideLoopPass()
         for ((name, url) in missing) {
-            if (!isAllowedAssetUrl(url) || !transport.download(url, File(assetsDir, name))) failed++
+            val result = if (isAllowedAssetUrl(url)) transport.download(url, File(assetsDir, name)) else false
+            if (result == true) saved++
+            if (!pass.goOn(result)) break
         }
-        if (failed > 0) Log.i(TAG, "guide loops: ${missing.size - failed} downloaded, $failed not available")
+        if (saved < missing.size) Log.i(TAG, "guide loops: $saved of ${missing.size} downloaded")
         writeMeta(dir, cached.meta, assetsCheckedAtMs = nowMs)
     }
 
@@ -248,7 +252,7 @@ internal class HttpGuideTransport(private val context: Context) : GuideTransport
         }
     }
 
-    override fun download(url: String, target: File): Boolean {
+    override fun download(url: String, target: File): Boolean? {
         val tmp = File(target.parentFile, target.name + ".part")
         return try {
             val conn = URL(url).openConnection() as HttpURLConnection
@@ -276,7 +280,7 @@ internal class HttpGuideTransport(private val context: Context) : GuideTransport
             }
         } catch (error: Exception) {
             Log.i("GlassesGuide", "loop download failed: ${error.javaClass.simpleName}")
-            false
+            null
         } finally {
             tmp.delete()
         }

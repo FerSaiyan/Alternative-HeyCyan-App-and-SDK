@@ -14,6 +14,7 @@ class SharedNativePluginsTest {
                 NativePluginIds.LIVE_CAPTION_RELAY,
                 NativePluginIds.HANDS_FREE_TRANSLATOR,
                 NativePluginIds.ERRAND_BRAIN,
+                NativePluginIds.VISUAL_DIARY,
             ),
             SharedNativePlugins.order,
         )

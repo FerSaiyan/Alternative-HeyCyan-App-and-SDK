@@ -63,6 +63,8 @@ internal class IosMemoMindGlasses(
     private var route: MemoMindTransport? = null
     private var bringUp: Job? = null
     private var pollJob: Job? = null
+    private var retryJob: Job? = null
+    private var failedBringUps = 0
     private var microphoneLabel: String? = null
     private var lastError: String? = null
 
@@ -203,6 +205,8 @@ internal class IosMemoMindGlasses(
 
     /** The shared BLE link dropped. */
     fun onBleDisconnected() {
+        retryJob?.cancel()
+        failedBringUps = 0
         if (route === ble) linkLost(null)
     }
 
@@ -219,6 +223,7 @@ internal class IosMemoMindGlasses(
                 // Button input and Web Bridge drawing need the Web Bridge plugin; probe once.
                 session.probeWebBridge()
                 link = Link.CONNECTED
+                failedBringUps = 0
                 bridgeState.value = GlassesBridgeState.Connected
                 startPolling()
                 PlatformLogger.i(
@@ -232,9 +237,22 @@ internal class IosMemoMindGlasses(
                 throw error
             } catch (error: Throwable) {
                 PlatformLogger.w(TAG, "Bring-up failed: ${error.message}")
-                if (target === accessoryRoute) accessory.close() else runCatching { bleManager.disconnect() }
-                linkLost(error.message ?: getString(Res.string.i18n_ios_memomind_no_answer))
+                val message = error.message ?: getString(Res.string.i18n_ios_memomind_no_answer)
+                if (target === accessoryRoute) accessory.close() else tryBleAgainLater()
+                linkLost(message)
             }
+        }
+    }
+
+    /**
+     * The glasses did not answer on a BLE link that is still up. Disconnecting would count as the user's wish and end
+     * the automatic reconnect, so the setup runs again on the same link; a link that drops starts over by itself.
+     */
+    private fun tryBleAgainLater() {
+        val wait = BRING_UP_RETRY_MS.getOrNull(failedBringUps++) ?: return
+        retryJob = scope.launch {
+            delay(wait)
+            if (isSelected && host.isBleConnected && link == Link.DISCONNECTED) onBleConnected()
         }
     }
 
@@ -414,6 +432,9 @@ internal class IosMemoMindGlasses(
         const val TAG = "IosMemoMind"
         const val BATTERY_POLL_MS = 5 * 60_000L
         const val MIC_TEST_MS = 3_000L
+
+        /** Then nothing more until the link is made again. */
+        val BRING_UP_RETRY_MS = listOf(3_000L, 10_000L, 30_000L, 60_000L)
         const val COMFORT_BRIGHTNESS = 7
         const val NOTIFICATIONS_UNAVAILABLE =
             "iOS does not let apps read other apps' notifications (ANCS is offered to the glasses, not to apps), " +

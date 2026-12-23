@@ -43,13 +43,18 @@ private const val ROUTE_ONLY_MAX_TOKENS = 32
 /** A Pro spoken request that has not answered by then fails the question (the relay's own read timeout is 120 s). */
 internal const val PRO_SPOKEN_TIMEOUT_MS = 45_000L
 
-/** The system turns of an iOS spoken question (Android: AssistantProviderQueries.systemPromptFor, no memory on iOS). */
+/** The system turns of an iOS spoken question (Android: AssistantProviderQueries.systemPromptFor). */
 internal class IosSpokenPrompts(
     private val languageTag: () -> String,
     private val languageLabel: (String) -> String,
     private val currentContext: () -> String,
     /** The native plugins whose voice tag is offered now and those running (Android PluginVoiceCommands). */
     private val plugins: IosSpokenPlugins? = null,
+    /**
+     * The user's memory in the system turn (Android spokenMemory). The default is the on-device model's, which "Keep AI
+     * ready" primes with the same text; a question that leaves the iPhone passes what the privacy switch allows.
+     */
+    private val memory: () -> String = { IosLocalAgentMemory.spokenCore(onDevice = true) },
 ) {
     /** The routes without `[phone]` (iOS cannot control the phone), plus the offered plugins' tags. */
     private fun decisionRoutes(): String =
@@ -68,7 +73,7 @@ internal class IosSpokenPrompts(
             spokenQuestionInstruction = { SpokenDecisionInstructions.spokenQuestionInstruction(label) },
             decisionRoutes = routes,
             extraInstruction = extra,
-            spokenMemory = { "" },
+            spokenMemory = memory,
             currentContext = { if (clockInSystem) currentContext() else "" },
         ).trimEnd()
     }
@@ -86,6 +91,11 @@ internal class IosSpokenPrompts(
     fun localDecision(): String = build(decisionRoutes(), null, clockInSystem = false)
 
     fun localAnswer(extra: String?): String = build(null, extra, clockInSystem = false)
+
+    /** For the log: the plugin voice tags the decision offers and those running ("none" without plugins). */
+    fun pluginTags(): String = plugins?.let { hooks ->
+        "offered=${hooks.offered().joinToString(",") { it.name }.ifEmpty { "-" }} running=${hooks.running().joinToString(",") { it.name }.ifEmpty { "-" }}"
+    } ?: "none"
 
     /** The clock line of the user turn, then "Running now: …" while an offered plugin runs (Android: timeInUserTurn). */
     fun clock(): String = listOfNotNull(
@@ -306,6 +316,20 @@ internal class IosProSpokenBrain(
         routeOnly: Boolean,
         onToken: (String) -> Unit,
     ): String {
+        val heardLocal = CompletableDeferred<LocalAnswer?>().also { turn.heardLocal = it }
+        try {
+            return decideReply(audioPath, images, session, onToken)
+        } finally {
+            heardLocal.complete(null) // No local answer for this turn (kept when [heardOverride] found one).
+        }
+    }
+
+    private suspend fun decideReply(
+        audioPath: String,
+        images: List<String>,
+        session: SpokenSessionTurn?,
+        onToken: (String) -> Unit,
+    ): String {
         val followUp = session?.continueConversation == true
         if (!followUp) conversation.start(images.firstOrNull())
         val resent = conversation.photo?.takeIf { followUp && images.isEmpty() && fileExists(it) }
@@ -326,6 +350,7 @@ internal class IosProSpokenBrain(
             forwarded.append(delta)
             onToken(delta)
         }
+        PlatformLogger.i(TAG, "Pro decision plugin tags: ${prompts.pluginTags()}")
         val outcome = ask("decision", audioPath, images.firstOrNull() ?: resent, prompts.relayDecision(), turnNote, history, spoken::append)
         return when (outcome) {
             is Outcome.Fixed -> "[answer] ${outcome.sentence}"
@@ -687,23 +712,34 @@ internal class IosSpokenActions(
 
     override val webSearchEngine: String get() = IosWebSearchEngine.selected().toString()
 
+    /** The phone's own answer as a search result, read out as is (already in the app language: fromGoogle). */
+    private fun localOutcome(local: LocalAnswer, started: Long): WebSearchOutcome {
+        turn.chatAnswer = local.chatText
+        return WebSearchOutcome(
+            engine = WEATHER_ENGINE,
+            fromGoogle = true,
+            answer = local.spoken,
+            infoBox = null,
+            snippets = emptyList(),
+            failure = null,
+            offline = false,
+            blocked = null,
+            elapsedMs = platformElapsedRealtimeMillis() - started,
+        )
+    }
+
     override suspend fun searchWeb(query: String): WebSearchOutcome {
         val started = platformElapsedRealtimeMillis()
         weather?.invoke(query)?.let { local ->
             PlatformLogger.i(TAG, "[search] \"$query\": answered with the phone's weather (MET Norway)")
-            turn.chatAnswer = local.chatText
-            // Read out as is: the sentence is already in the app language (WebAnswerPolicy: fromGoogle).
-            return WebSearchOutcome(
-                engine = WEATHER_ENGINE,
-                fromGoogle = true,
-                answer = local.spoken,
-                infoBox = null,
-                snippets = emptyList(),
-                failure = null,
-                offline = false,
-                blocked = null,
-                elapsedMs = platformElapsedRealtimeMillis() - started,
-            )
+            return localOutcome(local, started)
+        }
+        // The flow acts on a [search] route from its streamed tag, before the [heard] line: the phone's own answer for
+        // what the user said (the weather here) comes with that line. 2026-12-11: "Qual a previsão do tempo?" became
+        // "[search] weather forecast São Paulo" and was answered "I cannot check the weather" while the phone had it.
+        withTimeoutOrNull(HEARD_LOCAL_WAIT_MS) { turn.heardLocal.await() }?.let { local ->
+            PlatformLogger.i(TAG, "[search] \"$query\": answered with the phone's own answer for what was heard")
+            return localOutcome(local, started)
         }
         // Android 2.6.0 WebSearchAssist: the engine's results page in an invisible browser on this iPhone. iOS pauses
         // web views in the background, so there (or without a window) the model answers from what it knows.
@@ -776,6 +812,9 @@ internal class IosSpokenActions(
 
         /** Marks a `[search]` that ran no search; the speech port turns it into the no-web instruction. */
         const val NO_WEB_INFO_BOX = "\u0000no-web-search"
+
+        /** Longest wait for the decision's `[heard]` line before a `[search]` goes to the web (it follows the tag). */
+        const val HEARD_LOCAL_WAIT_MS = 3_000L
     }
 }
 
@@ -811,6 +850,7 @@ internal class IosSpokenSpeech(
     private val texts: IosSpokenTexts,
     private val hooks: () -> AssistantGlassesHooks,
     private val turn: IosSpokenTurn,
+    private val failedSentence: () -> String = { texts.questionFailed },
 ) : SpokenQuestionSpeech {
     override fun queueCue(cue: SpokenCue) {
         when (cue) {
@@ -832,7 +872,7 @@ internal class IosSpokenSpeech(
 
     override fun sayQuestionFailed() {
         turn.failed = true
-        out.interruptAndSay(texts.questionFailed)
+        out.interruptAndSay(failedSentence())
     }
 
     override suspend fun speakAnswer(text: String) {

@@ -49,4 +49,5 @@
     <string name="plugin_remind_me_exact_off">Android 可能会延迟几分钟。点此允许“闹钟和提醒”。</string>
     <string name="plugin_remind_me_exact_on">已允许：提醒会准时响起。</string>
     <string name="plugin_paused_for_question">眼镜提问期间已暂停</string>
+    <string name="plugin_permission_declined">没有该权限，%1$s 无法启动。</string>
 </resources>

@@ -69,7 +69,6 @@ import com.fersaiyan.cyanbridge.R
 import com.fersaiyan.cyanbridge.audio.TtsSpeaker
 import com.fersaiyan.cyanbridge.glasses.guide.CachedGlassesGuide
 import com.fersaiyan.cyanbridge.glasses.guide.GlassesControlsGuideService
-import com.fersaiyan.cyanbridge.glasses.guide.GlassesGuideRepository
 import com.fersaiyan.cyanbridge.shared.glasses.guide.GlassesControlsGuide
 import com.fersaiyan.cyanbridge.shared.glasses.guide.GuideAssetVariant
 import com.fersaiyan.cyanbridge.shared.glasses.guide.GuideEssentials
@@ -110,8 +109,8 @@ class GlassesControlsDestination : NavScreen() {
         val mac = GlassesControlsGuideService.currentMac(this)
         lifecycleScope.launch {
             if (mac != null) {
-                cached = withContext(Dispatchers.IO) { GlassesGuideRepository(this@GlassesControlsDestination).load(mac) }
-                if (GlassesControlsGuideService.isConnected()) {
+                cached = withContext(Dispatchers.IO) { GlassesControlsGuideService.load(this@GlassesControlsDestination, mac) }
+                if (GlassesControlsGuideService.isConnected(this@GlassesControlsDestination)) {
                     val fresh = withContext(Dispatchers.IO) {
                         GlassesControlsGuideService.refreshConnected(this@GlassesControlsDestination, mac)
                     }

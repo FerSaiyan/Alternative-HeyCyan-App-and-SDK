@@ -14,6 +14,7 @@ object BleDeviceClassifier {
     private const val MYVU_GATT_SERVICE_UUID = "00000bd1-0000-1000-8000-00805f9b34fb"
     private const val MEMOMIND_GM_SERVICE_UUID = "fb349b5f-8000-0080-0010-002020000000"
     private const val MOYOUNG_SERVICE_UUID = "0000fea8-0000-1000-8000-00805f9b34fb"
+    private const val SERVICE_DATA_16_BIT = 0x16
     private val TUNEBUDS_COMPANY_IDS = setOf(0x475A, 0x455A, 0x535A, 0x4D5A)
 
     /** Meta glasses advertise company 0x01AB (Meta Platforms, Inc.) and service 0xFD5F (Bluetooth SIG registries). */
@@ -81,6 +82,16 @@ object BleDeviceClassifier {
     }
 
     /**
+     * Connected glasses that lack HeyCyan's service, or null when it is there or nothing is known: [serviceUuids] is
+     * null or empty until the service discovery finished.
+     */
+    fun missingHeyCyanService(serviceUuids: Collection<String>?): MissingHeyCyanService? {
+        if (serviceUuids.isNullOrEmpty()) return null
+        val family = classifyByGattServices(serviceUuids)
+        return if (family == DeviceClass.HEY_CYAN) null else MissingHeyCyanService(family)
+    }
+
+    /**
      * Meta and MYVU families proven by their advert alone (company ids, Meta's service, the MYVU address prefix), for
      * glasses that advertise no name or a renamed one. Null when the advert says nothing about them.
      */
@@ -131,6 +142,26 @@ object BleDeviceClassifier {
             4 -> "0000$value-0000-1000-8000-00805f9b34fb"
             8 -> "$value-0000-1000-8000-00805f9b34fb"
             else -> value
+        }
+    }
+
+    /**
+     * The service UUIDs an advert carries only as service data and that name a family. MoYoung glasses do not list
+     * their service, they only send data for it.
+     */
+    fun familyServicesFromServiceData(serviceDataUuids: Collection<String>): List<String> =
+        serviceDataUuids.filter { normalizeUuid(it) == MOYOUNG_SERVICE_UUID }
+
+    /** The 16-bit services the raw [advert] carries data for ("FEA8"). */
+    fun serviceDataUuids(advert: ByteArray): List<String> = buildList {
+        var at = 0
+        while (at + 1 < advert.size) {
+            val length = advert[at].toInt() and 0xFF
+            if (length == 0 || at + length >= advert.size) break
+            if (advert[at + 1].toInt() == SERVICE_DATA_16_BIT && length >= 3) {
+                add(listOf(advert[at + 3], advert[at + 2]).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }.uppercase())
+            }
+            at += length + 1
         }
     }
 
@@ -227,4 +258,11 @@ object BleDeviceClassifier {
      * AM01CY family ("CY 01_84CA", log_mwqq8cyw).
      */
     fun isHeyCyanModelName(name: String): Boolean = HEY_CYAN_MODEL_NAME.containsMatchIn(name)
+}
+
+/** Glasses set up as HeyCyan without HeyCyan's Bluetooth service; [family]: whose service they have, if known. */
+data class MissingHeyCyanService(val family: DeviceClass?) {
+    val reason: String
+        get() = "They are set up as HeyCyan, but they don't have the Bluetooth service HeyCyan glasses use, so they " +
+            "ignore the commands CyanBridge sends."
 }

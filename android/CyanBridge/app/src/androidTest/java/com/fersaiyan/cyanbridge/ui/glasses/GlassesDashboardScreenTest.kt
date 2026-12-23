@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import com.fersaiyan.cyanbridge.shared.glasses.FirmwarePatchRequestUiState
 import com.fersaiyan.cyanbridge.shared.glasses.AiWakeWordRoute
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesAudioPairing
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardAction
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardUiState
 import com.fersaiyan.cyanbridge.shared.glasses.OtaFirmwareSource
@@ -64,6 +65,28 @@ class GlassesDashboardScreenTest {
         composeRule.runOnIdle {
             assertEquals(GlassesDashboardAction.TestImageQuestion, action)
         }
+    }
+
+    @Test
+    fun unpairedAudioOffersPairingUnderTheStatusCard() {
+        var action: GlassesDashboardAction? = null
+        composeRule.setContent {
+            CyanBridgeTheme {
+                GlassesDashboardScreen(
+                    state = GlassesDashboardUiState(
+                        connectionLabel = "Connected",
+                        deviceClassLabel = "HeyCyan",
+                        showHeyCyanControls = true,
+                        audioPairing = GlassesAudioPairing.PAIR_IN_APP,
+                    ),
+                    onAction = { action = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("dashboard_audio_pairing").assertIsDisplayed()
+        composeRule.onNodeWithTag("dashboard_audio_pair_button").performClick()
+        composeRule.runOnIdle { assertEquals(GlassesDashboardAction.PairGlassesAudio, action) }
     }
 
     @Test

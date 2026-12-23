@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ios_ota_description_heycyan">Aktualisiert die Bluetooth-Firmware der Brille über Bluetooth. Die Kamera-Firmware (WLAN) bleibt unverändert.</string>
+    <string name="ios_ota_install_on_android">Hier kannst du nach Updates suchen. Die Installation vom iPhone ist noch nicht geprüft: Verbinde die Brille zum Aktualisieren mit CyanBridge auf einem Android-Handy.</string>
+    <string name="ios_ota_available_heycyan">Für diese Brille gibt es die CyanBridge-Firmware %1$s.</string>
+    <string name="ios_ota_none_heycyan">Für diese Brille gibt es kein CyanBridge-Firmware-Update.</string>
+    <string name="ios_ota_confirm_heycyan">CyanBridge lädt die Firmware %1$s herunter, prüft Größe, Prüfsumme und ob sie für die Firmware dieser Brille erstellt wurde, und installiert sie.</string>
+    <string name="ios_ota_custom_on_android">Wenn die E-Mail da ist, installiere die Firmware mit CyanBridge auf einem Android-Handy. Die Installation vom iPhone ist noch nicht geprüft.</string>
+</resources>

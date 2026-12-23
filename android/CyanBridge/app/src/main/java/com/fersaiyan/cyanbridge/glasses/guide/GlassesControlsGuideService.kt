@@ -11,7 +11,14 @@ import com.fersaiyan.cyanbridge.glasses.GlassesDeviceInfoReader
 import com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateState
 import com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateTrigger
 import com.fersaiyan.cyanbridge.ota.customFirmwareHost
+import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
+import com.fersaiyan.cyanbridge.devices.eyevue.EyevueManager
+import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager
+import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
+import com.fersaiyan.cyanbridge.shared.glasses.guide.GuideCacheMeta
 import com.fersaiyan.cyanbridge.shared.glasses.guide.GuideRequestKey
+import com.fersaiyan.cyanbridge.shared.glasses.guide.tuneBudsControlsGuide
+import com.fersaiyan.cyanbridge.shared.glasses.guide.withWakePhrase
 import com.fersaiyan.cyanbridge.shared.glasses.guide.WalkthroughDecision
 import com.fersaiyan.cyanbridge.shared.glasses.guide.WalkthroughPolicy
 import com.fersaiyan.cyanbridge.shared.glasses.guide.WalkthroughSignals
@@ -32,8 +39,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * The controls guide for the connected HeyCyan glasses: after each connection's authorization settles
- * it refreshes the cached guide (new firmware, other language, weekly re-check) and then offers the
+ * The controls guide for the connected HeyCyan, EyeVue or TuneBuds glasses: once a connection is set up
+ * (HeyCyan: its authorization settled) it refreshes the cached guide (new firmware, other language, weekly re-check) and then offers the
  * short walkthrough once per pair of glasses. The firmware update offer goes first; the walkthrough
  * waits until that offer is decided, closed, and any update has finished.
  */
@@ -53,8 +60,8 @@ internal object GlassesControlsGuideService {
     @Volatile
     private var offerHandle: ExpressiveDialogs.Handle? = null
 
-    /** Called once per HeyCyan connection, after the connect-time authorization finished. */
-    fun onHeyCyanConnected(activity: AppCompatActivity) {
+    /** Called once per connection, after its setup (HeyCyan: the connect-time authorization) finished. */
+    fun onConnected(activity: AppCompatActivity) {
         val token = ++generation
         connectionJob?.cancel()
         connectionJob = activity.lifecycleScope.launch {
@@ -68,7 +75,7 @@ internal object GlassesControlsGuideService {
         }
     }
 
-    fun onHeyCyanDisconnected() {
+    fun onDisconnected() {
         generation++
         connectionJob?.cancel()
         connectionJob = null
@@ -80,29 +87,66 @@ internal object GlassesControlsGuideService {
 
     /** The glasses whose guide the controls screen shows: the connected pair, else the last one. */
     fun currentMac(context: Context): String? =
-        runCatching { DeviceManager.getInstance().deviceAddress }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+        when (DeviceProfileStore.selectedClass(context)) {
+            DeviceClass.EYEVUE -> EyevueManager.instanceOrNull()?.state?.value?.deviceAddress
+            DeviceClass.TUNEBUDS -> TuneBudsManager.getInstance(context).state.value.deviceAddress
+            else -> runCatching { DeviceManager.getInstance().deviceAddress }.getOrNull()
+        }?.trim()?.takeIf { it.isNotEmpty() }
             ?: AppPrefs.DeviceProfile.lastMac[context]?.trim()?.takeIf { it.isNotEmpty() }
 
-    fun isConnected(): Boolean = runCatching { BleOperateManager.getInstance().isConnected }.getOrDefault(false)
+    fun isConnected(context: Context): Boolean = when (DeviceProfileStore.selectedClass(context)) {
+        DeviceClass.EYEVUE -> EyevueManager.instanceOrNull()?.isConnected() == true
+        DeviceClass.TUNEBUDS -> TuneBudsManager.getInstance(context).isConnected()
+        else -> runCatching { BleOperateManager.getInstance().isConnected }.getOrDefault(false)
+    }
+
+    /** The guide kept for [mac]; TuneBuds' comes with the app. */
+    suspend fun load(context: Context, mac: String): CachedGlassesGuide? =
+        builtIn(context, mac) ?: GlassesGuideRepository(context).load(mac)?.withWakePhrase()
+
+    private suspend fun CachedGlassesGuide.withWakePhrase() = copy(guide = guide.withWakePhrase())
+
+    private suspend fun builtIn(context: Context, mac: String): CachedGlassesGuide? {
+        if (DeviceProfileStore.selectedClass(context) != DeviceClass.TUNEBUDS) return null
+        val locale = context.getString(R.string.controls_guide_locale)
+        val projectId = TuneBudsManager.getInstance(context).advertisedProjectId(mac)
+        return CachedGlassesGuide(
+            guide = tuneBudsControlsGuide(projectId, locale),
+            meta = GuideCacheMeta(GuideRequestKey.of(null, projectId, null, locale), etag = null, checkedAtMs = 0L),
+            videos = emptyMap(),
+            stills = emptyMap(),
+        )
+    }
 
     /**
      * Refreshes the guide of the connected glasses (call off the main thread). Uses the BLE versions an
      * earlier connect-time read left, else reads them. Returns the guide to show, cached or fresh.
      */
     suspend fun refreshConnected(context: Context, mac: String): CachedGlassesGuide? = refreshLock.withLock {
+        builtIn(context, mac)?.let { return@withLock it }
         val repository = GlassesGuideRepository(context)
-        if (!isConnected()) return@withLock repository.load(mac)
-        val versions = awaitBleVersions() ?: run {
+        if (!isConnected(context)) return@withLock repository.load(mac)?.withWakePhrase()
+        val eyevue = DeviceProfileStore.selectedClass(context) == DeviceClass.EYEVUE
+        val versions = (if (eyevue) awaitEyevueVersions() else awaitBleVersions()) ?: run {
             Log.i(TAG, "no device info; showing the cached guide")
-            return@withLock repository.load(mac)
+            return@withLock repository.load(mac)?.withWakePhrase()
         }
         val request = GuideRequestKey.of(
-            layoutId = HeyCyanGateState.layoutId,
+            layoutId = HeyCyanGateState.layoutId.takeUnless { eyevue },
             hardware = versions.first,
             firmware = versions.second,
             locale = context.getString(R.string.controls_guide_locale),
         )
-        repository.refresh(mac, request)
+        repository.refresh(mac, request)?.withWakePhrase()
+    }
+
+    /** EyeVue: the model code (`S3CY02`) and the Bluetooth firmware. */
+    private suspend fun awaitEyevueVersions(): Pair<String, String>? {
+        val manager = EyevueManager.instanceOrNull() ?: return null
+        if (manager.identity().deviceModelCode == null) manager.awaitProject(VERSIONS_WAIT_MS)
+        val model = manager.identity().deviceModelCode ?: return null
+        val info = manager.state.value.deviceInfo ?: manager.awaitDeviceInfo() ?: return null
+        return model to info.bluetoothVersion
     }
 
     private suspend fun awaitBleVersions(): Pair<String, String>? {
@@ -124,7 +168,7 @@ internal object GlassesControlsGuideService {
     private suspend fun offerWalkthrough(activity: AppCompatActivity, token: Long, mac: String, guideReady: Boolean) {
         val key = WalkthroughPolicy.offerKey(mac)
         val offered = AppPrefs.DeviceProfile.controlsGuideOffered[key]
-        while (token == generation && isConnected()) {
+        while (token == generation && isConnected(activity)) {
             val top = runCatching { (activity as? MainActivity)?.navigator?.top?.route }.getOrNull()
             if (top == AppRoute.GLASSES_CONTROLS) {
                 // The person opened the guide already: nothing to offer for these glasses.

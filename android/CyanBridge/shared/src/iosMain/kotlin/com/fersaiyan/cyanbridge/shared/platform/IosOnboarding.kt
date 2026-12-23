@@ -66,7 +66,7 @@ internal enum class IosPermissionState { NOT_ASKED, ALLOWED, DENIED }
 internal fun iosOnboardingFeatures() = OnboardingFeatures(
     localModels = LocalModelRegistry.bridge != null,
     voicePermissions = true,
-    pluginsTab = true,
+    pluginsTab = !IOS_PLUGINS_COMING_SOON,
     voiceEnrollment = IosVoiceProfile.available,
 )
 
@@ -300,6 +300,7 @@ private fun IosOnboardingStep(flow: OnboardingFlowViewModel, screen: OnboardingS
                     flow.next(bluetoothAllowed = bluetooth == IosPermissionState.ALLOWED)
                 }
             } else {
+                if (isModelStep) IosLocalModels.cancelStarterDownload(flow::downloadToStop)
                 flow.next(bluetoothAllowed = bluetooth == IosPermissionState.ALLOWED)
             }
         },

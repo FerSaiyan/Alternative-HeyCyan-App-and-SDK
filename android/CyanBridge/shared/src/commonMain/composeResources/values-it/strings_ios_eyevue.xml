@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: EyeVue glasses (Wi-Fi, media sync, photos). -->
+    <string name="i18n_ios_eyevue_not_connected">Collega prima gli occhiali via Bluetooth, poi riprova.</string>
+    <string name="i18n_ios_eyevue_wifi_starting">Accensione del Wi-Fi degli occhiali</string>
+    <string name="i18n_ios_eyevue_wifi_recording">Gli occhiali stanno registrando. Ferma la registrazione, poi riprova.</string>
+    <string name="i18n_ios_eyevue_wifi_low_battery">La batteria degli occhiali è al %1$s%, troppo bassa per accendere il loro Wi-Fi. Carica gli occhiali e riprova.</string>
+    <string name="i18n_ios_eyevue_wifi_refused">Gli occhiali non hanno acceso il Wi-Fi perché la fotocamera è occupata. Aspetta qualche secondo e riprova.</string>
+    <string name="i18n_ios_eyevue_wifi_no_name">Gli occhiali non hanno acceso il Wi-Fi. Spegnili e riaccendili, poi riprova.</string>
+    <string name="i18n_ios_eyevue_wifi_unreachable">L'iPhone non ha trovato gli occhiali sulla rete Wi-Fi %1$s. Riprova e tocca Accedi quando l'iPhone lo chiede.</string>
+    <string name="i18n_ios_eyevue_wifi_in_use">Il Wi-Fi degli occhiali è già in uso. Ferma prima la sincronizzazione o il video dal vivo.</string>
+    <string name="i18n_ios_eyevue_join_instructions">Apri Impostazioni, poi Wi-Fi, e accedi alla rete %1$s con la password %2$s. Poi torna in CyanBridge.</string>
+    <string name="i18n_ios_eyevue_sync_empty">Sugli occhiali non ci sono foto, video o registrazioni.</string>
+    <string name="i18n_ios_eyevue_sync_cleared">È tutto su questo iPhone. Agli occhiali è stato chiesto di liberare la memoria.</string>
+    <string name="i18n_ios_eyevue_sync_kept">I file sono ancora anche sugli occhiali.</string>
+    <string name="i18n_ios_eyevue_photo_link_small">La connessione Bluetooth di questo iPhone è troppo limitata per ricevere foto dagli occhiali (%1$s di 508 byte per messaggio). Disattiva e riattiva il Bluetooth, poi ricollega gli occhiali.</string>
+    <string name="i18n_ios_eyevue_photo_no_answer">Gli occhiali non hanno scattato la foto. Aspetta qualche secondo e riprova.</string>
+    <string name="i18n_ios_eyevue_photo_incomplete">La foto non è arrivata completa. Tieni gli occhiali vicino all'iPhone e riprova.</string>
+    <string name="i18n_ios_eyevue_photo_wifi">Gli occhiali non possono scattare una foto per l'assistente mentre il loro Wi-Fi è acceso.</string>
+    <string name="i18n_ios_eyevue_command_failed">Gli occhiali non hanno ricevuto il comando. Controlla la connessione Bluetooth e riprova.</string>
+    <string name="i18n_ios_eyevue_clock_synced">L'orologio degli occhiali è impostato.</string>
+    <string name="i18n_ios_eyevue_no_battery">Gli occhiali non hanno comunicato il livello della batteria.</string>
+    <string name="i18n_ios_eyevue_no_media_count">Gli occhiali non hanno comunicato quanti file contengono.</string>
+    <string name="i18n_ios_eyevue_no_version">Gli occhiali non hanno comunicato la loro versione.</string>
+</resources>

@@ -39,8 +39,17 @@ interface WalkingAidSettingsPlatform {
     val hasCamera: Boolean
     val cameraUnavailableReason: String?
 
+    /** The camera source in use: the user's choice, else the selected glasses' default ([WalkingAidSettings.videoMode]). */
+    fun videoMode(store: PlatformPreferences): WalkingAidVideoMode
+
+    /** The selected glasses' live video on this platform, for a choice between it and photos; null: only photos. */
+    val liveVideoMode: WalkingAidVideoMode? get() = null
     fun isServiceRunning(): Boolean
     fun checkReadiness(): WalkingAidReadinessResult
+
+    /** iOS: the object detector is on this phone / a download runs, also one this screen did not start. */
+    fun isDetectorInstalled(): Boolean = true
+    fun isInstallingModel(): Boolean = false
     suspend fun installModel(entryId: String, onProgress: (percent: Int) -> Unit)
 
     /** Captures fresh glasses thumbnails and times the local detector; returns the report text. */
@@ -69,11 +78,17 @@ class WalkingAidSettingsViewModel(
     val hasCamera = platform.hasCamera
     val cameraUnavailableReason = platform.cameraUnavailableReason
 
+    val liveVideoMode = platform.liveVideoMode
+
+    var detectorReady by mutableStateOf(platform.isDetectorInstalled())
+        private set
+    var installingModel by mutableStateOf(platform.isInstallingModel())
+        private set
     var enabled by mutableStateOf(store[WalkingAid.enabled])
         private set
     var running by mutableStateOf(platform.isServiceRunning())
         private set
-    var videoMode by mutableStateOf(WalkingAidSettings.videoMode(store))
+    var videoMode by mutableStateOf(platform.videoMode(store))
         private set
     var aidMode by mutableStateOf(WalkingAidSettings.mode(store))
         private set
@@ -104,7 +119,7 @@ class WalkingAidSettingsViewModel(
     var phoneVibration by mutableStateOf(store[WalkingAid.phoneVibration])
         private set
     var safetyDisclaimerEnabled by mutableStateOf(store[WalkingAid.safetyDisclaimerEnabled])
-    var goalQuestionEnabled by mutableStateOf(store[WalkingAid.goalQuestionEnabled])
+    var signReaderEnabled by mutableStateOf(store[WalkingAid.signReaderEnabled])
         private set
     var historyMaxCount by mutableIntStateOf(store[WalkingAid.imageHistoryMaxCount])
         private set
@@ -176,6 +191,8 @@ class WalkingAidSettingsViewModel(
         while (true) {
             enabled = store[WalkingAid.enabled]
             running = platform.isServiceRunning()
+            installingModel = platform.isInstallingModel()
+            detectorReady = platform.isDetectorInstalled()
             delay(500)
         }
     }
@@ -283,9 +300,9 @@ class WalkingAidSettingsViewModel(
         save(WalkingAid.safetyDisclaimerEnabled, enabled)
     }
 
-    fun onGoalQuestionChange(enabled: Boolean) {
-        goalQuestionEnabled = enabled
-        save(WalkingAid.goalQuestionEnabled, enabled)
+    fun onSignReaderChange(enabled: Boolean) {
+        signReaderEnabled = enabled
+        save(WalkingAid.signReaderEnabled, enabled)
     }
 
     fun onCustomPromptChange(prompt: String) {

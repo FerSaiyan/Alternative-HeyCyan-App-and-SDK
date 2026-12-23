@@ -2,6 +2,7 @@ package com.fersaiyan.cyanbridge.devices
 
 import android.os.ParcelUuid
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
+import com.oudmon.ble.base.scan.ScanRecord
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -86,6 +87,15 @@ class DeviceClassifierTest {
             DeviceClass.MOYOUNG_W620,
             DeviceClassifier.guessDeviceClass(null, macAddress = "DB:3E:33:4C:9D:A2"),
         )
+    }
+
+    /** These glasses send data for their service without listing it. */
+    @Test
+    fun moyoungW620_detectedByItsServiceData() {
+        val advert = intArrayOf(0x02, 0x01, 0x06, 0x09, 0x16, 0xA8, 0xFE, 0x41, 0x30, 0x33, 0x00, 0x00, 0x00)
+            .map(Int::toByte).toByteArray()
+        val record = ScanRecord.parseFromBytes(advert)
+        assertEquals(DeviceClass.MOYOUNG_W620, DeviceClassifier.guessDeviceClass("My glasses", DeviceClassifier.advertisedServices(record)))
     }
 
     @Test

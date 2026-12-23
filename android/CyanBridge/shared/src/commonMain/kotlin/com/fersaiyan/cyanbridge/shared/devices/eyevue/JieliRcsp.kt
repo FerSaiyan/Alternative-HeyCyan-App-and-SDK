@@ -341,6 +341,7 @@ class RcspOtaSender(
     /** After the glasses dropped the link as part of the update: authenticate again and continue. */
     fun onReconnected() {
         if (state == State.DONE) return
+        restarted = true
         val next = when (state) {
             State.REBOOTING, State.VERIFY -> State.VERIFY
             else -> State.RECONNECT
@@ -359,14 +360,17 @@ class RcspOtaSender(
     /**
      * Whether stopping now leaves the installed firmware intact: before the glasses enter update
      * mode, or during a dual-bank transfer (the vendor SDK only sends E4 exit for dual-bank
-     * devices: "single flash ota cannot be interrupted").
+     * devices: "single flash ota cannot be interrupted"). Never once the glasses restarted for the update: they sign
+     * in again then, which looks like the start, but a single-bank device has no complete firmware any more.
      */
     val canCancel: Boolean
-        get() = when (state) {
+        get() = !restarted && when (state) {
             State.IDLE, State.AUTH1, State.AUTH2, State.INFO, State.E1 -> true
             State.TRANSFER -> info.doubleBackup
             else -> false
         }
+
+    private var restarted = false
 
     /** Stops the session when [canCancel]: a dual-bank transfer is ended with E4 exit; returns false otherwise. */
     fun cancel(): Boolean {

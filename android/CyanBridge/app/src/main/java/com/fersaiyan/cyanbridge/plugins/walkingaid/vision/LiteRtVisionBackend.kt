@@ -2,7 +2,6 @@ package com.fersaiyan.cyanbridge.plugins.walkingaid.vision
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.RectF
 import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
@@ -552,7 +551,7 @@ class LiteRtVisionBackend(
                 }
                 val cx = (left + right) / 2f
 
-                val box = RectF(left, top, right, bottom)
+                val box = NormalizedBox(left, top, right, bottom)
                 val pos = when {
                     cx < 0.33f -> "left"
                     cx > 0.66f -> "right"
@@ -612,21 +611,7 @@ class LiteRtVisionBackend(
                 isError = true, errorMessage = message)
         }
         val t2 = SystemClock.elapsedRealtime()
-        val objects = YoloxDecoder.decode(
-            outputs, box, WalkingAidYoloxModels.CLASSES.size, CONFIDENCE_THRESHOLD, WalkingAidYoloxModels.NMS_IOU,
-        ).map { d ->
-            val cx = (d.left + d.right) / 2f
-            DetectedObject(
-                label = WalkingAidYoloxModels.label(d.classIndex),
-                confidence = d.score,
-                boundingBox = RectF(d.left, d.top, d.right, d.bottom),
-                position = when {
-                    cx < 0.33f -> "left"
-                    cx > 0.66f -> "right"
-                    else -> "center"
-                },
-            )
-        }
+        val objects = WalkingAidYolox.objects(outputs, box)
         return DetectionResult(
             objects = objects,
             acquisitionTimeMs = acqTime,
@@ -917,7 +902,7 @@ class LiteRtVisionBackend(
         return selected
     }
 
-    private fun computeIoU(a: RectF, b: RectF): Float {
+    private fun computeIoU(a: NormalizedBox, b: NormalizedBox): Float {
         val interLeft = max(a.left, b.left)
         val interTop = max(a.top, b.top)
         val interRight = min(a.right, b.right)

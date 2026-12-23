@@ -95,6 +95,8 @@ internal class DashboardController(
     /** The shared controller logged it; Android shows nothing more. */
     override fun onActionUnavailable(action: GlassesDashboardAction) = Unit
 
+    override fun pairGlassesAudio() = com.fersaiyan.cyanbridge.glasses.HeyCyanClassicBond.pairNow(activity)
+
     override fun openControlsGuide() {
         activity.startActivity(AppRoute.GLASSES_CONTROLS.intent(activity))
     }

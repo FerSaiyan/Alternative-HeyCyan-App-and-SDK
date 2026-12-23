@@ -52,4 +52,24 @@ class HeyCyanSyncChecksTest {
         assertFalse(HeyCyanSyncChecks.isMediaIndexFailure("The glasses reported Wi-Fi Direct error 255."))
         assertFalse(HeyCyanSyncChecks.isMediaIndexFailure(null))
     }
+
+    @Test
+    fun theHotspotIsJoinedOnlyWhenTheGlassesAcceptedOrAnnouncedIt() {
+        assertEquals(TransferReply.ACCEPTED, HeyCyanSyncChecks.transferReply(1, 1, refused = false))
+        assertEquals(TransferReply.REFUSED, HeyCyanSyncChecks.transferReply(0, 1, refused = true))
+        assertEquals(TransferReply.REFUSED, HeyCyanSyncChecks.transferReply(null, null, refused = true))
+        assertEquals(TransferReply.NO_REPLY, HeyCyanSyncChecks.transferReply(null, null, refused = false))
+        // The empty 0x41 frame decodes like a refusal but is none.
+        assertEquals(TransferReply.OTHER, HeyCyanSyncChecks.transferReply(0, 1, refused = false))
+        // Already in transfer mode (work 4) or an error code: neither accepted nor refused.
+        assertEquals(TransferReply.OTHER, HeyCyanSyncChecks.transferReply(1, 0, refused = false))
+        assertEquals(TransferReply.OTHER, HeyCyanSyncChecks.transferReply(1, -1, refused = false))
+
+        // The announcement proves the hotspot, whatever the reply was.
+        TransferReply.entries.forEach { assertEquals(HotspotStep.JOIN, HeyCyanSyncChecks.hotspotStep(it, announced = true)) }
+        assertEquals(HotspotStep.JOIN, HeyCyanSyncChecks.hotspotStep(TransferReply.ACCEPTED, announced = false))
+        assertEquals(HotspotStep.JOIN, HeyCyanSyncChecks.hotspotStep(TransferReply.OTHER, announced = false))
+        assertEquals(HotspotStep.STOP_REFUSED, HeyCyanSyncChecks.hotspotStep(TransferReply.REFUSED, announced = false))
+        assertEquals(HotspotStep.STOP_NOT_RESPONDING, HeyCyanSyncChecks.hotspotStep(TransferReply.NO_REPLY, announced = false))
+    }
 }

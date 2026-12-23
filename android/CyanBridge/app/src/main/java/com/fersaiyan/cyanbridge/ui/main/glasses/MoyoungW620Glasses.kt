@@ -1,22 +1,32 @@
 package com.fersaiyan.cyanbridge.ui.main.glasses
 
-import com.fersaiyan.cyanbridge.ui.nav.AppRoute
+import android.widget.Toast
+import androidx.lifecycle.lifecycleScope
+import com.fersaiyan.cyanbridge.ai.questions.MoyoungQuestionPhoto
+import com.fersaiyan.cyanbridge.ai.questions.QuestionPhotoSource
 import com.fersaiyan.cyanbridge.bridge.core.BatteryReporting
+import com.fersaiyan.cyanbridge.bridge.core.CameraCapture
+import com.fersaiyan.cyanbridge.bridge.core.DeviceInfoReporting
 import com.fersaiyan.cyanbridge.bridge.core.GlassesConnectionControl
 import com.fersaiyan.cyanbridge.bridge.core.MediaSyncTransport
+import com.fersaiyan.cyanbridge.bridge.core.OnboardRecording
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
 import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620Manager
+import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfile
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungControlTexts
 import com.fersaiyan.cyanbridge.ui.AutoPairManager
+import com.fersaiyan.cyanbridge.ui.nav.AppRoute
+import kotlinx.coroutines.launch
 
-/**
- * MoYoung / W620 glasses over [MoyoungW620Manager]: connection, battery and Wi-Fi media sync.
- * Camera, recording and device-info commands still use the legacy SDK controls.
- */
-internal class MoyoungW620Glasses(context: GlassesDeviceContext) :
-    LegacySdkGlasses(GlassesFamilyProfiles.moyoungW620, context) {
+/** MoYoung / W620 glasses over [MoyoungW620Manager]; they do not understand the HeyCyan SDK's commands. */
+internal class MoyoungW620Glasses(private val context: GlassesDeviceContext) : AndroidGlassesDevice {
+    override val profile: GlassesFamilyProfile = GlassesFamilyProfiles.moyoungW620
+
     private val activity get() = context.activity
     private val manager: MoyoungW620Manager get() = context.managers.getOrCreateMoyoungW620Manager()
+
+    override val questionPhoto: QuestionPhotoSource = MoyoungQuestionPhoto { manager }
 
     override val connection: GlassesConnectionControl = object : GlassesConnectionControl {
         override fun scan() {
@@ -37,10 +47,26 @@ internal class MoyoungW620Glasses(context: GlassesDeviceContext) :
         }
     }
 
-    override val mediaSync: MediaSyncTransport = object : MediaSyncTransport {
-        override fun requestMediaCount() {
-            manager.requestMediaCount()
+    override val camera = CameraCapture {
+        perform { manager.takePhoto()?.let { taken -> MoyoungControlTexts.photo(taken) } ?: MoyoungControlTexts.notConnected() }
+    }
+
+    override val recording = object : OnboardRecording {
+        // The button itself turns into "Stop"; only a refusal needs words.
+        override fun toggleVideoRecording() = perform {
+            when (manager.toggleVideo()) {
+                true -> null
+                false -> MoyoungControlTexts.commandFailed()
+                null -> MoyoungControlTexts.notConnected()
+            }
         }
+
+        /** No button for it: the glasses accept the command, but no file was ever seen. */
+        override fun toggleAudioRecording() = Unit
+    }
+
+    override val mediaSync: MediaSyncTransport = object : MediaSyncTransport {
+        override fun requestMediaCount() = ifConnected { manager.requestMediaCount() }
 
         override fun startSync() {
             context.actions.startMoyoungW620MediaSync()
@@ -54,17 +80,38 @@ internal class MoyoungW620Glasses(context: GlassesDeviceContext) :
     override val battery: BatteryReporting = object : BatteryReporting {
         override val pollsPeriodically: Boolean = false
 
-        override fun requestBattery() {
-            manager.requestBattery()
-        }
+        override fun requestBattery() = ifConnected { manager.requestBattery() }
 
+        // The gating just cleared the text, and an unchanged level is not reported as new.
         override fun refreshAfterSelection() {
-            manager.takeIf { it.isConnected() }?.requestBattery()
+            if (!manager.isConnected()) return
+            context.connection.updateBatteryText(manager.state.value.batteryPercent)
+            manager.requestBattery()
         }
     }
 
+    override val deviceInfo = object : DeviceInfoReporting {
+        // The versions appear above the button (DeviceConnectionCoordinator).
+        override fun requestVersion() = perform {
+            when {
+                !manager.isConnected() -> MoyoungControlTexts.notConnected()
+                manager.readVersions() == null -> MoyoungControlTexts.commandFailed()
+                else -> null
+            }
+        }
+
+        override fun syncTime() = ifConnected { manager.syncTime() }
+    }
+
+    override val legacyCameraButton: CameraCapture get() = camera
+
     /** The hidden Wi-Fi download control (plugin shortcut, Tasker) starts the MoYoung sync. */
     override val legacyDataDownload: MediaSyncTransport get() = mediaSync
+
+    override fun renderConnectionStatus(connected: Boolean) {
+        context.connection.onMoyoungW620StateChanged(manager.state.value)
+        context.connection.updateDeviceClassText()
+    }
 
     override fun onSelectedForDashboard() {
         manager.takeIf { it.isConnected() }?.requestMediaCount()
@@ -73,6 +120,17 @@ internal class MoyoungW620Glasses(context: GlassesDeviceContext) :
     override fun stopMediaSyncForActivityDestroy() {
         context.host.stopVendorMediaSyncForDestroy {
             context.managers.moyoungW620Manager?.stopMediaSync()
+        }
+    }
+
+    private fun ifConnected(command: () -> Unit) {
+        if (manager.isConnected()) command() else perform { MoyoungControlTexts.notConnected() }
+    }
+
+    /** Runs [command] and shows the text it returns, if any. */
+    private fun perform(command: suspend () -> String?) {
+        activity.lifecycleScope.launch {
+            command()?.let { Toast.makeText(activity, it, Toast.LENGTH_LONG).show() }
         }
     }
 }

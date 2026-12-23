@@ -62,6 +62,8 @@
     <string name="meta_setup_email_step_4">4. 여기로 돌아와 등록을 탭합니다.</string>
     <string name="meta_setup_open_form">사용 권한 요청 양식 열기</string>
     <string name="meta_setup_register">등록</string>
+    <string name="meta_setup_age_confirm">만 18세 이상입니다</string>
+    <string name="meta_setup_age_required">Meta 안경을 연결하려면 만 18세 이상이어야 합니다.</string>
     <string name="meta_setup_register_again">다시 등록</string>
     <string name="meta_setup_dev_mode_lost">CyanBridge가 더 이상 Meta AI에 연결되어 있지 않습니다. 개발자 모드가 꺼진 것 같습니다. Meta AI에서 다시 켠 다음 다시 등록을 탭하세요.</string>
     <string name="meta_setup_disconnected_invite">CyanBridge가 더 이상 Meta AI에 연결되어 있지 않습니다. 개발자 모드를 끈 상태로 두고 다시 등록을 탭하세요.</string>

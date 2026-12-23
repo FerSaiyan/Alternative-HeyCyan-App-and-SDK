@@ -24,6 +24,15 @@ enum class WalkingAidVideoMode {
         // The glasses join the phone's local-only hotspot (Android 8+).
         TUNEBUDS_VIDEO -> device == DeviceClass.TUNEBUDS && sdk >= 26
     }
+
+    /** Live video over the glasses' own Wi-Fi, which needs the nearby Wi-Fi devices permission. */
+    val overGlassesWifi: Boolean get() = this != PERIODIC_PHOTOS && this != META_VIDEO
+
+    companion object {
+        /** The live video of [device] where it has one (someone walking covers 7 m between photos 5 s apart), else photos. */
+        fun defaultFor(device: DeviceClass, sdk: Int): WalkingAidVideoMode =
+            entries.firstOrNull { it != PERIODIC_PHOTOS && it.supports(device, sdk) } ?: PERIODIC_PHOTOS
+    }
 }
 
 data class WalkingAidReadinessResult(
@@ -41,9 +50,10 @@ object WalkingAidSettings {
     const val MODEL_TYPE_YOLO_WORLD = "yolo_world"
     private const val MAX_FOCUS_CHARS = 500
 
-    fun videoMode(store: PlatformPreferences): WalkingAidVideoMode =
-        WalkingAidVideoMode.entries.firstOrNull { it.name == store[WalkingAid.videoMode] }
-            ?: WalkingAidVideoMode.PERIODIC_PHOTOS
+    /** The source the user chose, or [WalkingAidVideoMode.defaultFor] when none was chosen or it is another glasses' video. */
+    fun videoMode(store: PlatformPreferences, device: DeviceClass, sdk: Int): WalkingAidVideoMode =
+        WalkingAidVideoMode.entries.firstOrNull { it.name == store[WalkingAid.videoMode] }?.takeIf { it.supports(device, sdk) }
+            ?: WalkingAidVideoMode.defaultFor(device, sdk)
 
     fun mode(store: PlatformPreferences): WalkingAidMode =
         WalkingAidMode.entries.firstOrNull { it.name == store[WalkingAid.mode] } ?: WalkingAidMode.WALKING

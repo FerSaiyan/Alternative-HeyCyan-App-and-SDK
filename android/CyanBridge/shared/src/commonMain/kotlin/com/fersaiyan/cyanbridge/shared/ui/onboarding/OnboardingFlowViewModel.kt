@@ -208,6 +208,13 @@ class OnboardingFlowViewModel(
     val modelToDownload: String?
         get() = selectedModelId.takeIf { id -> id != NO_MODEL_ID && modelChoices.any { it.id == id && it.enabled } }
 
+    /**
+     * The running download ([downloadingId]) to stop when the model step is confirmed: a starter that began earlier in
+     * setup, before the person went back and chose no model. Null keeps it.
+     */
+    fun downloadToStop(downloadingId: String?): String? =
+        downloadingId?.takeIf { id -> selectedModelId == NO_MODEL_ID && modelChoices.any { it.id == id } }
+
     private fun advance() {
         if (stepIndex >= steps.lastIndex) finish() else stepIndex++
     }

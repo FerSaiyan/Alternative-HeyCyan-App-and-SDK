@@ -111,6 +111,21 @@ object GuideCachePolicy {
     }
 }
 
+/** One pass over the guide's missing loops: it ends early when their server does not answer. */
+class GuideLoopPass {
+    private var unanswered = 0
+
+    /** After one download: true saved, false refused or unusable, null no answer. False ends the pass until tomorrow. */
+    fun goOn(result: Boolean?): Boolean {
+        unanswered = if (result == null) unanswered + 1 else 0
+        return unanswered < MAX_UNANSWERED
+    }
+
+    companion object {
+        const val MAX_UNANSWERED = 3
+    }
+}
+
 /** The daily gestures the short tour shows, in this order. */
 enum class EssentialGesture { PHOTO, TALK_TO_AI, VOLUME, PLAY_PAUSE }
 

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS app shell: dashboard notices, the App Store update prompt and iPhone answers in the FAQ. -->
+    <string name="ios_shell_not_on_iphone">iPhone 上暂不支持此功能。</string>
+    <string name="ios_shell_update_needs_android">目前更新眼镜需要使用 Android 应用。</string>
+    <string name="ios_shell_glasses_busy">眼镜正忙，请稍后再试。</string>
+    <string name="ios_shell_no_answer">眼镜没有响应。请关闭眼镜再重新打开，然后重试。</string>
+    <string name="ios_shell_connect_first">请先连接眼镜。</string>
+    <string name="ios_shell_not_found">未找到眼镜。请打开眼镜并放在 iPhone 附近。</string>
+    <string name="ios_shell_waiting">眼镜不在连接范围内。眼镜开机并靠近 iPhone 后会自动连接。</string>
+    <string name="ios_shell_pair_again">这台 iPhone 不再识别这副眼镜。请点按“扫描”重新配对。</string>
+    <string name="ios_shell_bluetooth_off">请打开蓝牙以连接眼镜。</string>
+    <string name="ios_shell_choose_type">请先选择眼镜类型：点按“扫描”重新配对。</string>
+    <string name="ios_shell_version_unknown">眼镜没有报告固件版本。</string>
+    <string name="ios_shell_clock_set">眼镜的时间已校准。</string>
+    <string name="ios_shell_settings_unread">无法读取眼镜的设置。</string>
+    <string name="ios_shell_live_walking_aid">行走辅助运行时，Gemini Live 会关闭。</string>
+    <string name="ios_shell_update_title">有可用更新</string>
+    <string name="ios_shell_update_message">App Store 上有 CyanBridge %1$s。你当前的版本是 %2$s。</string>
+    <string name="ios_shell_update_open">打开 App Store</string>
+    <string name="ios_shell_update_later">以后再说</string>
+    <string name="ios_shell_faq_local_models">在“设置”中点按“配置本地模型”，选择一个模型并下载到这台 iPhone。</string>
+    <string name="ios_shell_faq_subscription">不需要。本地模型无需订阅即可使用，Pro 是可选的。</string>
+</resources>

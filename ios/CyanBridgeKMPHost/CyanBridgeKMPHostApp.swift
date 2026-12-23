@@ -7,6 +7,7 @@ struct CyanBridgeKMPHostApp: App {
     @UIApplicationDelegateAdaptor(CyanBridgeAppDelegate.self) private var appDelegate
 
     init() {
+        Self.keepRequestsOffTheDisk()
         VendorGlassesSetup.register()
         SdkGlassesSetup.register()
         IosSecurityBridgeImpl.register()
@@ -27,6 +28,19 @@ struct CyanBridgeKMPHostApp: App {
         }
     }
 
+    /// iOS writes requests with their headers, the account token among them, to a plain web cache. Nothing here needs
+    /// that cache, so it is off for every session, and what earlier versions left there is deleted. First thing at launch.
+    private static func keepRequestsOffTheDisk() {
+        let files = FileManager.default
+        if let caches = files.urls(for: .cachesDirectory, in: .userDomainMask).first, let app = Bundle.main.bundleIdentifier {
+            let folder = caches.appendingPathComponent(app)
+            for name in ["Cache.db", "Cache.db-wal", "Cache.db-shm", "fsCachedData"] {
+                try? files.removeItem(at: folder.appendingPathComponent(name))
+            }
+        }
+        URLCache.shared = URLCache(memoryCapacity: 0, diskCapacity: 0)
+    }
+
     var body: some Scene {
         WindowGroup {
             // Compose handles the keyboard (imePadding) and safe areas (WindowInsets) itself.
@@ -42,6 +56,20 @@ struct CyanBridgeKMPHostApp: App {
 /// iOS relaunches the app in the background when a model download of the background session ends; the session
 /// (ModelDownloadSession) calls the completion handler once it has delivered every event.
 final class CyanBridgeAppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        // iOS takes the overnight summary's handler only before launch ends.
+        IosAppHostKt.registerBackgroundTasks()
+        // iOS started the app without a window because the glasses sent something ("Hey Cyan") after it had ended the
+        // app: Bluetooth must be up again now, before any view. The bridges are registered in CyanBridgeKMPHostApp.init.
+        if launchOptions?[.bluetoothCentrals] != nil || application.applicationState == .background {
+            IosAppHostKt.restoreGlassesAfterRelaunch()
+        }
+        return true
+    }
+
     func application(
         _ application: UIApplication,
         handleEventsForBackgroundURLSession identifier: String,

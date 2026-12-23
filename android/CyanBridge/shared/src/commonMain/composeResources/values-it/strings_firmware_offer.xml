@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CyanBridge's own update for HeyCyan glasses on the iPhone (Android: res/values/strings_firmware_offer.xml). -->
+<resources>
+    <string name="fw_offer_title">Aggiorna i tuoi occhiali</string>
+    <string name="fw_offer_body">Sperimentale: questa funzione è nuova e può comportare rischi, incluso lasciare gli occhiali da ripristinare. Aggiorna gli occhiali una volta e non dovrai più scollegarli nell'app HeyCyan né verificarli di nuovo a ogni riavvio. Ci vogliono pochi minuti. Tieni gli occhiali carichi e vicino al telefono.</string>
+    <string name="fw_offer_not_now">Non ora</string>
+    <string name="fw_offer_started">Aggiornamento degli occhiali in corso. Tienili vicino al telefono.</string>
+    <string name="fw_offer_busy">Gli occhiali sono occupati. Riprova tra un attimo.</string>
+    <string name="fw_offer_done_title">Occhiali aggiornati</string>
+    <string name="fw_offer_done_body">I tuoi occhiali sono aggiornati.</string>
+    <string name="fw_offer_failed_title">Aggiornamento non completato</string>
+    <string name="fw_offer_failed_body">L'aggiornamento non è terminato. Tieni gli occhiali carichi e vicino al telefono, poi ricollegali per riprovare.</string>
+    <string name="fw_offer_ok">OK</string>
+    <string name="fw_offer_sent_title">Aggiornamento inviato</string>
+    <string name="fw_offer_sent_body">I tuoi occhiali hanno ricevuto l'aggiornamento e si stanno riavviando. CyanBridge confermerà la nuova versione quando si ricollegheranno.</string>
+    <string name="ios_fw_offer_accept">Accetta il rischio e aggiorna</string>
+    <string name="ios_fw_offer_keep_open">Tieni CyanBridge aperta sullo schermo fino alla fine.</string>
+</resources>

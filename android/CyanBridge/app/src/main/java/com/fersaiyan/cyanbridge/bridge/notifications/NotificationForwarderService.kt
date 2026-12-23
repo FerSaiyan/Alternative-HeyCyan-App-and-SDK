@@ -63,8 +63,8 @@ class NotificationForwarderService : NotificationListenerService() {
         @Volatile private var connected: NotificationForwarderService? = null
 
         /**
-         * Reads the ride app notifications showing now (Walking Aid's ride mode starts after the ride was booked, so its
-         * notification is usually already there). No-op without notification access.
+         * Reads the ride app notifications showing now (Walking Aid checks them at its start, as the ride was often booked
+         * before, and every few seconds while it runs). No-op without notification access.
          */
         fun scanActiveRideNotifications() {
             val service = connected ?: return

@@ -18,5 +18,8 @@ struct CyanStatusAttributes: ActivityAttributes {
         var downloadText: String
         /// 0-100, or -1 when not known (size unknown yet, or checking the file).
         var downloadPercent: Int
+        /// Shown instead of `glassesTitle` when the app has not confirmed the status for an hour. Optional: an activity
+        /// from an older app version has none.
+        var staleTitle: String?
     }
 }

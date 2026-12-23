@@ -150,6 +150,39 @@ class GlassesAssistantTest {
         assertEquals(2, recorder.events.count { it == "glasses stop" })
         assertTrue(!assistant.isBusy)
     }
+
+    @Test
+    fun stopEndsAQuestionAtAnyMomentAndTheNextOneWorks() = runTest {
+        val recorder = Recorder()
+        val assistant = assistant(recorder)
+        // Nothing runs: only the speech is silenced.
+        assistant.stop()
+        advanceUntilIdle()
+        assertEquals(listOf("stop speaking"), recorder.events)
+
+        // While listening: the microphone's cleanup ends before the audio route and the glasses are released.
+        recorder.heard = { try { CompletableDeferred<String>().await() } finally { recorder.events += "microphone closed" } }
+        assistant.askByVoice()
+        advanceUntilIdle()
+        assistant.stop()
+        advanceUntilIdle()
+        val order = recorder.events
+        assertTrue(order.indexOf("microphone closed") in 0 until order.indexOf("release audio"))
+        assertTrue("glasses released" in order)
+        assertTrue(!assistant.isBusy)
+
+        // While the model answers, with a new question at once: nothing of the stopped one is spoken or saved.
+        recorder.heard = { "what is this" }
+        recorder.reply = { CompletableDeferred<String>().await() }
+        assistant.askByVoice()
+        advanceUntilIdle()
+        assistant.stop()
+        recorder.reply = { "second answer" }
+        assistant.askByVoice()
+        advanceUntilIdle()
+        assertEquals(listOf(Triple("what is this", "second answer", false)), recorder.saved)
+        assertTrue(!assistant.isBusy)
+    }
 }
 
 private fun CoroutineScope.launchNow(block: suspend () -> Unit) {

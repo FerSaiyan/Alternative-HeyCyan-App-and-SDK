@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Glasses questions that end without an answer, and the setup of the phone assistant (Gemini, ChatGPT) with Tasker. -->
+    <string name="handoff_glasses_busy">Очки заняты. Спросите ещё раз чуть позже.</string>
+    <string name="handoff_glasses_not_connected">Очки не подключены.</string>
+    <string name="handoff_no_photo">Очки не сделали снимок. Попробуйте ещё раз.</string>
+    <string name="handoff_photo_transfer">Снимок не пришёл. Попробуйте ещё раз.</string>
+    <string name="handoff_assistant_voice_refused">%1$s не открылся. Google не разрешает другим приложениям запускать его голосовой режим на этом телефоне. Выберите в CyanBridge другого помощника для голосовых вопросов.</string>
+    <string name="handoff_assistant_needs_headset">Чтобы открывать %1$s с очков, подключите их для звонков и звука в настройках Bluetooth телефона.</string>
+    <string name="handoff_assistant_did_not_open">%1$s не открылся. Откройте его один раз на телефоне и попробуйте снова.</string>
+    <string name="handoff_assistant_blocked_in_background">%1$s не открылся. Разрешите CyanBridge показываться поверх других приложений в настройках телефона или сначала откройте CyanBridge.</string>
+    <string name="handoff_no_assistant">На телефоне не выбран помощник. Выберите его в настройках телефона.</string>
+    <string name="handoff_tasker_silent">Tasker не ответил. Откройте Tasker и проверьте, что профиль CyanBridge включён.</string>
+    <string name="handoff_photo_not_shared">Не удалось отправить снимок в %1$s.</string>
+    <string name="handoff_photo_in_lens">Снимок открылся в Google Объективе, а не в %1$s. Установите приложение %1$s, чтобы спрашивать о снимках.</string>
+    <string name="handoff_photo_question_not_sent">Вопрос не отправлен в %1$s. Если на телефоне спрашивают, поделиться ли снимком, ответьте там и задайте вопрос снова.</string>
+    <string name="assistant_setup_voice">Голосовые вопросы открывают %1$s</string>
+    <string name="assistant_setup_voice_ok">В прошлый раз открылся.</string>
+    <string name="assistant_setup_voice_untested">Ещё не проверено. Запустите проверку голоса на этом экране.</string>
+    <string name="assistant_setup_voice_failed">В прошлый раз не открылся. Откройте %1$s один раз, затем запустите проверку голоса на этом экране.</string>
+    <string name="assistant_setup_voice_refused">В прошлый раз не открылся. На многих телефонах Google отклоняет голосовой запуск из других приложений, в том числе из Tasker. Вопросы со снимком работают отдельно.</string>
+    <string name="assistant_setup_overlay">Показ поверх других приложений</string>
+    <string name="assistant_setup_overlay_detail">Позволяет слову активации открывать %1$s, когда CyanBridge не на экране.</string>
+    <string name="assistant_setup_share_lens">Снимки открываются в Google Объективе, а не в %1$s. Установите приложение %1$s из Google Play.</string>
+    <string name="assistant_setup_photo">Вопрос со снимком дошёл до %1$s</string>
+    <string name="assistant_setup_photo_ok">Последний вопрос со снимком отправлен.</string>
+    <string name="assistant_setup_photo_untested">Пока не подтверждено. Задайте один вопрос со снимком, держа телефон в руке. Если %1$s спросит, поделиться ли снимком, ответьте сами: CyanBridge никогда не отвечает за вас.</string>
+    <string name="assistant_setup_photo_failed">Последний вопрос со снимком не отправлен. Задайте его, держа телефон в руке, и посмотрите, что спрашивает %1$s.</string>
+    <string name="assistant_setup_profile_current">%1$s установлен и отвечает. Импортировать нечего.</string>
+    <string name="assistant_setup_profile_notice">%1$s не отвечает. Импортируйте его, оставьте включённым в Tasker и проверьте его на этом экране. Старый профиль CyanBridge можно оставить: он больше не используется, и его можно удалить в Tasker.</string>
+    <string name="assistant_setup_import_title">Импорт в Tasker</string>
+    <string name="assistant_setup_import_body">Tasker задаст несколько вопросов: импорт, проект (выберите Base) и включение профиля. На все отвечайте «Да», в том числе если он предложит заменить %1$s. В самом конце Tasker может показать ошибку, хотя всё получилось, поэтому вернитесь сюда и проверьте профиль.\n\nСтарый профиль CyanBridge можно оставить: он больше не используется, и его можно удалить.\n\nЕсли профиль всё равно не отвечает, удерживайте %1$s на вкладке профилей в Tasker и удалите, перезагрузите телефон и повторите импорт.</string>
+    <string name="assistant_setup_import_confirm">Импортировать</string>
+    <string name="assistant_setup_import_cancel">Отмена</string>
+</resources>

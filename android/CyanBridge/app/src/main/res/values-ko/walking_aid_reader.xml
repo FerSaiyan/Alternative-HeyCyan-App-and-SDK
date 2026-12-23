@@ -1,26 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Walking Aid session goal and sign/plate reader (2.5.1). -->
+<!-- Walking Aid bus sign and ride plate reader. -->
 <resources>
-    <string name="walking_aid_goal_prompt">무엇을 도와드릴까요? 주변을 설명하거나, 호출한 차를 찾거나, 버스를 찾을 수 있어요.</string>
-    <string name="walking_aid_goal_describe">알겠어요, 주변을 설명할게요.</string>
-    <string name="walking_aid_goal_ride">알겠어요, 호출한 차를 찾을게요.</string>
-    <string name="walking_aid_goal_ride_plate">알겠어요, 번호판 %1$s을 찾을게요.</string>
-    <string name="walking_aid_goal_bus">알겠어요, 버스를 찾을게요.</string>
-    <string name="walking_aid_goal_bus_route">알겠어요, %1$s번 버스를 찾을게요.</string>
     <string name="walking_aid_ride_match">호출한 차가 왔어요, 번호판 %1$s, %2$s.</string>
-    <string name="walking_aid_plate_read">자동차 번호판 %1$s, %2$s.</string>
-    <string name="walking_aid_bus_match">%1$s번 버스가 오고 있어요, %2$s.</string>
     <string name="walking_aid_bus_read">버스 표지판: %1$s, %2$s.</string>
-    <string name="walking_aid_reader_downloading">표지판 및 번호판 판독기를 다운로드하는 중이에요.</string>
-    <string name="walking_aid_goal_question_setting">시작할 때 필요한 것 묻기 (차량 및 버스 도움)</string>
+    <string name="walking_aid_sign_reader_setting">버스 표지판 읽기 및 호출한 차 찾기</string>
     <string name="walking_aid_ride_match_described">차량이 도착했어요: %1$s, 번호판 %2$s, %3$s.</string>
+    <string name="walking_aid_ride_found">배차된 차량: 번호판 %1$s.</string>
     <string name="walking_aid_ride_found_described">배차된 차량: %1$s, 번호판 %2$s.</string>
-    <string name="walking_aid_ride_access_spoken">차량 호출 앱의 알림을 읽을 수 없어요. Walking Aid 설정에서 알림 접근을 허용하거나 번호판을 말해 주세요.</string>
     <string name="walking_aid_ride_access_title">차량 호출 앱 알림을 읽을까요?</string>
     <string name="walking_aid_ride_access_message">Uber나 99 차량을 찾기 위해 Walking Aid가 앱 알림에서 번호판, 차종, 색상을 읽어요. 휴대폰 안에서만 처리되며 저장하거나 전송하지 않아요.</string>
     <string name="walking_aid_ride_access_allow">허용</string>
     <string name="walking_aid_ride_access_later">나중에</string>
     <string name="walking_aid_ride_access_row">차량 호출 앱 알림 (Uber, 99)</string>
     <string name="walking_aid_ride_access_on">허용됨: 번호판, 차종, 색상을 알림에서 가져와요.</string>
-    <string name="walking_aid_ride_access_off">허용 안 됨: 물어보면 번호판을 말해 주세요.</string>
+    <string name="walking_aid_ride_access_off">허용 안 됨: 호출한 차를 찾을 수 없어요.</string>
+    <!-- Said when Walking Aid cannot see, start or go on. -->
+    <string name="walking_aid_said_camera_lost">지금은 안경으로 볼 수 없어서 위험을 알려 드릴 수 없어요.</string>
+    <string name="walking_aid_said_camera_back">다시 볼 수 있어요.</string>
+    <string name="walking_aid_said_photos_instead">영상이 작동하지 않아요. 대신 사진을 사용하므로 알림이 늦어질 수 있어요.</string>
+    <string name="walking_aid_said_not_connected">Walking Aid가 꺼져 있어요. 안경이 연결되어 있지 않아요.</string>
+    <string name="walking_aid_said_downloading">Walking Aid가 아직 준비되지 않았어요. 다운로드 중이에요. 몇 분 뒤에 다시 시도해 주세요.</string>
+    <string name="walking_aid_said_not_ready">Walking Aid가 준비되지 않았어요. CyanBridge를 열어 설정을 마쳐 주세요.</string>
+    <string name="walking_aid_said_failed">문제가 생겨 Walking Aid가 멈췄어요. 다시 시작해 주세요.</string>
+    <string name="walking_aid_said_no_camera">이 안경에는 카메라가 없어서 Walking Aid를 시작할 수 없어요.</string>
+    <string name="walking_aid_said_meeting">회의를 녹음하는 동안에는 Walking Aid를 시작할 수 없어요.</string>
 </resources>

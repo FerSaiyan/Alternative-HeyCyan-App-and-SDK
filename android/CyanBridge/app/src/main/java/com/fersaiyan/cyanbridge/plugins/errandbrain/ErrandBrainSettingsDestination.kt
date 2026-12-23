@@ -8,6 +8,8 @@ import android.os.Build
 import android.net.Uri
 import android.content.Intent
 import android.Manifest
+import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
+import com.fersaiyan.cyanbridge.plugins.NativePluginPermissions
 import com.fersaiyan.cyanbridge.ui.nav.NavScreen
 import android.os.Bundle
 import androidx.compose.foundation.layout.Arrangement
@@ -63,6 +65,7 @@ fun ErrandBrainSettingsScreen(
     viewModel: ErrandBrainSettingsViewModel,
     onBack: () -> Unit,
 ) {
+    val switchContext = androidx.compose.ui.platform.LocalContext.current
     val state = viewModel.state
     PluginSettingsScaffold(
         title = stringResource(R.string.compose_plugin_settings_title, stringResource(R.string.plugin_remind_me_name)),
@@ -74,7 +77,7 @@ fun ErrandBrainSettingsScreen(
             PluginSwitchRow(
                 label = stringResource(R.string.compose_errand_enabled),
                 checked = state.enabled,
-                onCheckedChange = viewModel::onEnabledChange,
+                onCheckedChange = { on -> NativePluginPermissions.onSwitch(switchContext, NativePluginIds.ERRAND_BRAIN, on, viewModel::onEnabledChange) },
             )
 
             Spacer(modifier = Modifier.height(8.dp))

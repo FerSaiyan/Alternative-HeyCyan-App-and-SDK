@@ -113,7 +113,8 @@ class MyApplication : Application(){
             AutoAudioCaptureService.start(this)
         }
 
-        runCatching { MemoryVaultBootstrap.ensureInitialized(this) }
+        // Off the main thread: it opens and writes the database (Play ANR 2.6.1). Its users initialize it themselves.
+        appScope.launch { runCatching { MemoryVaultBootstrap.ensureInitialized(this@MyApplication) } }
 
         if (AutoDiaryService.isEnabled(this) && !AutoDiaryService.isRunning()) {
             AutoDiaryService.startIfEnabled(this)

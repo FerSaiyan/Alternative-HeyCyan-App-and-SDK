@@ -1,0 +1,7 @@
+<resources>
+    <!-- iOS: one-time choice for the daily anonymous analytics ping (Android asks in the install-reason question) -->
+    <string name="analytics_share_title">익명 앱 통계를 공유할까요?</string>
+    <string name="analytics_share_body">무작위 설치 ID, 앱 버전, 배포 채널, 하루 한 번의 사용 신호만 보냅니다. 사진, 오디오, 질문, 대화 기록, 연락처, 파일은 절대 보내지 않습니다.</string>
+    <string name="analytics_share_yes">공유</string>
+    <string name="analytics_share_no">공유 안 함</string>
+</resources>

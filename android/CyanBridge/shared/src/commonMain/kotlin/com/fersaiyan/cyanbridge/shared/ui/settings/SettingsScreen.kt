@@ -65,6 +65,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import com.fersaiyan.cyanbridge.shared.platform.platformSupportsTasker
 import com.fersaiyan.cyanbridge.shared.accessibility.AccessibleMode
 import com.fersaiyan.cyanbridge.shared.navigation.AppDestination
 import com.fersaiyan.cyanbridge.shared.icons.imageVector
@@ -137,6 +138,12 @@ data class SettingsUiState(
     val mediaSyncFlow: GlassesSyncFlow? = null,
     /** The glasses controls guide (Android-only for now); hosts without it leave this false. */
     val glassesControlsAvailable: Boolean = false,
+    /** iOS opens the daily summary from here; Android from AutoDiary's settings. */
+    val dailySummaryAvailable: Boolean = false,
+    /** Hosts that capture screen text (Android's AutoDiary): "Delete passive OCR". */
+    val passiveCaptureAvailable: Boolean = true,
+    /** The name redaction and full-transcription export switches; iOS hides them, nothing reads them there. */
+    val transcriptExportOptionsAvailable: Boolean = true,
 )
 
 /** Platform-owned effects stay in the platform layer; this composable only renders state and dispatches intent. */
@@ -177,6 +184,7 @@ interface SettingsScreenActions {
     fun setVisionAssistanceEnabled(enabled: Boolean) = Unit
     fun setMediaSyncFlow(flow: GlassesSyncFlow?) = Unit
     fun openGlassesControls() = Unit
+    fun openDailySummary() = Unit
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalResourceApi::class)
@@ -819,6 +827,7 @@ private fun QuestionRoutingContent(state: SettingsUiState, actions: SettingsScre
 
 @Composable
 private fun MemoryPrivacyContent(state: SettingsUiState, actions: SettingsScreenActions) {
+    if (state.dailySummaryAvailable) ActionButton(stringResource(Res.string.ios_more_daily_summary), actions::openDailySummary)
     Text(
         text = buildString {
             append(
@@ -845,8 +854,10 @@ private fun MemoryPrivacyContent(state: SettingsUiState, actions: SettingsScreen
     ActionButton(stringResource(Res.string.settings_set_vault_passphrase), actions::setVaultPassphrase)
     ActionButton(stringResource(Res.string.settings_clear_vault_passphrase), actions::clearVaultPassphrase)
     ActionButton(stringResource(Res.string.settings_reset_memory_vault), actions::resetVault, destructive = true)
-    HorizontalDivider()
-    ActionButton(stringResource(Res.string.settings_delete_passive_ocr), actions::deletePassiveCapture, destructive = true)
+    if (state.passiveCaptureAvailable) {
+        HorizontalDivider()
+        ActionButton(stringResource(Res.string.settings_delete_passive_ocr), actions::deletePassiveCapture, destructive = true)
+    }
 }
 
 @Composable
@@ -856,6 +867,7 @@ private fun TranscriptsContent(state: SettingsUiState, actions: SettingsScreenAc
         checked = state.transcriptStorageEnabled,
         onCheckedChange = actions::setTranscriptStorageEnabled,
     )
+    if (!state.transcriptExportOptionsAvailable) return
     SwitchRow(
         label = stringResource(Res.string.settings_redact_names),
         checked = state.redactNamesEnabled,
@@ -924,8 +936,12 @@ private fun SupportContent(actions: SettingsScreenActions) {
 @Composable
 private fun FaqContent() {
     val items = listOf(
-        stringResource(Res.string.settings_faq_local_models_question) to stringResource(Res.string.settings_faq_local_models_answer),
-        stringResource(Res.string.settings_faq_subscription_question) to stringResource(Res.string.settings_faq_subscription_answer),
+        stringResource(Res.string.settings_faq_local_models_question) to stringResource(
+            if (platformSupportsTasker) Res.string.settings_faq_local_models_answer else Res.string.ios_shell_faq_local_models,
+        ),
+        stringResource(Res.string.settings_faq_subscription_question) to stringResource(
+            if (platformSupportsTasker) Res.string.settings_faq_subscription_answer else Res.string.ios_shell_faq_subscription,
+        ),
         stringResource(Res.string.settings_faq_data_question) to stringResource(Res.string.settings_faq_data_answer),
         stringResource(Res.string.settings_faq_source_question) to stringResource(Res.string.settings_faq_source_answer),
     )

@@ -56,7 +56,7 @@ class HeyCyanServerAuthClientGetGlassesKeyTest {
                 .body("""{"retCode":401}""".toResponseBody("application/json".toMediaType())).build()
         }).build()
 
-        val result = runCatching { HeyCyanServerAuthClient(config, http = http).fetchTicket("D49E3F257A01", ByteArray(16)) }
+        val result = runCatching { androidServerAuthClient(config, http).fetchTicket("D49E3F257A01", ByteArray(16)) }
         assertTrue("the 401 stops the flow", result.isFailure)
 
         assertNotNull(captured)
@@ -135,7 +135,7 @@ class HeyCyanServerAuthClientGetGlassesKeyTest {
         }).build()
 
         val failure = runCatching {
-            HeyCyanServerAuthClient(config, http = http).fetchTicket("D49E3F257A01", ByteArray(16))
+            androidServerAuthClient(config, http).fetchTicket("D49E3F257A01", ByteArray(16))
         }.exceptionOrNull()
         assertTrue(failure is HeyCyanServerAuthException)
         assertEquals(HeyCyanServerAuthException.Reason.TOKEN_REJECTED, (failure as HeyCyanServerAuthException).reason)
@@ -148,7 +148,7 @@ class HeyCyanServerAuthClientGetGlassesKeyTest {
         assertEquals(guestJwt, signed.header("token"))
         val nonce = signed.header("X-Nonce")!!
         val ts = signed.header("X-Timestamp")!!
-        val expected = HeyCyanRequestSigner(keyId, signingKey)
+        val expected = HeyCyanRequestSigner(keyId, signingKey, JcaHeyCyanAuthCrypto)
             .sign("POST", "/future/sdk/ai/device/ticket", secondBody, nonce, ts)
         assertEquals(expected, signed.header("X-Signature"))
     }

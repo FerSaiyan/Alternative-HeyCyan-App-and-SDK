@@ -2,7 +2,7 @@ package com.fersaiyan.cyanbridge.hil
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.RectF
+import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.NormalizedBox
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalComputeBackend
@@ -341,7 +341,7 @@ class WalkingAidGpuBackendTest {
         DetectedObject(
             label = COCO_CLASSES.getOrElse(d.getInt("label")) { "object" },
             confidence = d.getDouble("score").toFloat(),
-            boundingBox = RectF(b.getDouble(0).toFloat(), b.getDouble(1).toFloat(), b.getDouble(2).toFloat(), b.getDouble(3).toFloat()),
+            boundingBox = NormalizedBox(b.getDouble(0).toFloat(), b.getDouble(1).toFloat(), b.getDouble(2).toFloat(), b.getDouble(3).toFloat()),
             position = "center",
         )
     }
@@ -369,7 +369,7 @@ class WalkingAidGpuBackendTest {
 
     private fun fmt(value: Double?): String = value?.let { "%.2f".format(it) } ?: "null"
 
-    private fun iou(a: RectF, b: RectF): Float {
+    private fun iou(a: NormalizedBox, b: NormalizedBox): Float {
         val w = max(0f, min(a.right, b.right) - max(a.left, b.left))
         val h = max(0f, min(a.bottom, b.bottom) - max(a.top, b.top))
         val inter = w * h

@@ -993,27 +993,11 @@ class EyevueManager private constructor(context: Context) {
                     backgroundQuestionPhoto
                 }
             }
-
-            EyevueProtocol.CMD_GET_MEDIA_COUNT,
-            EyevueProtocol.CMD_RECEIVE_THUMBNAIL_COUNT,
-            -> parseU16(frame.payload)?.let { count ->
-                _state.value = _state.value.copy(storageCount = count)
-            }
-
-            69 -> {
-                if (frame.payload.size >= 3) {
-                    _state.value = _state.value.copy(
-                        isVideoRecording = frame.payload[2].toInt() == 1,
-                        isAudioRecording = frame.payload[1].toInt() == 1,
-                    )
-                }
-            }
         }
-    }
-
-    private fun parseU16(payload: ByteArray): Int? {
-        if (payload.size < 2) return null
-        return ((payload[0].toInt() and 0xFF) shl 8) or (payload[1].toInt() and 0xFF)
+        EyevueProtocol.parseMediaCount(frame)?.let { count -> _state.value = _state.value.copy(storageCount = count) }
+        EyevueProtocol.parseRecordingState(frame)?.let { recording ->
+            _state.value = _state.value.copy(isVideoRecording = recording.video, isAudioRecording = recording.audio)
+        }
     }
 
     /** A failed command. The connection headline keeps showing the link's real state. */

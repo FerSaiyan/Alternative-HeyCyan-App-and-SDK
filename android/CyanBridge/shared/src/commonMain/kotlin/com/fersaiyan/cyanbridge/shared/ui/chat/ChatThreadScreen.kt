@@ -55,6 +55,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -308,6 +309,19 @@ private fun ChatTimeline(
         if (finalItemIndex >= 0 && (!completedInitialScroll || isThinking || isNearBottom)) {
             listState.scrollToItem(finalItemIndex)
             completedInitialScroll = true
+        }
+    }
+    val currentFinalItem by rememberUpdatedState(finalItemIndex)
+    LaunchedEffect(listState) {
+        val follower = ChatEndFollower()
+        fun position() = ChatListPosition(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+        snapshotFlow {
+            ChatListView(position(), atEnd = !listState.canScrollForward, viewport = listState.layoutInfo.viewportSize.height)
+        }.collect { view ->
+            if (currentFinalItem >= 0 && follower.shouldScroll(view)) {
+                listState.scrollToItem(currentFinalItem)
+                follower.scrolledTo(position())
+            }
         }
     }
 
@@ -608,7 +622,7 @@ private fun ChatNavigationBar(onDestinationSelected: (AppDestination) -> Unit) {
     )
 }
 
-/** Photo attached to a message (image questions); tap opens it full screen. */
+/** Photo attached to a message (image questions); tap opens it full screen ([ChatPhotoViewer]). */
 @Composable
 private fun ChatBubbleImage(relativePath: String) {
     val path = PlatformFilePaths.dataDirectory() + "/" + relativePath
@@ -616,6 +630,8 @@ private fun ChatBubbleImage(relativePath: String) {
         value = SharedMediaHooks.loadImage?.invoke(path)
     }
     val image = bitmap ?: return
+    var fullScreen by remember(path) { mutableStateOf(false) }
+    if (fullScreen) ChatPhotoViewer(image, path, onClose = { fullScreen = false })
     Image(
         bitmap = image,
         contentDescription = null,
@@ -624,6 +640,6 @@ private fun ChatBubbleImage(relativePath: String) {
             .fillMaxWidth()
             .aspectRatio((image.width.toFloat() / image.height).coerceIn(0.6f, 1.8f))
             .heightIn(max = 280.dp)
-            .clickable { SharedMediaHooks.openMedia?.invoke(path) },
+            .clickable { fullScreen = true },
     )
 }

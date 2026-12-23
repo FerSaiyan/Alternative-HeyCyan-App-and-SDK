@@ -60,6 +60,8 @@ interface StatusActivityBridge {
         downloading: Boolean,
         downloadText: String,
         downloadPercent: Int,
+        /** Instead of [glassesTitle] once the status is old: iOS keeps it on the lock screen after it ended the app. */
+        staleTitle: String,
     )
 }
 

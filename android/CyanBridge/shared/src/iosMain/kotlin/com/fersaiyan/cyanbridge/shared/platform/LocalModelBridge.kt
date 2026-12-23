@@ -1,6 +1,5 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
-import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelCaches
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalPromptCache
 import com.fersaiyan.cyanbridge.shared.localmodels.PromptCacheMode
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -24,7 +23,7 @@ interface LocalModelBridge {
 
     /**
      * Loads [path], replacing any loaded model. The message is an error on failure. [cacheDir]: where the runtime keeps
-     * compiled programs and weight caches between launches ([LocalModelCaches.liteRtLmDir]).
+     * compiled programs and weight caches between launches ([IosLiteRtLmCache]).
      */
     fun load(path: String, useGpu: Boolean, contextTokens: Int, cacheDir: String, completion: LocalModelResultCallback)
 
@@ -114,7 +113,7 @@ object LocalModelRegistry {
 
 internal suspend fun LocalModelBridge.awaitLoad(path: String, useGpu: Boolean, contextTokens: Int): Result<Unit> =
     suspendCancellableCoroutine { continuation ->
-        load(path, useGpu, contextTokens, LocalModelCaches.liteRtLmDir()) { success, message ->
+        load(path, useGpu, contextTokens, IosLiteRtLmCache.shared.directory()) { success, message ->
             if (continuation.isActive) {
                 continuation.resume(if (success) Result.success(Unit) else Result.failure(IllegalStateException(message)))
             }

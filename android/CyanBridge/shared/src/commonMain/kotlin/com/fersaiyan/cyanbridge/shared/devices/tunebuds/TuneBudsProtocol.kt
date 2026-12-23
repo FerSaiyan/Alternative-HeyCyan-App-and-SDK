@@ -75,6 +75,17 @@ object TuneBudsProtocol {
     const val CMD_TELEPROMPTER = 0xF8
     const val CMD_TELEPROMPTER_CONTROL = 0xFB
 
+    /** Who opens the Wi-Fi of a [CMD_CONFIGURE_WIFI]. */
+    const val WIFI_MODE_PHONE_HOTSPOT = 0
+    const val WIFI_MODE_GLASSES_HOTSPOT = 1
+    const val WIFI_MODE_P2P = 2
+
+    /** [CMD_WIFI_STATE] values that end a transfer or a live video. */
+    val WIFI_FAILURE_STATES = setOf(0, 4, 5)
+
+    /** Bit of [INFO_WIFI_SUPPORT] for [WIFI_MODE_GLASSES_HOTSPOT]. */
+    const val WIFI_SUPPORT_GLASSES_HOTSPOT = 0x02
+
     /** AI chat state: notify 1 = chat opened over SCO, 2 = over Opus (0xB2), 0 = closed, 0xFF = error. */
     const val CMD_AI_CHAT_STATE = 0xB0
     const val CMD_AI_RECORD_DATA = 0xB2

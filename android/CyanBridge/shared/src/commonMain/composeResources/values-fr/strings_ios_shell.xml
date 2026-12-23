@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS app shell: dashboard notices, the App Store update prompt and iPhone answers in the FAQ. -->
+    <string name="ios_shell_not_on_iphone">Ce n’est pas encore disponible sur iPhone.</string>
+    <string name="ios_shell_update_needs_android">Pour l’instant, la mise à jour des lunettes nécessite l’app Android.</string>
+    <string name="ios_shell_glasses_busy">Les lunettes sont occupées. Réessayez dans un instant.</string>
+    <string name="ios_shell_no_answer">Les lunettes n’ont pas répondu. Éteignez-les, rallumez-les, puis réessayez.</string>
+    <string name="ios_shell_connect_first">Connectez d’abord vos lunettes.</string>
+    <string name="ios_shell_not_found">Lunettes introuvables. Allumez-les et gardez-les près de l’iPhone.</string>
+    <string name="ios_shell_waiting">Les lunettes sont hors de portée. Elles se connectent toutes seules dès qu’elles sont allumées et proches de l’iPhone.</string>
+    <string name="ios_shell_pair_again">Cet iPhone ne reconnaît plus ces lunettes. Touchez Scanner et associez-les de nouveau.</string>
+    <string name="ios_shell_bluetooth_off">Activez le Bluetooth pour connecter vos lunettes.</string>
+    <string name="ios_shell_choose_type">Choisissez d’abord le type de vos lunettes : touchez Scanner et associez-les de nouveau.</string>
+    <string name="ios_shell_version_unknown">Les lunettes n’ont pas indiqué la version de leur firmware.</string>
+    <string name="ios_shell_clock_set">L’horloge des lunettes est à l’heure.</string>
+    <string name="ios_shell_settings_unread">Impossible de lire les réglages des lunettes.</string>
+    <string name="ios_shell_live_walking_aid">Gemini Live est désactivé pendant que l’Aide à la Marche fonctionne.</string>
+    <string name="ios_shell_update_title">Mise à jour disponible</string>
+    <string name="ios_shell_update_message">CyanBridge %1$s est sur l’App Store. Vous avez la version %2$s.</string>
+    <string name="ios_shell_update_open">Ouvrir l’App Store</string>
+    <string name="ios_shell_update_later">Plus tard</string>
+    <string name="ios_shell_faq_local_models">Dans Paramètres, touchez Configurer les modèles locaux, choisissez un modèle et téléchargez-le sur cet iPhone.</string>
+    <string name="ios_shell_faq_subscription">Non. Les modèles locaux fonctionnent sans abonnement. Pro est facultatif.</string>
+</resources>

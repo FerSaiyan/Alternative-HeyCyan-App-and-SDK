@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: EyeVue glasses (Wi-Fi, media sync, photos). -->
+    <string name="i18n_ios_eyevue_not_connected">먼저 안경을 Bluetooth로 연결한 다음 다시 시도하세요.</string>
+    <string name="i18n_ios_eyevue_wifi_starting">안경의 Wi-Fi를 켜는 중</string>
+    <string name="i18n_ios_eyevue_wifi_recording">안경이 녹화 또는 녹음 중입니다. 중지한 다음 다시 시도하세요.</string>
+    <string name="i18n_ios_eyevue_wifi_low_battery">안경 배터리가 %1$s%로 너무 낮아 Wi-Fi를 켤 수 없습니다. 안경을 충전한 후 다시 시도하세요.</string>
+    <string name="i18n_ios_eyevue_wifi_refused">카메라가 사용 중이라 안경이 Wi-Fi를 켜지 못했습니다. 몇 초 기다린 후 다시 시도하세요.</string>
+    <string name="i18n_ios_eyevue_wifi_no_name">안경이 Wi-Fi를 켜지 못했습니다. 안경을 껐다 켠 후 다시 시도하세요.</string>
+    <string name="i18n_ios_eyevue_wifi_unreachable">iPhone이 Wi-Fi 네트워크 %1$s에서 안경을 찾지 못했습니다. 다시 시도하고 iPhone이 물으면 연결을 탭하세요.</string>
+    <string name="i18n_ios_eyevue_wifi_in_use">안경의 Wi-Fi가 이미 사용 중입니다. 먼저 동기화나 실시간 영상을 중지하세요.</string>
+    <string name="i18n_ios_eyevue_join_instructions">설정에서 Wi-Fi를 열고 비밀번호 %2$s로 네트워크 %1$s에 연결하세요. 그런 다음 CyanBridge로 돌아오세요.</string>
+    <string name="i18n_ios_eyevue_sync_empty">안경에 사진, 동영상 또는 녹음이 없습니다.</string>
+    <string name="i18n_ios_eyevue_sync_cleared">모두 이 iPhone에 저장되었습니다. 안경에 저장 공간을 비우도록 알렸습니다.</string>
+    <string name="i18n_ios_eyevue_sync_kept">파일은 안경에도 그대로 있습니다.</string>
+    <string name="i18n_ios_eyevue_photo_link_small">이 iPhone의 Bluetooth 연결은 안경 사진을 받기에 너무 제한적입니다(메시지당 508바이트 중 %1$s바이트). Bluetooth를 껐다 켠 다음 안경을 다시 연결하세요.</string>
+    <string name="i18n_ios_eyevue_photo_no_answer">안경이 사진을 찍지 못했습니다. 몇 초 기다린 후 다시 시도하세요.</string>
+    <string name="i18n_ios_eyevue_photo_incomplete">사진이 완전히 도착하지 않았습니다. 안경을 iPhone 가까이에 두고 다시 시도하세요.</string>
+    <string name="i18n_ios_eyevue_photo_wifi">안경의 Wi-Fi가 켜져 있는 동안에는 어시스턴트용 사진을 찍을 수 없습니다.</string>
+    <string name="i18n_ios_eyevue_command_failed">안경이 명령을 받지 못했습니다. Bluetooth 연결을 확인하고 다시 시도하세요.</string>
+    <string name="i18n_ios_eyevue_clock_synced">안경 시계를 맞췄습니다.</string>
+    <string name="i18n_ios_eyevue_no_battery">안경이 배터리 잔량을 알려 주지 않았습니다.</string>
+    <string name="i18n_ios_eyevue_no_media_count">안경이 파일 수를 알려 주지 않았습니다.</string>
+    <string name="i18n_ios_eyevue_no_version">안경이 버전을 알려 주지 않았습니다.</string>
+</resources>

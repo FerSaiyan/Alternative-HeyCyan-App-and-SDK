@@ -56,6 +56,9 @@ class VisualDiarySettingsDestinationTest {
 
     @Test
     fun enableAndDisableGoThroughServiceAndRefreshState() {
+        shadowOf(context as Application).grantPermissions(
+            Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
+        )
         val screen = createSettingsScreen<VisualDiarySettingsDestination>(AppRoute.VISUAL_DIARY_SETTINGS)
         val hasCamera = DeviceCapabilityHelper.hasCamera(context)
 

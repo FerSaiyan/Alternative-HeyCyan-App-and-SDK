@@ -28,12 +28,15 @@ class OcrTextTest {
             listOf(line("HL320", 150, 185, 60), line("CAMPINA DO SIQUEIRA", 20, 42, 80)) to "Campina do Siqueira",
             listOf(line("472 UBERABA AUK-6659", 18, 40, 90)) to "472 Uberaba",
             listOf(line("AUK 6659", 10, 40, 100)) to null, // only a plate: nothing is spoken
+            // The door label over the front door (1 in 6 Curitiba buses in the bench), also misread; "Estrada" is a road.
+            listOf(line("ENTRADA", 18, 50, 20), line("372 JD ITALIA", 20, 44, 160)) to "372 JD Italia",
+            listOf(line("ENTRAGA", 18, 50, 20)) to null,
+            listOf(line("SAÍDA", 18, 50, 20)) to null,
+            listOf(line("ESTRADA DA RIBEIRA", 18, 50, 20)) to "Estrada da Ribeira",
             listOf(line("CA001", 150, 190, 100), line("12", 30, 40, 20)) to null, // fleet number and stray digits
         )
         for ((lines, expected) in cases) assertEquals(expected, OcrText.busSignText(lines), lines.joinToString { it.text })
         assertEquals("216 Cabral", OcrText.spokenSign("216.CABRAL"))
-        assertEquals("216 Cabral", OcrText.matchedBusName("216CABAL", "Cabral"))
-        assertEquals("175", OcrText.matchedBusName("175 TERMINAL CAMPINA", "175"))
         assertEquals("210 CIC, Cabral", OcrText.spokenSign("210 CIC/CABRAL"))
         assertEquals("BUS 216", OcrText.withoutPlates("BUS ABC 1D23 216"))
         assertTrue(OcrText.looksLikePlate("ABC-1D23"))
@@ -53,8 +56,25 @@ class OcrTextTest {
         val rows = listOf(1, 1, 0, 1, 2, 2)
         val probs = FloatArray(rows.size * 3).also { p -> rows.forEachIndexed { t, c -> p[t * 3 + c] = 0.9f } }
         assertEquals("AAB", OcrText.ctcGreedy(probs, 3, chars).first)
-        assertEquals("ABC", OcrText.vote(listOf("ABC", "ABD", "ABC")))
-        assertNull(OcrText.vote(listOf("ABC", "ABD")))
+    }
+
+    @Test fun signVotesTolerateAMisreadLetterButNeverAnotherRouteNumber() {
+        fun read(text: String, confidence: Float) = OcrText.SignRead(text, confidence)
+        assertNull(OcrText.voteSign(listOf(read("216 Cabral", 0.99f))))
+        assertEquals("216 Cabral", OcrText.voteSign(listOf(read("216 Cabral", 0.95f), read("216 Cabrai", 0.85f)))?.text)
+        assertNull(OcrText.voteSign(listOf(read("216 Cabral", 0.95f), read("210 Cabral", 0.95f))))
+        // Another vehicle's sign in between does not count for the newest read.
+        assertNull(OcrText.voteSign(listOf(read("216 Cabral", 0.95f), read("Campina", 0.95f))))
+        // Photos seconds apart: one confident read is enough.
+        assertEquals("216 Cabral", OcrText.voteSign(listOf(read("216 Cabral", 0.92f)), singleReadConfidence = 0.9f)?.text)
+        assertNull(OcrText.voteSign(listOf(read("216 Cabral", 0.85f)), singleReadConfidence = 0.9f))
+    }
+
+    @Test fun sharpnessRanksABlurredEdgeLower() {
+        val gray = { v: Int -> v shl 16 or (v shl 8) or v }
+        val sharp = IntArray(16 * 8) { if (it % 16 < 8) gray(0) else gray(255) }
+        val soft = IntArray(16 * 8) { gray(it % 16 * 17) }
+        assertTrue(OcrText.laplacianVariance(sharp, 16, 8) > OcrText.laplacianVariance(soft, 16, 8))
     }
 
     @Test fun dbPostprocessFindsTextRegionsInReadingOrder() {

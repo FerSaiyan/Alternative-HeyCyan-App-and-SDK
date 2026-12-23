@@ -93,9 +93,9 @@ internal object IosAssistantSetupGate {
         PlatformLogger.i(TAG, "Question blocked ($source, $kind): ${issue.readiness ?: issue.title.key}; telling the glasses")
         val cue = issue.spokenCue(platformLanguageTag()) ?: return
         PlatformLogger.i(TAG, "Setup cue: $cue")
-        IosChatPlatform.useSpeechPlaybackRoute()
+        IosRecordingGuard.usePlaybackRoute()
         IosChatPlatform.speak(cue)
-        IosChatPlatform.releaseAudioSession()
+        IosRecordingGuard.releaseAudio()
     }
 
     private fun readinessIssue(readiness: LocalModelReadiness): IosAssistantSetupIssue? = when (readiness) {

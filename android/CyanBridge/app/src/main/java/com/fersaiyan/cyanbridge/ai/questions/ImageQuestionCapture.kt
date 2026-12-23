@@ -18,8 +18,7 @@ import com.hjq.permissions.OnPermissionCallback
 import com.hjq.permissions.Permission as HjqPermission
 import com.hjq.permissions.XXPermissions
 import com.fersaiyan.cyanbridge.devices.heycyan.HeyCyanLinkTuning
-import com.oudmon.ble.base.bluetooth.BleOperateManager
-import com.oudmon.ble.base.communication.LargeDataHandler
+import com.fersaiyan.cyanbridge.shared.assistant.QuestionProblem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -39,9 +38,14 @@ import java.util.concurrent.atomic.AtomicReference
 internal class ImageQuestionCapture(
     private val env: QuestionEnvironment,
     private val guard: GlassesSessionGuard,
-    private val flow: () -> ImageQuestionFlow,
+    private val flow: () -> QuestionPhotoReceiver,
     private val foreground: QuestionForegroundWork,
+    /** Returns once the glasses answered a "leave your AI voice mode" command still in flight ([GlassesAudioStop]). */
+    private val awaitAudioStop: suspend () -> Unit = {},
+    private val camera: HeyCyanQuestionCamera = HeyCyanSdkQuestionCamera,
 ) : QuestionPhotoRequests {
+    /** A requested HeyCyan capture is waiting for the glasses' command slot (exactly one capture may start). */
+    val captureStarting = AtomicBoolean(false)
     val imageCaptureAwaitingNotification = AtomicBoolean(false)
     val thumbnailRequestInProgress = AtomicBoolean(false)
     private val pendingCapturePermit = AtomicReference<BackgroundGlassesCommandPermit?>(null)
@@ -72,7 +76,22 @@ internal class ImageQuestionCapture(
         flow().startParallelAudioQuestionIfEligible(offerSpokenQuestion, settleMs)
     }
 
-    override fun clearPendingQuestion(sourceTag: String) = flow().clearPendingVoiceImageQuestion(sourceTag)
+    override fun clearPendingQuestion(sourceTag: String) {
+        flow().clearPendingVoiceImageQuestion(sourceTag)
+        // The voice question that asked for this photo handed its notification and plugin pause over.
+        if (sourceTag == ImageQuestionFlow.VOICE_REQUEST_TAG) foreground.finish()
+    }
+
+    /**
+     * The photo cannot be taken: the question ends completely (pending question, ask window, notification, plugin
+     * pause) and the user hears why. A decide-once question ([ImageQuestionFlow.DECIDE_ONCE_PHOTO_TAG]) goes on
+     * without its photo: its own conversation explains it and ends the foreground work.
+     */
+    private fun endWithoutPhoto(sourceTag: String, why: QuestionProblem?) {
+        flow().clearPendingVoiceImageQuestion(sourceTag)
+        if (sourceTag == ImageQuestionFlow.DECIDE_ONCE_PHOTO_TAG) return
+        if (why == null) foreground.finish() else env.tellUser(why) { foreground.finish() }
+    }
 
     override fun onPhotoReady(imagePath: String, source: ImageQuestionSource, transferDurationMs: Long) =
         flow().onImageReadyForQuestion(imagePath, source, transferDurationMs)
@@ -102,7 +121,7 @@ internal class ImageQuestionCapture(
             "ImageQuestionTransfer",
             "[$sourceTag] Image request triggerCapture=$triggerCapture source=${source.wireName} " +
                 "thumbnailQuality=${thumbnailQuality.label}/${thumbnailQuality.sdkValue} " +
-                "offerSpokenQuestion=$offerSpokenQuestion connected=${BleOperateManager.getInstance().isConnected} " +
+                "offerSpokenQuestion=$offerSpokenQuestion connected=${camera.isConnected} " +
                 "activeSession=${GlassesSessionCoordinator.currentSession()}",
         )
         val context = env.context
@@ -134,6 +153,12 @@ internal class ImageQuestionCapture(
                 })
             return
         }
+        if (triggerCapture && photo == null && !GlassesQuestionTestHooks.photoActive && isHeyCyanCaptureRunning()) {
+            // The running photo question keeps its notification, pause and ask window.
+            Log.i("AIHijack", "[$sourceTag] Image capture already in progress")
+            if (sourceTag == ImageQuestionFlow.DECIDE_ONCE_PHOTO_TAG) flow().clearPendingVoiceImageQuestion(sourceTag)
+            return
+        }
         pendingImageQuestionSource = source
         pendingThumbnailQuality = thumbnailQuality
         pendingCaptureStartedAtMs = System.currentTimeMillis()
@@ -154,100 +179,88 @@ internal class ImageQuestionCapture(
         }
 
         if (guard.isGlassesCommandBlocked("AI image capture")) {
-            flow().clearPendingVoiceImageQuestion(sourceTag)
+            endWithoutPhoto(sourceTag, QuestionProblem.GLASSES_BUSY)
             return
         }
-        if (!BleOperateManager.getInstance().isConnected) {
-            flow().clearPendingVoiceImageQuestion(sourceTag)
-            env.runOnUiThread {
-                Toast.makeText(
-                    env.context,
-                    "Glasses are not connected. Connect first to use image query.",
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
+        if (!camera.isConnected) {
+            endWithoutPhoto(sourceTag, QuestionProblem.GLASSES_NOT_CONNECTED)
             return
         }
         foreground.prepareForLockScreen()
         foreground.begin("Capturing image from glasses")
 
         if (triggerCapture) {
-            val permit = guard.acquireBackgroundGlassesCommand("AI image capture") ?: return
-            if (thumbnailRequestInProgress.get() ||
-                !imageCaptureAwaitingNotification.compareAndSet(false, true)
-            ) {
-                GlassesSessionCoordinator.releaseBackgroundCommand(permit)
-                Log.i("AIHijack", "[$sourceTag] Image capture already in progress")
-                return
-            }
-
-            pendingCaptureSourceTag = sourceTag
-            pendingCapturePermit.set(permit)
-            Toast.makeText(context, "Triggering glasses camera…", Toast.LENGTH_SHORT).show()
-            CoroutineScope(Dispatchers.IO).launch {
+            if (!captureStarting.compareAndSet(false, true)) return
+            // Not in the screen's scope: a screen closed meanwhile must not leave the question half started.
+            CoroutineScope(Dispatchers.Main.immediate).launch {
                 try {
-                    val thumbnailSize = pendingThumbnailQuality.sdkValue.toByte()
-                    Log.i(
-                        "AIHijack",
-                        "[$sourceTag] Requesting BLE AI capture at ${pendingThumbnailQuality.label} " +
-                            "(${pendingThumbnailQuality.sdkValue})",
-                    )
-                    HeyCyanLinkTuning.beforePhoto(env.context)
-                    // Match the official AI-chat sequence: configure the quality-aware vision
-                    // mode first, then use the normal shutter command to take the fresh photo.
-                    LargeDataHandler.getInstance().glassesControl(
-                        byteArrayOf(0x02, 0x01, 0x06, thumbnailSize, thumbnailSize),
-                    ) { _, response ->
-                        Log.i(
-                            "ImageQuestionTransfer",
-                            "[$sourceTag] AI vision command response dataType=${response.dataType} " +
-                                "error=${response.errorCode}",
-                        )
-                    }
-                    delay(250)
-                    check(GlassesSessionCoordinator.isBackgroundCommandActive(permit)) {
-                        "Image capture ownership expired"
-                    }
-                    LargeDataHandler.getInstance().glassesControl(
-                        byteArrayOf(0x02, 0x01, 0x01),
-                    ) { _, response ->
-                        Log.i(
-                            "ImageQuestionTransfer",
-                            "[$sourceTag] AI shutter command response dataType=${response.dataType} " +
-                                "error=${response.errorCode}",
-                        )
-                    }
-
-                    // The device's 0x02 notification is the authoritative signal that its
-                    // image is ready. Never request a thumbnail without it: that could return
-                    // an earlier capture and cause the AI to analyze the wrong image.
-                    delay(4_000)
-                    if (imageCaptureAwaitingNotification.compareAndSet(true, false)) {
-                        pendingCaptureSourceTag = null
-                        flow().clearPendingVoiceImageQuestion(sourceTag)
-                        foreground.finish()
-                        Log.w("AIHijack", "[$sourceTag] No AI photo-ready signal; refusing stale thumbnail fallback")
-                        env.runOnUiThread {
-                            Toast.makeText(
-                                env.context,
-                                "Glasses did not confirm a new photo. Please try again.",
-                                Toast.LENGTH_LONG,
-                            ).show()
-                        }
-                    }
-                } catch (error: Exception) {
-                    imageCaptureAwaitingNotification.set(false)
-                    pendingCaptureSourceTag = null
-                    foreground.finish()
-                    Log.e("AIHijack", "[$sourceTag] Failed to trigger glasses camera: ${error.message}", error)
+                    awaitAudioStop()
+                    startHeyCyanCapture(sourceTag)
                 } finally {
-                    if (pendingCapturePermit.compareAndSet(permit, null)) {
-                        GlassesSessionCoordinator.releaseBackgroundCommand(permit)
-                    }
+                    captureStarting.set(false)
                 }
             }
         } else {
             requestSelectedImageSource(sourceTag)
+        }
+    }
+
+    private fun isHeyCyanCaptureRunning(): Boolean =
+        captureStarting.get() || imageCaptureAwaitingNotification.get() || thumbnailRequestInProgress.get()
+
+    /** Vision mode + shutter, holding the glasses' command permit until the photo is in (or given up). */
+    private fun startHeyCyanCapture(sourceTag: String) {
+        val permit = guard.acquireBackgroundGlassesCommand("AI image capture")
+        if (permit == null) {
+            // Taken by a hardware AI photo pressed meanwhile: that question goes on.
+            if (!thumbnailRequestInProgress.get()) endWithoutPhoto(sourceTag, QuestionProblem.GLASSES_BUSY)
+            return
+        }
+        imageCaptureAwaitingNotification.set(true)
+        pendingCaptureSourceTag = sourceTag
+        pendingCapturePermit.set(permit)
+        Toast.makeText(env.context, "Triggering glasses camera…", Toast.LENGTH_SHORT).show()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val thumbnailSize = pendingThumbnailQuality.sdkValue.toByte()
+                Log.i(
+                    "AIHijack",
+                    "[$sourceTag] Requesting BLE AI capture at ${pendingThumbnailQuality.label} " +
+                        "(${pendingThumbnailQuality.sdkValue})",
+                )
+                camera.beforePhoto(env.context)
+                // Match the official AI-chat sequence: configure the quality-aware vision
+                // mode first, then use the normal shutter command to take the fresh photo.
+                camera.control(byteArrayOf(0x02, 0x01, 0x06, thumbnailSize, thumbnailSize)) { dataType, error ->
+                    Log.i("ImageQuestionTransfer", "[$sourceTag] AI vision command response dataType=$dataType error=$error")
+                }
+                delay(250)
+                check(GlassesSessionCoordinator.isBackgroundCommandActive(permit)) {
+                    "Image capture ownership expired"
+                }
+                camera.control(byteArrayOf(0x02, 0x01, 0x01)) { dataType, error ->
+                    Log.i("ImageQuestionTransfer", "[$sourceTag] AI shutter command response dataType=$dataType error=$error")
+                }
+
+                // The device's 0x02 notification is the authoritative signal that its
+                // image is ready. Never request a thumbnail without it: that could return
+                // an earlier capture and cause the AI to analyze the wrong image.
+                delay(4_000)
+                if (imageCaptureAwaitingNotification.compareAndSet(true, false)) {
+                    pendingCaptureSourceTag = null
+                    Log.w("AIHijack", "[$sourceTag] No AI photo-ready signal; refusing stale thumbnail fallback")
+                    endWithoutPhoto(sourceTag, QuestionProblem.NO_PHOTO)
+                }
+            } catch (error: Exception) {
+                imageCaptureAwaitingNotification.set(false)
+                pendingCaptureSourceTag = null
+                endWithoutPhoto(sourceTag, QuestionProblem.NO_PHOTO)
+                Log.e("AIHijack", "[$sourceTag] Failed to trigger glasses camera: ${error.message}", error)
+            } finally {
+                if (pendingCapturePermit.compareAndSet(permit, null)) {
+                    GlassesSessionCoordinator.releaseBackgroundCommand(permit)
+                }
+            }
         }
     }
 
@@ -279,6 +292,7 @@ internal class ImageQuestionCapture(
         }
         when (pendingImageQuestionSource) {
             ImageQuestionSource.HIGH_QUALITY -> env.host?.requestHighQualityImageForQuestion(sourceTag)
+                ?: endWithoutPhoto(sourceTag, QuestionProblem.NO_PHOTO)
             ImageQuestionSource.FAST_PREVIEW -> requestImageThumbnailForQuestion(sourceTag)
         }
     }
@@ -293,7 +307,7 @@ internal class ImageQuestionCapture(
         Log.i("ImageQuestionTransfer", "[$sourceTag] Using Walking Aid's newest frame instead of a new capture")
         val copy = java.io.File(env.appContext.cacheDir, "WalkingAid_AI_${System.currentTimeMillis()}.jpg")
         if (runCatching { frame.copyTo(copy, overwrite = true) }.isFailure) {
-            flow().clearPendingVoiceImageQuestion(sourceTag)
+            endWithoutPhoto(sourceTag, QuestionProblem.NO_PHOTO)
             return
         }
         foreground.begin("Walking Aid frame for a question")
@@ -325,10 +339,17 @@ internal class ImageQuestionCapture(
     @Volatile private var photoFirstOffer: Boolean? = null
 
     fun requestImageThumbnailForQuestion(sourceTag: String) {
-        if (guard.isGlassesCommandBlocked("AI thumbnail request")) return
+        if (guard.isGlassesCommandBlocked("AI thumbnail request")) {
+            endWithoutPhoto(sourceTag, QuestionProblem.GLASSES_BUSY)
+            return
+        }
         val permit = pendingCapturePermit.getAndSet(null)
             ?: guard.acquireBackgroundGlassesCommand("AI thumbnail request")
-            ?: return
+        if (permit == null) {
+            // The question whose thumbnail is being fetched holds the permit: a second press leaves it alone.
+            if (!thumbnailRequestInProgress.get()) endWithoutPhoto(sourceTag, QuestionProblem.GLASSES_BUSY)
+            return
+        }
         if (!thumbnailRequestInProgress.compareAndSet(false, true)) {
             GlassesSessionCoordinator.releaseBackgroundCommand(permit)
             Log.i("AIHijack", "[$sourceTag] Thumbnail request already in progress")
@@ -372,24 +393,12 @@ internal class ImageQuestionCapture(
                     return@launch
                 }
 
-                flow().clearPendingVoiceImageQuestion(sourceTag)
-                foreground.finish()
                 Log.w("AIHijack", "[$sourceTag] BLE preview did not complete")
-                env.runOnUiThread {
-                    Toast.makeText(
-                        env.context,
-                        "Fast preview transfer failed. Please try again.",
-                        Toast.LENGTH_LONG,
-                    ).show()
-                }
+                endWithoutPhoto(sourceTag, QuestionProblem.PHOTO_TRANSFER)
             } catch (error: Exception) {
                 file.delete()
-                flow().clearPendingVoiceImageQuestion(sourceTag)
-                foreground.finish()
                 Log.w("ImageQuestionTransfer", "[$sourceTag] Thumbnail transfer failed", error)
-                env.runOnUiThread {
-                    Toast.makeText(env.context, "Fast preview transfer failed. Please try again.", Toast.LENGTH_LONG).show()
-                }
+                endWithoutPhoto(sourceTag, QuestionProblem.PHOTO_TRANSFER)
             } finally {
                 thumbnailRequestInProgress.set(false)
                 GlassesSessionCoordinator.releaseBackgroundCommand(permit)
@@ -461,6 +470,8 @@ internal class ImageQuestionCapture(
                 if (showImageRequirementsWarning()) {
                     imageCaptureAwaitingNotification.set(false)
                     pendingCaptureSourceTag = null
+                    // The warning already said why; a capture the app requested must not leave its notification.
+                    if (appRequestedCapture) endWithoutPhoto(sourceTag, why = null)
                     return@runOnUiThread
                 }
                 imageCaptureAwaitingNotification.set(false)

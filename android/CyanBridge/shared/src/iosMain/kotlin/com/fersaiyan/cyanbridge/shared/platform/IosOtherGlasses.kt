@@ -7,6 +7,8 @@ import com.fersaiyan.cyanbridge.bridge.core.DeviceInfoReporting
 import com.fersaiyan.cyanbridge.bridge.core.GlassesConnectionControl
 import com.fersaiyan.cyanbridge.bridge.core.MediaSyncTransport
 import com.fersaiyan.cyanbridge.bridge.core.OnboardRecording
+import com.fersaiyan.cyanbridge.bridge.core.VolumeReporting
+import com.fersaiyan.cyanbridge.shared.assistant.AssistantGlassesHooks
 import com.fersaiyan.cyanbridge.shared.ble.IosBleManager
 import com.fersaiyan.cyanbridge.shared.ble.IosTuneBudsSession
 import com.fersaiyan.cyanbridge.shared.ble.SdkConnectionState
@@ -23,13 +25,13 @@ import com.fersaiyan.cyanbridge.shared.devices.GlassesControlPanel
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfile
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
 import com.fersaiyan.cyanbridge.shared.devices.GlassesManagerGating
-import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsSession
 import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraDisplayAdapter
 import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraDisplayInput
 import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraDisplayPort
 import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraSdkModel
 import com.fersaiyan.cyanbridge.bridge.core.BridgeError
 import com.fersaiyan.cyanbridge.bridge.core.DeviceInfo
+import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridgeState
 import com.fersaiyan.cyanbridge.bridge.core.GlassesCapability
 import com.fersaiyan.cyanbridge.bridge.core.GlassesDeviceAdapter
@@ -43,24 +45,34 @@ import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardUiState
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesMediaCounts
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesTransferUiState
 import com.fersaiyan.cyanbridge.shared.glasses.MeizuMyvuUiState
+import com.fersaiyan.cyanbridge.shared.glasses.MentraDisplayPanelCommand
+import com.fersaiyan.cyanbridge.shared.glasses.MentraDisplayPanelLabels
+import com.fersaiyan.cyanbridge.shared.glasses.MentraDisplayUiState
 import com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationEvent
 import com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationPhase
 import com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationTracker
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungControlTexts
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungPhotoCheck
 import com.fersaiyan.cyanbridge.shared.glasses.PrefsMetaRegistrationStore
 import com.fersaiyan.cyanbridge.shared.generated.resources.Res
 import com.fersaiyan.cyanbridge.shared.generated.resources.action_copy
-import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_glasses_camera_version
-import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_glasses_firmware
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_eyevue_command_failed
+import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_eyevue_not_connected
 import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_glasses_meizu_unsupported
 import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_glasses_meta_details
-import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_glasses_model
 import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_glasses_not_supported_ios
-import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_glasses_serial
-import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_glasses_storage_mib
 import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_glasses_sync_stopped
+import com.fersaiyan.cyanbridge.shared.generated.resources.ios_other_display_clear
+import com.fersaiyan.cyanbridge.shared.generated.resources.ios_other_display_description
+import com.fersaiyan.cyanbridge.shared.generated.resources.ios_other_display_show_test
+import com.fersaiyan.cyanbridge.shared.generated.resources.ios_other_display_test_text
+import com.fersaiyan.cyanbridge.shared.generated.resources.ios_other_photo_not_saved
+import com.fersaiyan.cyanbridge.shared.generated.resources.ios_other_photo_saved
+import com.fersaiyan.cyanbridge.shared.generated.resources.ios_other_photo_to_gallery
 import com.fersaiyan.cyanbridge.shared.generated.resources.meta_setup_dev_mode_lost
 import org.jetbrains.compose.resources.getString
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import platform.Foundation.NSData
 
@@ -104,16 +116,12 @@ internal class IosOtherGlasses(
     /** Pairing scan, reconnect and BLE disconnect of the app controller. */
     private val bleConnection: GlassesConnectionControl,
 ) {
-    val tuneBuds: IosTuneBudsSession = IosTuneBudsSession(bleManager, scope, onPhoto = host::onGlassesPhoto, onWake = ::onTuneBudsWake)
-
-    /** Android DeviceConnectionCoordinator.onTuneBudsWakeWord: the phone answers and closes the glasses' AI chat. */
-    private fun onTuneBudsWake() {
-        if (deviceClass != DeviceClass.TUNEBUDS) return
-        host.onGlassesWake("tunebuds") { tuneBuds.closeAiChat() }
-    }
-
     var deviceClass: DeviceClass = DeviceClass.UNKNOWN
         private set
+
+    private val tuneBudsGlasses =
+        IosTuneBudsGlasses(bleManager, scope, host, bleConnection, isSelected = { deviceClass == DeviceClass.TUNEBUDS })
+    val tuneBuds: IosTuneBudsSession get() = tuneBudsGlasses.tuneBuds
 
     /** The SDK bridge of the selected class, when it is an SDK-driven class built into this app. */
     val sdkBridge: SdkGlassesBridge? get() = SdkGlassesRegistry.bridgeFor(deviceClass)
@@ -121,11 +129,26 @@ internal class IosOtherGlasses(
     var isSdkConnected: Boolean = false
         private set
 
+    private val moyoungSync = IosMoyoungMediaSync(scope, host, bridge = { sdkBridge }, isConnected = { isSdkConnected })
+
+    private val mentraLive = IosMentraLiveControls(
+        scope, host,
+        bridge = { SdkGlassesRegistry.bridgeFor(DeviceClass.MENTRA_LIVE) },
+        isConnected = { deviceClass == DeviceClass.MENTRA_LIVE && isSdkConnected },
+    )
+
+    private val mentraLiveVideo = IosMentraLiveVideo(
+        bridge = { SdkGlassesRegistry.bridgeFor(DeviceClass.MENTRA_LIVE) },
+        isConnected = { deviceClass == DeviceClass.MENTRA_LIVE && isSdkConnected },
+        isRecording = { mentraLive.isRecording },
+        isSyncing = { mentraLive.sync.isRunning },
+    )
+
     /** The SDK connection as a bridge state, for the Mentra display adapters. */
     private val sdkBridgeState = MutableStateFlow<GlassesBridgeState>(GlassesBridgeState.Disconnected)
 
     /**
-     * Hybrid Meta registration (see MetaRegistration.kt). iOS DAT 1.0 does not expose isDevMode,
+     * Hybrid Meta registration (see MetaRegistration.kt). iOS DAT does not expose isDevMode,
      * so the path is only known for an app id of "0", where it can only be Developer Mode.
      */
     private var metaAppIdConfigured = false
@@ -165,7 +188,10 @@ internal class IosOtherGlasses(
             }
             if (connected != isSdkConnected) {
                 isSdkConnected = connected
+                if (!connected) mentraLive.onDisconnected()
+                if (!connected && deviceClass == DeviceClass.MOYOUNG_W620) host.updateDashboard { it.copy(isVideoRecording = false) }
                 host.onSdkConnectionChanged(connected)
+                showPanel()
             }
         }
 
@@ -204,6 +230,7 @@ internal class IosOtherGlasses(
             host.updateDashboard { state ->
                 val meta = state.metaRayban
                 when (key) {
+                    SdkGlassesStatus.VIDEO_RECORDING -> state.copy(isVideoRecording = value == "true")
                     SdkGlassesStatus.META_REGISTRATION -> {
                         onMetaRegistration(value)
                         state.copy(
@@ -243,34 +270,6 @@ internal class IosOtherGlasses(
         }
     }
 
-    init {
-        scope.launch {
-            tuneBuds.state.collect { tb ->
-                if (deviceClass != DeviceClass.TUNEBUDS) return@collect
-                val storage = tb.storage?.let { getString(Res.string.i18n_ios_glasses_storage_mib, it.usedMiB, it.freeMiB) }
-                val info = listOfNotNull(
-                    tb.model?.let { getString(Res.string.i18n_ios_glasses_model, it) },
-                    tb.firmwareVersion?.let { getString(Res.string.i18n_ios_glasses_firmware, it) },
-                    tb.coprocessorVersion?.let { getString(Res.string.i18n_ios_glasses_camera_version, it) },
-                    tb.serialNumber?.let { getString(Res.string.i18n_ios_glasses_serial, it) },
-                ).joinToString("\n")
-                host.updateDashboard { state ->
-                    state.copy(
-                        batteryPercent = tb.batteryPercent ?: state.batteryPercent,
-                        storageLabel = storage ?: state.storageLabel,
-                        mediaCounts = tb.mediaCounts?.let {
-                            GlassesMediaCounts(it.images.toInt(), it.videos.toInt(), it.audio.toInt())
-                        } ?: state.mediaCounts,
-                        isVideoRecording = tb.isVideoRecording,
-                        isAudioRecording = tb.isAudioRecording,
-                        deviceInfoLabel = info.ifBlank { state.deviceInfoLabel },
-                        agentLastError = tb.lastError ?: state.agentLastError,
-                    )
-                }
-            }
-        }
-    }
-
     fun select(deviceClass: DeviceClass) {
         if (this.deviceClass == deviceClass) return
         sdkBridge?.let { previous ->
@@ -282,7 +281,9 @@ internal class IosOtherGlasses(
             host.onSdkConnectionChanged(false)
         }
         this.deviceClass = deviceClass
+        IosPhotoFirst.isPending = if (deviceClass == DeviceClass.META_RAYBAN) metaPhotoIsPending else null
         sdkBridge?.setListener(sdkListener)
+        showPanel()
         if (deviceClass == DeviceClass.MEIZU_MYVU) {
             scope.launch {
                 val notSupported = getString(Res.string.i18n_ios_glasses_not_supported_ios)
@@ -298,6 +299,33 @@ internal class IosOtherGlasses(
                             canSend = false,
                         ),
                     )
+                }
+            }
+        }
+    }
+
+    /** A photo for a question about it is on its way: Meta's video and the call microphone do not run together. */
+    private var metaPhotoPending = false
+    private val metaPhotoIsPending = { metaPhotoPending }
+
+    /** The texts and buttons of the selected family's own panel. */
+    private fun showPanel() {
+        val selected = deviceClass
+        scope.launch {
+            if (selected == DeviceClass.META_RAYBAN) {
+                val label = getString(Res.string.ios_other_photo_to_gallery)
+                host.updateDashboard { it.copy(metaRayban = it.metaRayban.copy(photoToGalleryLabel = label)) }
+            } else if (MentraSdkModel.forClass(selected)?.hasDisplay == true) {
+                val labels = MentraDisplayPanelLabels(
+                    description = getString(Res.string.ios_other_display_description),
+                    showTestText = getString(Res.string.ios_other_display_show_test),
+                    clearDisplay = getString(Res.string.ios_other_display_clear),
+                    // iOS apps cannot read other apps' notifications.
+                    forwardNotificationsOn = "",
+                    forwardNotificationsOff = "",
+                )
+                host.updateDashboard {
+                    it.copy(mentraDisplay = MentraDisplayUiState(title = selected.displayName(), canSend = isSdkConnected, labels = labels))
                 }
             }
         }
@@ -332,14 +360,11 @@ internal class IosOtherGlasses(
 
     /** BLE link up for a TuneBuds selection. */
     suspend fun onBleConnected() {
-        if (deviceClass != DeviceClass.TUNEBUDS) return
-        if (!tuneBuds.onConnected()) {
-            host.updateDashboard { it.copy(agentLastError = "TuneBuds did not answer over Bluetooth LE") }
-        }
+        if (deviceClass == DeviceClass.TUNEBUDS) tuneBudsGlasses.onConnected()
     }
 
-    /** TuneBuds over BLE (Android: TuneBudsGlasses over the RFCOMM TuneBudsManager). */
-    val tuneBudsDevice: IosGlassesDevice = TuneBudsGlasses()
+    /** TuneBuds over BLE ([IosTuneBudsGlasses]). */
+    val tuneBudsDevice: IosGlassesDevice get() = tuneBudsGlasses
 
     private val sdkDevices: Map<DeviceClass, IosGlassesDevice> =
         SDK_CLASSES.associateWith { SdkGlasses(GlassesFamilyProfiles.forClass(it)) }
@@ -349,62 +374,6 @@ internal class IosOtherGlasses(
 
     /** Meizu MYVU: only the panel, which explains why iOS cannot drive the display. */
     val meizuDevice: IosGlassesDevice = MeizuGlasses()
-
-    private inner class TuneBudsGlasses : IosGlassesDevice {
-        override val profile: GlassesFamilyProfile = GlassesFamilyProfiles.tuneBuds
-        override val connection: GlassesConnectionControl = bleConnection
-        override val isLinked: Boolean get() = host.isBleConnected
-
-        private fun command(label: String, job: suspend (TuneBudsSession) -> Unit) {
-            scope.launch { tuneBuds.run(label) { job(this) }?.let(::showError) }
-        }
-
-        override val camera = CameraCapture { command("CapturePhoto") { it.takePhoto() } }
-
-        override val recording = object : OnboardRecording {
-            override fun toggleVideoRecording() = command("ToggleVideo") { it.toggleVideo() }
-
-            override fun toggleAudioRecording() = command("StartAudioRecording") { it.toggleAudio() }
-        }
-
-        override val mediaSync = object : MediaSyncTransport {
-            override fun requestMediaCount() = command("RequestMediaCount") { it.requestStorageAndMediaCounts() }
-
-            // The glasses join the phone's hotspot for media sync, which iOS apps cannot set up.
-            override fun startSync() =
-                showError("TuneBuds media sync needs the Android app: the glasses join the phone's hotspot")
-
-            override fun stopSync() = showSyncStopped()
-        }
-
-        override val battery = object : BatteryReporting {
-            override val pollsPeriodically: Boolean = false
-
-            override fun requestBattery() = command("RequestBattery") { it.requestBattery() }
-
-            override fun refreshAfterSelection() = Unit
-        }
-
-        override val deviceInfo = object : DeviceInfoReporting {
-            override fun requestVersion() = command("RequestVersion") { it.requestVersion() }
-
-            override fun syncTime() = command("SyncTime") { it.syncTime() }
-        }
-
-        /** The photo arrives through [IosGlassesHost.onGlassesPhoto]. */
-        override val aiPhoto = object : AiPhotoCapture {
-            override suspend fun requestAiPhoto(): Boolean {
-                scope.launch {
-                    tuneBuds.run("AI photo") {
-                        if (capturePhotoForAi() == null) error("the photo did not arrive")
-                    }?.let(::showError)
-                }
-                return true
-            }
-        }
-
-        override val canTakeAiPhoto: Boolean get() = bleManager.isConnected()
-    }
 
     private inner class SdkGlasses(override val profile: GlassesFamilyProfile) : IosGlassesDevice {
         /** Mentra display glasses only: text through the bridge's display actions (Android: MentraLiveManager). */
@@ -454,9 +423,73 @@ internal class IosOtherGlasses(
             }
         }
 
-        override val camera = CameraCapture {
-            perform(GlassesDashboardAction.CapturePhoto, SdkGlassesActions.CAPTURE_PHOTO)
+        /** Mentra Live's own controls; null for the other SDK glasses. */
+        private val live: IosMentraLiveControls? = mentraLive.takeIf { profile.deviceClass == DeviceClass.MENTRA_LIVE }
+
+        override val camera: CameraCapture = when (profile.deviceClass) {
+            DeviceClass.MENTRA_LIVE -> mentraLive.camera
+            DeviceClass.META_RAYBAN -> CameraCapture(::photoToGallery)
+            DeviceClass.MOYOUNG_W620 -> CameraCapture(::moyoungPhoto)
+            else -> CameraCapture { perform(GlassesDashboardAction.CapturePhoto, SdkGlassesActions.CAPTURE_PHOTO) }
         }
+
+        private val isMoyoung = profile.deviceClass == DeviceClass.MOYOUNG_W620
+
+        /** Runs [command] on connected MoYoung glasses; its text, if any, is shown. */
+        private fun onMoyoung(command: suspend (SdkGlassesBridge) -> String?) = withBridge { bridge ->
+            scope.launch {
+                val text = if (isSdkConnected) command(bridge) else MoyoungControlTexts.notConnected()
+                text?.let(::showError)
+            }
+        }
+
+        /** The photo stays on the glasses; the SDK does not say whether they took it ([MoyoungPhotoCheck]). */
+        private fun moyoungPhoto() = onMoyoung { bridge ->
+            suspend fun count() = bridge.awaitPerform(SdkGlassesActions.MEDIA_COUNT).getOrNull()?.toIntOrNull()
+            val before = count()
+            bridge.awaitPerform(SdkGlassesActions.CAPTURE_PHOTO)
+            val taken = MoyoungPhotoCheck.wasTaken(before, ::count) { delay(MoyoungPhotoCheck.CHECK_EVERY_MS) }
+            bridge.requestMediaCounts()
+            MoyoungControlTexts.photo(taken)
+        }
+
+        private val moyoungRecording = object : OnboardRecording {
+            override fun toggleVideoRecording() = onMoyoung { bridge ->
+                val action = if (host.dashboard.isVideoRecording) SdkGlassesActions.STOP_VIDEO else SdkGlassesActions.START_VIDEO
+                val done = bridge.awaitPerform(action).isSuccess
+                if (done) host.updateDashboard { it.copy(isVideoRecording = action == SdkGlassesActions.START_VIDEO) }
+                if (done) null else MoyoungControlTexts.commandFailed()
+            }
+
+            /** No button for it: the glasses accept the command, but no file was ever seen. */
+            override fun toggleAudioRecording() = Unit
+        }
+
+        /** A photo Meta glasses take for an app is not in their own gallery, so it is stored here. */
+        private fun photoToGallery() = withBridge { bridge ->
+            scope.launch {
+                bridge.awaitAiPhoto()
+                    .onSuccess { photo ->
+                        val saved = IosGlassesPhotoSaver.save(photo.toKotlinBytes(), "Meta")
+                        showError(getString(if (saved) Res.string.ios_other_photo_saved else Res.string.ios_other_photo_not_saved))
+                    }
+                    .onFailure { showError("Glasses photo failed: ${it.message}") }
+            }
+        }
+
+        override val recording: OnboardRecording? get() = if (isMoyoung) moyoungRecording else live?.recording
+
+        override val volume: VolumeReporting? get() = live?.volume
+
+        override val liveVideo: com.fersaiyan.cyanbridge.shared.media.video.GlassesLiveVideoSource?
+            get() = mentraLiveVideo.takeIf { live != null && sdkBridge != null }
+
+        override val showsCameraControls: Boolean get() = (isMoyoung || live != null) && sdkBridge != null
+
+        /** The Mentra SDK sets the clock itself at every connection and offers no call for it. */
+        override val canSyncTime: Boolean get() = live == null
+
+        override val showsDisplayPanel: Boolean get() = displayAdapter != null && sdkBridge != null
 
         override val battery = object : BatteryReporting {
             override val pollsPeriodically: Boolean = false
@@ -472,22 +505,37 @@ internal class IosOtherGlasses(
             override fun syncTime() = perform(GlassesDashboardAction.SyncTime, SdkGlassesActions.SYNC_TIME)
         }
 
+        override val canSyncMedia: Boolean
+            get() = (profile.deviceClass == DeviceClass.MOYOUNG_W620 || live != null) && sdkBridge != null
+
         override val mediaSync = object : MediaSyncTransport {
-            override fun requestMediaCount() = withBridge { it.requestMediaCounts() }
+            override fun requestMediaCount() = live?.requestMediaCount() ?: withBridge { it.requestMediaCounts() }
 
-            override fun startSync() = showError(IOS_CONTROL_NOT_IMPLEMENTED)
+            override fun startSync() = when {
+                !canSyncMedia -> showError(IOS_CONTROL_NOT_IMPLEMENTED)
+                live != null -> live.sync.start()
+                else -> moyoungSync.start()
+            }
 
-            override fun stopSync() = showSyncStopped()
+            override fun stopSync() = when {
+                !canSyncMedia -> showSyncStopped()
+                live != null -> live.sync.stop()
+                else -> moyoungSync.stop()
+            }
         }
 
         /** The photo arrives through [IosGlassesHost.onGlassesPhoto]. */
         override val aiPhoto = object : AiPhotoCapture {
             override suspend fun requestAiPhoto(): Boolean {
-                val bridge = sdkBridge ?: return false
+                if (sdkBridge == null) return false
+                metaPhotoPending = true
                 scope.launch {
-                    bridge.awaitAiPhoto()
-                        .onSuccess { host.onGlassesPhoto(it.toKotlinBytes()) }
-                        .onFailure { showError("Glasses photo failed: ${it.message}") }
+                    val photo = takePhoto()
+                    photo.onSuccess { host.onGlassesPhoto(it) }.onFailure { error ->
+                        // Ends the question that waits for this photo.
+                        IosPhotoQuestionWait.photoFailed("${profile.deviceClass.name.lowercase()}: ${error.message}")
+                        showError("Glasses photo failed: ${error.message}")
+                    }
                 }
                 return true
             }
@@ -495,17 +543,121 @@ internal class IosOtherGlasses(
 
         override val canTakeAiPhoto: Boolean get() = sdkBridge != null
 
-        /** The Meta panel: registration through the Meta AI app, and the diagnostics sheet. */
+        private suspend fun takePhoto(): Result<ByteArray> {
+            val bridge = sdkBridge ?: return Result.failure(IllegalStateException(missingSdkMessage() ?: "SDK unavailable"))
+            metaPhotoPending = true
+            try {
+                return bridge.awaitAiPhoto().map { it.toKotlinBytes() }
+            } finally {
+                metaPhotoPending = false
+            }
+        }
+
+        /**
+         * SMART questions about the view take one photo. Meta's is taken after the user spoke, as on Android: its short
+         * camera video and the call microphone do not run together. Mentra Live and MoYoung send theirs over Bluetooth LE.
+         */
+        private val hooks: IosQuestionPhotoHooks? = when (profile.deviceClass) {
+            DeviceClass.META_RAYBAN, DeviceClass.MENTRA_LIVE, DeviceClass.MOYOUNG_W620 -> IosQuestionPhotoHooks(
+                takePhoto = {
+                    takePhoto().onFailure { PlatformLogger.w(TAG, "Question photo failed: ${it.message}") }.getOrNull()
+                },
+                photoWhileListening = profile.deviceClass != DeviceClass.META_RAYBAN,
+                timeoutMs = QUESTION_PHOTO_TIMEOUT_MS,
+            )
+            else -> null
+        }
+
+        /** Meta opens its session for the photo, so being registered is enough. */
+        override val assistantHooks: AssistantGlassesHooks
+            get() {
+                val ready = isLinked || profile.deviceClass == DeviceClass.META_RAYBAN &&
+                    host.dashboard.metaRayban.registrationPhase == MetaRegistrationPhase.REGISTERED
+                return hooks?.takeIf { sdkBridge != null && ready } ?: AssistantGlassesHooks.None
+            }
+
+        /** Meta: Live's camera video is open ([captureLiveStill]) / failed to open in this Live session. */
+        private var liveVideoOpen = false
+        private var liveVideoFailed = false
+
+        /**
+         * Meta (Android GeminiLiveVisionController.startMetaLiveFrames): Live opens the glasses' camera video once and
+         * takes each turn's still from it, with no photo per turn. Null for the other SDK glasses, or when the video
+         * does not open (Live then asks for the AI photo, as before).
+         */
+        override suspend fun captureLiveStill(): ByteArray? {
+            if (profile.deviceClass != DeviceClass.META_RAYBAN || liveVideoFailed) return null
+            val bridge = sdkBridge ?: return null
+            if (!liveVideoOpen) {
+                val opened = bridge.awaitPerform(SdkGlassesActions.META_LIVE_VIDEO_START)
+                if (opened.isFailure) {
+                    liveVideoFailed = true
+                    PlatformLogger.w(TAG, "Meta Live video did not open (${opened.exceptionOrNull()?.message}); Live takes photos")
+                    return null
+                }
+                liveVideoOpen = true
+                PlatformLogger.i(TAG, "Meta Live video open: each turn's still is its latest frame")
+            }
+            return bridge.awaitAiPhoto()
+                .onFailure { PlatformLogger.w(TAG, "Meta Live frame failed: ${it.message}") }
+                .getOrNull()?.toKotlinBytes()
+        }
+
+        override fun endLiveStills() {
+            liveVideoFailed = false
+            if (!liveVideoOpen) return
+            liveVideoOpen = false
+            val bridge = sdkBridge ?: return
+            scope.launch {
+                bridge.awaitPerform(SdkGlassesActions.META_LIVE_VIDEO_STOP)
+                PlatformLogger.i(TAG, "Meta Live video closed")
+            }
+        }
+
+        /** The Mentra display panel's test text and clear, through the adapter the answers use. */
+        private fun handleDisplayPanel(command: MentraDisplayPanelCommand): Boolean {
+            val display = displayAdapter ?: return false
+            scope.launch {
+                val result = when (command) {
+                    MentraDisplayPanelCommand.SHOW_TEST_TEXT ->
+                        display.showText(DisplayCommand.Text(getString(Res.string.ios_other_display_test_text, profile.deviceClass.displayName())))
+                    MentraDisplayPanelCommand.CLEAR_DISPLAY -> display.clearDisplay()
+                    MentraDisplayPanelCommand.TOGGLE_NOTIFICATION_FORWARDING -> return@launch
+                }
+                result.onFailure { error ->
+                    PlatformLogger.w(TAG, "Display $command failed: ${error.message}")
+                    showError(getString(if (isSdkConnected) Res.string.i18n_ios_eyevue_command_failed else Res.string.i18n_ios_eyevue_not_connected))
+                }
+            }
+            return true
+        }
+
+        /** The Meta panel: registration through the Meta AI app, the photo button and the diagnostics sheet. */
         override fun handlePanelAction(action: GlassesDashboardAction): Boolean {
+            if (action is GlassesDashboardAction.MentraDisplayPanel) return handleDisplayPanel(action.command)
             if (profile.controlPanel != GlassesControlPanel.META_RAYBAN) return false
+            if (action == GlassesDashboardAction.MetaCapturePhoto) {
+                photoToGallery()
+                return true
+            }
             if (action == GlassesDashboardAction.MetaRegister || action == GlassesDashboardAction.MetaOpenPairing) {
                 // Never register while registered or between states (it resets Meta's dev-mode value).
                 val phase = host.dashboard.metaRayban.registrationPhase
+                // Registered: the pairing issue's "Update in Meta AI" (Android's pairing screen opens Meta AI's update
+                // page). The bridge opens the update the glasses asked for, and does nothing without one.
+                if (action == GlassesDashboardAction.MetaOpenPairing && phase == MetaRegistrationPhase.REGISTERED) {
+                    perform(action, SdkGlassesActions.META_OPEN_UPDATE)
+                    return true
+                }
+                if (!PrefsMetaRegistrationStore().ageConfirmed) {
+                    PlatformLogger.i(TAG, "Not starting Meta registration: the 18+ confirmation is not ticked")
+                    return true
+                }
                 if (!metaTracker.beginRegistration(phase)) {
                     PlatformLogger.i(TAG, "Not starting Meta registration while $phase")
                     return true
                 }
-                // iOS DAT 1.0 has no dev-mode value to wait for.
+                // iOS DAT has no dev-mode value to wait for.
                 metaTracker.registrationUiClosed()
             }
             if (action == GlassesDashboardAction.MetaUnregister) {
@@ -580,6 +732,9 @@ internal class IosOtherGlasses(
 
     companion object {
         private const val TAG = "IosOtherGlasses"
+
+        /** Opening Meta's session, or a photo over Bluetooth LE, can take most of it; the questions wait as long. */
+        private const val QUESTION_PHOTO_TIMEOUT_MS = 45_000L
         val SDK_CLASSES = setOf(DeviceClass.MOYOUNG_W620, DeviceClass.META_RAYBAN) +
             MentraSdkModel.entries.map { it.deviceClass }
         const val MEIZU_UNSUPPORTED =

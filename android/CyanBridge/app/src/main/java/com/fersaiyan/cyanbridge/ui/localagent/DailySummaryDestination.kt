@@ -120,17 +120,16 @@ class DailySummaryDestination : NavScreen() {
 private class AndroidDailySummaryPlatform(private val context: Context, private val date: String) : DailySummaryPlatform {
     override fun readSummary() = LocalAgentMemoryStore.readText(LocalAgentMemoryStore.dailySummaryFileForDate(context, date))
 
-    override fun lastGeneratedTime(): String? = DailySummaryPrefs.getLastGeneratedAtMs(context, date)
+    override fun lastGeneratedTime(): String? = DailySummaryPrefs.getLastGeneratedAtMs(date)
         .takeIf { it > 0L }
         ?.let { SimpleDateFormat("HH:mm", Locale.US).format(Date(it)) }
 
-    override fun remainingCooldownMs() = DailySummaryPrefs.remainingCooldownMs(context, date)
+    override fun remainingCooldownMs() = DailySummaryPrefs.remainingCooldownMs(date)
 
     override fun estimate(): DailySummaryEstimate {
         val estimate = DailySummaryRunHistory.estimate(
-            context = context,
             providerHint = DailySummaryGenerator.providerHint(context),
-            inputTokens = DailySummaryGenerator.estimateInputTokensForDate(context, date),
+            inputTokens = DailySummaryGenerator.engine(context).estimateInputTokensForDate(date),
         )
         return DailySummaryEstimate(estimate.provider, estimate.expectedTotalMs, estimate.sampleCount)
     }

@@ -14,19 +14,27 @@ import com.fersaiyan.cyanbridge.ai.image.DefaultAssistantResolver
 import com.fersaiyan.cyanbridge.ai.image.ExternalAssistantAutomationInspector
 import com.fersaiyan.cyanbridge.ai.image.ExternalAssistantAutomationPolicy
 import com.fersaiyan.cyanbridge.ai.image.ExternalImageAutomationIntents
+import com.fersaiyan.cyanbridge.ai.image.ExternalImageAutomationSession
 import com.fersaiyan.cyanbridge.ai.image.ExternalImageAutomationStage
 import com.fersaiyan.cyanbridge.ai.image.ExternalImageAutomationStore
 import com.fersaiyan.cyanbridge.ai.image.ImageAutomationTarget
 import com.fersaiyan.cyanbridge.ai.image.ImageQuestionBroadcast
 import com.fersaiyan.cyanbridge.ai.image.ImageQuestionSource
+import com.fersaiyan.cyanbridge.ai.image.TaskerImageProfileCompatibility
+import com.fersaiyan.cyanbridge.ai.image.TaskerImageProfileStore
+import com.fersaiyan.cyanbridge.ai.image.VoiceStartRoute
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionPreferences
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionPromptResolver
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionRoute
 import com.fersaiyan.cyanbridge.shared.ai.GlassesAssistantRoute
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantQuestionRouting
+import com.fersaiyan.cyanbridge.shared.assistant.QuestionProblem
 import com.fersaiyan.cyanbridge.ui.dialog.ExpressiveDialogs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 /**
@@ -40,7 +48,12 @@ internal class ExternalAssistantHandoff(
     private val stopGlassesAiAudio: (source: String) -> Unit,
     private val wakeScreen: () -> Unit,
     private val prepareForLockScreen: () -> Unit,
+    /** Main-thread scope that outlives the screen: the checks whether the assistant opened. */
+    private val watchScope: CoroutineScope,
 ) {
+    private val launchWatch = AssistantLaunchWatch(AndroidPhoneState(env.appContext) { env.host?.activity })
+    private val headsetStart = HeadsetAssistantStart(watchScope, AndroidHeadsets(env.appContext))
+
     private val context: Context get() = env.context
 
     /** The assistant name sent with Tasker broadcasts. */
@@ -76,6 +89,8 @@ internal class ExternalAssistantHandoff(
             return true
         }
 
+        // The question may have come from the glasses, with nobody looking at the phone.
+        speaker.speak(msg)
         ExpressiveDialogs.alert(
             activity = activity,
             title = "AI image setup required",
@@ -113,7 +128,8 @@ internal class ExternalAssistantHandoff(
             callbackSession = callbackSession,
             callbackToken = callbackToken,
         )
-        val intent = Intent(aiEventAction(context.packageName)).apply {
+        val target = ImageAutomationTarget.entries.firstOrNull { it.label == assistantMode } ?: ImageAutomationTarget.NONE
+        val intent = Intent(ExternalImageAutomationIntents.eventAction(context, target)).apply {
             payload.extras().forEach { (key, value) -> putExtra(key, value) }
             // Kept for profiles created before the explicit question extra existed.
             prompt?.let { putExtra("prompt", it) }
@@ -127,24 +143,43 @@ internal class ExternalAssistantHandoff(
         )
     }
 
+    /** The setup screen's voice test: the start a wake word makes in the chosen assistant mode. */
+    suspend fun testVoiceStart() {
+        if (route() == GlassesAssistantRoute.PHONE_ASSISTANT) startPhoneAssistant() else startTaskerVoice()
+    }
+
+    /** How the chosen assistant mode starts the assistant's voice. */
+    fun voiceStartRoute(): VoiceStartRoute =
+        if (route() == GlassesAssistantRoute.PHONE_ASSISTANT) VoiceStartRoute.DIRECT else VoiceStartRoute.TASKER
+
     fun triggerTaskerVoiceAutomation() {
         prepareForLockScreen()
-        env.scope.launch {
+        watchScope.launch {
             delay(350L)
-            val capability = ExternalAssistantAutomationInspector.inspect(context)
-            val blockingReason = ExternalAssistantAutomationPolicy.voiceBlockingReason(capability)
-            if (blockingReason != null) {
-                Toast.makeText(context, blockingReason, Toast.LENGTH_LONG).show()
-                speaker.speak(blockingReason)
-                return@launch
-            }
-
-            stopGlassesAiAudio("Tasker voice-query command")
-            sendAiBroadcast(
-                type = "voice",
-                assistantMode = capability.target.label,
-            )
+            startTaskerVoice()
         }
+    }
+
+    private suspend fun startTaskerVoice() {
+        val capability = ExternalAssistantAutomationInspector.inspect(context)
+        val blockingReason = ExternalAssistantAutomationPolicy.voiceBlockingReason(capability)
+        if (blockingReason != null) {
+            Toast.makeText(context, blockingReason, Toast.LENGTH_LONG).show()
+            speaker.speak(blockingReason)
+            return
+        }
+
+        stopGlassesAiAudio("Tasker voice-query command")
+        val answersBefore = TaskerImageProfileStore.answers
+        val start = launchWatch.beforeStart()
+        sendAiBroadcast(type = "voice", assistantMode = capability.target.label)
+        if (start.opened(countRecording = true, countAway = !showsAppChooser(Intent(Intent.ACTION_VOICE_COMMAND))) == true) {
+            recordVoiceStart(VoiceStartRoute.TASKER, opened = true)
+            return
+        }
+        recordVoiceStart(VoiceStartRoute.TASKER, opened = false)
+        val problem = if (TaskerImageProfileStore.answers == answersBefore) QuestionProblem.TASKER_SILENT else voiceRefusal(capability.target)
+        env.tellUser(problem, capability.target.label)
     }
 
     fun launchPhoneAssistant() {
@@ -153,18 +188,72 @@ internal class ExternalAssistantHandoff(
         wakeScreen()
 
         stopGlassesAiAudio("phone-assistant voice command")
+        // Undispatched: the start itself happens now, only the check for its result waits.
+        watchScope.launch(start = CoroutineStart.UNDISPATCHED) { startPhoneAssistant() }
+    }
 
-        try {
-            context.startActivity(Intent(Intent.ACTION_VOICE_COMMAND).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            })
-        } catch (e: Exception) {
-            Log.e("AIHijack", "Failed to trigger phone assistant: ${e.message}")
-            env.runOnUiThread {
-                Toast.makeText(context, "No phone assistant is configured", Toast.LENGTH_SHORT).show()
-            }
+    /** As the held button of a headset; an assistant that also takes a plain start gets that when it did not open. */
+    private suspend fun startPhoneAssistant() {
+        val watch = launchWatch.beforeStart()
+        val result = headsetStart.start { watch.opened(countRecording = true) == true }
+        Log.i("AIHijack", "Assistant start through the glasses' headset: $result")
+        val target = selectedImageAutomationTarget()
+        when (result) {
+            HeadsetAssistantStart.Result.OPENED -> recordVoiceStart(VoiceStartRoute.DIRECT, opened = true)
+            HeadsetAssistantStart.Result.ALREADY_RUNNING -> Unit
+            HeadsetAssistantStart.Result.BUSY -> env.tellUser(QuestionProblem.ASSISTANT_DID_NOT_OPEN, assistantName(target))
+            HeadsetAssistantStart.Result.NO_HEADSET, HeadsetAssistantStart.Result.NOT_OPENED ->
+                if (target == ImageAutomationTarget.GEMINI) {
+                    // Google refuses the plain start in any case.
+                    recordVoiceStart(VoiceStartRoute.DIRECT, opened = false)
+                    val noHeadset = result == HeadsetAssistantStart.Result.NO_HEADSET
+                    env.tellUser(
+                        if (noHeadset) QuestionProblem.ASSISTANT_NEEDS_HEADSET else QuestionProblem.ASSISTANT_DID_NOT_OPEN,
+                        assistantName(target),
+                    )
+                } else {
+                    startPhoneAssistantDirectly()
+                }
         }
     }
+
+    private suspend fun startPhoneAssistantDirectly() {
+        val start = launchWatch.beforeStart()
+        // Straight to the default assistant when it takes the command: Tasker also registers for it, and Android would
+        // ask which app to use.
+        val intent = Intent(Intent.ACTION_VOICE_COMMAND).setPackage(DefaultAssistantResolver.packageName(context))
+        if (intent.resolveActivity(context.packageManager) == null) intent.setPackage(null)
+        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        val chooser = showsAppChooser(intent)
+        try {
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            Log.e("AIHijack", "Failed to trigger phone assistant: ${e.message}")
+            env.tellUser(QuestionProblem.NO_ASSISTANT)
+            return
+        }
+        val opened = start.opened(countRecording = true, countAway = !chooser) == true
+        recordVoiceStart(VoiceStartRoute.DIRECT, opened)
+        if (opened) return
+        val target = selectedImageAutomationTarget()
+        val problem = if (start.blocked) QuestionProblem.ASSISTANT_BLOCKED_IN_BACKGROUND else voiceRefusal(target)
+        env.tellUser(problem, assistantName(target))
+    }
+
+    private fun showsAppChooser(intent: Intent): Boolean =
+        intent.resolveActivity(context.packageManager)?.packageName == "android"
+
+    private fun recordVoiceStart(route: VoiceStartRoute, opened: Boolean) {
+        Log.i("AIHijack", "Assistant voice start route=${route.key} opened=$opened")
+        TaskerImageProfileStore.recordVoiceStart(context, selectedImageAutomationTarget().wireName, route, opened)
+    }
+
+    /** Google's assistant answers voice starts of other apps, Tasker included, by closing again. */
+    private fun voiceRefusal(target: ImageAutomationTarget): QuestionProblem =
+        if (target == ImageAutomationTarget.GEMINI) QuestionProblem.ASSISTANT_VOICE_REFUSED else QuestionProblem.ASSISTANT_DID_NOT_OPEN
+
+    private fun assistantName(target: ImageAutomationTarget): String =
+        if (target != ImageAutomationTarget.NONE) target.label else DefaultAssistantResolver.label(context)
 
     fun isDeviceLocked(): Boolean {
         val keyguardManager = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager ?: return false
@@ -192,14 +281,6 @@ internal class ExternalAssistantHandoff(
         }.onFailure { error ->
             Log.e("ImageQuestion", "Could not stage image for FileProvider sharing", error)
         }.getOrNull()
-    }
-
-    private fun canStartImageShare(packageName: String): Boolean {
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "image/jpeg"
-            setPackage(packageName)
-        }
-        return intent.resolveActivity(context.packageManager) != null
     }
 
     private fun startImageShare(
@@ -234,21 +315,21 @@ internal class ExternalAssistantHandoff(
         val context = context
         val capability = ExternalAssistantAutomationInspector.inspect(context)
         ExternalAssistantAutomationPolicy.imageBlockingReason(capability)?.let { reason ->
-            Toast.makeText(context, reason, Toast.LENGTH_LONG).show()
+            showToast(reason)
             speaker.speak(reason)
             return
         }
         val stagedFile = stageImageForShare(File(imagePath))
         if (stagedFile == null) {
             Log.e("ImageQuestion", "External handoff image is unavailable: $imagePath")
-            Toast.makeText(context, "The image file is unavailable for the phone assistant.", Toast.LENGTH_LONG).show()
+            showToast("The image file is unavailable for the phone assistant.")
             return
         }
         val imageUri = runCatching {
             FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", stagedFile)
         }.getOrElse { error ->
             Log.e("ImageQuestion", "Could not create image content URI", error)
-            Toast.makeText(context, "Could not share the image with the phone assistant.", Toast.LENGTH_LONG).show()
+            showToast("Could not share the image with the phone assistant.")
             return
         }
         val question = ImageQuestionPromptResolver.resolve(
@@ -262,55 +343,97 @@ internal class ExternalAssistantHandoff(
             question = question,
             source = source,
         )
-        val targetPackage = capability.targetPackage
-        val directSharePackage = targetPackage?.takeIf {
-            !isDeviceLocked() && canStartImageShare(it)
+        val target = capability.target
+        val sharePackage = capability.imageSharePackage
+        val start = launchWatch.beforeStart()
+        val answersBefore = TaskerImageProfileStore.answers
+        if (sharePackage == null || isDeviceLocked() || !startImageShare(sharePackage, imageUri, question)) {
+            // The bundled profiles only fill in a shared photo; a user's own profile may still take it from here.
+            sendImageBroadcast(target, stagedFile, question, imageUri, source, session, ImageQuestionBroadcast.HANDOFF_AUTOINPUT_FALLBACK)
+            photoQuestionFailed(target, QuestionProblem.PHOTO_NOT_SHARED)
+            return
         }
-        val handoffMode = if (directSharePackage != null) {
-            ImageQuestionBroadcast.HANDOFF_DIRECT_SHARE
-        } else {
-            ImageQuestionBroadcast.HANDOFF_AUTOINPUT_FALLBACK
+        Log.i("ImageQuestion", "Started direct image share to $sharePackage")
+        ExternalImageAutomationStore.recordLocalStage(context, ExternalImageAutomationStage.IMAGE_ATTACHED)
+        if (!capability.sharedPhotoReachesAssistant) {
+            // Google Lens has no question box for Tasker to fill.
+            photoQuestionFailed(target, QuestionProblem.PHOTO_IN_LENS)
+            return
         }
+        // The selectors run only after the image has reached this explicit package.
+        sendImageBroadcast(target, stagedFile, question, imageUri, source, session, ImageQuestionBroadcast.HANDOFF_DIRECT_SHARE)
+        watchScope.launch { watchPhotoQuestion(target, start, session, answersBefore) }
+    }
 
-        if (directSharePackage != null) {
-            if (startImageShare(directSharePackage, imageUri, question)) {
-                ExternalImageAutomationStore.recordLocalStage(context, ExternalImageAutomationStage.IMAGE_ATTACHED)
-                // The selectors run only after the image has reached this explicit package.
-                sendAiBroadcast(
-                    type = ImageQuestionBroadcast.TYPE_IMAGE,
-                    path = stagedFile.absolutePath,
-                    prompt = question,
-                    imageUri = imageUri,
-                    imageSource = source,
-                    handoffMode = handoffMode,
-                    callbackSession = session.sessionId,
-                    callbackToken = session.callbackToken,
-                    assistantMode = selectedImageAutomationTarget().label,
-                )
-                ExternalImageAutomationStore.recordLocalStage(context, ExternalImageAutomationStage.PROMPT_SENT)
-                Log.i("ImageQuestion", "Started direct image share to $directSharePackage")
-                return
+    /** Says so when the assistant does not come up, Tasker is silent, or the profile could not send the question. */
+    private suspend fun watchPhotoQuestion(
+        target: ImageAutomationTarget,
+        start: AssistantLaunchWatch.Start,
+        session: ExternalImageAutomationSession,
+        answersBefore: Int,
+    ) {
+        if (start.opened(countRecording = false) == false) {
+            photoQuestionFailed(target, if (start.blocked) QuestionProblem.ASSISTANT_BLOCKED_IN_BACKGROUND else QuestionProblem.ASSISTANT_DID_NOT_OPEN)
+            return
+        }
+        if (withTimeoutOrNull(TASKER_ANSWER_MS) { while (TaskerImageProfileStore.answers == answersBefore) delay(250L) } == null) {
+            photoQuestionFailed(target, QuestionProblem.TASKER_SILENT)
+            return
+        }
+        val version = TaskerImageProfileStore.version(context, target.wireName)
+        if (!TaskerImageProfileCompatibility.reportsPhotoQuestions(target, version)) return
+        val stage = withTimeoutOrNull(PHOTO_SENT_MS) { awaitPhotoQuestionResult(session) }
+        when (stage) {
+            ExternalImageAutomationStage.IDLE -> Unit
+            null, ExternalImageAutomationStage.FAILED -> photoQuestionFailed(target, QuestionProblem.PHOTO_QUESTION_NOT_SENT)
+            else -> {
+                Log.i("ImageQuestion", "Photo question sent in ${target.label}")
+                TaskerImageProfileStore.recordPhotoQuestion(context, target.wireName, sent = true)
             }
         }
-
-        sendAiBroadcast(
-            type = ImageQuestionBroadcast.TYPE_IMAGE,
-            path = stagedFile.absolutePath,
-            prompt = question,
-            imageUri = imageUri,
-            imageSource = source,
-            handoffMode = ImageQuestionBroadcast.HANDOFF_AUTOINPUT_FALLBACK,
-            callbackSession = session.sessionId,
-            callbackToken = session.callbackToken,
-            assistantMode = selectedImageAutomationTarget().label,
-        )
-
-        Toast.makeText(
-            context,
-            "Using Tasker AutoInput fallback for ${capability.target.label}.",
-            Toast.LENGTH_LONG,
-        ).show()
     }
+
+    /** Sent or failed, as the profile reported it; IDLE when a newer question took over (its own watch reports it). */
+    private suspend fun awaitPhotoQuestionResult(session: ExternalImageAutomationSession): ExternalImageAutomationStage {
+        while (true) {
+            val current = ExternalImageAutomationStore.current(context)
+            if (current?.sessionId != session.sessionId) return ExternalImageAutomationStage.IDLE
+            when (val stage = current.state.stage) {
+                ExternalImageAutomationStage.PROMPT_SENT, ExternalImageAutomationStage.ANSWER_READY, ExternalImageAutomationStage.FAILED -> return stage
+                else -> delay(500L)
+            }
+        }
+    }
+
+    private fun photoQuestionFailed(target: ImageAutomationTarget, problem: QuestionProblem) {
+        Log.w("ImageQuestion", "Photo question for ${target.label} failed: $problem")
+        TaskerImageProfileStore.recordPhotoQuestion(context, target.wireName, sent = false)
+        env.tellUser(problem, target.label)
+    }
+
+    private fun sendImageBroadcast(
+        target: ImageAutomationTarget,
+        file: File,
+        question: String,
+        imageUri: Uri,
+        source: ImageQuestionSource,
+        session: ExternalImageAutomationSession,
+        handoffMode: String,
+    ) = sendAiBroadcast(
+        type = ImageQuestionBroadcast.TYPE_IMAGE,
+        path = file.absolutePath,
+        prompt = question,
+        imageUri = imageUri,
+        imageSource = source,
+        handoffMode = handoffMode,
+        callbackSession = session.sessionId,
+        callbackToken = session.callbackToken,
+        assistantMode = target.label,
+    )
+
+    /** The image question hands off from a background thread, where a Toast crashes. */
+    private fun showToast(message: String) =
+        env.runOnUiThread { Toast.makeText(context, message, Toast.LENGTH_LONG).show() }
 
     /** The phone assistant reported its progress (Tasker callback); shown while the screen is open. */
     fun handleImageAutomationStatus() {
@@ -327,12 +450,7 @@ internal class ExternalAssistantHandoff(
                 ).show()
             }
 
-            ExternalImageAutomationStage.FAILED -> {
-                session.state.error?.takeIf { it.isNotBlank() }?.let { error ->
-                    Toast.makeText(activity, "Assistant automation failed: $error", Toast.LENGTH_LONG).show()
-                }
-            }
-
+            // A failure is told by the question's own watch (watchPhotoQuestion).
             else -> Unit
         }
     }
@@ -342,6 +460,12 @@ internal class ExternalAssistantHandoff(
         const val AI_MODE_TASKER = "Tasker"
         const val AI_MODE_CUSTOM_AI_PROVIDER = "CustomAiProvider"
 
-        fun aiEventAction(appPackageName: String): String = "$appPackageName.AI_EVENT"
+        fun aiEventAction(appPackageName: String): String = ExternalImageAutomationIntents.legacyEventAction(appPackageName)
+
+        /** The profile answers an event at once; Tasker itself may need a moment to wake up. */
+        private const val TASKER_ANSWER_MS = 5_000L
+
+        /** Longer than the profile's own 60 s wait for the question box (a consent question may come first). */
+        private const val PHOTO_SENT_MS = 75_000L
     }
 }

@@ -1,0 +1,15 @@
+/* Siri and Shortcuts actions (CyanBridgeIntents.swift). */
+"Ask CyanBridge" = "CyanBridge fragen";
+"Listens for a question through your glasses and answers it aloud." = "Hört über deine Brille eine Frage und beantwortet sie laut.";
+"What am I looking at?" = "Was sehe ich gerade?";
+"Takes a photo with your glasses and describes it, or answers your question about it." = "Macht ein Foto mit deiner Brille und beschreibt es oder beantwortet deine Frage dazu.";
+"Start Gemini Live" = "Gemini Live starten";
+"Starts a live conversation through your glasses." = "Startet ein Live-Gespräch über deine Brille.";
+"Stop CyanBridge" = "CyanBridge stoppen";
+"Stops the answer or the live conversation." = "Stoppt die Antwort oder das Live-Gespräch.";
+"Set my ride" = "Meine Fahrt festlegen";
+"Tells Walking Aid which car to look for, from the text or a screenshot of your ride app. It stays on this iPhone for 10 minutes." = "Sagt Walking Aid, welches Auto es suchen soll, aus dem Text oder einem Bildschirmfoto deiner Fahrdienst-App. Bleibt 10 Minuten auf diesem iPhone.";
+"Message" = "Nachricht";
+"Title" = "Titel";
+"Subtitle" = "Untertitel";
+"Screenshot" = "Bildschirmfoto";

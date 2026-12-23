@@ -76,6 +76,14 @@ class GlassesGuidePolicyTest {
     }
 
     @Test
+    fun anUnreachableLoopServerEndsThePass() {
+        val pass = GuideLoopPass()
+        assertEquals(listOf(true, true, false), listOf(null, null, null).map(pass::goOn))
+        // A missing file is an answer: the others are still tried.
+        assertEquals(listOf(true, true, true, true, true), listOf(null, null, false, null, null).map(GuideLoopPass()::goOn))
+    }
+
+    @Test
     fun newFirmwareOrLanguageFetchesWithoutTheOldEtag() {
         val meta = GuideCacheMeta(key, "\"gg1-abc\"", checkedAtMs = now)
         assertEquals(GuideFetchDecision.Fetch, GuideCachePolicy.decide(meta, key.copy(firmware = "1.21.00_260601"), now))

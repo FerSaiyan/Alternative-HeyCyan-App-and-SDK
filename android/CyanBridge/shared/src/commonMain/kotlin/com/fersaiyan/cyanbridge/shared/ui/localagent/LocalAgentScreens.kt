@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.jetbrains.compose.resources.stringResource
@@ -191,6 +193,8 @@ fun DailySummaryScreen(
     onRegenerate: () -> Unit,
     onShare: () -> Unit,
     onBack: () -> Unit,
+    /** Hosts with their own choices for the summary (iPhone: which day, the overnight run) show them above it. */
+    options: (@Composable () -> Unit)? = null,
 ) {
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -233,8 +237,10 @@ fun DailySummaryScreen(
                     }
                 }
             }
+            options?.invoke()
             Card(modifier = Modifier.weight(1f).fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
-                SelectionContainer(modifier = Modifier.padding(16.dp)) {
+                val scroll = if (options != null) Modifier.verticalScroll(rememberScrollState()) else Modifier
+                SelectionContainer(modifier = scroll.padding(16.dp)) {
                     Text(summary, style = MaterialTheme.typography.bodyMedium)
                 }
             }

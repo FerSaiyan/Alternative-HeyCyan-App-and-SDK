@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: TuneBuds, Mentra and Meta glasses. -->
+    <string name="ios_other_wifi_low_battery">眼镜电量过低，无法打开眼镜的 Wi-Fi。请给眼镜充电后重试。</string>
+    <string name="ios_other_no_hotspot">这款眼镜无法打开自己的 Wi-Fi 网络，而 iPhone 需要它才能使用此功能。</string>
+    <string name="ios_other_no_live_video">这款眼镜没有实时视频功能。</string>
+    <string name="ios_other_camera_busy">眼镜的摄像头正忙。请等待几秒后重试。</string>
+    <string name="ios_other_wifi_gone">眼镜关闭了自己的 Wi-Fi。</string>
+    <string name="ios_other_no_answer">眼镜已连接，但没有响应。请关闭并重新打开眼镜，然后再次连接。</string>
+    <string name="ios_other_storage_full">眼镜的存储空间已满。</string>
+    <string name="ios_other_photo_on_glasses">已拍照。照片保存在眼镜上。</string>
+    <string name="ios_other_volume">眼镜音量：%1$s（最大 15）</string>
+    <string name="ios_other_sync_unsupported">因 iPhone 图库不支持其格式而留在眼镜上的文件数：%1$s</string>
+    <string name="ios_other_photo_to_gallery">拍一张照片存入图库</string>
+    <string name="ios_other_photo_saved">照片已保存到图库。</string>
+    <string name="ios_other_photo_not_saved">无法保存照片。</string>
+    <string name="ios_other_display_description">助手的回答会显示在眼镜上。</string>
+    <string name="ios_other_display_show_test">显示测试文字</string>
+    <string name="ios_other_display_clear">清除显示</string>
+    <string name="ios_other_display_test_text">CyanBridge 已连接到 %1$s。助手的回答会显示在这里。</string>
+</resources>

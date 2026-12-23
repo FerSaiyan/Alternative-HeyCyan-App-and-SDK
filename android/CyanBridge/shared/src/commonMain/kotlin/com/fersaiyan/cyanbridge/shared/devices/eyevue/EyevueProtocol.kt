@@ -16,6 +16,8 @@ data class EyevueCustomer(val project: String, val customer: String)
  */
 data class EyevueDeviceInfo(val bluetoothVersion: String, val cameraVersion: String?, val deviceVersion: Int)
 
+data class EyevueRecordingState(val video: Boolean, val audio: Boolean)
+
 data class EyevueVoiceAssistantStatus(
     val localOfflineSpeechEnabled: Boolean,
     val aiWakeWordEnabled: Boolean,
@@ -73,6 +75,7 @@ object EyevueProtocol {
     const val CMD_RECEIVE_BATTERY = 83
     const val CMD_RECEIVE_WIFI_INFO = 37
     const val CMD_RECEIVE_THUMBNAIL_COUNT = 66
+    const val CMD_RECEIVE_ACTION_STATE = 69
     const val CMD_RECEIVE_CUSTOMER = 100
     const val CMD_RECEIVE_VOICE_DATA = 70
     const val CMD_RECEIVE_VOICE_DATA_START = 151
@@ -101,6 +104,8 @@ object EyevueProtocol {
     const val PARAM_RECORD_STOP = 0x00
     const val PARAM_AUDIO_START = 0x01
     const val PARAM_AUDIO_STOP = 0x00
+    const val PARAM_WEAR_ON = 0x31
+    const val PARAM_WEAR_OFF = 0x30
     const val PARAM_WIFI_AP = 0x30
     const val PARAM_WIFI_P2P = 0x31
 
@@ -187,7 +192,7 @@ object EyevueProtocol {
         buildDatagram(CMD_FILE_DOWNLOAD_FINISH, byteArrayOf(PARAM_DOWNLOAD_FINISH_NUN, (downloaded and 0xFF).toByte()))
 
     fun buildWearDetectionPacket(enabled: Boolean): ByteArray =
-        valuePacket(CMD_WEAR_DETECT, if (enabled) 0x31 else 0x30)
+        valuePacket(CMD_WEAR_DETECT, if (enabled) PARAM_WEAR_ON else PARAM_WEAR_OFF)
 
     fun buildStopVoiceRecognitionPacket(): ByteArray = valuePacket(CMD_STOP_VOICE_RECOGNITION, 0)
 
@@ -281,6 +286,30 @@ object EyevueProtocol {
             aiWakeWordEnabled = value and 2 == 0,
         )
     }
+
+    /** Files on the glasses: the reply to [buildGetMediaCountPacket], also sent by itself after a capture. */
+    fun parseMediaCount(frame: EyevueFrame): Int? {
+        if (frame.commandId != CMD_GET_MEDIA_COUNT && frame.commandId != CMD_RECEIVE_THUMBNAIL_COUNT) return null
+        return if (frame.payload.size < 2) null else u16(frame.payload[0], frame.payload[1])
+    }
+
+    /** What the glasses record right now, sent whenever a recording starts or stops on either side. */
+    fun parseRecordingState(frame: EyevueFrame): EyevueRecordingState? {
+        if (frame.commandId != CMD_RECEIVE_ACTION_STATE || frame.payload.size < 3) return null
+        return EyevueRecordingState(video = frame.payload[2].toInt() == 1, audio = frame.payload[1].toInt() == 1)
+    }
+
+    /** The glasses confirm a new wearing-detection setting by sending it back. */
+    fun parseWearDetection(frame: EyevueFrame): Boolean? =
+        if (frame.commandId != CMD_WEAR_DETECT) null else frame.payload.firstOrNull()?.let { it.toInt() == PARAM_WEAR_ON }
+
+    /** The glasses confirm a new recording limit (seconds) by sending it back. */
+    fun parseRecordDuration(frame: EyevueFrame): Int? =
+        if (frame.commandId != CMD_RECORD_TIME || frame.payload.size < 2) null else u16(frame.payload[0], frame.payload[1])
+
+    /** The reply to a Wi-Fi command (0x39 media, 0x67 live) that says no: low battery, or the camera is in use. */
+    fun isWifiRefusal(frame: EyevueFrame, live: Boolean): Boolean =
+        frame.commandId == (if (live) CMD_APP_LIVE else CMD_GET_WIFI_INFO) && frame.payload.firstOrNull()?.toInt() == 0
 
     /** Start Live streaming over AP mode. */
     fun buildStartLiveApPacket(): ByteArray = buildDatagram(CMD_APP_LIVE, byteArrayOf(PARAM_LIVE_AP))

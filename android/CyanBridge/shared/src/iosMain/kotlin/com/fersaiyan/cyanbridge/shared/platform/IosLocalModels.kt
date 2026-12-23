@@ -27,6 +27,9 @@ import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelGenerationUiState
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalCacheBackend
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelOptionField
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalPromptCache
+import com.fersaiyan.cyanbridge.shared.localmodels.LockedPhoneAnswers
+import com.fersaiyan.cyanbridge.shared.localmodels.WeakPhoneChoice
+import com.fersaiyan.cyanbridge.shared.prefs.AssistantPrefs
 import com.fersaiyan.cyanbridge.shared.localmodels.PromptCacheMode
 import com.fersaiyan.cyanbridge.shared.localmodels.PromptCacheRequest
 import com.fersaiyan.cyanbridge.shared.localmodels.LocalModelTextField
@@ -79,6 +82,7 @@ import platform.Foundation.NSOperationQueue
 import platform.Foundation.setValue
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.downloadTaskWithRequest
+import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationDidEnterBackgroundNotification
 import platform.UIKit.UIDevice
 import platform.UIKit.UIDocumentPickerDelegateProtocol
@@ -121,6 +125,7 @@ object IosLocalModels {
     /** Android's default system prompt in the app language. */
     private val defaultSystemPrompt: String get() = LocalizedPromptDefaults.systemPrompt(platformLanguageTag())
     private const val TAG = "IosLocalModels"
+    private const val QUIET_PAUSE_MS = 30_000L
 
     private val preferences = createPlatformPreferences("cyanbridge_local_models")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -184,7 +189,13 @@ object IosLocalModels {
      * it. A CPU model also answers with the iPhone locked, where iOS refuses GPU (Metal) work.
      */
     private val useGpu: Boolean
+        get() = prefersGpu && !(cpuWhileInBackground && IosBackgroundExecution.isInBackground)
+
+    private val prefersGpu: Boolean
         get() = (benchUseGpu ?: preferences.getBoolean(KEY_USE_GPU, gpuByDefault)) && bridge?.gpuAvailable() == true
+
+    /** A GPU model small enough to answer on the CPU while iOS refuses the GPU ([LockedPhoneAnswers]); the GPU again in front. */
+    private var cpuWhileInBackground = false
 
     /** No backend picked: the GPU from the 8 GB tier ([IosDeviceCapability.ramGb], the simulator counts as 8 GB). */
     internal val gpuByDefault: Boolean get() = LocalBackendRamDefault.gpuByDefault(IosDeviceCapability.ramGb)
@@ -196,7 +207,7 @@ object IosLocalModels {
     internal var benchUseGpu: Boolean? = null
 
     /** A stock prompt (any language, or the old brief one) follows the app language; edits are kept. */
-    private val systemPrompt: String
+    internal val systemPrompt: String
         get() = preferences.getString(KEY_SYSTEM_PROMPT, "")
             .takeUnless { LocalizedPromptDefaults.isDefaultSystemPrompt(it) || it.trim() == LEGACY_BRIEF_SYSTEM_PROMPT }
             ?: defaultSystemPrompt
@@ -435,12 +446,13 @@ object IosLocalModels {
      * Runs the selected model. iOS does not let a background app use the GPU (Metal command
      * buffers fail with "Insufficient Permission (to submit GPU work from background)"), so while
      * the iPhone is locked or another app is in front:
-     * - a GPU model answers through the relay for that turn (switching to the CPU would mean
-     *   reloading a multi-GB model in the ~30 s of background time, with jetsam risk);
+     * - a small GPU model answers on the CPU; a larger one cannot be loaded again in the ~30 s of background time, so the
+     *   relay answers when a user setting allows cloud answers, and otherwise [OnDeviceModelWaits] says why there is no
+     *   answer ([LockedPhoneAnswers]);
      * - a CPU model (Settings ▸ Local ▸ CPU) runs on the iPhone as usual;
      * - a GPU run that is in flight when the app leaves the foreground is stopped at once and
-     *   the relay answers instead, so a turn never waits on the GPU;
-     * - a GPU model's failure in the background also falls back to the relay. A CPU model's failure is reported like
+     *   ends the same way, so a turn never waits on the GPU;
+     * - a GPU model's failure in the background too. A CPU model's failure is reported like
      *   in the foreground: the relay stands in only for the GPU, which iOS refuses there (Android 2.6.1: CPU questions
      *   are answered on the phone).
      * Each decision is logged under [IosBackgroundExecution.TAG].
@@ -457,6 +469,7 @@ object IosLocalModels {
         onToken: (String) -> Unit,
         image: ByteArray?,
     ): String {
+        stopQuietRun()
         if (backgroundGpuBlocked(if (imagePath.isEmpty()) "question" else "photo question")) {
             return relayFallback(messages, image, onToken)
         }
@@ -469,15 +482,54 @@ object IosLocalModels {
         } catch (cancelled: CancellationException) {
             currentCoroutineContext().ensureActive() // the turn itself was cancelled (replaced): rethrow
             if (!gpuRunInterrupted) throw cancelled
-            PlatformLogger.w(BACKGROUND_TAG, "On-device GPU run stopped because the app left the foreground; the relay answers this turn")
+            PlatformLogger.w(BACKGROUND_TAG, "On-device GPU run stopped because the app left the foreground")
             relayFallback(messages, image, onToken)
         } catch (error: Throwable) {
             if (!IosBackgroundExecution.isInBackground || !useGpu) throw error
             PlatformLogger.w(
                 BACKGROUND_TAG,
-                "On-device model failed in the background (${error.message}); the relay answers this turn (${IosBackgroundExecution.describe()})",
+                "On-device model failed in the background (${error.message}) (${IosBackgroundExecution.describe()})",
             )
             relayFallback(messages, image, onToken)
+        }
+    }
+
+    /** The work behind the user's back in flight ([answerQuietly]); a question or a chat ends it. */
+    private var quietRun: Job? = null
+    private var quietAgainAt = 0L
+
+    /** The question that follows gets the model first: quiet work does not come back for [QUIET_PAUSE_MS]. */
+    private fun stopQuietRun() {
+        quietAgainAt = platformElapsedRealtimeMillis() + QUIET_PAUSE_MS
+        quietRun?.cancel()
+    }
+
+    /** [answerQuietly] stopped because a question or a chat needed the model. */
+    class QuietRunStopped : IllegalStateException("The on-device model was needed for a question")
+
+    /**
+     * Work behind the user's back (daily summary, Visual Diary; Android LocalModelRequestPriority.LOW). It never goes to
+     * the cloud, whatever is allowed for questions: [OnDeviceModelWaits] when iOS refuses the model now, and
+     * [QuietRunStopped] as soon as a question comes.
+     */
+    internal suspend fun answerQuietly(prompt: String, image: ByteArray? = null, onToken: (String) -> Unit = {}): String {
+        if (isBusy || platformElapsedRealtimeMillis() < quietAgainAt) throw QuietRunStopped()
+        if (backgroundGpuBlocked("quiet work")) throw OnDeviceModelWaits()
+        installBackgroundObserver()
+        val path = image?.let { "${NSTemporaryDirectory()}cyanbridge-quiet-image.jpg" }
+        if (image != null) check(IosMediaPlatform.writeFile(path!!, image)) { "Could not prepare the photo" }
+        return try {
+            coroutineScope {
+                val run = async { runInterruptible(listOf(ChatMessage("user", prompt)), path.orEmpty(), onToken) }
+                quietRun = run
+                run.await()
+            }
+        } catch (cancelled: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            throw if (gpuRunInterrupted) OnDeviceModelWaits() else QuietRunStopped()
+        } finally {
+            quietRun = null
+            if (path != null) NSFileManager.defaultManager.removeItemAtPath(path, null)
         }
     }
 
@@ -528,7 +580,7 @@ object IosLocalModels {
     /** Loads the selected model ahead of time (while the user is still asking). */
     suspend fun preload() {
         if (!isActive) return
-        if (backgroundGpuBlocked("preload")) return
+        if (backgroundGpuBlocked("question's preload")) return
         runCatching { runMutex.withLock { ensureLoaded() } }
             .onFailure { PlatformLogger.w(TAG, "Preload failed: ${it.message}") }
     }
@@ -676,7 +728,8 @@ object IosLocalModels {
         maxTokens: Int?,
         onToken: (String) -> Unit,
     ): String {
-        check(!backgroundGpuBlocked("spoken question")) { "The on-device GPU model cannot run while CyanBridge is in the background" }
+        stopQuietRun()
+        if (backgroundGpuBlocked("spoken question")) throw OnDeviceModelWaits()
         return runMutex.withLock {
             val runtime = ensureLoaded()
             if (audioPath != null && !runtime.loadedModelHearsAudio()) {
@@ -728,7 +781,7 @@ object IosLocalModels {
                 currentCoroutineContext().ensureActive() // the turn itself was cancelled (replaced): rethrow
                 if (!gpuRunInterrupted) throw cancelled
                 PlatformLogger.w(BACKGROUND_TAG, "On-device GPU spoken turn stopped because the app left the foreground")
-                throw IllegalStateException("The on-device model stopped: CyanBridge left the foreground")
+                throw OnDeviceModelWaits()
             }.getOrThrow()
             logCache(runtime, cache)
             refreshUi()
@@ -788,14 +841,38 @@ object IosLocalModels {
 
     /** True (and logged) when the model would run on the GPU while the app is in the background. */
     private fun backgroundGpuBlocked(what: String): Boolean {
-        if (!IosBackgroundExecution.isInBackground || !useGpu) return false
+        if (!IosBackgroundExecution.isInBackground || !prefersGpu) return false
+        // Already on the CPU (no GPU for this model, or an earlier question in the background).
+        if (isSelectedModelLoaded && bridge?.loadedModelOnGpu() == false) return false
+        val plan = LockedPhoneAnswers.plan(
+            modelBytes = selectedName?.let(::sizeOf) ?: 0L,
+            ramGb = IosDeviceCapability.ramGb,
+            backgroundSecondsLeft = UIApplication.sharedApplication.backgroundTimeRemaining,
+            cloudAllowed = cloudAnswersAllowed,
+        )
         PlatformLogger.i(
             BACKGROUND_TAG,
             "On-device model ($selectedName) is set to the GPU, which iOS does not allow in the background: " +
-                "${if (what == "preload") "preload skipped" else "the relay answers this $what"} (${IosBackgroundExecution.describe()})",
+                "$plan for this $what (${IosBackgroundExecution.describe()})",
         )
-        return true
+        // "Keep AI ready" never swaps the model's processor; only a question does.
+        cpuWhileInBackground = plan == LockedPhoneAnswers.Plan.CPU && what != "preload"
+        return !cpuWhileInBackground
     }
+
+    /**
+     * The user lets the cloud answer: Pro is the chosen provider, or "Use free cloud questions" was chosen for this phone.
+     * The on-device choice alone never sends a question away.
+     */
+    private val cloudAnswersAllowed: Boolean
+        get() = IosProRouting.isActive ||
+            WeakPhoneChoice.fromKey(AssistantPrefs.QuestionRouting.weakPhoneChoice.get()) == WeakPhoneChoice.CLOUD
+
+    /**
+     * The on-device model could not answer because iOS refuses its GPU work while CyanBridge is not in front, and the user
+     * did not allow cloud answers. The message is for a chat; glasses questions say their own ([IosLockedQuestions]).
+     */
+    class OnDeviceModelWaits : IllegalStateException(IosSpokenTexts(platformLanguageTag()).modelStoppedInBackground)
 
     /** Stops a GPU run the moment the app leaves the foreground (its Metal work would fail from now on). */
     private fun installBackgroundObserver() {
@@ -814,14 +891,16 @@ object IosLocalModels {
     }
 
     /**
-     * Answers one turn with the relay. The reply also goes through [onToken] so it is spoken even
-     * when an interrupted local run already streamed part of an answer. Relay errors come back as
-     * "Error: …", which callers treat as a failed answer (never spoken).
+     * Answers one turn with the relay when a user setting allows it; [OnDeviceModelWaits] otherwise. The reply also goes
+     * through [onToken] so it is spoken even when an interrupted local run already streamed part of an answer. Relay
+     * errors come back as "Error: …", which callers treat as a failed answer (never spoken).
      */
     private suspend fun relayFallback(messages: List<ChatMessage>, image: ByteArray?, onToken: (String) -> Unit): String {
-        // TODO(2.6.x, owner 2026-12-08): for now a user without Pro spends one of the day's free cloud questions here
-        //  (IosFreeCloud, 10 a day). We are studying smarter ways to answer on the iPhone while the app is in the
-        //  background: the same model on the CPU, a smaller CPU model kept for background turns, or other tricks.
+        if (!cloudAnswersAllowed) {
+            PlatformLogger.i(BACKGROUND_TAG, "The on-device model was chosen: this turn does not go to the cloud (${IosBackgroundExecution.describe()})")
+            throw OnDeviceModelWaits()
+        }
+        // Without Pro this spends one of the day's free cloud questions (IosFreeCloud).
         if (!IosProRouting.isActive) IosFreeCloud.ensureAccount()
         val started = TimeSource.Monotonic.markNow()
         val reply = if (image != null) {
@@ -1372,6 +1451,7 @@ object IosLocalModels {
             if (!confirmed) return@launch
             if (loadedPath == pathOf(name)) unload { "" }
             NSFileManager.defaultManager.removeItemAtPath(pathOf(name), null)
+            if (name.endsWith(".litertlm", ignoreCase = true)) IosLiteRtLmCache.shared.deleteFor(name, installedFiles())
             if (preferences.getString(KEY_SELECTED, "") == name) preferences.putString(KEY_SELECTED, "")
             refreshUi(getString(Res.string.i18n_ios_models_deleted, name))
         }
@@ -1385,6 +1465,13 @@ object IosLocalModels {
             return
         }
         download(id)
+    }
+
+    /** First-run setup: stops the running download when [toStop] names it. Installed models stay. */
+    fun cancelStarterDownload(toStop: (downloadingId: String?) -> String?) {
+        val id = toStop(downloadingId) ?: return
+        PlatformLogger.i(TAG, "Setup: no on-device model chosen, stopping the download of $id")
+        cancelDownload()
     }
 
     /** Same gate as Android's requestDownload: blockers and warnings are shown before starting. */

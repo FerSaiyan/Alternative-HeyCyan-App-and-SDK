@@ -74,6 +74,11 @@ import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_up_to_date
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_update_available
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_warning
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_wifi_part_note
+import com.fersaiyan.cyanbridge.shared.generated.resources.ios_ota_available_heycyan
+import com.fersaiyan.cyanbridge.shared.generated.resources.ios_ota_confirm_heycyan
+import com.fersaiyan.cyanbridge.shared.generated.resources.ios_ota_description_heycyan
+import com.fersaiyan.cyanbridge.shared.generated.resources.ios_ota_install_on_android
+import com.fersaiyan.cyanbridge.shared.generated.resources.ios_ota_none_heycyan
 import com.fersaiyan.cyanbridge.shared.devices.GlassesIdentity
 import com.fersaiyan.cyanbridge.shared.glasses.FamilyFirmwareCommand
 import com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaStage
@@ -105,8 +110,11 @@ internal fun FamilyOtaSection(
         SectionTitle(stringResource(Res.string.family_ota_title))
         Text(
             text = stringResource(
-                if (ota.family == CustomizationFamily.EYEVUE) Res.string.family_ota_description_eyevue
-                else Res.string.family_ota_description_tunebuds,
+                when (ota.family) {
+                    CustomizationFamily.EYEVUE -> Res.string.family_ota_description_eyevue
+                    CustomizationFamily.TUNEBUDS -> Res.string.family_ota_description_tunebuds
+                    CustomizationFamily.HEYCYAN -> Res.string.ios_ota_description_heycyan
+                },
             ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -119,7 +127,11 @@ internal fun FamilyOtaSection(
         FamilyOtaIdentityLines(ota, unknown)
         WarningNote(
             icon = Icons.Outlined.WarningAmber,
-            text = stringResource(Res.string.family_ota_warning, minBattery),
+            text = if (ota.installsOffer) {
+                stringResource(Res.string.family_ota_warning, minBattery)
+            } else {
+                stringResource(Res.string.ios_ota_install_on_android)
+            },
         )
         ota.blockers.takeIf { !ota.isRunning }?.forEach { blocker ->
             Text(
@@ -142,7 +154,10 @@ internal fun FamilyOtaSection(
         when {
             ota.offer != null && ota.stage == FamilyOtaStage.UPDATE_AVAILABLE -> {
                 Text(
-                    stringResource(Res.string.family_ota_update_available, ota.offer.version),
+                    stringResource(
+                        if (ota.family == CustomizationFamily.HEYCYAN) Res.string.ios_ota_available_heycyan else Res.string.family_ota_update_available,
+                        ota.offer.version,
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -155,12 +170,28 @@ internal fun FamilyOtaSection(
                 }
             }
             ota.stage == FamilyOtaStage.UP_TO_DATE -> Text(
-                stringResource(Res.string.family_ota_up_to_date),
+                stringResource(
+                    if (ota.family == CustomizationFamily.HEYCYAN) Res.string.ios_ota_none_heycyan else Res.string.family_ota_up_to_date,
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.testTag("family_ota_up_to_date"),
             )
         }
-        if (ota.officialUpdates) {
+        if (!ota.installsOffer) {
+            if (ota.officialUpdates) {
+                ActionRow(
+                    primaryLabel = stringResource(Res.string.family_ota_check),
+                    onPrimary = { onCommand(FamilyFirmwareCommand.CHECK_OFFICIAL) },
+                    primaryStyle = ActionButtonStyle.Primary,
+                    primaryEnabled = ota.canStart,
+                    primaryIcon = Icons.Outlined.SystemUpdate,
+                    secondaryLabel = stringResource(Res.string.action_cancel),
+                    onSecondary = onCancel,
+                    secondaryStyle = ActionButtonStyle.Destructive,
+                    secondaryEnabled = ota.canCancel,
+                )
+            }
+        } else if (ota.officialUpdates) {
             val offer = ota.offer?.takeIf { ota.stage == FamilyOtaStage.UPDATE_AVAILABLE }
             ActionRow(
                 primaryLabel = offer?.let { stringResource(Res.string.family_ota_install_official, it.version) }
@@ -180,12 +211,14 @@ internal fun FamilyOtaSection(
                 secondaryStyle = ActionButtonStyle.Destructive,
                 secondaryEnabled = ota.canCancel,
             )
-            ActionButton(
-                label = stringResource(Res.string.family_ota_install_file),
-                onClick = { pending = FamilyFirmwareCommand.INSTALL_FILE },
-                enabled = ota.canStart,
-                modifier = Modifier.fillMaxWidth().testTag("family_ota_install_file"),
-            )
+            if (ota.installsHere) {
+                ActionButton(
+                    label = stringResource(Res.string.family_ota_install_file),
+                    onClick = { pending = FamilyFirmwareCommand.INSTALL_FILE },
+                    enabled = ota.canStart,
+                    modifier = Modifier.fillMaxWidth().testTag("family_ota_install_file"),
+                )
+            }
         } else {
             Text(
                 stringResource(Res.string.family_ota_official_unavailable_tunebuds),
@@ -227,6 +260,9 @@ internal fun FamilyOtaSection(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         when {
+                            ota.family == CustomizationFamily.HEYCYAN && command == FamilyFirmwareCommand.INSTALL_OFFICIAL ->
+                                stringResource(Res.string.ios_ota_confirm_heycyan, ota.offer?.version ?: unknown)
+                            ota.family == CustomizationFamily.HEYCYAN -> stringResource(Res.string.family_ota_confirm_file_tunebuds)
                             command == FamilyFirmwareCommand.INSTALL_OFFICIAL ->
                                 stringResource(Res.string.family_ota_confirm_official, ota.offer?.version ?: unknown)
                             ota.family == CustomizationFamily.EYEVUE -> stringResource(Res.string.family_ota_confirm_file_eyevue)

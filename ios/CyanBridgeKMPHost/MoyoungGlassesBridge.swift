@@ -16,6 +16,10 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
     private var listener: SdkGlassesListener?
     private var pendingConnect: SdkResultCallback?
     private var pendingPhoto: SdkPhotoCallback?
+    /// START_VIDEO: the SDK only answers when the glasses refuse.
+    private var pendingVideo: SdkTextCallback?
+    /// START_FILE_SYNC, until the glasses report where they serve their files.
+    private var pendingFileSync: SdkTextCallback?
     private var connectedIdentifier = ""
     private var discovery: CRPGlassesDiscovery?
 
@@ -88,6 +92,13 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
         case SdkGlassesActions.shared.CAPTURE_PHOTO:
             sdk.setTakePhoto(takePhoto: CRPTakePhoto(mode: .modeNormal, param: Data()))
             completion.onResult(success: true, value: "")
+        case SdkGlassesActions.shared.START_VIDEO:
+            startVideo(completion)
+        case SdkGlassesActions.shared.STOP_VIDEO:
+            sdk.setVideoRecord(video: CRPVideoRecord(action: .stopRecord, config: CRPVideoConfig(fps: 0, maxDuration: 0)))
+            // Right away the glasses would still say that they record.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.sdk.readRunningStatus() }
+            completion.onResult(success: true, value: "")
         case SdkGlassesActions.shared.SYNC_TIME:
             syncTime()
             completion.onResult(success: true, value: "Glasses clock synced")
@@ -99,14 +110,62 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
                     }
                 }
             }
+        case SdkGlassesActions.shared.MEDIA_COUNT:
+            sdk.getFileCount { count in
+                let total = count.pictureCount + count.videoCount + count.audioCount
+                DispatchQueue.main.async { completion.onResult(success: true, value: "\(total)") }
+            }
+        case SdkGlassesActions.shared.GLASSES_IDENTIFIER:
+            completion.onResult(success: !connectedIdentifier.isEmpty, value: connectedIdentifier)
+        case SdkGlassesActions.shared.START_FILE_SYNC:
+            // argument: the Wi-Fi name and password the glasses open their access point with, one per line.
+            let wifi = argument.components(separatedBy: "\n")
+            finishFileSync(success: false, value: "Replaced by a new sync")
+            pendingFileSync = completion
+            sdk.setFileSyncModeEnter(
+                wifiCtrl: CRPWifiCtrl(mode: .startAp, ssid: wifi[0], password: wifi.count > 1 ? wifi[1] : "", channel: 0)
+            )
+        case SdkGlassesActions.shared.STOP_FILE_SYNC:
+            finishFileSync(success: false, value: "Stopped")
+            sdk.setFileSyncModeExit()
+            completion.onResult(success: true, value: "")
         default:
             completion.onResult(success: false, value: "MoYoung glasses do not support \(action) on iOS")
         }
     }
 
+    /// With the length the glasses have set themselves.
+    private func startVideo(_ completion: SdkTextCallback) {
+        sdk.getVideoConfig { [weak self] config in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.finishVideo(success: false, value: "Replaced by a new video")
+                self.pendingVideo = completion
+                self.sdk.setVideoRecord(video: CRPVideoRecord(action: .startRecord, config: config))
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                    guard let self, self.pendingVideo === completion else { return }
+                    self.sdk.readRunningStatus()
+                    self.finishVideo(success: true, value: "")
+                }
+            }
+        }
+    }
+
+    private func finishVideo(success: Bool, value: String) {
+        let completion = pendingVideo
+        pendingVideo = nil
+        completion?.onResult(success: success, value: value)
+    }
+
     private func syncTime() {
         let timezoneMinutes = TimeZone.current.secondsFromGMT() / 60
         sdk.setTime(time: CRPSetTimeInfo(timestamp: UInt32(Date().timeIntervalSince1970), timezone: Int32(timezoneMinutes)))
+    }
+
+    private func finishFileSync(success: Bool, value: String) {
+        let completion = pendingFileSync
+        pendingFileSync = nil
+        completion?.onResult(success: success, value: value)
     }
 
     private func finishConnect(success: Bool, message: String) {
@@ -131,7 +190,12 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
             guard let self else { return }
             switch state {
             case .connected, .syncSuccess:
+                // The SDK reconnects its last glasses by itself, without connect(): after an app start, for example.
+                if let current = self.sdk.currentCRPDiscovery {
+                    self.connectedIdentifier = current.remotePeripheral.identifier.uuidString
+                }
                 self.syncTime()
+                self.sdk.readRunningStatus()
                 self.listener?.onConnectionChanged(state: SdkConnectionState.shared.CONNECTED, label: "MoYoung / W620 connected")
                 self.finishConnect(success: true, message: self.connectedIdentifier)
             case .connecting, .syncing:
@@ -157,7 +221,12 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
 
     func receiveActionResult(actionResult: CRPActionResult) {}
 
-    func receiveFileBaseUrl(fileUrlBase: CRPFileUrlBase) {}
+    func receiveFileBaseUrl(fileUrlBase: CRPFileUrlBase) {
+        let url = fileUrlBase.urlBase
+        // The same callback carries the live video address.
+        guard url.hasPrefix("http") else { return }
+        DispatchQueue.main.async { [weak self] in self?.finishFileSync(success: true, value: url) }
+    }
 
     func receiveAirecognitionImageData(data: Data) {
         DispatchQueue.main.async { [weak self] in
@@ -172,8 +241,24 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
         }
     }
 
-    func receiveACKError(errorCode: CRPACKError) {}
+    func receiveACKError(errorCode: CRPACKError) {
+        guard errorCode == .LowBattery || errorCode == .TaskConflict else { return }
+        let reason = errorCode == .LowBattery ? "low battery" : "busy"
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.finishFileSync(success: false, value: reason)
+            self.finishVideo(success: false, value: reason)
+            let photo = self.pendingPhoto
+            self.pendingPhoto = nil
+            photo?.onResult(data: nil, message: reason)
+        }
+    }
 
-    func receiveRunningStatus(status: CRPRunningStatus) {}
+    func receiveRunningStatus(status: CRPRunningStatus) {
+        let recording = status.videoRecording
+        DispatchQueue.main.async { [weak self] in
+            self?.listener?.onStatus(key: SdkGlassesStatus.shared.VIDEO_RECORDING, value: recording ? "true" : "false")
+        }
+    }
 }
 #endif

@@ -15,22 +15,28 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.viewinterop.UIKitView
+import com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateState
 import com.fersaiyan.cyanbridge.shared.ai.DEFAULT_RELAY_URL
+import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import com.fersaiyan.cyanbridge.shared.glasses.guide.GuideCacheMeta
 import com.fersaiyan.cyanbridge.shared.glasses.guide.GuideCachePolicy
 import com.fersaiyan.cyanbridge.shared.glasses.guide.GuideFetchDecision
+import com.fersaiyan.cyanbridge.shared.glasses.guide.GuideLoopPass
 import com.fersaiyan.cyanbridge.shared.glasses.guide.GuideRequestKey
 import com.fersaiyan.cyanbridge.shared.glasses.guide.WalkthroughDecision
 import com.fersaiyan.cyanbridge.shared.glasses.guide.WalkthroughPolicy
 import com.fersaiyan.cyanbridge.shared.glasses.guide.WalkthroughSignals
 import com.fersaiyan.cyanbridge.shared.glasses.guide.parseGlassesControlsGuide
+import com.fersaiyan.cyanbridge.shared.glasses.guide.tuneBudsControlsGuide
+import com.fersaiyan.cyanbridge.shared.glasses.guide.withWakePhrase
 import com.fersaiyan.cyanbridge.shared.json.parseJsonObject
 import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
 import com.fersaiyan.cyanbridge.shared.ui.glasses.GlassesGuideMedia
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.isOnboardingCompleted
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.readValue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -62,7 +68,7 @@ import platform.UIKit.UIView
 
 /**
  * The glasses controls guide on iOS (Android: glasses/guide/GlassesControlsGuideService, GlassesGuideRepository and
- * ui/guide/GlassesControlsDestination). After each HeyCyan connection it refreshes the cached guide and offers the
+ * ui/guide/GlassesControlsDestination). After each connection it refreshes the cached guide and offers the
  * short walkthrough once per pair of glasses; Settings ▸ Glasses controls and the dashboard's "What does this button
  * do?" open the screen ([IosGlassesGuideHost] in MainViewController draws it).
  */
@@ -74,11 +80,17 @@ internal object IosGlassesGuide {
     /** The connected glasses' identifier, else the last ones (iOS never exposes a MAC address). */
     var currentIdentifier: () -> String? = { null }
 
-    /** True while the HeyCyan glasses are connected. */
+    /** The selected glasses' family. */
+    var family: () -> DeviceClass = { DeviceClass.UNKNOWN }
+
+    /** True while glasses with a guide are connected. */
     var isConnected: () -> Boolean = { false }
 
-    /** Hardware and firmware versions the connection read (QCSDK), or null before that. */
+    /** Hardware (model) and firmware versions the connection read, or null before that. */
     var bleVersions: () -> Pair<String, String>? = { null }
+
+    /** The firmware update offer goes first. */
+    var firmwareOfferActive: () -> Boolean = { false }
 
     /** A media sync or another long glasses job is running: the offer waits. */
     var glassesBusy: () -> Boolean = { false }
@@ -111,8 +123,8 @@ internal object IosGlassesGuide {
 
     // ── Connection (Android GlassesControlsGuideService) ──
 
-    /** Called once per HeyCyan connection, after the connect-time reads. */
-    fun onHeyCyanConnected() {
+    /** Called once per connection of glasses with a guide, after the connect-time reads. */
+    fun onConnected() {
         val token = ++generation
         connectionJob?.cancel()
         connectionJob = scope.launch {
@@ -126,7 +138,7 @@ internal object IosGlassesGuide {
         }
     }
 
-    fun onHeyCyanDisconnected() {
+    fun onDisconnected() {
         generation++
         connectionJob?.cancel()
         connectionJob = null
@@ -138,16 +150,28 @@ internal object IosGlassesGuide {
 
     /** The guide to show for [id]: refreshed while connected, else the cached one. */
     private suspend fun refreshConnected(id: String): GlassesGuideMedia? = refreshLock.withLock {
-        if (!isConnected()) return@withLock withContext(Dispatchers.Default) { repository.load(id) }
+        builtIn(id)?.let { return@withLock it }
+        if (!isConnected()) return@withLock withContext(Dispatchers.Default) { repository.load(id) }?.withWakePhrase()
         val versions = awaitBleVersions() ?: run {
             PlatformLogger.i(TAG, "no device info; showing the cached guide")
-            return@withLock withContext(Dispatchers.Default) { repository.load(id) }
+            return@withLock withContext(Dispatchers.Default) { repository.load(id) }?.withWakePhrase()
         }
-        // QCSDK does not report the capability byte with the control layout: the server matches model and firmware.
-        val request = GuideRequestKey.of(layoutId = null, hardware = versions.first, firmware = versions.second, locale = platformLanguageTag())
+        // Null when these glasses did not answer the capability query: the server then matches model and firmware.
+        val layoutId = HeyCyanGateState.layoutId.takeIf { family() == DeviceClass.HEY_CYAN }
+        val request = GuideRequestKey.of(layoutId = layoutId, hardware = versions.first, firmware = versions.second, locale = platformLanguageTag())
         // Files and loop downloads off the main thread.
-        withContext(Dispatchers.Default) { repository.refresh(id, request) }
+        withContext(Dispatchers.Default) { repository.refresh(id, request) }?.withWakePhrase()
     }
+
+    private suspend fun GlassesGuideMedia.withWakePhrase() = copy(guide = guide.withWakePhrase())
+
+    /** TuneBuds: their guide comes with the app. */
+    private suspend fun builtIn(id: String): GlassesGuideMedia? =
+        if (family() == DeviceClass.TUNEBUDS) {
+            GlassesGuideMedia(tuneBudsControlsGuide(IosTuneBudsAdvert.projectId(id), platformLanguageTag()))
+        } else {
+            null
+        }
 
     private suspend fun awaitBleVersions(): Pair<String, String>? {
         var waited = 0L
@@ -173,8 +197,7 @@ internal object IosGlassesGuide {
                     guideReady = guideReady,
                     onboardingCompleted = isOnboardingCompleted(AppPrefs.Main.store(), AppPrefs.IosOnboarding.store()),
                     onboardingOnScreen = false,
-                    // iOS has no firmware update offer yet.
-                    firmwareOfferActive = false,
+                    firmwareOfferActive = firmwareOfferActive(),
                     otherPopupShowing = AppDialogs.isShowing || otherPopupShowing(),
                     appInForeground = !IosBackgroundExecution.isInBackground,
                     glassesBusy = glassesBusy(),
@@ -229,7 +252,7 @@ internal object IosGlassesGuide {
         }
         loading = true
         scope.launch {
-            media = withContext(Dispatchers.Default) { repository.load(id) }
+            media = builtIn(id) ?: withContext(Dispatchers.Default) { repository.load(id) }?.withWakePhrase()
             if (isConnected()) refreshConnected(id)?.let { media = it }
             loading = false
         }
@@ -262,7 +285,7 @@ internal object IosGlassesGuide {
             try {
                 IosChatPlatform.speak(text)
             } finally {
-                IosChatPlatform.releaseAudioSession()
+                IosRecordingGuard.releaseAudio()
                 if (speakingId == id) speakingId = null
             }
         }
@@ -382,24 +405,31 @@ internal class IosGlassesGuideRepository(
         val nowMs = now()
         if (lastTry in 1..nowMs && nowMs - lastTry < ASSET_RETRY_MS) return
         files.createDirectoryAtPath(assetsDir, true, null, null)
-        var failed = 0
+        var saved = 0
+        val pass = GuideLoopPass()
         for ((name, url) in missing) {
-            if (!isAllowedAssetUrl(url) || !download(url, "$assetsDir/$name")) failed++
+            val result = if (isAllowedAssetUrl(url)) download(url, "$assetsDir/$name") else false
+            if (result == true) saved++
+            if (!pass.goOn(result)) break
         }
-        if (failed > 0) PlatformLogger.i(TAG, "guide loops: ${missing.size - failed} downloaded, $failed not available")
+        if (saved < missing.size) PlatformLogger.i(TAG, "guide loops: $saved of ${missing.size} downloaded")
         val meta = readMeta(dir) ?: return
         writeMeta(dir, meta, assetsCheckedAtMs = nowMs)
     }
 
-    private suspend fun download(url: String, target: String): Boolean {
+    /** False when the server refused or the file is unusable, null without an answer. */
+    private suspend fun download(url: String, target: String): Boolean? {
         val part = "$target.part"
         return try {
             val response = http.download(url, part, emptyMap(), null)
             val size = response.downloadedFileSize ?: 0L
             response.statusCode == 200 && size in 1..MAX_ASSET_BYTES && files.moveItemAtPath(part, target, null)
+        } catch (cancelled: CancellationException) {
+            // The glasses disconnected: the pass is not over, so the next connection goes on with it.
+            throw cancelled
         } catch (error: Exception) {
             PlatformLogger.i(TAG, "loop download failed: ${error::class.simpleName}")
-            false
+            null
         } finally {
             files.removeItemAtPath(part, null)
         }

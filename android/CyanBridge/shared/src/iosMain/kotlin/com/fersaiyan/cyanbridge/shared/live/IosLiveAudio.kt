@@ -521,6 +521,8 @@ internal class IosLiveAudio(
         val custom = restoreRoute
         if (custom != null) {
             runCatching(custom).onFailure { PlatformLogger.w(TAG, "Restoring the assistant audio route failed: ${it.message}") }
+        } else if (com.fersaiyan.cyanbridge.shared.platform.IosRecordingGuard.isRecording) {
+            PlatformLogger.i(TAG, "A meeting is recording: the audio session stays active")
         } else {
             nsError { session.setActive(false, withOptions = AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation, error = it) }
                 ?.let { PlatformLogger.w(TAG, "Audio session deactivation: $it") }

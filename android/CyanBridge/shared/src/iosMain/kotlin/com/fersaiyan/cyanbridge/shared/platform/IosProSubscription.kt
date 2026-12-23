@@ -272,6 +272,8 @@ private fun IosProSettingsPage(
         launch { viewModel.effectFlow.collect { latestOnEffect(it) } }
         viewModel.start()
     }
+    val customization = rememberIosCustomization(onEffect)
+    val customizationState by customization.state.collectAsState()
     val screen by viewModel.state.collectAsState()
     // The Live card describes the current Live mode (Android: ProSubscriptionSettingsDestination).
     val liveMode = ProLiveModelChoice.selected(screen.liveModes, screen.liveEconomy)
@@ -297,10 +299,13 @@ private fun IosProSettingsPage(
         onMemoryForCloudChange = viewModel::setMemoryForCloud,
         onSystemPromptChange = viewModel::setSystemPrompt,
         onResetSystemPrompt = viewModel::resetSystemPrompt,
+        showPreferences = false,
         onBack = onBack,
         showChangePlan = IOS_WEB_CHECKOUT_ENABLED,
         showGeminiLive = true,
         onSignOut = onSignOut,
+        customization = customizationState,
+        customizationActions = customization,
     )
 }
 

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: TuneBuds, Mentra and Meta glasses. -->
+    <string name="ios_other_wifi_low_battery">The glasses battery is too low to turn on their Wi-Fi. Charge the glasses and try again.</string>
+    <string name="ios_other_no_hotspot">These glasses cannot turn on a Wi-Fi network of their own, which the iPhone needs for this.</string>
+    <string name="ios_other_no_live_video">These glasses do not have live video.</string>
+    <string name="ios_other_camera_busy">The glasses' camera is busy. Wait a few seconds and try again.</string>
+    <string name="ios_other_wifi_gone">The glasses turned off their Wi-Fi.</string>
+    <string name="ios_other_no_answer">The glasses are connected but did not answer. Turn them off and on, then connect again.</string>
+    <string name="ios_other_storage_full">The glasses' storage is full.</string>
+    <string name="ios_other_photo_on_glasses">Photo taken. It is stored on the glasses.</string>
+    <string name="ios_other_volume">Glasses volume: %1$s of 15</string>
+    <string name="ios_other_sync_unsupported">Files left on the glasses because the iPhone gallery cannot store their format: %1$s</string>
+    <string name="ios_other_photo_to_gallery">Take a photo for the gallery</string>
+    <string name="ios_other_photo_saved">Photo saved to the gallery.</string>
+    <string name="ios_other_photo_not_saved">The photo could not be saved.</string>
+    <string name="ios_other_display_description">The assistant's answers appear on the glasses.</string>
+    <string name="ios_other_display_show_test">Show test text</string>
+    <string name="ios_other_display_clear">Clear display</string>
+    <string name="ios_other_display_test_text">CyanBridge is connected to %1$s. The assistant's answers appear here.</string>
+</resources>

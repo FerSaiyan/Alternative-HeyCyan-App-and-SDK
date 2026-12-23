@@ -6,6 +6,7 @@ import com.fersaiyan.cyanbridge.shared.platform.platformLanguageTag
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -312,6 +313,26 @@ class GlassesAssistant(
             runSpokenQuestion(flow)
         } else {
             answerVoiceQuestion()
+        }
+    }
+
+    /**
+     * Ends the running question: its listening, its model request and its speech, then the microphone route and the
+     * glasses' AI state, as after silence. The next question waits for that cleanup. Harmless when nothing runs.
+     */
+    fun stop() {
+        dropPendingImageQuestion()
+        voice.stopSpeaking()
+        val running = questionJob?.takeIf { it.isActive } ?: return
+        output.status("Stopped")
+        // Undispatched and not cancellable: a question asked right now still waits for all of it.
+        questionJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) {
+                running.cancelAndJoin()
+                voice.stopSpeaking()
+                voice.releaseAudio()
+                glassesHooks().onNoQuestion()
+            }
         }
     }
 

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Glasses questions that end without an answer, and the setup of the phone assistant (Gemini, ChatGPT) with Tasker. -->
+    <string name="handoff_glasses_busy">眼镜正忙，请稍后再问。</string>
+    <string name="handoff_glasses_not_connected">眼镜未连接。</string>
+    <string name="handoff_no_photo">眼镜没有拍到照片，请重试。</string>
+    <string name="handoff_photo_transfer">照片没有传到手机，请重试。</string>
+    <string name="handoff_assistant_voice_refused">%1$s 没有打开。在这部手机上，Google 不允许其他应用启动它的语音模式。请在 CyanBridge 中为语音提问选择其他助理。</string>
+    <string name="handoff_assistant_needs_headset">要从眼镜打开 %1$s，请在手机的蓝牙设置中将眼镜连接用于通话和音频。</string>
+    <string name="handoff_assistant_did_not_open">%1$s 没有打开。请先在手机上打开一次，然后重试。</string>
+    <string name="handoff_assistant_blocked_in_background">%1$s 没有打开。请在手机设置中允许 CyanBridge 显示在其他应用上层，或先打开 CyanBridge。</string>
+    <string name="handoff_no_assistant">手机没有设置助理。请在手机设置中选择一个。</string>
+    <string name="handoff_tasker_silent">Tasker 没有响应。请打开 Tasker，检查 CyanBridge 配置文件是否已启用。</string>
+    <string name="handoff_photo_not_shared">无法将照片发送到 %1$s。</string>
+    <string name="handoff_photo_in_lens">照片在 Google 智能镜头中打开，而不是 %1$s。要对照片提问，请安装 %1$s 应用。</string>
+    <string name="handoff_photo_question_not_sent">问题没有发送到 %1$s。如果手机上询问是否分享照片，请在手机上回答，然后重新提问。</string>
+    <string name="assistant_setup_voice">语音提问可打开 %1$s</string>
+    <string name="assistant_setup_voice_ok">上次已打开。</string>
+    <string name="assistant_setup_voice_untested">尚未测试。请使用此屏幕上的语音测试。</string>
+    <string name="assistant_setup_voice_failed">上次没有打开。请先打开一次 %1$s，然后使用此屏幕上的语音测试。</string>
+    <string name="assistant_setup_voice_refused">上次没有打开。在许多手机上，Google 会拒绝其他应用（包括 Tasker）启动语音。照片提问与此无关，仍可能正常使用。</string>
+    <string name="assistant_setup_overlay">显示在其他应用上层</string>
+    <string name="assistant_setup_overlay_detail">CyanBridge 不在屏幕上时，唤醒词也能打开 %1$s。</string>
+    <string name="assistant_setup_share_lens">照片会在 Google 智能镜头中打开，而不是 %1$s。请从 Google Play 安装 %1$s 应用。</string>
+    <string name="assistant_setup_photo">照片提问已送达 %1$s</string>
+    <string name="assistant_setup_photo_ok">上次的照片提问已发送。</string>
+    <string name="assistant_setup_photo_untested">尚未确认。请拿着手机提一次照片问题。如果 %1$s 询问是否分享照片，请自己回答：CyanBridge 绝不会替您回答。</string>
+    <string name="assistant_setup_photo_failed">上次的照片提问没有发送。请拿着手机再问一次，看看 %1$s 询问什么。</string>
+    <string name="assistant_setup_profile_current">%1$s 已安装并能响应，无需导入。</string>
+    <string name="assistant_setup_profile_notice">%1$s 没有响应。请导入它，在 Tasker 中保持启用，然后在此屏幕上验证。旧的 CyanBridge 配置文件可以保留：它已不再使用，您可以在 Tasker 中删除。</string>
+    <string name="assistant_setup_import_title">导入到 Tasker</string>
+    <string name="assistant_setup_import_body">Tasker 会询问几个问题：导入、项目（选择 Base）以及启用配置文件。请全部回答“是”，包括询问是否覆盖 %1$s 时。即使已成功，Tasker 最后也可能显示错误，因此请返回此处验证配置文件。\n\n旧的 CyanBridge 配置文件可以保留：它已不再使用，您可以删除。\n\n如果配置文件仍没有响应，请在 Tasker 的配置文件标签页中长按 %1$s 并删除，重启手机，然后再次导入。</string>
+    <string name="assistant_setup_import_confirm">导入</string>
+    <string name="assistant_setup_import_cancel">取消</string>
+</resources>

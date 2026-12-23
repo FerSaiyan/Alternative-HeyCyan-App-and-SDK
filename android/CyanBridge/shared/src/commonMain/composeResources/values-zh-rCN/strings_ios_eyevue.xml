@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: EyeVue glasses (Wi-Fi, media sync, photos). -->
+    <string name="i18n_ios_eyevue_not_connected">请先通过蓝牙连接眼镜，然后重试。</string>
+    <string name="i18n_ios_eyevue_wifi_starting">正在打开眼镜的 Wi-Fi</string>
+    <string name="i18n_ios_eyevue_wifi_recording">眼镜正在录制。请停止录制，然后重试。</string>
+    <string name="i18n_ios_eyevue_wifi_low_battery">眼镜电量为 %1$s%，过低，无法打开 Wi-Fi。请给眼镜充电后重试。</string>
+    <string name="i18n_ios_eyevue_wifi_refused">眼镜的相机正忙，没有打开 Wi-Fi。请等待几秒后重试。</string>
+    <string name="i18n_ios_eyevue_wifi_no_name">眼镜没有打开 Wi-Fi。请关闭眼镜再打开，然后重试。</string>
+    <string name="i18n_ios_eyevue_wifi_unreachable">iPhone 在 Wi-Fi 网络 %1$s 上找不到眼镜。请重试，并在 iPhone 询问时轻点“加入”。</string>
+    <string name="i18n_ios_eyevue_wifi_in_use">眼镜的 Wi-Fi 正在使用中。请先停止同步或实时视频。</string>
+    <string name="i18n_ios_eyevue_join_instructions">打开“设置”中的“无线局域网”，用密码 %2$s 加入网络 %1$s，然后返回 CyanBridge。</string>
+    <string name="i18n_ios_eyevue_sync_empty">眼镜上没有照片、视频或录音。</string>
+    <string name="i18n_ios_eyevue_sync_cleared">所有文件都已在此 iPhone 上。已通知眼镜释放存储空间。</string>
+    <string name="i18n_ios_eyevue_sync_kept">文件也仍保留在眼镜上。</string>
+    <string name="i18n_ios_eyevue_photo_link_small">此 iPhone 的蓝牙连接过于受限，无法接收眼镜的照片（每条消息 508 字节，只能收 %1$s 字节）。请关闭再打开蓝牙，然后重新连接眼镜。</string>
+    <string name="i18n_ios_eyevue_photo_no_answer">眼镜没有拍照。请等待几秒后重试。</string>
+    <string name="i18n_ios_eyevue_photo_incomplete">照片没有完整传来。请让眼镜靠近 iPhone 后重试。</string>
+    <string name="i18n_ios_eyevue_photo_wifi">眼镜的 Wi-Fi 打开时，无法为助手拍照。</string>
+    <string name="i18n_ios_eyevue_command_failed">眼镜没有收到指令。请检查蓝牙连接后重试。</string>
+    <string name="i18n_ios_eyevue_clock_synced">眼镜的时间已设置。</string>
+    <string name="i18n_ios_eyevue_no_battery">眼镜没有报告电量。</string>
+    <string name="i18n_ios_eyevue_no_media_count">眼镜没有报告文件数量。</string>
+    <string name="i18n_ios_eyevue_no_version">眼镜没有报告版本。</string>
+</resources>

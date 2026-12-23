@@ -16,6 +16,7 @@ import com.fersaiyan.cyanbridge.ai.router.AiAssistantRouter
 import com.fersaiyan.cyanbridge.ai.router.CliRelayClient
 import com.fersaiyan.cyanbridge.chat.ChatStore
 import com.fersaiyan.cyanbridge.localagent.context.LocalAgentContextBuilder
+import com.fersaiyan.cyanbridge.shared.memorycontext.MemoryContextBuilder
 import com.fersaiyan.cyanbridge.localagent.dailyfacts.DailyFactsReviewChat
 import com.fersaiyan.cyanbridge.localagent.memory.LocalAgentMemorySearch
 import com.fersaiyan.cyanbridge.localagent.memory.RagProfile
@@ -204,7 +205,7 @@ internal class AndroidChatThreadBackend(private val context: Context) : ChatThre
         val extra = if (relevantMemory.isBlank()) {
             emptyList()
         } else {
-            listOf(LocalAgentContextBuilder.Section(title = "Relevant memory (search hits)", content = relevantMemory))
+            listOf(MemoryContextBuilder.Section(title = "Relevant memory (search hits)", content = relevantMemory))
         }
         val ctx = localAgentContextBuilder(budgets.systemChars)
             .buildSystemMessageWithDebug(context = context, date = today, extraSections = extra)

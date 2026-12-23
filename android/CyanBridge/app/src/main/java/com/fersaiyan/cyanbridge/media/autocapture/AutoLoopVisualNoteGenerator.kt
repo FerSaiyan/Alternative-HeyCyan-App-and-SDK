@@ -14,6 +14,7 @@ import com.fersaiyan.cyanbridge.localmodels.settings.LocalModelRuntime
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalModelSettingsRepository
 import com.fersaiyan.cyanbridge.localmodels.storage.LocalModelStorageRepository
 import com.fersaiyan.cyanbridge.glasses.GlassesAiPhotoCapture
+import com.fersaiyan.cyanbridge.plugins.visualdiary.VisualDiaryNotes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -130,22 +131,10 @@ object AutoLoopVisualNoteGenerator {
         }
 
         val description = describeWithGemma(context, image, promptOverride) ?: return
-        val fact = buildFact(description)
+        val fact = VisualDiaryNotes.fact(description, System.currentTimeMillis())
         val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(System.currentTimeMillis()))
         CandidateUserFactsStorage.append(context, date, listOf(fact))
         Log.i(TAG, "Appended visual candidate fact for loop=$loopIndex")
-    }
-
-    private fun buildFact(description: String): String {
-        val time = SimpleDateFormat("HH:mm", Locale.US).format(Date(System.currentTimeMillis()))
-        val cleaned = description
-            .trim()
-            .removePrefix("- ")
-            .removePrefix("* ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-        val clipped = if (cleaned.length > 190) cleaned.take(187).trimEnd() + "..." else cleaned
-        return "Glasses scene $time: $clipped"
     }
 
     private suspend fun describeWithGemma(
@@ -176,8 +165,7 @@ object AutoLoopVisualNoteGenerator {
             messages = listOf(
                 mapOf(
                     "role" to "User",
-                    "content" to (promptOverride?.takeIf { it.isNotBlank() }
-                        ?: "Describe this scene in one concise sentence focusing on meaningful context (people, activity, location, tools, text on screen)."),
+                    "content" to VisualDiaryNotes.prompt(promptOverride),
                 ),
             ),
             imagePaths = listOf(image.absolutePath),
@@ -190,14 +178,7 @@ object AutoLoopVisualNoteGenerator {
             return null
         }
 
-        return raw
-            .lineSequence()
-            .map { it.trim() }
-            .firstOrNull { it.isNotBlank() }
-            ?.removePrefix("- ")
-            ?.removePrefix("* ")
-            ?.trim()
-            ?.takeIf { it.isNotBlank() }
+        return VisualDiaryNotes.sentence(raw)
     }
 
     private suspend fun captureThumbnail(context: Context, loopIndex: Int): File? {

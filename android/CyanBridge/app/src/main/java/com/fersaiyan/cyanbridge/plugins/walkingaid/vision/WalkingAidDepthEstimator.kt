@@ -27,9 +27,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** Where the depth model runs. */
-enum class DepthAccelerator { NPU, GPU, CPU }
-
 /**
  * Walking Aid's relative-depth model and the ground check on its output.
  *

@@ -40,4 +40,16 @@ class GattServiceClassificationTest {
         assertNull(BleDeviceClassifier.classifyByGattServices(listOf(deviceInformation, "6e40fff0-b5a3-f393-e0a9-e50e24dcca9e")))
         assertNull(BleDeviceClassifier.classifyByGattServices(emptyList()))
     }
+
+    @Test
+    fun aMissingHeyCyanServiceIsReportedOnlyWhenTheServicesAreKnown() {
+        assertNull(BleDeviceClassifier.missingHeyCyanService(null))
+        assertNull(BleDeviceClassifier.missingHeyCyanService(emptyList()))
+        assertNull(BleDeviceClassifier.missingHeyCyanService(listOf(deviceInformation, BleDeviceClassifier.HEY_CYAN_GATT_SERVICE_UUID)))
+        assertEquals(
+            MissingHeyCyanService(DeviceClass.MOYOUNG_W620),
+            BleDeviceClassifier.missingHeyCyanService(listOf(deviceInformation, "0000fea8-0000-1000-8000-00805f9b34fb")),
+        )
+        assertEquals(MissingHeyCyanService(null), BleDeviceClassifier.missingHeyCyanService(listOf(deviceInformation)))
+    }
 }

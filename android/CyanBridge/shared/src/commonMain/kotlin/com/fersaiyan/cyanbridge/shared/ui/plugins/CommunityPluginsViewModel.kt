@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.fersaiyan.cyanbridge.shared.platform.platformSupportsTasker
 import com.fersaiyan.cyanbridge.shared.plugins.CommunityPluginCardData
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginCardData
 import com.fersaiyan.cyanbridge.shared.plugins.PluginEcosystemSection
@@ -59,8 +60,9 @@ class CommunityPluginsViewModel(private val platform: CommunityPluginsPlatform) 
         nativePlugins = nativePlugins.map { if (it.id == pluginId) it.copy(enabled = enabled) else it }
     }
 
+    /** The community catalog holds Tasker profiles, so there is nothing to fetch without Tasker (iOS). */
     fun refresh() {
-        if (isRefreshing) return
+        if (isRefreshing || !platformSupportsTasker) return
         if (!serverPluginsLoaded) platform.showMessage(UiMessage("Fetching plugins from server..."))
         isRefreshing = true
         viewModelScope.launch {

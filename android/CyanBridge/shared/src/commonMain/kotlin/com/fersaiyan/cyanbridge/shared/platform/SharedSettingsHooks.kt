@@ -78,6 +78,11 @@ interface SharedSettingsPlatform {
     val glassesControlsAvailable: Boolean get() = false
 
     fun openGlassesControls() = Unit
+
+    /** Settings ▸ Memory ▸ Daily summary (Android opens it from AutoDiary); hosts without it leave this false. */
+    val dailySummaryAvailable: Boolean get() = false
+
+    fun openDailySummary() = Unit
 }
 
 /** One entry of Settings ▸ Language; [label] is SYSTEM_DEFAULT_LANGUAGE_LABEL for the system language. */

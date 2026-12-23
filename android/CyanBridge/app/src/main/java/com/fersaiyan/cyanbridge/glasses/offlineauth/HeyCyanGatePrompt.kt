@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.glasses.offlineauth
 
+import android.os.SystemClock
+import com.fersaiyan.cyanbridge.shared.ui.dialog.rememberSecondsLeft
 import android.app.Activity
 import android.content.Intent
 import android.provider.Settings
@@ -8,17 +10,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import com.fersaiyan.cyanbridge.glasses.HeyCyanClassicBond
 import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
 import com.fersaiyan.cyanbridge.ui.dialog.ExpressiveDialogs
 import com.oudmon.ble.base.bluetooth.DeviceManager
-import kotlinx.coroutines.delay
 
 /**
  * Material 3 Expressive popups (via [ExpressiveDialogs], per android/AGENTS.md — no View dialogs) for
@@ -35,24 +31,21 @@ object HeyCyanGatePrompt {
         activity: Activity,
         windowMs: Long,
         onCancel: () -> Unit,
-    ): ExpressiveDialogs.Handle? = ExpressiveDialogs.alert(
-        activity = activity,
-        title = "Activate your glasses",
-        confirm = null,
-        dismiss = ExpressiveDialogs.Action("Cancel") { onCancel() },
-        cancelable = false,
-        body = { FrontButtonCountdown(windowMs) },
-    )
+    ): ExpressiveDialogs.Handle? {
+        val startedAt = SystemClock.elapsedRealtime()
+        return ExpressiveDialogs.alert(
+            activity = activity,
+            title = "Activate your glasses",
+            confirm = null,
+            dismiss = ExpressiveDialogs.Action("Cancel") { onCancel() },
+            cancelable = false,
+            body = { FrontButtonCountdown(startedAt, windowMs) },
+        )
+    }
 
     @Composable
-    private fun FrontButtonCountdown(windowMs: Long) {
-        var remaining by remember { mutableIntStateOf((windowMs / 1000L).toInt().coerceAtLeast(1)) }
-        LaunchedEffect(Unit) {
-            while (remaining > 0) {
-                delay(1_000)
-                remaining -= 1
-            }
-        }
+    private fun FrontButtonCountdown(startedAt: Long, windowMs: Long) {
+        val remaining = rememberSecondsLeft(startedAt, windowMs)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 "Press the front button on your glasses once now to finish connecting.",

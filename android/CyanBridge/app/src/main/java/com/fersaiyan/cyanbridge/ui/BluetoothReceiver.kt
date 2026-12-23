@@ -52,7 +52,9 @@ class BluetoothReceiver : BroadcastReceiver() {
             BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
                 val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
                 val state = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)
-                if (device != null) com.fersaiyan.cyanbridge.glasses.HeyCyanClassicBond.onBondStateChanged(device, state)
+                // BluetoothDevice.EXTRA_UNBOND_REASON (hidden constant): why a pairing ended without a bond.
+                val reason = intent.getIntExtra("android.bluetooth.device.extra.REASON", -1)
+                if (device != null) com.fersaiyan.cyanbridge.glasses.HeyCyanClassicBond.onBondStateChanged(device, state, reason)
             }
             BluetoothDevice.ACTION_ACL_CONNECTED -> {
                 if (

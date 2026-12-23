@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.fersaiyan.cyanbridge.shared.platform.platformSupportsTasker
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import com.fersaiyan.cyanbridge.shared.icons.imageVector
 import com.fersaiyan.cyanbridge.shared.navigation.AppDestination
@@ -108,7 +109,7 @@ fun CommunityPluginsScreen(
             TopAppBar(
                 title = { Text(stringResource(Res.string.plugins_title)) },
                 actions = {
-                    IconButton(onClick = onRefresh, enabled = !isRefreshing) {
+                    if (platformSupportsTasker) IconButton(onClick = onRefresh, enabled = !isRefreshing) {
                         if (isRefreshing) {
                             CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 3.dp)
                         } else {
@@ -125,7 +126,7 @@ fun CommunityPluginsScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = onPublishPlugin) {
+            if (platformSupportsTasker) FloatingActionButton(onClick = onPublishPlugin) {
                 Icon(Icons.Outlined.Add, contentDescription = stringResource(Res.string.plugins_publish))
             }
         },
@@ -196,6 +197,8 @@ fun CommunityPluginsScreen(
                 }
             }
 
+            // The community catalog holds Tasker profiles; iOS has no Tasker.
+            if (!platformSupportsTasker) return@LazyColumn
             item { PluginHero() }
             item {
                 Surface(

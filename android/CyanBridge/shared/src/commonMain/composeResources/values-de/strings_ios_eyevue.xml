@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: EyeVue glasses (Wi-Fi, media sync, photos). -->
+    <string name="i18n_ios_eyevue_not_connected">Verbinde die Brille zuerst über Bluetooth und versuche es dann noch einmal.</string>
+    <string name="i18n_ios_eyevue_wifi_starting">WLAN der Brille wird eingeschaltet</string>
+    <string name="i18n_ios_eyevue_wifi_recording">Die Brille nimmt gerade auf. Beende die Aufnahme und versuche es dann noch einmal.</string>
+    <string name="i18n_ios_eyevue_wifi_low_battery">Der Akku der Brille ist bei %1$s%, zu wenig, um ihr WLAN einzuschalten. Lade die Brille auf und versuche es noch einmal.</string>
+    <string name="i18n_ios_eyevue_wifi_refused">Die Brille hat ihr WLAN nicht eingeschaltet, weil die Kamera beschäftigt ist. Warte ein paar Sekunden und versuche es noch einmal.</string>
+    <string name="i18n_ios_eyevue_wifi_no_name">Die Brille hat ihr WLAN nicht eingeschaltet. Schalte die Brille aus und wieder ein und versuche es noch einmal.</string>
+    <string name="i18n_ios_eyevue_wifi_unreachable">Das iPhone hat die Brille im WLAN %1$s nicht erreicht. Versuche es noch einmal und tippe auf Verbinden, wenn das iPhone fragt.</string>
+    <string name="i18n_ios_eyevue_wifi_in_use">Das WLAN der Brille wird schon benutzt. Beende zuerst die Synchronisierung oder das Live-Video.</string>
+    <string name="i18n_ios_eyevue_join_instructions">Öffne Einstellungen, dann WLAN, und verbinde dich mit dem Netzwerk %1$s und dem Passwort %2$s. Kehre dann zu CyanBridge zurück.</string>
+    <string name="i18n_ios_eyevue_sync_empty">Auf der Brille sind keine Fotos, Videos oder Aufnahmen.</string>
+    <string name="i18n_ios_eyevue_sync_cleared">Alles ist auf diesem iPhone. Die Brille wurde angewiesen, ihren Speicher freizugeben.</string>
+    <string name="i18n_ios_eyevue_sync_kept">Die Dateien sind auch noch auf der Brille.</string>
+    <string name="i18n_ios_eyevue_photo_link_small">Die Bluetooth-Verbindung dieses iPhones ist für Fotos der Brille zu begrenzt (%1$s von 508 Byte pro Nachricht). Schalte Bluetooth aus und wieder ein und verbinde die Brille neu.</string>
+    <string name="i18n_ios_eyevue_photo_no_answer">Die Brille hat das Foto nicht aufgenommen. Warte ein paar Sekunden und versuche es noch einmal.</string>
+    <string name="i18n_ios_eyevue_photo_incomplete">Das Foto ist nicht vollständig angekommen. Halte die Brille nah am iPhone und versuche es noch einmal.</string>
+    <string name="i18n_ios_eyevue_photo_wifi">Die Brille kann kein Foto für den Assistenten machen, solange ihr WLAN an ist.</string>
+    <string name="i18n_ios_eyevue_command_failed">Die Brille hat den Befehl nicht erhalten. Prüfe die Bluetooth-Verbindung und versuche es noch einmal.</string>
+    <string name="i18n_ios_eyevue_clock_synced">Die Uhr der Brille ist gestellt.</string>
+    <string name="i18n_ios_eyevue_no_battery">Die Brille hat ihren Akkustand nicht gemeldet.</string>
+    <string name="i18n_ios_eyevue_no_media_count">Die Brille hat nicht gemeldet, wie viele Dateien sie hat.</string>
+    <string name="i18n_ios_eyevue_no_version">Die Brille hat ihre Version nicht gemeldet.</string>
+</resources>

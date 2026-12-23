@@ -29,7 +29,6 @@ import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueManager
-import com.fersaiyan.cyanbridge.glasses.GlassesSessionCoordinator
 import com.fersaiyan.cyanbridge.localmodels.provider.LocalModelsProvider
 import com.fersaiyan.cyanbridge.localmodels.readiness.ProOfferNotice
 import com.fersaiyan.cyanbridge.localmodels.session.LocalModelLoadAnnouncer
@@ -47,6 +46,7 @@ import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
 import com.fersaiyan.cyanbridge.ui.main.GlassesSessionGuard
 import com.fersaiyan.cyanbridge.ui.main.assistantSetupBlockingMessage
 import com.oudmon.ble.base.communication.LargeDataHandler
+import com.fersaiyan.cyanbridge.shared.assistant.QuestionProblem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -118,8 +118,17 @@ internal class GlassesQuestions private constructor(context: Context) : Question
         stopGlassesAiAudio = ::stopGlassesAiAudio,
         wakeScreen = ::wakeScreen,
         prepareForLockScreen = ::prepareForLockScreen,
+        watchScope = processScope,
     )
-    val imageCapture: ImageQuestionCapture = ImageQuestionCapture(this, guard, { imageFlow }, this)
+    private val audioStop = GlassesAudioStop(
+        acquire = guard::acquireBackgroundGlassesCommand,
+        command = { onAnswer ->
+            LargeDataHandler.getInstance().glassesControl(byteArrayOf(0x02, 0x01, 0x0b)) { _, _ -> onAnswer() }
+        },
+        watch = { permit -> guard.warnIfBackgroundGlassesCommandTimesOut(permit) },
+    )
+    val imageCapture: ImageQuestionCapture =
+        ImageQuestionCapture(this, guard, { imageFlow }, this, awaitAudioStop = { audioStop.awaitAnswered() })
     val imageFlow: ImageQuestionFlow = ImageQuestionFlow(
         env = this,
         capture = { imageCapture },
@@ -270,6 +279,7 @@ internal class GlassesQuestions private constructor(context: Context) : Question
     fun isImageQuestionWorkActive(): Boolean {
         val screen = host
         return imageFlow.imageQueryInProgress.get() ||
+            imageCapture.captureStarting.get() ||
             imageCapture.imageCaptureAwaitingNotification.get() ||
             imageCapture.thumbnailRequestInProgress.get() ||
             screen?.questionPhotoBlocksVoice() == true ||
@@ -497,7 +507,25 @@ internal class GlassesQuestions private constructor(context: Context) : Question
     // Around a question
     // ---------------------------------------------------------------------------------------------
 
-    /** Tells HeyCyan glasses to stop their own AI audio before the app answers. */
+    override fun tellUser(problem: QuestionProblem, vararg args: Any, then: () -> Unit) {
+        DiagnosticEvents.info(DiagnosticSubsystem.QUESTION, "question ended", mapOf("reason" to problem.name))
+        processScope.launch {
+            try {
+                val text = problem.text(*args)
+                Log.w("AIHijack", "Telling the user: ${problem.name}")
+                Toast.makeText(appContext, text, Toast.LENGTH_LONG).show()
+                speaker.awaitStarted()
+                speaker.speak(text, languageTag = languageTag(), utteranceId = "question_problem_${System.nanoTime()}")
+            } finally {
+                then()
+            }
+        }
+    }
+
+    /**
+     * Tells HeyCyan glasses to stop their own AI audio before the app answers. Does not wait for their answer; a photo
+     * does ([GlassesAudioStop.awaitAnswered]).
+     */
     fun stopGlassesAiAudio(source: String) {
         if (DeviceProfileStore.selectedClass(appContext) == DeviceClass.META_RAYBAN) {
             // Meta audio is managed by DAT/Android audio routing; never send Oudmon
@@ -505,17 +533,10 @@ internal class GlassesQuestions private constructor(context: Context) : Question
             Log.d("AIHijack", "Skipping HeyCyan AI-audio stop for Meta ($source)")
             return
         }
+        // MoYoung glasses do not understand HeyCyan commands either.
+        if (DeviceProfileStore.selectedClass(appContext) == DeviceClass.MOYOUNG_W620) return
         if (guard.isGlassesCommandBlocked(source)) return
-        val permit = guard.acquireBackgroundGlassesCommand(source) ?: return
-        try {
-            LargeDataHandler.getInstance().glassesControl(byteArrayOf(0x02, 0x01, 0x0b)) { _, _ ->
-                GlassesSessionCoordinator.releaseBackgroundCommand(permit)
-            }
-            guard.warnIfBackgroundGlassesCommandTimesOut(permit)
-        } catch (e: Exception) {
-            GlassesSessionCoordinator.releaseBackgroundCommand(permit)
-            Log.e("AIHijack", "Failed to stop glasses AI audio for $source", e)
-        }
+        audioStop.send(source)
     }
 
     fun cancelLocalStreamingSpeech(reason: String) {
@@ -593,30 +614,8 @@ internal class GlassesQuestions private constructor(context: Context) : Question
         }
     }
 
-    /**
-     * Asks the wearer [prompt] (spoken as the cue, after the beep) and returns the transcribed answer, with the same
-     * microphone route and "Answer only my voice" check as a question. Another voice or silence gives null.
-     */
-    suspend fun askShortAnswer(prompt: String, timeoutMs: Long = 8_000L): String? = askShortAnswerCaptured(prompt, timeoutMs).text
-
     /** A short spoken answer: its transcript, or why there is none ([blockedByVoiceFilter]: another voice answered). */
     data class ShortAnswer(val text: String?, val blockedByVoiceFilter: Boolean, val error: String?)
-
-    /** Like [askShortAnswer], but tells "another voice answered" (the "Answer only my voice" filter) from silence. */
-    suspend fun askShortAnswerCaptured(prompt: String, timeoutMs: Long = 8_000L): ShortAnswer {
-        val captured = microphone.capture(timeoutMs, voiceOnly = true, transcribe = true, cue = prompt, announceModelLoad = false)
-        var text = captured.text?.takeIf { captured.error == null && it.isNotBlank() }
-        // No on-device recognizer for this language (common on phones without Google's speech pack): Parakeet when
-        // installed, else the Pro relay, instead of silently treating the answer as "describe my surroundings".
-        if (text == null && captured.error == null) captured.audioPath?.let { text = fallbackTranscript(java.io.File(it)) }
-        captured.audioPath?.let(microphone::deleteRecording)
-        val notWearer = ImageQuestionDefaults.notWearerCueForLanguage(ImageQuestionPreferences.get(appContext).appLanguageTag)
-        return ShortAnswer(
-            text = text,
-            blockedByVoiceFilter = captured.error != null && captured.error == notWearer,
-            error = captured.error,
-        )
-    }
 
     /**
      * The wearer's spoken reply to a prompt the caller already spoke (Local Agent and Studio Bridge approvals, with

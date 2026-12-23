@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS only: daily summary, Visual Diary, Walking Aid ride, live video and data import. -->
+    <string name="ios_more_daily_summary">Итоги дня</string>
+    <string name="ios_more_summary_today">Сегодня</string>
+    <string name="ios_more_summary_yesterday">Вчера</string>
+    <string name="ios_more_summary_overnight">Составлять ночью</string>
+    <string name="ios_more_summary_overnight_note">Итоги вчерашнего дня, пока iPhone заряжается. iOS сама решает, когда это запустить, и может пропустить ночь; модель на GPU работает, только когда CyanBridge открыт. Кнопка работает всегда.</string>
+    <string name="ios_more_summary_on_iphone">Составляется на этом iPhone; ничего не отправляется.</string>
+    <string name="ios_more_summary_in_cloud">Составляет облачная модель Pro: ей отправляются факты и заметки за день.</string>
+    <string name="ios_more_summary_on_server">Составляет ваш сервер: ему отправляются факты и заметки за день.</string>
+    <string name="ios_more_summary_needs_consent">Ваша память остаётся на этом iPhone. Разрешите её использование облачными моделями в Настройках ▸ Pro или выберите модель на этом iPhone.</string>
+    <string name="ios_more_summary_no_model">Нет готовой модели. Скачайте её в Настройках ▸ Локально.</string>
+    <string name="ios_more_summary_needs_app">Эта модель работает, только пока CyanBridge открыт. Не закрывайте приложение и попробуйте снова.</string>
+    <string name="ios_more_summary_question_first">Остановлено: модель понадобилась для вопроса. Попробуйте снова.</string>
+    <string name="ios_more_summary_nothing">За этот день пока ничего не сохранено: ни подтверждённых фактов, ни заметок, ни снимков дневника.</string>
+    <string name="ios_more_diary_name">Визуальный дневник</string>
+    <string name="ios_more_diary_description">Очки время от времени делают снимок, а модель на этом iPhone пишет о нём одно предложение для вашей памяти.</string>
+    <string name="ios_more_diary_no_camera">%1$s не может отправлять снимки в это приложение.</string>
+    <string name="ios_more_diary_enabled">Визуальный дневник включён</string>
+    <string name="ios_more_diary_interval">Снимок примерно каждые</string>
+    <string name="ios_more_diary_minutes">%1$s мин</string>
+    <string name="ios_more_diary_honest">Время приблизительное. iOS приостанавливает приложения, которыми вы не пользуетесь, поэтому снимки могут запаздывать или прекратиться, пока вы не откроете CyanBridge или не воспользуетесь очками. Вопрос, запись, видео в реальном времени, синхронизация или низкий заряд всегда важнее; снимок подождёт.</string>
+    <string name="ios_more_diary_private">Снимки описываются на этом iPhone и затем удаляются. Они никогда не попадают в облако. Предложения ждут вашего одобрения в обзоре фактов дня.</string>
+    <string name="ios_more_diary_now">Сделать снимок сейчас</string>
+    <string name="ios_more_diary_prompt">Как описывать снимок (необязательно)</string>
+    <string name="ios_more_diary_off">Выключен.</string>
+    <string name="ios_more_diary_waiting">Включён. Следующий снимок примерно через %1$s мин.</string>
+    <string name="ios_more_diary_taking">Делаю снимок…</string>
+    <string name="ios_more_diary_not_connected">Пауза: очки не подключены.</string>
+    <string name="ios_more_diary_low_battery">Пауза: низкий заряд очков.</string>
+    <string name="ios_more_diary_busy">Ожидание: очки заняты другим делом.</string>
+    <string name="ios_more_diary_photo_failed">Очки не отправили снимок. Попытка повторится в следующий раз.</string>
+    <string name="ios_more_diary_open_app">Снимков ждут описания: %1$s. Откройте CyanBridge, чтобы модель заработала.</string>
+    <string name="ios_more_diary_needs_model">Визуальному дневнику нужна модель на этом iPhone, которая видит снимки. Скачайте её в Настройках ▸ Локально.</string>
+    <string name="ios_more_diary_last">Последнее: %1$s</string>
+    <string name="ios_more_ride_title">Машина, которую вы вызвали</string>
+    <string name="ios_more_ride_help">Введите, продиктуйте или вставьте номер, а также марку и цвет, если знаете, например: ABC1D23 белый Onix. Пока Walking Aid работает, он читает номера машин в кадре и сообщает, когда приехала ваша. Нужен номер целиком, и он может пропустить машину: всегда уточняйте у водителя.</string>
+    <string name="ios_more_ride_field">Номер, марка и цвет</string>
+    <string name="ios_more_ride_set">Искать эту машину</string>
+    <string name="ios_more_ride_paste">Вставить текст поездки</string>
+    <string name="ios_more_ride_forget">Забыть машину</string>
+    <string name="ios_more_ride_none">Машина не указана.</string>
+    <string name="ios_more_ride_no_plate">В этом тексте нет полного номера. Ничего не изменилось.</string>
+    <string name="ios_more_ride_kept">Хранится 10 минут только на этом iPhone. Не сохраняется, не попадает в журнал и не отправляется.</string>
+    <string name="ios_more_ride_found">Ваша машина: номер %1$s.</string>
+    <string name="ios_more_ride_found_described">Ваша машина: %1$s, номер %2$s.</string>
+    <string name="ios_more_ride_match">Ваша машина приехала, номер %1$s, %2$s.</string>
+    <string name="ios_more_ride_match_described">Ваша машина здесь: %1$s, номер %2$s, %3$s.</string>
+    <string name="ios_more_ride_reader_off">Сначала включите чтение табличек автобусов; оно читает и номера.</string>
+    <string name="ios_more_ride_auto_title">Заполнять автоматически (iOS 27 и новее)</string>
+    <string name="ios_more_ride_auto_help">Приложение Быстрые команды может передавать CyanBridge уведомление вашего приложения такси. 1: В Быстрых командах откройте Автоматизацию и добавьте новую. 2: Выберите Уведомление, затем приложение, например Uber или 99. 3: Отключите подтверждение перед запуском. 4: Добавьте действие CyanBridge Указать мою поездку и передайте ему текст уведомления; заголовок и подзаголовок необязательны. 5: В сведениях о команде, в разделе конфиденциальности, разрешите запуск на заблокированном экране. Это может работать, только если приложение присылает обычное уведомление с номером, а так делают не все. Текст без номера ничего не меняет.</string>
+    <string name="ios_more_mentra_video_failed">Mentra Live не запустил видео. Попробуйте снова.</string>
+    <string name="ios_more_status_stale">Устарело: откройте CyanBridge</string>
+    <string name="ios_more_import_choose_export">Выберите ZIP-файл экспорта %1$s или conversations.json из него.</string>
+</resources>

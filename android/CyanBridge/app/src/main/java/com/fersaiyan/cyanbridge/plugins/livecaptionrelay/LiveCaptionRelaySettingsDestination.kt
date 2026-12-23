@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.plugins.livecaptionrelay
 
+import com.fersaiyan.cyanbridge.plugins.NativePluginPermissions
 import com.fersaiyan.cyanbridge.plugins.speech.proSpeechChoice
 import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.ProSpeechChoice
 import com.fersaiyan.cyanbridge.shared.ui.plugins.settings.ProSpeechToTextSection
@@ -78,6 +79,7 @@ internal fun LiveCaptionRelaySettingsScreen(
     /** Pro: the cloud speech-to-text choice (null: not shown). */
     proSpeech: ProSpeechChoice? = null,
 ) {
+    val switchContext = androidx.compose.ui.platform.LocalContext.current
     val state = viewModel.state
     PluginSettingsScaffold(
         title = stringResource(R.string.compose_plugin_settings_title, stringResource(R.string.compose_plugin_name_live_caption_relay)),
@@ -89,7 +91,7 @@ internal fun LiveCaptionRelaySettingsScreen(
             PluginSwitchRow(
                 label = stringResource(R.string.compose_live_caption_enabled),
                 checked = state.enabled,
-                onCheckedChange = viewModel::onEnabledChange,
+                onCheckedChange = { on -> NativePluginPermissions.onSwitch(switchContext, NativePluginIds.LIVE_CAPTION_RELAY, on, viewModel::onEnabledChange) },
             )
             Spacer(modifier = Modifier.height(12.dp))
             KeepRunningRow(NativePluginIds.LIVE_CAPTION_RELAY, R.string.plugin_voice_name_captions) { LiveCaptionRelayService.stop(it) }

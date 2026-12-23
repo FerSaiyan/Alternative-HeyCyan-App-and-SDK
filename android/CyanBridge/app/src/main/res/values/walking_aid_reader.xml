@@ -1,27 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Walking Aid session goal and sign/plate reader (2.5.1). -->
+<!-- Walking Aid bus sign and ride plate reader. -->
 <resources>
-    <string name="walking_aid_goal_prompt">What do you need help with? I can describe your surroundings, find your ride, or find your bus.</string>
-    <string name="walking_aid_goal_describe">Okay, I\'ll describe your surroundings.</string>
-    <string name="walking_aid_goal_ride">Okay, I\'ll look for your ride.</string>
-    <string name="walking_aid_goal_ride_plate">Okay, I\'ll look for plate %1$s.</string>
-    <string name="walking_aid_goal_bus">Okay, I\'ll look for your bus.</string>
-    <string name="walking_aid_goal_bus_route">Okay, I\'ll look for bus %1$s.</string>
     <string name="walking_aid_ride_match">Your ride is here, plate %1$s, %2$s.</string>
-    <string name="walking_aid_plate_read">Car plate %1$s, %2$s.</string>
-    <string name="walking_aid_bus_match">Bus %1$s arriving, %2$s.</string>
     <string name="walking_aid_bus_read">Bus sign: %1$s, %2$s.</string>
-    <string name="walking_aid_reader_downloading">Downloading the sign and plate reader.</string>
-    <string name="walking_aid_goal_question_setting">Ask what I need when it starts (ride and bus help)</string>
+    <string name="walking_aid_sign_reader_setting">Read bus signs and find my ride</string>
     <!-- Ride details from the ride app's notification and its access (2026-12). -->
     <string name="walking_aid_ride_match_described">Your ride is here: %1$s, plate %2$s, %3$s.</string>
+    <string name="walking_aid_ride_found">Your ride: plate %1$s.</string>
     <string name="walking_aid_ride_found_described">Your ride: %1$s, plate %2$s.</string>
-    <string name="walking_aid_ride_access_spoken">I can\'t read your ride app\'s notifications. Allow notification access in Walking Aid settings, or tell me the plate.</string>
     <string name="walking_aid_ride_access_title">Read ride app notifications?</string>
     <string name="walking_aid_ride_access_message">To find your Uber or 99 car, Walking Aid reads its plate, model and colour from the ride app\'s notification. This happens on your phone only; nothing is saved or sent.</string>
     <string name="walking_aid_ride_access_allow">Allow</string>
     <string name="walking_aid_ride_access_later">Not now</string>
     <string name="walking_aid_ride_access_row">Ride app notifications (Uber, 99)</string>
     <string name="walking_aid_ride_access_on">Allowed: your ride\'s plate, model and colour come from its notification.</string>
-    <string name="walking_aid_ride_access_off">Not allowed: say the plate when asked.</string>
+    <string name="walking_aid_ride_access_off">Not allowed: I can\'t look for your ride\'s car.</string>
+    <!-- Said when Walking Aid cannot see, start or go on. -->
+    <string name="walking_aid_said_camera_lost">I can\'t see through your glasses right now, so I can\'t warn you.</string>
+    <string name="walking_aid_said_camera_back">I can see again.</string>
+    <string name="walking_aid_said_photos_instead">The video isn\'t working. I\'m using photos instead, so warnings come later.</string>
+    <string name="walking_aid_said_not_connected">Walking Aid is off: your glasses aren\'t connected.</string>
+    <string name="walking_aid_said_downloading">Walking Aid isn\'t ready yet. It is downloading. Try again in a few minutes.</string>
+    <string name="walking_aid_said_not_ready">Walking Aid isn\'t ready. Open CyanBridge to finish its setup.</string>
+    <string name="walking_aid_said_failed">Walking Aid stopped because of a problem. Start it again.</string>
+    <string name="walking_aid_said_no_camera">Walking Aid can\'t start: these glasses have no camera.</string>
+    <string name="walking_aid_said_meeting">Walking Aid can\'t start while a meeting is being recorded.</string>
 </resources>

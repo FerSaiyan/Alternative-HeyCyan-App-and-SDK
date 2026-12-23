@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS app shell: dashboard notices, the App Store update prompt and iPhone answers in the FAQ. -->
+    <string name="ios_shell_not_on_iphone">Esto aún no está disponible en el iPhone.</string>
+    <string name="ios_shell_update_needs_android">Por ahora, actualizar las gafas requiere la app de Android.</string>
+    <string name="ios_shell_glasses_busy">Las gafas están ocupadas. Inténtalo de nuevo en un momento.</string>
+    <string name="ios_shell_no_answer">Las gafas no respondieron. Apágalas y enciéndelas, y vuelve a intentarlo.</string>
+    <string name="ios_shell_connect_first">Conecta primero tus gafas.</string>
+    <string name="ios_shell_not_found">No se encontraron las gafas. Enciéndelas y mantenlas cerca del iPhone.</string>
+    <string name="ios_shell_waiting">Las gafas están fuera de alcance. Se conectan solas cuando están encendidas y cerca del iPhone.</string>
+    <string name="ios_shell_pair_again">Este iPhone ya no reconoce estas gafas. Toca Escanear y vuelve a vincularlas.</string>
+    <string name="ios_shell_bluetooth_off">Activa el Bluetooth para conectar tus gafas.</string>
+    <string name="ios_shell_choose_type">Elige primero el tipo de tus gafas: toca Escanear y vuelve a vincularlas.</string>
+    <string name="ios_shell_version_unknown">Las gafas no indicaron su versión de firmware.</string>
+    <string name="ios_shell_clock_set">El reloj de las gafas está en hora.</string>
+    <string name="ios_shell_settings_unread">No se pudieron leer los ajustes de las gafas.</string>
+    <string name="ios_shell_live_walking_aid">Gemini Live está desactivado mientras funciona el Asistente de Caminata.</string>
+    <string name="ios_shell_update_title">Actualización disponible</string>
+    <string name="ios_shell_update_message">CyanBridge %1$s está en el App Store. Tienes la versión %2$s.</string>
+    <string name="ios_shell_update_open">Abrir el App Store</string>
+    <string name="ios_shell_update_later">Más tarde</string>
+    <string name="ios_shell_faq_local_models">En Ajustes, toca Configurar modelos locales, elige un modelo y descárgalo en este iPhone.</string>
+    <string name="ios_shell_faq_subscription">No. Los modelos locales funcionan sin suscripción. Pro es opcional.</string>
+</resources>

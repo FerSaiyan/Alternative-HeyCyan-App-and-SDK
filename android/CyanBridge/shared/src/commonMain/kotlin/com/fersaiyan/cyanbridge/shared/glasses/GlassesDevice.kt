@@ -16,6 +16,7 @@ import com.fersaiyan.cyanbridge.bridge.core.VolumeReporting
 import com.fersaiyan.cyanbridge.bridge.core.WearingDetectionControl
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantGlassesHooks
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfile
+import com.fersaiyan.cyanbridge.shared.media.video.GlassesLiveVideoSource
 
 /**
  * The selected glasses, as one family implements them on a platform. [profile] declares what
@@ -32,6 +33,8 @@ interface GlassesDevice {
     val recording: OnboardRecording? get() = null
     val mediaSync: MediaSyncTransport? get() = null
     val livePreview: LivePreviewTransport? get() = null
+    /** The glasses' live camera, for hosts that play it with the shared player (iOS); null without one. */
+    val liveVideo: GlassesLiveVideoSource? get() = null
     val liveBroadcast: LiveBroadcastControl? get() = null
     val battery: BatteryReporting? get() = null
     val deviceInfo: DeviceInfoReporting? get() = null
@@ -47,7 +50,28 @@ interface GlassesDevice {
 
     val canTakeAiPhoto: Boolean get() = aiPhoto != null
 
+    /** False when [mediaSync] only reads the counts: this host cannot copy the family's files yet. */
+    val canSyncMedia: Boolean get() = mediaSync != null
+
+    /** False when [deviceInfo] cannot set the glasses' clock; read by the iOS dashboard, as the two below. */
+    val canSyncTime: Boolean get() = deviceInfo != null
+
+    /** The dashboard's camera buttons for a family without a section of its own (Mentra Live). */
+    val showsCameraControls: Boolean get() = false
+
+    /** The Mentra display panel's actions work on this host. */
+    val showsDisplayPanel: Boolean get() = false
+
+    /** AI photo qualities (ImageThumbnailQuality.sdkValue) the user can really choose here; read by the iOS dashboard. */
+    val imageQualityChoices: Set<Int> get() = emptySet()
+
     suspend fun requestAiPhoto(): Boolean = aiPhoto?.requestAiPhoto() ?: false
+
+    /**
+     * A Gemini Live still the app downloads itself, faster than [requestAiPhoto]'s photo (HeyCyan: the AI thumbnail, as
+     * Android's GeminiLiveVisionController). Null when the family has none or it failed: Live then asks for the photo.
+     */
+    suspend fun captureLiveStill(): ByteArray? = null
 
     fun connect() = connection.reconnect()
 

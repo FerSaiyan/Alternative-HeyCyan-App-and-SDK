@@ -5,6 +5,7 @@ import android.provider.Settings
 import com.fersaiyan.cyanbridge.ai.image.DefaultAssistantResolver
 import com.fersaiyan.cyanbridge.ai.image.ExternalImageAutomationIntents
 import com.fersaiyan.cyanbridge.ai.image.ImageAutomationTarget
+import com.fersaiyan.cyanbridge.ai.image.TaskerImageProfileCompatibility
 import com.fersaiyan.cyanbridge.ai.image.TaskerImageProfileStore
 
 /** Package/accessibility checks that do not depend on any one CyanBridge feature. */
@@ -118,7 +119,8 @@ object TaskerIntegrationManager {
             else -> null
         }
         val reportedVersion = perTargetVersion ?: legacyVersion
-        var health = TaskerProfileVersionClassifier.classify(
+        val stillSupported = TaskerImageProfileCompatibility.supports(target, reportedTarget, reportedVersion)
+        var health = if (stillSupported) IntegrationHealth.READY else TaskerProfileVersionClassifier.classify(
             expectedTarget = target.wireName,
             expectedVersion = required,
             reportedTarget = reportedTarget,
@@ -133,7 +135,7 @@ object TaskerIntegrationManager {
         }
         val detail = when (health) {
             IntegrationHealth.READY -> "Verified $reportedVersion profile."
-            IntegrationHealth.OUTDATED -> "Verified $reportedVersion, but CyanBridge requires $required. Import the current profile and verify again."
+            IntegrationHealth.OUTDATED -> "Verified $reportedVersion, but CyanBridge requires $required. Import the current profile and verify again. The old one can stay: it is no longer used."
             IntegrationHealth.WRONG_PROFILE -> "The last verified profile belongs to ${reportedTarget ?: "another assistant"}. Verify the ${target.label} profile."
             IntegrationHealth.NOT_SELECTED -> "Not currently selected as Android's default assistant. You can still import its profile now."
             IntegrationHealth.ENVIRONMENT_BLOCKED -> "Tasker is required before this profile can be verified."

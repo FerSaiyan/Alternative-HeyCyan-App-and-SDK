@@ -164,7 +164,7 @@ object WalkingAidModelInstaller {
         installReader(context)
     }
 
-    /** The sign and plate reader (PP-OCRv6, CPU + this phone's NPU builds) used by the ride and bus goals. */
+    /** The sign and plate reader (PP-OCRv6, CPU + this phone's NPU builds) Walking Aid reads bus signs and ride plates with. */
     private fun installReader(context: Context, onProgress: (Int) -> Unit = {}) {
         if (activeDetector(context) == null) return
         runCatching { OcrModelStore.install(context, onProgress) }

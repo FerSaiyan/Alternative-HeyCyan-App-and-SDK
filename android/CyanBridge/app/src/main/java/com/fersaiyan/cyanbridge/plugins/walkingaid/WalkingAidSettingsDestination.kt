@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.plugins.walkingaid
 
+import com.fersaiyan.cyanbridge.ui.findFragmentActivity
+import com.fersaiyan.cyanbridge.plugins.NativePluginPermissions
 import com.fersaiyan.cyanbridge.plugins.settings.KeepRunningRow
 import androidx.compose.material3.ButtonDefaults
 import com.fersaiyan.cyanbridge.ui.nav.AppRoute
@@ -224,7 +226,11 @@ fun WalkingAidSettingsScreen(
                         deviceClass = selectedDevice,
                         sdk = Build.VERSION.SDK_INT,
                         enabled = !enabled && !running,
-                        onSelected = vm::onVideoModeSelected,
+                        onSelected = { mode ->
+                            vm.onVideoModeSelected(mode)
+                            // Live video needs more than photos do: ask now, as a start by voice cannot.
+                            context.findFragmentActivity()?.let { NativePluginPermissions.ensure(it, NativePluginIds.WALKING_AID) {} }
+                        },
                     )
                     Text(
                         stringResource(R.string.walking_aid_video_source_help),
@@ -546,13 +552,13 @@ fun WalkingAidSettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(stringResource(R.string.walking_aid_goal_question_setting), modifier = Modifier.weight(1f))
+                        Text(stringResource(R.string.walking_aid_sign_reader_setting), modifier = Modifier.weight(1f))
                         Switch(
-                            checked = vm.goalQuestionEnabled,
-                            onCheckedChange = vm::onGoalQuestionChange,
+                            checked = vm.signReaderEnabled,
+                            onCheckedChange = vm::onSignReaderChange,
                         )
                     }
-                    WalkingAidRideAccessRow(vm.goalQuestionEnabled)
+                    WalkingAidRideAccessRow(vm.signReaderEnabled)
                     // One popup at a time: the detector offer first.
                     if (!WalkingAidDetectorUpgrade.showing) WalkingAidDepthUpgradeDialog(vm)
                 }
