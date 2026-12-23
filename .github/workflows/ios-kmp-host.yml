@@ -31,17 +31,12 @@ jobs:
   build-simulator-host:
     name: Build KMP framework and iOS simulator host
     # Kotlin 2.4.21's Apple bindings come from Xcode 26.4 and link iOS 26 frameworks (_LocationEssentials), so an
-    # older Xcode cannot link the shared framework. Two runner images, because arm64 capacity runs out on either.
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: macos-26, xcode: "26.6" }
-          - { os: macos-15, xcode: "26.3" }
-    runs-on: ${{ matrix.os }}
+    # older Xcode cannot link the shared framework. Meta's DAT SDK 1.1+ also needs the Swift compiler of Xcode 26.4 or
+    # newer, which only the macos-26 image has. When GitHub has no free Mac, the job is cancelled after about 15 minutes.
+    runs-on: macos-26
     timeout-minutes: 180
     env:
-      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - name: Check out source
@@ -159,7 +154,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: cyanbridge-ios-simulator-${{ matrix.os }}
+          name: cyanbridge-ios-simulator
           path: ${{ runner.temp }}/smoke
           if-no-files-found: warn
           retention-days: 7
@@ -168,7 +163,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: ios-kmp-host-build-logs-${{ matrix.os }}
+          name: ios-kmp-host-build-logs
           path: |
             ${{ runner.temp }}/CyanBridgeDerivedData/Logs
             ${{ runner.temp }}/QCSDKDemoDerivedData/Logs
