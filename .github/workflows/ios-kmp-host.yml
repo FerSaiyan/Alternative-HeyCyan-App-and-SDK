@@ -31,11 +31,17 @@ jobs:
   build-simulator-host:
     name: Build KMP framework and iOS simulator host
     # Kotlin 2.4.21's Apple bindings come from Xcode 26.4 and link iOS 26 frameworks (_LocationEssentials), so an
-    # older Xcode cannot link the shared framework. macos-26 (arm64) has 26.6; keep this at or above Kotlin's Xcode.
-    runs-on: macos-26
+    # older Xcode cannot link the shared framework. Two runner images, because arm64 capacity runs out on either.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-26, xcode: "26.6" }
+          - { os: macos-15, xcode: "26.3" }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - name: Check out source
@@ -124,7 +130,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: cyanbridge-ios-simulator
+          name: cyanbridge-ios-simulator-${{ matrix.os }}
           path: ${{ runner.temp }}/smoke
           if-no-files-found: warn
           retention-days: 7
@@ -133,7 +139,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: ios-kmp-host-build-logs
+          name: ios-kmp-host-build-logs-${{ matrix.os }}
           path: |
             ${{ runner.temp }}/CyanBridgeDerivedData/Logs
             ${{ runner.temp }}/QCSDKDemoDerivedData/Logs
