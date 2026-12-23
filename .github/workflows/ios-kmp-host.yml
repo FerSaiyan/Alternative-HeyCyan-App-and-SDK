@@ -30,13 +30,12 @@ concurrency:
 jobs:
   build-simulator-host:
     name: Build KMP framework and iOS simulator host
-    # GitHub retired every macOS 14 image on 2026-11-02 ("macos-14-arm64-us-default is not supported").
-    # macos-15 (arm64) defaults to Xcode 16.4, whose simulator runtime is iOS 18.5; the image no longer
-    # installs an iOS 18.2 simulator runtime, so the destination below follows the selected Xcode.
-    runs-on: macos-15
-    timeout-minutes: 45
+    # Kotlin 2.4.21's Apple bindings come from Xcode 26.4 and link iOS 26 frameworks (_LocationEssentials), so an
+    # older Xcode cannot link the shared framework. macos-26 (arm64) has 26.6; keep this at or above Kotlin's Xcode.
+    runs-on: macos-26
+    timeout-minutes: 120
     env:
-      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - name: Check out source
@@ -98,11 +97,37 @@ jobs:
           -scheme CyanBridgeKMPHost
           -configuration Debug
           -sdk iphonesimulator
-          -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.5'
+          -destination 'generic/platform=iOS Simulator'
+          ARCHS=arm64
           -derivedDataPath "$RUNNER_TEMP/CyanBridgeDerivedData"
           CODE_SIGNING_ALLOWED=NO
           ENABLE_USER_SCRIPT_SANDBOXING=NO
           build
+
+      - name: Install and launch the app in a simulator
+        run: |
+          set -euo pipefail
+          APP=$(find "$RUNNER_TEMP/CyanBridgeDerivedData/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' | head -1)
+          BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
+          mkdir -p "$RUNNER_TEMP/smoke"
+          ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/smoke/CyanBridge-simulator-arm64.app.zip"
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')))")
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl launch "$UDID" "$BUNDLE"
+          sleep 25
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/smoke/launch.png"
+          xcrun simctl spawn "$UDID" launchctl list | grep -F "$BUNDLE"
+
+      - name: Upload the simulator app and launch screenshot
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cyanbridge-ios-simulator
+          path: ${{ runner.temp }}/smoke
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Upload Xcode build logs
         if: ${{ always() }}
