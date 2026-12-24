@@ -103,7 +103,7 @@ class SpokenQuestionFlowTest {
             }
             override suspend fun runPluginCommand(route: SpokenRoute, command: PluginCommand?): String {
                 log += "plugin ${route.tag} $command"
-                return "${route.tag} done"
+                return "${route.tag}: on."
             }
         }
         val speech = object : SpokenQuestionSpeech {
@@ -165,6 +165,21 @@ class SpokenQuestionFlowTest {
         )
         assertTrue(fakes.events.any { it == "spoken_turn" to "n=2 continued=true sessionTokens=42 route=ANSWER" })
         assertTrue(SpokenConversation.canContinue(now = CLOCK_BASE + testScheduler.currentTime))
+    }
+
+    /** A sound the microphone takes for speech in every window (the glasses' own) must not go on for ever. */
+    @Test
+    fun followUpsEndByThemselvesWhenEveryWindowHearsSomething() = runTest {
+        val fakes = Fakes(keepsConversation = true).apply {
+            repeat(50) {
+                heard += question("q$it.wav")
+                decisions += "[answer] Again."
+            }
+        }
+        with(fakes) { flow().run() }
+
+        assertEquals(1 + SpokenFollowUps.MAX_IN_A_ROW, fakes.log.count { it == "speak Again." })
+        assertEquals(50 - 1 - SpokenFollowUps.MAX_IN_A_ROW, fakes.heard.size, "no window is opened after the last answer")
     }
 
     @Test
@@ -480,7 +495,7 @@ class SpokenQuestionFlowTest {
         }
         with(fakes) { flow().run() }
         assertTrue("plugin captions Start" in fakes.log, fakes.log.toString())
-        assertTrue("speak captions done" in fakes.log, fakes.log.toString())
+        assertTrue("speak captions: on." in fakes.log, fakes.log.toString())
         assertTrue(fakes.log.none { it.startsWith("decide q2.wav") }, fakes.log.toString())
         assertTrue(fakes.events.any { it.first == "plugin_command" && "route=captions" in it.second })
     }

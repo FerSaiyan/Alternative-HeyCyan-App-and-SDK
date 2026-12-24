@@ -8,6 +8,7 @@ import android.util.Log
 import com.fersaiyan.cyanbridge.audio.AudioSessionHandle
 import com.fersaiyan.cyanbridge.audio.PcmRecorder
 import com.fersaiyan.cyanbridge.audio.VendorPcmMicrophone
+import com.fersaiyan.cyanbridge.shared.assistant.SpokenFollowUps
 import com.fersaiyan.cyanbridge.shared.audio.AudioSessionRequest
 import com.fersaiyan.cyanbridge.shared.audio.PcmEnergy
 import com.fersaiyan.cyanbridge.shared.audio.QuestionEndpoint
@@ -46,13 +47,21 @@ class AudioQuestionRecorder(private val context: Context) {
         sdkStream: SdkMicrophoneStream? = null,
         /** Sees the recording while it is made (LatencyExperiments: early start, scoring while recording). */
         observer: RecordingObserver? = null,
+        /** A follow-up window: nobody may be speaking, so the glasses' own sounds must not count as speech. */
+        followUp: Boolean = false,
     ): File? =
         withContext(Dispatchers.IO) {
             var source: SampleSource? = null
             try {
                 val active = if (sdkStream != null) SdkSource(sdkStream) else recorderSource(session, preferredInput)
                 source = active
-                capture(active, onsetTimeoutMs, observer)
+                val guardMs = when {
+                    !followUp -> 0L
+                    sdkStream != null -> sdkStream.followUpGuardMs
+                    // Headset route: the end of "Anything else?" still plays on the glasses.
+                    else -> HEADSET_FOLLOW_UP_GUARD_MS
+                }
+                capture(active, onsetTimeoutMs, observer, followUp, guardMs)
             } finally {
                 source?.close(session)
             }
@@ -80,13 +89,24 @@ class AudioQuestionRecorder(private val context: Context) {
         fun onSpeechResumed() {}
     }
 
-    private suspend fun capture(active: SampleSource, onsetTimeoutMs: Long, observer: RecordingObserver?): File? {
+    private suspend fun capture(
+        active: SampleSource,
+        onsetTimeoutMs: Long,
+        observer: RecordingObserver?,
+        followUp: Boolean = false,
+        guardMs: Long = 0L,
+    ): File? {
         val dir = File(context.cacheDir, "audio-questions").apply { mkdirs() }
         val file = File.createTempFile("question-", ".wav", dir)
         var completed = false
         try {
             Log.i(TAG, "Capture started input=${active.label}")
-            val endpoint = QuestionEndpoint(onsetTimeoutMs = onsetTimeoutMs)
+            val endpoint = if (followUp) {
+                // The guard is added to the window, so there is as much time to speak as before.
+                QuestionEndpoint(onsetTimeoutMs + guardMs, minimumOnsetMs = SpokenFollowUps.MINIMUM_SPEECH_MS, onsetGuardMs = guardMs)
+            } else {
+                QuestionEndpoint(onsetTimeoutMs = onsetTimeoutMs)
+            }
             val tentative = observer?.tentativeSilenceMs?.let { TentativeEndpoint(tentativeSilenceMs = it) }
             // Early start needs the recording so far as a file of its own; kept only then.
             val mirror = if (tentative != null) java.io.ByteArrayOutputStream() else null
@@ -296,6 +316,7 @@ class AudioQuestionRecorder(private val context: Context) {
      * PCM is kept only from [listen], when the recording starts, so the cue is not recorded.
      */
     class SdkMicrophoneStream(private val microphone: VendorPcmMicrophone) : Closeable {
+        internal val followUpGuardMs: Long get() = microphone.followUpGuardMs
         private val chunks = LinkedBlockingQueue<ByteArray>()
         private val closed = AtomicBoolean(false)
 
@@ -342,6 +363,7 @@ class AudioQuestionRecorder(private val context: Context) {
         const val SAMPLE_RATE = 16_000
         /** Missing glasses-stream audio longer than this is fed to the endpoint as silence. */
         private const val SDK_GAP_AS_SILENCE_MS = 200L
+        private const val HEADSET_FOLLOW_UP_GUARD_MS = 500L
         private const val TAG = "AudioQuestionRecorder"
         internal fun wavHeader(dataBytes: Int): ByteArray = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
             put("RIFF".toByteArray()); putInt(36 + dataBytes); put("WAVEfmt ".toByteArray())

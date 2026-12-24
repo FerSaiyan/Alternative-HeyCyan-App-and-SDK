@@ -23,7 +23,6 @@
     <string name="mentra_ota_before_title">更新前</string>
     <string name="mentra_ota_battery_ok">电量：%1$d%</string>
     <string name="mentra_ota_battery_low">电量：%1$d%。更新前请将眼镜充电至至少 %2$d%。</string>
-    <string name="mentra_ota_battery_unknown">眼镜尚未报告电量。</string>
     <string name="mentra_ota_charging">眼镜正在充电。</string>
     <string name="mentra_ota_charging_recommended">建议：更新期间让眼镜保持充电。</string>
     <string name="mentra_ota_wifi_connected">眼镜 Wi-Fi：%1$s</string>

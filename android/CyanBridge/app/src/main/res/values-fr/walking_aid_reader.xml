@@ -16,6 +16,7 @@
     <string name="walking_aid_ride_access_off">Non autorisé : je ne peux pas chercher la voiture de votre course.</string>
     <!-- Said when Walking Aid cannot see, start or go on. -->
     <string name="walking_aid_said_camera_lost">Je ne vois rien par vos lunettes pour le moment, je ne peux donc pas vous avertir.</string>
+    <string name="walking_aid_said_connecting">Connexion à la caméra.</string>
     <string name="walking_aid_said_camera_back">Je vois de nouveau.</string>
     <string name="walking_aid_said_photos_instead">La vidéo ne fonctionne pas. J\'utilise des photos, les alertes arriveront donc plus tard.</string>
     <string name="walking_aid_said_not_connected">Walking Aid est arrêté : vos lunettes ne sont pas connectées.</string>

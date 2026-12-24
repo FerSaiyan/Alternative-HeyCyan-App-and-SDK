@@ -5,6 +5,7 @@ import com.fersaiyan.cyanbridge.shared.devices.firmware.FamilyGlassesFirmware
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FirmwareCandidate
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FirmwareCheck
 import com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaEvent
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesUpdateProblem
 
 /** How a transfer ended. */
 sealed interface FirmwareInstallOutcome {
@@ -70,4 +71,4 @@ interface FirmwareInstaller {
 }
 
 /** A refusal or failure whose message is shown to the user as is. */
-class FirmwareUpdateException(message: String) : Exception(message)
+class FirmwareUpdateException(message: String, val problem: GlassesUpdateProblem = GlassesUpdateProblem.OTHER) : Exception(message)

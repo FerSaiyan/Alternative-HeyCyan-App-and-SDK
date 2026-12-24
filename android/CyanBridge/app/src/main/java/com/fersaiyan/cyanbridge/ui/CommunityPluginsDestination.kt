@@ -323,6 +323,11 @@ class CommunityPluginsDestination : NavScreen() {
         viewModel.onNativePluginToggled(pluginId, enabled)
         val tagged = pluginId in PluginVoiceCommands.TAGGED_PLUGIN_IDS
         if (tagged) SpokenSystemTurnPrimer.onSetupMaybeChanged(this, "$pluginId ${if (enabled) "on" else "off"}")
+        if (enabled && tagged) lifecycleScope.launch {
+            com.fersaiyan.cyanbridge.shared.plugins.pluginVoiceHint(pluginId)?.let {
+                Toast.makeText(this@CommunityPluginsDestination, it, Toast.LENGTH_LONG).show()
+            }
+        }
         val pluginFlag = nativePluginEnabledPrefs[pluginId] ?: return
         if (!(enabled && pluginId == NativePluginIds.WALKING_AID)) pluginFlag[this] = enabled
         // First switch-on: Walking Aid's object detector downloads at once (progress in a notification).

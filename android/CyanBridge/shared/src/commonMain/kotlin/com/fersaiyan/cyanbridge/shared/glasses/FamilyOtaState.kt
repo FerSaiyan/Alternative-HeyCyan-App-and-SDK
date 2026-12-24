@@ -59,6 +59,8 @@ data class FamilyOtaUiState(
     val progress: Int? = null,
     /** The platform's status or result line (English, like the HeyCyan section). */
     val detail: String = "",
+    /** Why it [FamilyOtaStage.FAILED], when [detail] is a case the app has its own words for. */
+    val problem: GlassesUpdateProblem = GlassesUpdateProblem.OTHER,
     val blockers: Set<FamilyOtaBlocker> = emptySet(),
     /** Whether a running install may still be cancelled (a single-bank EyeVue transfer may not). */
     val installCancelable: Boolean = true,
@@ -108,7 +110,7 @@ sealed interface FamilyOtaEvent {
     data class Installing(val progress: Int?, val cancelable: Boolean, val detail: String = "") : FamilyOtaEvent
     data class Reconnecting(val detail: String) : FamilyOtaEvent
     data class Succeeded(val newVersion: String?, val detail: String) : FamilyOtaEvent
-    data class Failed(val detail: String) : FamilyOtaEvent
+    data class Failed(val detail: String, val problem: GlassesUpdateProblem = GlassesUpdateProblem.OTHER) : FamilyOtaEvent
     data class Cancelled(val detail: String) : FamilyOtaEvent
     data object Dismissed : FamilyOtaEvent
 }
@@ -171,7 +173,7 @@ object FamilyOtaMachine {
                 detail = event.detail,
             )
         }
-        is FamilyOtaEvent.Failed -> running(state) { it.copy(stage = FamilyOtaStage.FAILED, progress = null, detail = event.detail) }
+        is FamilyOtaEvent.Failed -> running(state) { it.copy(stage = FamilyOtaStage.FAILED, progress = null, detail = event.detail, problem = event.problem) }
         is FamilyOtaEvent.Cancelled -> running(state) {
             it.copy(stage = FamilyOtaStage.CANCELLED, progress = null, detail = event.detail)
         }

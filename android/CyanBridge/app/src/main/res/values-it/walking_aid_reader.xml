@@ -16,6 +16,7 @@
     <string name="walking_aid_ride_access_off">Non consentito: non posso cercare l\'auto della tua corsa.</string>
     <!-- Said when Walking Aid cannot see, start or go on. -->
     <string name="walking_aid_said_camera_lost">In questo momento non vedo dai tuoi occhiali, quindi non posso avvisarti.</string>
+    <string name="walking_aid_said_connecting">Connessione alla fotocamera.</string>
     <string name="walking_aid_said_camera_back">Vedo di nuovo.</string>
     <string name="walking_aid_said_photos_instead">Il video non funziona. Uso le foto, quindi gli avvisi arriveranno più tardi.</string>
     <string name="walking_aid_said_not_connected">Walking Aid è spento: i tuoi occhiali non sono connessi.</string>

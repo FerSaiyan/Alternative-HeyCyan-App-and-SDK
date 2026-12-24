@@ -104,6 +104,9 @@ internal class IosLiveVideoPlayer : LiveVideoSink {
         }
     }
 
+    /** There is a frame no older than [maxAgeMs]. */
+    fun hasFrame(maxAgeMs: Long): Boolean = synchronized(lock) { newest != null && platformElapsedRealtimeMillis() - newestAt <= maxAgeMs }
+
     /** The newest frame upright, at most [maxEdge] pixels on its long side (Android toGeminiLiveJpeg). */
     fun newestJpeg(maxAgeMs: Long, maxEdge: Int = 768, quality: Double = 0.72): ByteArray? = autoreleasepool {
         useNewestFrame(maxAgeMs) { buffer, rotation, _ ->

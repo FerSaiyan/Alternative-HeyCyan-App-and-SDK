@@ -9,8 +9,10 @@ import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import com.fersaiyan.cyanbridge.shared.glasses.AqcHotspotProtocol
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesBusyWork
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesVideoRefusal
 import com.fersaiyan.cyanbridge.shared.glasses.HeyCyanCommandWatch
 import com.fersaiyan.cyanbridge.shared.glasses.HeyCyanControlReply
+import com.fersaiyan.cyanbridge.shared.glasses.HeyCyanLiveMode
 import com.fersaiyan.cyanbridge.shared.glasses.HeyCyanSyncChecks
 import com.fersaiyan.cyanbridge.shared.glasses.HotspotStep
 import com.fersaiyan.cyanbridge.shared.glasses.TransferReply
@@ -51,6 +53,12 @@ internal class IosHeyCyanHotspotStarter(
     /** Watches the answer to a start command sent another way (QCSDK's openWifi). */
     fun watch(workType: Int): HeyCyanCommandWatch = HeyCyanCommandWatch(workType).also { watch = it }
 
+    /** Waits for the glasses' answer to the last start; false when there is none in time. */
+    suspend fun awaitAnswer(limitMs: Long): Boolean = withTimeoutOrNull(limitMs) {
+        while (watch?.answered == false) delay(100)
+        true
+    } ?: false
+
     /**
      * Sends [command] (work type [workType]). A refusal waits for the activation and asks once more; [onActivating]
      * tells the user. [previous]: the hotspot to join again when a repeated command brings no new announcement.
@@ -68,7 +76,8 @@ internal class IosHeyCyanHotspotStarter(
             val watch = watch(workType)
             val sentAt = platformElapsedRealtimeMillis()
             if (!bridge.awaitGlassesControl(command)) return stopped("not_written", label, watch, getString(Res.string.ios_heycyan_not_responding))
-            withTimeoutOrNull(REPLY_TIMEOUT_MS) {
+            val live = workType == HeyCyanControlReply.LIVE_START
+            withTimeoutOrNull(if (live) HeyCyanLiveMode.START_REPLY_MS else REPLY_TIMEOUT_MS) {
                 while (!watch.answered && announcements.since(sentAt) == null) delay(100)
             }
             if (watch.transferReply == TransferReply.REFUSED) {
@@ -79,6 +88,11 @@ internal class IosHeyCyanHotspotStarter(
                     continue
                 }
                 return stopped(STAGE_REFUSED, label, watch, activation.refusalMessage())
+            }
+            if (watch.lowBattery) return stopped(STAGE_LOW_BATTERY, label, watch, GlassesVideoRefusal.LOW_BATTERY.text(platformLanguageTag()))
+            // The acknowledgement of live video names the hotspot: without it there is nothing to wait for.
+            if (live && !watch.answered && announcements.since(sentAt) == null) {
+                return stopped(STAGE_NO_ANSWER, label, watch, GlassesVideoRefusal.CAMERA_STUCK.text(platformLanguageTag()))
             }
             // Only the transfer command's reply is known to carry the glasses' current work.
             if (workType == HeyCyanControlReply.TRANSFER) {
@@ -119,6 +133,8 @@ internal class IosHeyCyanHotspotStarter(
         private const val TAG = "HeyCyanHotspot"
         const val STAGE_REFUSED = "transfer_refused"
         const val STAGE_BUSY = "glasses_busy"
+        const val STAGE_LOW_BATTERY = "low_battery"
+        const val STAGE_NO_ANSWER = "no_answer"
         private const val REPLY_TIMEOUT_MS = 10_000L
 
         /** The announcement follows the acknowledgement once the glasses' Wi-Fi chip has the hotspot up. */

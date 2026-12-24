@@ -45,6 +45,33 @@ class HeyCyanControlReplyTest {
         assertEquals(TransferReply.ACCEPTED, watch("02 04 01 00 02 00 03 00", "02 01 04 01").transferReply)
     }
 
+    /** The glasses' low battery reply to a live video start; the vendor SDK hands over the work type as a signed byte. */
+    @Test
+    fun lowBatteryAnswersALiveVideoStart() {
+        val live = HeyCyanCommandWatch(HeyCyanControlReply.LIVE_START)
+        live.onFrame(0x41, hex("89 01 8a 00 00"))
+        assertTrue(live.lowBattery && live.answered)
+        assertFalse(live.refused)
+        assertFalse(watch("89 01 8a 00 00").answered, "only asked of live video")
+        assertTrue(HeyCyanControlReply.isLowBattery(dataType = 1, workType = -118))
+
+        val started = HeyCyanCommandWatch(HeyCyanControlReply.LIVE_START)
+        started.onFrame(0x41, hex("02 03 c0 a8 31 28 00 00"))
+        started.onFrame(0x41, hex("02 01 14 01"))
+        assertFalse(started.lowBattery)
+        assertEquals(1, started.reply?.errorCode)
+    }
+
+    @Test
+    fun theRefusalsAreToldInEveryLanguage() {
+        assertEquals("Your glasses' battery is too low for video. Please charge them.", GlassesVideoRefusal.LOW_BATTERY.text("en-US"))
+        assertEquals("Your glasses' camera does not answer. Please turn the glasses off and on.", GlassesVideoRefusal.CAMERA_STUCK.text("ja"))
+        val texts = GlassesVideoRefusal.entries.flatMap { refusal ->
+            listOf("en", "de", "es", "fr", "it", "ko", "pt-BR", "ru", "zh-CN").map(refusal::text)
+        }
+        assertEquals(18, texts.toSet().size)
+    }
+
     @Test
     fun liveHotspotUsesTheTransferLayout() {
         val name = "M02_A1".encodeToByteArray()

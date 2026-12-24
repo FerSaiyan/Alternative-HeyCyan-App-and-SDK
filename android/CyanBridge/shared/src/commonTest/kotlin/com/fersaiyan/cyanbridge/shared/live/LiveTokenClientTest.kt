@@ -261,6 +261,11 @@ class LiveTokenClientTest {
         val quota = RecordingTransport(HttpResponse(402, emptyMap(), """{"error":"live_quota_exhausted","quota":{"plan":"standard","remaining":3},"required_reference_tokens":10}"""))
         val exhausted = assertFailsWith<LiveTokenRejection> { client(quota, "standard", economy = false).requestSession("en", "", emptyList(), null) }
         assertEquals("Live quota exhausted. Plan standard. Remaining 3. Required 10.", exhausted.message)
+        assertEquals(LiveAnnouncement.QUOTA_EXHAUSTED, exhausted.announcement)
+        assertEquals("Your cloud models usage quota has run out. Please consider upgrading.", LiveTokenFailures.detail(exhausted, "en"))
+        val top = RecordingTransport(HttpResponse(402, emptyMap(), """{"error":"live_quota_exhausted"}"""))
+        val topPlan = assertFailsWith<LiveTokenRejection> { client(top, "max", economy = false).requestSession("en", "", emptyList(), null) }
+        assertEquals(LiveAnnouncement.QUOTA_EXHAUSTED_TOP_PLAN, topPlan.announcement)
 
         val broken = RecordingTransport(HttpResponse(200, emptyMap(), """{"token":"t"}"""))
         assertFailsWith<IllegalStateException> { client(broken, "max", economy = false).requestSession("en", "", emptyList(), null) }
@@ -291,7 +296,7 @@ class LiveTokenClientTest {
             LiveTokenFailures.renewal(busy, attempt = LiveTokenFailures.MAX_RENEWAL_ATTEMPTS),
         )
         val quota = LiveTokenResponses.failure(402, Json.parseToJsonElement("""{"error":"live_quota_exhausted","quota":{"remaining":0}}""").jsonObject)
-        assertEquals(LiveTokenFailures.Renewal.End(LiveAnnouncement.SESSION_ENDED), LiveTokenFailures.renewal(quota, attempt = 0))
+        assertEquals(LiveTokenFailures.Renewal.End(LiveAnnouncement.QUOTA_EXHAUSTED), LiveTokenFailures.renewal(quota, attempt = 0))
         assertEquals(
             LiveTokenFailures.Renewal.End(LiveAnnouncement.FREE_DAILY_LIMIT_REACHED),
             LiveTokenFailures.renewal(LiveTokenRejection("live_free_daily_limit", 429), attempt = 0),

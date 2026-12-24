@@ -10,6 +10,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.fersaiyan.cyanbridge.R
+import com.fersaiyan.cyanbridge.audio.MeetingCapturePrefs
+import com.fersaiyan.cyanbridge.audio.MeetingCaptureService
 import com.fersaiyan.cyanbridge.ai.questions.SpokenSystemTurnPrimer
 import com.fersaiyan.cyanbridge.plugins.PluginVoiceCommands
 import com.fersaiyan.cyanbridge.media.autocapture.AutoAudioCaptureService
@@ -32,7 +34,11 @@ internal class AndroidNativePluginHost(private val context: Context) : NativePlu
     override fun stopPlugin(pluginId: String) {
         when (pluginId) {
             NativePluginIds.WALKING_AID -> WalkingAidService.stop(context)
-            NativePluginIds.MEETING_SPARK_NOTES -> MeetingNotesWorker.cancelQueued(context)
+            NativePluginIds.MEETING_SPARK_NOTES -> {
+                // Off means off: a meeting that is being recorded ends (and is kept).
+                if (MeetingCapturePrefs.getState(context).isRecording) MeetingCaptureService.stop(context)
+                MeetingNotesWorker.cancelQueued(context)
+            }
             NativePluginIds.LIVE_CAPTION_RELAY -> LiveCaptionRelayService.stop(context)
             NativePluginIds.HANDS_FREE_TRANSLATOR -> HandsFreeTranslatorService.stop(context)
             NativePluginIds.AUTO_AUDIO -> AutoAudioCaptureService.stop(context)

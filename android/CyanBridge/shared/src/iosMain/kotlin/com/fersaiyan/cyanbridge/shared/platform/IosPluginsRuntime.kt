@@ -14,6 +14,8 @@ import com.fersaiyan.cyanbridge.shared.billing.ProTranscriptionModels
 import com.fersaiyan.cyanbridge.shared.prefs.ProPrefs
 import com.fersaiyan.cyanbridge.shared.ai.ChatMessage
 import com.fersaiyan.cyanbridge.shared.assistant.PluginCommand
+import com.fersaiyan.cyanbridge.shared.assistant.SpokenConversation
+import com.fersaiyan.cyanbridge.shared.plugins.pluginVoiceHint
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenRoute
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.generated.resources.Res
@@ -228,12 +230,15 @@ class IosPluginsRuntime internal constructor(
         // As on Android: switching it on fetches the detector it cannot start without.
         if (enabled && id == NativePluginIds.WALKING_AID && !IosWalkingAidModels.isDetectorInstalled) walkingAid.download()
         pluginSwitched(id, enabled)
+        if (enabled) scope.launch { pluginVoiceHint(id)?.let { AppDialogs.toast(it, long = true) } }
     }
 
     override fun stopPlugin(pluginId: String) {
         when (pluginId) {
             NativePluginIds.WALKING_AID -> stopWalkingAid()
             NativePluginIds.VISUAL_DIARY -> diary.settingsChanged()
+            // Off means off: a meeting that is being recorded ends (and is kept).
+            NativePluginIds.MEETING_SPARK_NOTES -> if (meetingRecorder.meetingState.value.isRecording) meetingRecorder.stopMeetingCapture()
             NativePluginIds.LIVE_CAPTION_RELAY, NativePluginIds.HANDS_FREE_TRANSLATOR -> if (listening?.pluginId == pluginId) stopListening()
         }
     }
@@ -248,6 +253,8 @@ class IosPluginsRuntime internal constructor(
 
     override fun pluginSwitched(pluginId: String, enabled: Boolean) {
         if (pluginId == NativePluginIds.VISUAL_DIARY && enabled) diary.settingsChanged()
+        // The open conversation still has the old plugin list.
+        if (pluginId in PluginVoiceRoutes.TAGGED_PLUGIN_IDS) SpokenConversation.reset()
         _enabled.value = readEnabled()
         refreshShortcut()
     }
@@ -850,7 +857,10 @@ class IosPluginsRuntime internal constructor(
         val reply = PluginVoiceCommands.run(route, command, this) ?: return null
         val name = getString(spokenName(reply.route))
         return when (reply) {
-            is PluginVoiceReply.Started -> getString(Res.string.plugin_voice_started, name)
+            is PluginVoiceReply.Started -> listOfNotNull(
+                reply.replaced?.let { getString(Res.string.plugin_voice_stopped, getString(spokenName(it))) },
+                getString(Res.string.plugin_voice_started, name),
+            ).joinToString(" ")
             is PluginVoiceReply.Stopped -> getString(Res.string.plugin_voice_stopped, name)
             is PluginVoiceReply.AlreadyOn -> getString(Res.string.plugin_voice_already_on, name)
             is PluginVoiceReply.TurnOnFirst -> getString(Res.string.plugin_voice_turn_on_first, name)
@@ -859,7 +869,10 @@ class IosPluginsRuntime internal constructor(
             is PluginVoiceReply.FinishSetup -> getString(Res.string.plugin_voice_finish_setup, name)
             is PluginVoiceReply.Failed -> getString(Res.string.plugin_voice_failed, name)
             is PluginVoiceReply.NoTask -> getString(Res.string.plugin_voice_no_task)
-            is PluginVoiceReply.NotesSummary -> getString(Res.string.plugin_voice_notes_summary)
+            is PluginVoiceReply.NotesSummary -> listOfNotNull(
+                if (reply.stopped) getString(Res.string.plugin_voice_stopped, name) else null,
+                getString(Res.string.plugin_voice_notes_summary),
+            ).joinToString(" ")
             is PluginVoiceReply.Remind -> when (val outcome = reply.outcome) {
                 is RemindMeOutcome.ReminderSet -> getString(Res.string.plugin_voice_reminder_at, outcome.title, spokenTime(outcome.atMs))
                 is RemindMeOutcome.TaskAdded -> getString(Res.string.plugin_voice_task_added, outcome.title)

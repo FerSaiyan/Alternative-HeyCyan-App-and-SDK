@@ -377,7 +377,7 @@ private fun PhraseCard(state: VoiceEnrollmentUiState) {
                 transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.92f)) togetherWith fadeOut() },
             ) { index ->
                 Text(
-                    "“${stringResource(PHRASES[index.coerceIn(PHRASES.indices)])}”",
+                    "“${com.fersaiyan.cyanbridge.shared.glasses.guide.GlassesWakePhrase.inText(stringResource(PHRASES[index.coerceIn(PHRASES.indices)]))}”",
                     style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.fillMaxWidth(),
                 )

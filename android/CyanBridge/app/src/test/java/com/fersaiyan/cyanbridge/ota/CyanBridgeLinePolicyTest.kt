@@ -25,15 +25,28 @@ class CyanBridgeLinePolicyTest {
     }
 
     @Test
-    fun `not now lasts three days`() {
+    fun `later lasts three days for Bluetooth and one for the camera`() {
         val now = 1_800_000_000_000L
-        val until = CyanBridgeLinePolicy.snoozeUntil(now)
-        assertFalse(CyanBridgeLinePolicy.isSnoozed(0L, now))
-        assertTrue(CyanBridgeLinePolicy.isSnoozed(until, now))
-        assertTrue(CyanBridgeLinePolicy.isSnoozed(until, now + CyanBridgeLinePolicy.SNOOZE_MS - 1))
-        assertFalse(CyanBridgeLinePolicy.isSnoozed(until, now + CyanBridgeLinePolicy.SNOOZE_MS))
-        // A clock that jumped back does not stretch the snooze.
-        assertFalse(CyanBridgeLinePolicy.isSnoozed(until, now - 1_000L))
+        val day = 24L * 60L * 60L * 1000L
+        for ((chip, lasts) in listOf(CyanBridgeLineChip.BLUETOOTH to 3 * day, CyanBridgeLineChip.CAMERA to day)) {
+            val until = CyanBridgeLinePolicy.snoozeUntil(now, chip)
+            assertFalse(CyanBridgeLinePolicy.isSnoozed(0L, now, chip))
+            assertTrue(CyanBridgeLinePolicy.isSnoozed(until, now, chip))
+            assertTrue(CyanBridgeLinePolicy.isSnoozed(until, now + lasts - 1, chip))
+            assertFalse(CyanBridgeLinePolicy.isSnoozed(until, now + lasts, chip))
+            // A clock that jumped back does not stretch the snooze.
+            assertFalse(CyanBridgeLinePolicy.isSnoozed(until, now - 1_000L, chip))
+        }
+    }
+
+    @Test
+    fun `the Bluetooth offer goes first`() {
+        assertTrue(CyanBridgeLinePolicy.allowsCameraOffer(CyanBridgeLineLookup.NotAvailable))
+        assertTrue("put off by the user", CyanBridgeLinePolicy.allowsCameraOffer(null))
+        val offer = CyanBridgeLineOffer("H", "B", "T", "t.bin", "0".repeat(64), 1)
+        for (answer in listOf(CyanBridgeLineLookup.Available(offer), CyanBridgeLineLookup.RateLimited, CyanBridgeLineLookup.Failed("x"))) {
+            assertFalse("$answer", CyanBridgeLinePolicy.allowsCameraOffer(answer))
+        }
     }
 
     @Test

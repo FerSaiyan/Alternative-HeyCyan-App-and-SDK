@@ -1,7 +1,13 @@
 package com.fersaiyan.cyanbridge.ota
 
+import com.fersaiyan.cyanbridge.R
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesUpdateHub
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesUpdateProblem
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesUpdateStep
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesUpdateUiState
 import com.fersaiyan.cyanbridge.ui.nav.AppRoute
 import android.content.Intent
+import android.media.AudioManager
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
@@ -9,21 +15,28 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.fersaiyan.cyanbridge.BuildConfig
+import com.fersaiyan.cyanbridge.MainActivity
 import com.fersaiyan.cyanbridge.agent.ProSubscriptionDestination
 import com.fersaiyan.cyanbridge.agent.ProSubscriptionServerPrefs
+import com.fersaiyan.cyanbridge.ai.live.GeminiLiveForegroundService
+import com.fersaiyan.cyanbridge.analytics.ProductAnalyticsLifecycle
 import com.fersaiyan.cyanbridge.audio.AudioSessionCoordinator
 import com.fersaiyan.cyanbridge.glasses.GlassesDeviceInfoReader
 import com.fersaiyan.cyanbridge.glasses.GlassesSession
 import com.fersaiyan.cyanbridge.glasses.GlassesSessionCoordinator
 import com.fersaiyan.cyanbridge.glasses.GlassesSessionLease
+import com.fersaiyan.cyanbridge.glasses.GlassesWifiChipInfo
 import com.fersaiyan.cyanbridge.glasses.offlineauth.OfflineUnlockResult
 import com.fersaiyan.cyanbridge.media.autocapture.AutoAudioCaptureService
+import com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidService
 import com.fersaiyan.cyanbridge.shared.audio.AudioSessionKind
 import com.fersaiyan.cyanbridge.shared.audio.AudioSessionState
 import com.fersaiyan.cyanbridge.shared.glasses.FirmwarePatchRequestUiState
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardUiState
+import com.fersaiyan.cyanbridge.shared.glasses.OtaChips
 import com.fersaiyan.cyanbridge.shared.glasses.OtaFirmwareSource
 import com.fersaiyan.cyanbridge.shared.glasses.OtaSectionUiState
+import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
 import com.fersaiyan.cyanbridge.shared.prefs.MediaPrefs
 import com.fersaiyan.cyanbridge.shared.prefs.get
 import com.fersaiyan.cyanbridge.ui.debug.DebugLogSupport
@@ -39,9 +52,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -54,7 +70,7 @@ internal class OtaCoordinator(
     private val activity: AppCompatActivity,
     private val otaManagerProvider: () -> OtaManager,
     private val host: Host,
-) {
+) : ChipUpdates {
     interface Host {
         var dashboardState: GlassesDashboardUiState
         var otaSessionLease: GlassesSessionLease?
@@ -77,6 +93,9 @@ internal class OtaCoordinator(
     private val cyanBridgeLine = CyanBridgeLineUpdate(activity, this)
     var otaPreparationJob: Job? = null
     private var pendingPersonalFirmwareTarget: OtaTarget? = null
+
+    /** What the running file selection updates; with one chip the update starts after its single file. */
+    private var personalFirmwareChips = OtaChips.BOTH
     private var stagedPersonalWifiFirmware: File? = null
 
     private var otaExpectedDeviceAddress: String?
@@ -274,16 +293,21 @@ internal class OtaCoordinator(
         val pullOtaLease = host.acquireExclusiveGlassesSession(GlassesSession.OTA) ?: return
         Log.i("PullOtaTest", "Calling writeIpToSoc with URL: $url")
         try {
-            LargeDataHandler.getInstance().writeIpToSoc(url) { cmdType, response ->
-                Log.i(
-                    "PullOtaTest",
-                    "writeIpToSoc callback: cmdType=$cmdType, response=$response"
-                )
-            }
-            // Keep the exclusive BLE slot for the response window. The callback is diagnostic
-            // only, so a late vendor response cannot release a later OTA session.
             host.glassesTeardownScope.launch {
-                delay(PULL_OTA_TEST_LEASE_MS)
+                val refusal = HeyCyanFirmwareBattery.refusal()
+                if (refusal != null) {
+                    Toast.makeText(activity, refusal, Toast.LENGTH_LONG).show()
+                } else {
+                    LargeDataHandler.getInstance().writeIpToSoc(url) { cmdType, response ->
+                        Log.i(
+                            "PullOtaTest",
+                            "writeIpToSoc callback: cmdType=$cmdType, response=$response"
+                        )
+                    }
+                    // Keep the exclusive BLE slot for the response window. The callback is diagnostic
+                    // only, so a late vendor response cannot release a later OTA session.
+                    delay(PULL_OTA_TEST_LEASE_MS)
+                }
                 host.releaseExclusiveGlassesSession(pullOtaLease)
             }
         } catch (e: Exception) {
@@ -293,6 +317,10 @@ internal class OtaCoordinator(
     }
 
     fun observeOtaState() {
+        openOffer?.let {
+            openOffer = null
+            cyanBridgeLine.onAuthorizationSettled(it)
+        }
         activity.lifecycleScope.launch {
             otaManager.uiState.collect { ota ->
                 val preparationActive = otaPreparationJob?.isActive == true
@@ -304,11 +332,11 @@ internal class OtaCoordinator(
         }
     }
 
-    fun requestOtaFirmware(source: OtaFirmwareSource) {
+    fun requestOtaFirmware(source: OtaFirmwareSource, chips: OtaChips = OtaChips.BOTH) {
         if (host.rejectHeyCyanOnlyFeature("HeyCyan OTA")) return
         if (!hasBluetooth(activity) || !hasWifiP2pPermission(activity)) {
             host.ensureGlassesTransportPermissions("Wi-Fi OTA") {
-                requestOtaFirmware(source)
+                requestOtaFirmware(source, chips)
             }
             return
         }
@@ -326,11 +354,16 @@ internal class OtaCoordinator(
                 val otaLease = host.acquireExclusiveGlassesSession(GlassesSession.OTA) ?: return
                 otaSessionLease = otaLease
                 stagedPersonalWifiFirmware = null
-                pendingPersonalFirmwareTarget = OtaTarget.V821_WIFI
+                personalFirmwareChips = chips
+                pendingPersonalFirmwareTarget = if (chips == OtaChips.BLUETOOTH) OtaTarget.JIELI_BLE else OtaTarget.V821_WIFI
                 dashboardState = dashboardState.copy(
                     ota = dashboardState.ota.copy(
                         stateLabel = "Selecting firmware",
-                        detail = "Select the Wi-Fi .swu file first; the BLE .bin picker follows.",
+                        detail = when (chips) {
+                            OtaChips.CAMERA -> "Select the camera chip .swu file."
+                            OtaChips.BLUETOOTH -> "Select the Bluetooth chip .bin file."
+                            OtaChips.BOTH -> "Select the camera chip .swu file first; the Bluetooth .bin picker follows."
+                        },
                         progress = null,
                         canStart = false,
                         canCancel = true,
@@ -339,7 +372,7 @@ internal class OtaCoordinator(
                 try {
                     host.launchPersonalFirmwarePicker()
                 } catch (error: Exception) {
-                    finishPersonalFirmwareSelection("Could not open the Wi-Fi firmware picker: ${error.message}")
+                    finishPersonalFirmwareSelection("Could not open the firmware picker: ${error.message}")
                 }
             }
             OtaFirmwareSource.STEALTH_CATALOG,
@@ -378,69 +411,149 @@ internal class OtaCoordinator(
     /** The firmware update offer is pending, on screen, or reporting its result; it goes before other popups. */
     internal fun isFirmwareOfferActive(): Boolean = cyanBridgeLine.isOfferActive()
 
-    /** True while an update, media sync, live preview, recording, voice question or Live session uses the glasses. */
-    internal fun isGlassesBusy(): Boolean =
+    /** True while an update, media sync, live preview, recording, voice question, call, Live or Walking Aid uses the glasses. */
+    override fun isGlassesBusy(): Boolean =
         otaManager.isActive || otaPreparationJob?.isActive == true || otaSessionLease != null ||
             GlassesSessionCoordinator.currentSession() != null ||
             AutoAudioCaptureService.isRunning() ||
             MediaPrefs.GlassesMedia.videoRecording[activity] ||
+            GeminiLiveForegroundService.sessionRunning || WalkingAidService.isRunning() ||
+            // A phone or app call, ringing or running.
+            activity.getSystemService(AudioManager::class.java)?.mode != AudioManager.MODE_NORMAL ||
             AudioSessionCoordinator.snapshot().any {
                 it.kind in BUSY_AUDIO_KINDS && it.state != AudioSessionState.ENDED
             }
 
+    /** Any popup, also one added later, takes the window focus. */
+    override fun isScreenFree(): Boolean =
+        AppPrefs.Main.onboardingCompleted[activity] && (activity as? MainActivity)?.navigator?.isRootVisible != false &&
+            activity.hasWindowFocus() && !ProductAnalyticsLifecycle.acquisitionPromptShowing(activity)
+
+    override fun whenPermitted(chip: CyanBridgeLineChip, start: () -> Unit) {
+        // Wi-Fi Direct carries the camera chip's image.
+        if (chip == CyanBridgeLineChip.CAMERA) host.ensureGlassesTransportPermissions("Wi-Fi OTA", start) else start()
+    }
+
     /**
      * Runs [download] while holding the OTA lease (the dashboard shows [downloadingLabel] and can
-     * cancel), then installs the image Bluetooth-only. [onFinished] gets the final state (COMPLETE or
-     * FAILED; nothing after a cancel). Returns false when the update could not start.
+     * cancel), then installs the image on [chip] alone. [onFinished] gets the final state (COMPLETE or
+     * FAILED; nothing after a cancel); a camera update is COMPLETE only once the glasses report [target].
+     * Returns false when the update could not start.
      */
-    internal fun startBluetoothOnlyUpdate(
+    override fun startChipUpdate(
+        chip: CyanBridgeLineChip,
+        target: String,
         downloadingLabel: String,
-        download: suspend () -> File?,
+        download: suspend (DownloadProgress) -> File?,
         /** The final state, and for [OtaState.FAILED] where it stopped. */
         onFinished: (OtaState, OtaFailureStage?) -> Unit,
     ): Boolean {
-        if (!hasBluetooth(activity) || isGlassesBusy()) return false
+        val camera = chip == CyanBridgeLineChip.CAMERA
+        if (!hasBluetooth(activity) || (camera && !hasWifiP2pPermission(activity)) || isGlassesBusy()) return false
         val otaLease = host.acquireExclusiveGlassesSession(GlassesSession.OTA) ?: return false
         otaSessionLease = otaLease
-        otaPreparationJob = activity.lifecycleScope.launch(Dispatchers.IO) {
+        // From the download on: Android refuses to start the service once the user went to another app.
+        val downloading = Any()
+        var ended = FirmwareUpdateResult.CANCELLED
+        FirmwareUpdateService.begin(activity, downloading)
+        fun show(card: GlassesUpdateUiState) {
+            GlassesUpdateHub.publish(card)
+            FirmwareUpdateService.progress(activity, downloading, card.percent, card.step)
+        }
+        show(GlassesUpdateUiState(GlassesUpdateStep.DOWNLOADING, canCancel = true))
+        glassesLostWhileDownloading = false
+        // Not the activity's scope: turning the screen must not break the download off either. Undispatched, so that
+        // the cleanup below also runs when it is cancelled right away.
+        val job = host.glassesTeardownScope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                withContext(Dispatchers.Main) {
-                    dashboardState = dashboardState.copy(
-                        ota = dashboardState.ota.copy(
-                            stateLabel = downloadingLabel,
-                            detail = "",
-                            progress = null,
-                            canStart = false,
-                            canCancel = true,
-                        ),
-                    )
+                dashboardState = dashboardState.copy(
+                    ota = dashboardState.ota.copy(
+                        stateLabel = downloadingLabel,
+                        detail = "",
+                        progress = null,
+                        canStart = false,
+                        canCancel = true,
+                    ),
+                )
+                var shown = -1
+                val file = withContext(Dispatchers.IO) {
+                    download { done, total ->
+                        ensureActive()
+                        val percent = (done * 100 / total.coerceAtLeast(1)).toInt().coerceIn(0, 100)
+                        if (percent != shown) {
+                            shown = percent
+                            show(GlassesUpdateUiState(GlassesUpdateStep.DOWNLOADING, percent, done, total, canCancel = true))
+                        }
+                    }
                 }
-                val file = download()
                 withContext(Dispatchers.Main) {
                     if (file == null) {
+                        ended = FirmwareUpdateResult.FAILED
+                        GlassesUpdateHub.publish(GlassesUpdateUiState(GlassesUpdateStep.FAILED, problem = GlassesUpdateProblem.DOWNLOAD))
                         onFinished(OtaState.FAILED, OtaFailureStage.DOWNLOAD)
                     } else {
-                        startCombinedOtaWithLease(null, file, OtaFirmwareSource.PERSONAL_FILE, otaLease) { state ->
+                        startCombinedOtaWithLease(
+                            wifiFile = file.takeIf { camera },
+                            bleFile = file.takeUnless { camera },
+                            source = OtaFirmwareSource.PERSONAL_FILE,
+                            otaLease = otaLease,
+                            expectedCameraVersion = target.takeIf { camera },
+                        ) { state ->
                             file.delete()
                             onFinished(state, if (state == OtaState.FAILED) otaManager.failureStage else null)
                         }
                     }
                 }
             } catch (e: CancellationException) {
+                if (glassesLostWhileDownloading) ended = FirmwareUpdateResult.FAILED
                 throw e
             } catch (e: Exception) {
-                Log.e("Ota", "Bluetooth-only update preparation failed", e)
+                Log.e("Ota", "$chip update preparation failed", e)
+                ended = FirmwareUpdateResult.FAILED
+                GlassesUpdateHub.publish(GlassesUpdateUiState(GlassesUpdateStep.FAILED, problem = GlassesUpdateProblem.DOWNLOAD))
                 withContext(Dispatchers.Main) { onFinished(OtaState.FAILED, OtaFailureStage.DOWNLOAD) }
             } finally {
+                // Nothing to end once the update itself took over.
+                FirmwareUpdateService.end(activity, downloading, ended)
                 if (!otaManager.isActive) {
-                    withContext(Dispatchers.Main) {
+                    withContext(NonCancellable + Dispatchers.Main) {
+                        // Cancelled: nothing of it stays on the screen.
+                        if (GlassesUpdateHub.update.value?.step == GlassesUpdateStep.DOWNLOADING) GlassesUpdateHub.publish(null)
                         host.releaseExclusiveGlassesSession(otaLease)
                         resetOtaDashboardToIdle()
                     }
                 }
             }
         }
+        chipDownload = job
+        otaPreparationJob = job
         return true
+    }
+
+    /** The Bluetooth link broke while an update was being prepared; one that already runs is [OtaManager]'s. */
+    fun onGlassesLostWhilePreparing() {
+        // The download may be another screen's.
+        chipDownload?.takeIf { it.isActive }?.let { download ->
+            glassesLostWhileDownloading = true
+            download.cancel()
+            GlassesUpdateHub.publish(GlassesUpdateUiState(GlassesUpdateStep.FAILED, problem = GlassesUpdateProblem.BLUETOOTH))
+        }
+        otaPreparationJob?.cancel()
+        otaPreparationJob = null
+    }
+
+    /**
+     * True once the glasses report [target], build stamp included. Their Bluetooth chip may repeat the old camera
+     * version for a while after the update.
+     */
+    private suspend fun awaitCameraVersion(target: String): Boolean {
+        repeat(CAMERA_VERSION_READS) { attempt ->
+            if (isExactFirmwareBaseMatch(target, GlassesWifiChipInfo.firmwareVersion.orEmpty())) return true
+            Log.w("Ota", "Camera chip still reports another version (read ${attempt + 1}/$CAMERA_VERSION_READS)")
+            delay(CAMERA_VERSION_RETRY_MS)
+            GlassesDeviceInfoReader.readGlassesDeviceInfo()
+        }
+        return isExactFirmwareBaseMatch(target, GlassesWifiChipInfo.firmwareVersion.orEmpty())
     }
 
     /** Result of the personal firmware document picker registered by the activity. */
@@ -449,7 +562,7 @@ internal class OtaCoordinator(
         pendingPersonalFirmwareTarget = null
         if (target == null) return
         if (uri == null) {
-            abortPersonalFirmwareSelection("Both Wi-Fi and BLE firmware files are required.")
+            abortPersonalFirmwareSelection("Update not started: no firmware file was selected.")
         } else {
             stagePersonalFirmware(uri, target)
         }
@@ -458,12 +571,17 @@ internal class OtaCoordinator(
     /** Dashboard "Cancel" for both the preparation phase and a running OTA session. */
     fun cancelFromDashboard() {
         val managerWasActive = otaManager.isActive
+        if (managerWasActive && !otaManager.cancel()) {
+            // The buttons are gone by then; this answers a tap that came just too late.
+            Toast.makeText(activity, R.string.fw_update_step_installing, Toast.LENGTH_LONG).show()
+            return
+        }
         otaPreparationJob?.cancel()
         otaPreparationJob = null
+        chipDownload?.cancel()
         pendingPersonalFirmwareTarget = null
         stagedPersonalWifiFirmware?.takeIf { it.exists() }?.delete()
         stagedPersonalWifiFirmware = null
-        otaManager.cancel()
         if (!managerWasActive) {
             host.releaseExclusiveGlassesSession(otaSessionLease)
             resetOtaDashboardToIdle()
@@ -471,15 +589,17 @@ internal class OtaCoordinator(
     }
 
     fun onActivityDestroyed() {
+        openOffer = cyanBridgeLine.openOffer
+        if (chipDownload?.isActive == true) return
         otaPreparationJob?.cancel()
         otaPreparationJob = null
-        otaManager.cancel()
         pendingPersonalFirmwareTarget = null
+        // Closing or turning the screen must not break an update off: it goes on (FirmwareUpdateService keeps the app
+        // running) and the next screen shows it. Only "Cancel" stops it.
+        if (otaManager.isActive) return
         stagedPersonalWifiFirmware?.takeIf { it.exists() }?.delete()
         stagedPersonalWifiFirmware = null
-        if (!otaManager.isActive) {
-            host.releaseExclusiveGlassesSession(otaSessionLease)
-        }
+        host.releaseExclusiveGlassesSession(otaSessionLease)
     }
 
     private fun stagePersonalFirmware(uri: Uri, target: OtaTarget) {
@@ -501,7 +621,14 @@ internal class OtaCoordinator(
                 }
                 val firmwareFile = copyPersonalFirmware(uri, target)
                 withContext(Dispatchers.Main) {
-                    if (target == OtaTarget.V821_WIFI) {
+                    if (personalFirmwareChips != OtaChips.BOTH) {
+                        startCombinedOtaWithLease(
+                            wifiFile = firmwareFile.takeIf { target == OtaTarget.V821_WIFI },
+                            bleFile = firmwareFile.takeIf { target == OtaTarget.JIELI_BLE },
+                            source = OtaFirmwareSource.PERSONAL_FILE,
+                            otaLease = requireNotNull(otaSessionLease),
+                        )
+                    } else if (target == OtaTarget.V821_WIFI) {
                         stagedPersonalWifiFirmware = firmwareFile
                         pendingPersonalFirmwareTarget = OtaTarget.JIELI_BLE
                         dashboardState = dashboardState.copy(
@@ -624,13 +751,15 @@ internal class OtaCoordinator(
 
     private fun startCombinedOtaWithLease(
         wifiFile: File?,
-        bleFile: File,
+        bleFile: File?,
         source: OtaFirmwareSource,
         otaLease: GlassesSessionLease,
+        expectedCameraVersion: String? = null,
         onFinished: ((OtaState) -> Unit)? = null,
     ) {
         if (AutoAudioCaptureService.isRunning()) {
             Toast.makeText(activity, "Stop auto audio capture before starting a firmware update.", Toast.LENGTH_LONG).show()
+            GlassesUpdateHub.publish(null)
             host.releaseExclusiveGlassesSession(otaLease)
             resetOtaDashboardToIdle()
             return
@@ -638,7 +767,7 @@ internal class OtaCoordinator(
         Log.i(
             "Ota",
             "Starting combined ${source.name} OTA: wifi=${wifiFile?.let { "${it.name} (${it.length()} bytes)" } ?: "unchanged"}, " +
-                "ble=${bleFile.name} (${bleFile.length()} bytes)",
+                "ble=${bleFile?.let { "${it.name} (${it.length()} bytes)" } ?: "unchanged"}",
         )
         otaExpectedDeviceAddress = runCatching { DeviceManager.getInstance().deviceAddress }
             .getOrNull()
@@ -647,7 +776,9 @@ internal class OtaCoordinator(
         otaManager.startCombinedOta(
             wifiFirmwareFile = wifiFile,
             bleFirmwareFile = bleFile,
-            awaitFreshBleReadiness = bleReadiness::awaitFreshBleReadiness,
+            awaitFreshBleReadiness = { stage ->
+                bleReadiness.awaitFreshBleReadiness(stage) && (expectedCameraVersion == null || awaitCameraVersion(expectedCameraVersion))
+            },
             batteryRefusal = HeyCyanFirmwareBattery::refusal,
         ) {
             // Read before the manager resets a cancelled session's state.
@@ -711,6 +842,7 @@ internal class OtaCoordinator(
                         ),
                     )
                 }
+                GlassesUpdateHub.publish(GlassesUpdateUiState(GlassesUpdateStep.DOWNLOADING, canCancel = true))
                 val otaDir = File(activity.filesDir, "ota/catalog")
                 val wifiResult = try {
                     client.fetchAndDownload(
@@ -786,6 +918,8 @@ internal class OtaCoordinator(
                     ).show()
                 }
             } finally {
+                // What went wrong is already in a message of its own.
+                if (GlassesUpdateHub.update.value?.step == GlassesUpdateStep.DOWNLOADING) GlassesUpdateHub.publish(null)
                 if (!otaManager.isActive) {
                     withContext(Dispatchers.Main) {
                         host.releaseExclusiveGlassesSession(otaLease)
@@ -940,7 +1074,20 @@ internal class OtaCoordinator(
     }
 
     companion object {
+        /** [CyanBridgeLineUpdate.openOffer] of a screen that is gone, for the next one. */
+        private var openOffer: OfflineUnlockResult? = null
+
+        /** The running download of [startChipUpdate]; like the update it outlives the screen that started it. */
+        @Volatile
+        private var chipDownload: Job? = null
+
+        @Volatile
+        private var glassesLostWhileDownloading = false
+
         private const val PULL_OTA_TEST_LEASE_MS = 10_000L
+        private const val CAMERA_VERSION_READS = 6
+        private const val CAMERA_VERSION_RETRY_MS = 5_000L
+
         private val BUSY_AUDIO_KINDS = setOf(
             AudioSessionKind.VOICE_COMMAND,
             AudioSessionKind.CONVERSATION,
@@ -973,7 +1120,7 @@ internal fun otaSectionUiState(
         progress = ota.progress,
         canStart = terminal && !preparationActive && !sessionActive,
         canCancel = (preparationActive || sessionActive) &&
-            ota.state !in setOf(OtaState.COMPLETE, OtaState.CANCELLING),
+            (ota.canCancel || ota.state == OtaState.IDLE || ota.state == OtaState.FAILED),
     )
 }
 

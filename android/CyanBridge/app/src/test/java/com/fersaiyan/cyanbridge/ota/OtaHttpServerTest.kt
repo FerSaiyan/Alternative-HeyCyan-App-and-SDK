@@ -60,6 +60,24 @@ class OtaHttpServerTest {
         }
     }
 
+    /** Android closes the socket when the glasses' Wi-Fi Direct group goes away, minutes before the update ends. */
+    @Test
+    fun `a socket closed from outside ends the server`() {
+        val firmware = Files.createTempFile("ota-http-lost-", ".swu").toFile()
+        val server = OtaHttpServer(unusedLoopbackPort())
+        try {
+            server.start(firmware, "127.0.0.1")
+            val socket = OtaHttpServer::class.java.getDeclaredField("serverSocket").apply { isAccessible = true }.get(server) as ServerSocket
+            socket.close()
+            val deadline = System.currentTimeMillis() + 5_000
+            while (server.isRunning && System.currentTimeMillis() < deadline) Thread.sleep(10)
+            assertFalse(server.isRunning)
+        } finally {
+            server.stop()
+            firmware.delete()
+        }
+    }
+
     private fun request(port: Int): String = Socket().use { socket ->
         socket.soTimeout = 2_000
         socket.connect(InetSocketAddress("127.0.0.1", port), 2_000)

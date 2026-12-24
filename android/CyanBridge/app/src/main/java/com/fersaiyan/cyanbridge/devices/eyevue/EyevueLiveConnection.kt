@@ -19,7 +19,8 @@ internal interface EyevueLiveConnection : GlassesLiveConnection
 
 internal class EyevueGlassesLiveConnection(context: Context, private val manager: EyevueManager) : EyevueLiveConnection {
     private val transport = EyevueWifiTransport(context)
-    private var proxy: GlassesRtspRelay? = null
+    override var rtspRelay: GlassesRtspRelay? = null
+        private set
     private var commandAttempted = false
 
     override suspend fun open(onStatus: (String, String) -> Unit): String {
@@ -51,20 +52,20 @@ internal class EyevueGlassesLiveConnection(context: Context, private val manager
                 throw failure ?: IOException("Eyevue live HTTP request failed")
             }
         }
-        val relay = GlassesRtspRelay(
+        val proxy = GlassesRtspRelay(
             profile.baseIp, 554, streamPath = Uri.parse(profile.liveStreamUrl).path ?: "/xxx.mov",
             log = { Log.i("EyevueRtspProxy", it) },
             // Debug `rtsp_tracks=all`: also set up the second (audio) track, to check for glasses mic audio.
             videoOnly = !RtspDebugFlags.allTracks(),
             preferUdp = RtspDebugFlags.preferUdp(),
         )
-        proxy = relay
-        return "rtsp://127.0.0.1:${relay.startWhenPortFree()}/live/"
+        rtspRelay = proxy
+        return "rtsp://127.0.0.1:${proxy.startWhenPortFree()}/live/"
     }
 
     override suspend fun close() {
-        proxy?.stop()
-        proxy = null
+        rtspRelay?.stop()
+        rtspRelay = null
         if (commandAttempted && manager.isConnected()) manager.stopLiveBlocking()
         commandAttempted = false
         transport.disconnect()

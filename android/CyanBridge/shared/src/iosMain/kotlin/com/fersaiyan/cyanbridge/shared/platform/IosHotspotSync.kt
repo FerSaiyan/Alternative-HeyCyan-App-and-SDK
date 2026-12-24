@@ -194,6 +194,9 @@ internal class IosGlassesNetwork(private val headers: Map<String, String> = empt
     private val network: IosWifiP2pManager?
         get() = if (CyanBridgeServices.isInitialized()) CyanBridgeServices.wifiP2pManager as? IosWifiP2pManager else null
 
+    /** The user declined the last [join] question. */
+    val joinDeclined: Boolean get() = network?.joinDeclined == true
+
     /** Asks iOS to join; null when it accepted, else its reason. */
     suspend fun join(ssid: String, password: String): String? {
         val wifi = network ?: return "Wi-Fi is not available"

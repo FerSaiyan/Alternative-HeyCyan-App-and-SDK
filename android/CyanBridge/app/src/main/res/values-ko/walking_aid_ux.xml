@@ -18,4 +18,5 @@
     <string name="walking_aid_processor_title">프로세서</string>
     <string name="walking_aid_processor_auto">자동(가장 빠름)</string>
     <string name="walking_aid_processor_note">자동은 이 휴대폰에서 작동하는 가장 빠른 프로세서를 사용합니다. 선택한 프로세서가 여기서 작동하지 않으면 Walking Aid가 다음 프로세서로 넘어갑니다. 변경 사항은 다음에 Walking Aid를 시작할 때 적용됩니다.</string>
+    <string name="walking_aid_next_start_note">Walking Aid가 실행 중입니다. 새 모드나 영상 소스는 다음에 시작할 때 적용됩니다.</string>
 </resources>

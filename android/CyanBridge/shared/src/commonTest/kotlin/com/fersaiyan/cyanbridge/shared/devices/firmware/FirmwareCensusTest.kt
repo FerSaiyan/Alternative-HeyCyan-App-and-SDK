@@ -95,4 +95,14 @@ class FirmwareCensusTest {
         assertFalse(FirmwareCensus.isWithinWindow(started, started + FirmwareCensus.RECONNECT_WINDOW_MS + 1))
         assertFalse(FirmwareCensus.isWithinWindow(started, started - 1))
     }
+
+    @Test
+    fun aCameraUpdateIsRememberedAsSuch() {
+        val record = FirmwareCensus.AwaitingReconnect("AA:BB", "WIFIA_1.00.28_1", "WIFIA_1.00.91_1", 5L, unconfirmed = true, camera = true)
+        assertEquals(record, FirmwareCensus.decodeAwaiting(FirmwareCensus.encodeAwaiting(record)))
+        assertEquals(record.copy(camera = false), FirmwareCensus.decodeAwaiting(FirmwareCensus.encodeAwaiting(record.copy(camera = false))))
+        // The whole version counts, build stamp included.
+        assertEquals(FirmwareCensus.OUTCOME_SUCCESS, FirmwareCensus.resolveReconnectOutcome(true, "WIFIA_1.00.91_1", record.target))
+        assertEquals(FirmwareCensus.OUTCOME_FAILURE, FirmwareCensus.resolveReconnectOutcome(true, "WIFIA_1.00.91_2", record.target))
+    }
 }

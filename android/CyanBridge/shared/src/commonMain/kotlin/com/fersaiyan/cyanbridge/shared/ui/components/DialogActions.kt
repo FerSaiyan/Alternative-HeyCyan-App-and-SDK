@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
@@ -20,9 +21,12 @@ enum class DialogActionRole { PRIMARY, SECONDARY, DISMISS }
 
 data class DialogActionSpec(val label: String, val role: DialogActionRole, val onClick: () -> Unit)
 
-/** Up to two actions whose labels fit side by side share one row; anything more is stacked. */
-internal fun dialogActionsFitInRow(actions: List<DialogActionSpec>): Boolean =
-    actions.size <= 2 && actions.sumOf { it.label.length } <= MAX_ROW_LABEL_CHARS
+/**
+ * Up to two actions whose labels fit side by side share one row; anything more is stacked. At a large [fontScale] fewer
+ * letters fit: a row that was too narrow broke the last button into single letters, or left it out.
+ */
+internal fun dialogActionsFitInRow(actions: List<DialogActionSpec>, fontScale: Float = 1f): Boolean =
+    actions.size <= 2 && actions.sumOf { it.label.length } * fontScale <= MAX_ROW_LABEL_CHARS
 
 private const val MAX_ROW_LABEL_CHARS = 28
 
@@ -34,7 +38,7 @@ private const val MAX_ROW_LABEL_CHARS = 28
  */
 @Composable
 fun DialogActions(actions: List<DialogActionSpec>, modifier: Modifier = Modifier) {
-    if (dialogActionsFitInRow(actions)) {
+    if (dialogActionsFitInRow(actions, LocalDensity.current.fontScale)) {
         Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End)) {
             actions.sortedBy { if (it.role == DialogActionRole.PRIMARY) 1 else 0 }.forEach { action ->
                 TextButton(onClick = action.onClick, modifier = Modifier.heightIn(min = 48.dp), shapes = ButtonDefaults.shapes()) {

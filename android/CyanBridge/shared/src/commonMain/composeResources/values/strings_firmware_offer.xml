@@ -15,4 +15,6 @@
     <string name="fw_offer_sent_body">Your glasses received the update and are restarting. CyanBridge confirms the new version when they reconnect.</string>
     <string name="ios_fw_offer_accept">Accept the risk and update</string>
     <string name="ios_fw_offer_keep_open">Keep CyanBridge open on the screen until it finishes.</string>
+    <string name="ios_fw_update_running">Updating your glasses</string>
+    <string name="ios_fw_update_reopen">Open CyanBridge again and keep it on the screen until the update finishes.</string>
 </resources>

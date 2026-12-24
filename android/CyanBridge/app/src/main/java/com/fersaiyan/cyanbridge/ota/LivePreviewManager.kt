@@ -15,16 +15,24 @@ import androidx.core.content.ContextCompat
 import com.fersaiyan.cyanbridge.devices.heycyan.HeyCyanLiveVideoView
 import com.fersaiyan.cyanbridge.devices.heycyan.HeyCyanVideoFrameOutput
 import com.fersaiyan.cyanbridge.media.rtsp.GlassesRtspRelay
+import com.fersaiyan.cyanbridge.media.rtsp.GlassesVideoControl
+import com.fersaiyan.cyanbridge.media.rtsp.LiveVideoQuality
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesVideoRefusal
+import com.fersaiyan.cyanbridge.shared.glasses.HeyCyanLiveStart
+import com.fersaiyan.cyanbridge.shared.media.video.LiveVideoUser
+import com.fersaiyan.cyanbridge.media.rtsp.QuietVideo
 import com.fersaiyan.cyanbridge.media.rtsp.RtspDebugFlags
 import com.fersaiyan.cyanbridge.media.rtsp.lowLatencyLiveOptions
 import com.fersaiyan.cyanbridge.network.AndroidGlassesNetworkRoutes
 import com.fersaiyan.cyanbridge.network.GlassesNetworkSessionCoordinator
 import com.fersaiyan.cyanbridge.network.GlassesP2pNetworkMatch
 import com.fersaiyan.cyanbridge.network.HeyCyanP2pLink
+import com.fersaiyan.cyanbridge.shared.glasses.LiveQualitySupport
 import com.fersaiyan.cyanbridge.shared.network.GlassesNetworkAddressing
 import com.fersaiyan.cyanbridge.shared.network.GlassesWifiNotify
 import com.fersaiyan.cyanbridge.shared.network.HeyCyanP2pPeerMatching
 import com.fersaiyan.cyanbridge.shared.network.session.GlassesLinkClient
+import com.fersaiyan.cyanbridge.ui.localization.AppLanguagePreferences
 import com.fersaiyan.cyanbridge.ui.wifi.p2p.WifiP2pManagerSingleton
 import com.oudmon.ble.base.bluetooth.BleOperateManager
 import com.oudmon.ble.base.bluetooth.DeviceManager
@@ -34,6 +42,7 @@ import com.oudmon.ble.base.communication.bigData.resp.GlassesDeviceNotifyRsp
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import java.io.IOException
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
@@ -79,8 +88,15 @@ class LivePreviewManager(
     private var viewAttached: CompletableDeferred<Unit>? = null
     private var frameOutput: HeyCyanVideoFrameOutput? = null
     private var frameConsumer: ((Bitmap) -> Unit)? = null
+    private var quietVideo: QuietVideo? = null
+    private var videoUser = LiveVideoUser.PREVIEW
     private var audioMuted = true
-    private var liveCommandAttempted = false
+    /** The last stopped relay: the glasses may still have to answer it. */
+    private var closingRelay: GlassesRtspRelay? = null
+    private var linkClosing = false
+    private var bluetoothLost = false
+    private var ended = CompletableDeferred<Unit>().apply { complete(Unit) }
+    private var videoControl: GlassesVideoControl? = null
     private var mainJob: Job? = null
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
@@ -102,11 +118,11 @@ class LivePreviewManager(
 
     val isActive: Boolean get() = mainJob?.isActive == true
 
+    /** Why the glasses gave no video at the last start, when the user can do something about it. */
+    @Volatile var refusal: GlassesVideoRefusal? = null
+        private set
+
     companion object {
-        // Realtime-preview command recovered from the official app and
-        // hardware-tested by vortex1024. Start and stop are separate vendor opcodes.
-        private val START_LIVE_COMMAND = byteArrayOf(0x02, 0x01, 0x14, 0x01)
-        private val STOP_LIVE_COMMAND = byteArrayOf(0x02, 0x01, 0x15, 0x01)
         private val WIFI_IP_COMMAND = byteArrayOf(0x02, 0x03)
 
         // Official app first; V821/live555 firmware endpoint second.
@@ -120,11 +136,13 @@ class LivePreviewManager(
             "h264",
             "",
         )
+        private const val STOPPING = "Stopping"
         private const val PROBE_TIMEOUT_MS = 8_000L
         private const val BLE_IP_TIMEOUT_MS = 45_000L
         private const val P2P_CONNECT_TIMEOUT_MS = 20_000L
         private const val P2P_ROUTE_SETTLE_TIMEOUT_MS = 3_000L
         private const val P2P_ROUTE_SETTLE_POLL_MS = 150L
+        private const val QUALITY_CHANGE_SETTLE_MS = 600L
     }
 
     private fun elapsed(): Long = System.currentTimeMillis() - flowStartTimeMs
@@ -136,6 +154,11 @@ class LivePreviewManager(
         }
         cleanupComplete = false
         cleanupInProgress = false
+        refusal = null
+        closingRelay = null
+        linkClosing = false
+        bluetoothLost = false
+        ended = CompletableDeferred()
         sessionFinishNotified = false
         this.onSessionFinished = onSessionFinished
         flowStartTimeMs = System.currentTimeMillis()
@@ -148,18 +171,30 @@ class LivePreviewManager(
         mainJob = scope.launch { runLivestream() }
     }
 
-    /** Headless decoder for Walking Aid. Caller owns each delivered bitmap. */
-    fun startFrames(onFrame: (Bitmap) -> Unit, onSessionFinished: () -> Unit) {
+    /**
+     * Headless decoder for [user]: Walking Aid, or Gemini Live ([quietVideo]). Caller owns each delivered bitmap.
+     * What the glasses stream follows from [user] alone ([LiveVideoQuality.newSession]).
+     */
+    internal fun startFrames(
+        onFrame: (Bitmap) -> Unit,
+        user: LiveVideoUser,
+        quietVideo: QuietVideo? = null,
+        onSessionFinished: () -> Unit,
+    ) {
         check(!isActive) { "HeyCyan live stream is already active" }
         frameConsumer = onFrame
+        this.quietVideo = quietVideo
+        videoUser = user
         audioMuted = true
         start(onSessionFinished)
     }
 
+    /** Returns once the glasses' live mode and Wi-Fi Direct have ended, so they are free for the next user. */
     suspend fun stopAndJoin() {
         val active = mainJob
         stop()
         active?.join()
+        withTimeoutOrNull(HeyCyanLive.END_LIMIT_MS) { ended.await() } ?: Log.w(TAG, "The glasses' Wi-Fi Direct is still closing")
     }
 
     fun getPlayer(): MediaPlayer? = player
@@ -188,8 +223,8 @@ class LivePreviewManager(
         mainJob?.cancel()
         mainJob = null
         cleanup()
-        _uiState.value = LivePreviewState()
-        Log.i(TAG, "[${elapsed()}ms] Stopped, state reset to Idle")
+        _uiState.value = if (cleanupInProgress) LivePreviewState(stateLabel = STOPPING) else LivePreviewState()
+        Log.i(TAG, "[${elapsed()}ms] ${_uiState.value.stateLabel}")
     }
 
     fun release() {
@@ -202,39 +237,42 @@ class LivePreviewManager(
     }
 
     fun onBluetoothDisconnected() {
-        Log.i(TAG, "Bluetooth disconnected; abandoning preview resources")
+        Log.i(TAG, "Bluetooth disconnected; ending the preview")
         mainJob?.cancel()
         mainJob = null
-        liveCommandAttempted = false
-        releaseRelay()
-        releasePlayer()
-        unbindP2pNetwork()
-        if (!cleanupComplete) {
-            cleanupInProgress = true
-            // Bluetooth is gone: drop the link now; the next claim clears any stale group.
-            p2pLink?.let { link -> GlassesNetworkSessionCoordinator.abandonHeyCyanLink(context, link) }
-            finishCleanup()
-        }
+        bluetoothLost = true
+        // The usual end: it no longer waits for the glasses, and the live stop follows when they are back.
+        if (linkClosing) abandonLink() else cleanup()
+    }
+
+    /** Bluetooth is gone: drop the link now; the next claim clears any stale group. */
+    private fun abandonLink() {
+        p2pLink?.let { link -> GlassesNetworkSessionCoordinator.abandonHeyCyanLink(context, link) }
+        finishCleanup()
     }
 
     private fun cleanup() {
         if (cleanupComplete || cleanupInProgress) return
         cleanupInProgress = true
+        HeyCyanLive.onEnding()
         Log.i(TAG, "[${elapsed()}ms] cleanup: releasing resources...")
-        if (liveCommandAttempted && BleOperateManager.getInstance().isConnected) sendStopLiveCommand()
-        liveCommandAttempted = false
         val playerWasActive = player != null
         releaseRelay()
         releasePlayer()
         if (playerWasActive) Log.i(TAG, "[${elapsed()}ms] cleanup: LibVLC released")
+        // Undispatched: without a stream there is nothing to wait for, and the end is immediate.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { HeyCyanLive.end(closingRelay, removeWifi = ::closeLink) }
+    }
 
+    private fun closeLink() {
         unbindP2pNetwork()
-
+        if (bluetoothLost) return abandonLink()
         val link = p2pLink
         if (link == null) {
             finishCleanup()
             return
         }
+        linkClosing = true
         // The preview lease stays held until the shared session confirms the group is gone.
         GlassesNetworkSessionCoordinator.closeHeyCyanLink(context, link) {
             Log.i(TAG, "[${elapsed()}ms] cleanup: confirmed P2P group is gone")
@@ -260,6 +298,9 @@ class LivePreviewManager(
         p2pFailure = null
         cleanupInProgress = false
         cleanupComplete = true
+        HeyCyanLive.onEnded()
+        if (_uiState.value.stateLabel == STOPPING) _uiState.value = LivePreviewState()
+        ended.complete(Unit)
         notifySessionFinished()
         Log.i(TAG, "[${elapsed()}ms] cleanup: done")
         if (releaseScopeAfterCleanup) {
@@ -318,8 +359,7 @@ class LivePreviewManager(
             }
 
             updateState("Starting live mode", "Starting the glasses realtime camera...", scanning = true)
-            Log.i(TAG, "[${elapsed()}ms] Sending realtime-preview command 02 01 14 01")
-            sendStartLiveCommand()
+            Log.i(TAG, "[${elapsed()}ms] Starting live mode")
             // Official preview keeps realtime mode alive independently of RTSP.
             coroutineScope {
                 val heartbeat = launch {
@@ -331,10 +371,23 @@ class LivePreviewManager(
                         }
                     }
                 }
+                // Wi-Fi Direct comes up meanwhile.
+                val starting = launch {
+                    val started = HeyCyanLive.mode.start(beforeStop = {
+                        releaseRelay()
+                        closingRelay?.let { withContext(Dispatchers.IO) { it.awaitStopped() } }
+                    })
+                    when (started) {
+                        HeyCyanLiveStart.STARTED -> Log.i(TAG, "[${elapsed()}ms] The glasses are in live mode")
+                        HeyCyanLiveStart.LOW_BATTERY -> endStart(GlassesVideoRefusal.LOW_BATTERY)
+                        HeyCyanLiveStart.NO_ANSWER -> endStart(GlassesVideoRefusal.CAMERA_STUCK)
+                    }
+                }
                 try {
                     runStreamAfterStart()
                 } finally {
                     heartbeat.cancel()
+                    starting.cancel()
                 }
             }
         } catch (e: CancellationException) {
@@ -345,6 +398,8 @@ class LivePreviewManager(
             updateState("Error", e.message ?: "HeyCyan live preview failed")
         } finally {
             frameConsumer = null
+            quietVideo = null
+            videoUser = LiveVideoUser.PREVIEW
             cleanup()
         }
     }
@@ -368,40 +423,63 @@ class LivePreviewManager(
         }
 
         updateState("Opening stream", "Trying the official HeyCyan RTSP endpoint...", scanning = true)
-        val streamUrl = probeRtsp(glassesIp)
-        if (streamUrl == null) {
-            updateState("No RTSP found", "Realtime mode is active, but no compatible RTSP endpoint answered.")
-            return
+        val control = LiveVideoQuality.newSession(context, videoUser)
+        videoControl = control
+        val quality = LiveVideoQuality.uiState(context)
+        while (true) {
+            val opened = quality.value?.selected
+            val streamUrl = probeRtsp(glassesIp)
+            if (streamUrl == null) {
+                updateState("No RTSP found", "Realtime mode is active, but no compatible RTSP endpoint answered.")
+                return
+            }
+
+            HeyCyanLive.mode.onPictures()
+            Log.i(TAG, "HEYCYAN LIVESTREAM SUCCESS url=$streamUrl total=${elapsed()}ms")
+            _uiState.value = LivePreviewState(
+                stateLabel = "Playing",
+                detail = streamUrl,
+                isPlaying = true,
+                streamUrl = streamUrl,
+                canStart = false,
+                canStop = true,
+            )
+            try {
+                coroutineScope {
+                    val relay = rtspRelay
+                    val quiet = quietVideo?.takeUnless { it.gaveUp || relay == null }?.let { launch { it.follow(relay!!) } }
+                    if (control == null || videoUser == LiveVideoUser.WALKING_AID || quality.value?.support != LiveQualitySupport.SUPPORTED) awaitCancellation()
+                    // The picture size is fixed once a stream is open, so a new choice reopens the video.
+                    // Wi-Fi Direct and the glasses' live mode stay up.
+                    do {
+                        quality.first { it?.selected != opened }
+                        delay(QUALITY_CHANGE_SETTLE_MS)
+                    } while (quality.value?.selected == opened)
+                    quiet?.cancelAndJoin()
+                }
+                Log.i(TAG, "[${elapsed()}ms] Live quality changed to ${quality.value?.selected?.encode() ?: "glasses default"}")
+                updateState("Changing quality", "Reopening the video...", scanning = true)
+            } catch (error: IOException) {
+                // Quiet video did not come back: open it the usual way, once.
+                Log.w(TAG, "[${elapsed()}ms] ${error.message}; opening the stream again")
+                updateState("Opening stream", "Reopening the video...", scanning = true)
+            }
+            releasePlayer()
+            releaseRelay()
         }
-
-        Log.i(TAG, "HEYCYAN LIVESTREAM SUCCESS url=$streamUrl total=${elapsed()}ms")
-        _uiState.value = LivePreviewState(
-            stateLabel = "Playing",
-            detail = streamUrl,
-            isPlaying = true,
-            streamUrl = streamUrl,
-            canStart = false,
-            canStop = true,
-        )
-        awaitCancellation()
     }
 
-    private fun sendStartLiveCommand() {
-        liveCommandAttempted = true
-        runCatching {
-            LargeDataHandler.getInstance().glassesControl(START_LIVE_COMMAND) { _, response ->
-                Log.i(TAG, "[${elapsed()}ms] live start response type=${response.dataType} error=${response.errorCode} work=${response.workTypeIng}")
-            }
-        }.onFailure { throw IOException("Could not send HeyCyan realtime-preview command", it) }
+    /** The glasses give no video now: no waiting for their address. */
+    private fun endStart(reason: GlassesVideoRefusal) {
+        if (cleanupInProgress || mainJob?.isActive != true) return
+        Log.w(TAG, "[${elapsed()}ms] No video from the glasses: $reason")
+        refusal = reason
+        updateState(if (reason == GlassesVideoRefusal.LOW_BATTERY) "Battery low" else "Camera does not answer", reason.text(appLanguageTag()))
+        mainJob?.cancel(CancellationException("the glasses give no video: $reason"))
     }
 
-    private fun sendStopLiveCommand() {
-        runCatching {
-            LargeDataHandler.getInstance().glassesControl(STOP_LIVE_COMMAND) { _, response ->
-                Log.i(TAG, "[${elapsed()}ms] live stop response type=${response.dataType} error=${response.errorCode} work=${response.workTypeIng}")
-            }
-        }.onFailure { Log.w(TAG, "Could not send HeyCyan realtime-preview stop command", it) }
-    }
+    private fun appLanguageTag() =
+        AppLanguagePreferences.selected(context).languageTag.ifBlank { java.util.Locale.getDefault().toLanguageTag() }
 
     private fun requestWifiIp() {
         if (!BleOperateManager.getInstance().isConnected) return
@@ -688,21 +766,10 @@ class LivePreviewManager(
                 _uiState.value = _uiState.value.copy(detail = "Trying: $url")
 
                 val attemptStartTime = System.currentTimeMillis()
-                // Both the inline decoder and external clients use one local
-                // relay; only its upstream connection talks RTSP to the glasses.
-                val relay = GlassesRtspRelay(
-                    glassesIp, port, streamPath = "/$path", upstreamPlayRange = null,
-                    log = { Log.i(TAG, "[RTSP relay] $it") },
-                    videoOnly = true,
-                    preferUdp = RtspDebugFlags.preferUdp(),
-                )
-                relay.startWhenPortFree() // A port collision is explicit, never a random-port fallback.
-                rtspRelay = relay
-                var success = false
-                try {
-                    success = tryPlayUrl(GlassesRtspRelay.URL)
-                } finally {
-                    if (!success) releaseRelay()
+                var success = openThroughRelay(glassesIp, port, path)
+                if (!success && mainJob?.isActive == true && videoControl?.fallBack() == true) {
+                    Log.w(TAG, "[${elapsed()}ms] [RTSP] No picture with the asked video; trying the glasses' own")
+                    success = openThroughRelay(glassesIp, port, path)
                 }
                 val attemptElapsed = System.currentTimeMillis() - attemptStartTime
 
@@ -718,6 +785,29 @@ class LivePreviewManager(
 
         Log.e(TAG, "[${elapsed()}ms] [RTSP] All probes failed: $totalAttempts attempts across ${RTSP_PORTS.size} ports")
         return null
+    }
+
+    /**
+     * Both the inline decoder and external clients use one local relay; only its upstream connection talks RTSP to the
+     * glasses. The one place where a HeyCyan stream opens.
+     */
+    private suspend fun openThroughRelay(glassesIp: String, port: Int, path: String): Boolean {
+        val relay = GlassesRtspRelay(
+            glassesIp, port, streamPath = "/$path", upstreamPlayRange = null,
+            log = { Log.i(TAG, "[RTSP relay] $it") },
+            videoOnly = true,
+            preferUdp = RtspDebugFlags.preferUdp(),
+            videoControl = videoControl,
+        )
+        relay.startWhenPortFree() // A port collision is explicit, never a random-port fallback.
+        rtspRelay = relay
+        var success = false
+        try {
+            success = tryPlayUrl(GlassesRtspRelay.URL)
+        } finally {
+            if (success) videoControl?.onPicture() else releaseRelay()
+        }
+        return success
     }
 
     private fun hasWifiP2pPermission(): Boolean {
@@ -848,6 +938,7 @@ class LivePreviewManager(
             media.addOption(":drop-late-frames=true")
             media.addOption(":skip-frames=true")
             lowLatencyLiveOptions.forEach(media::addOption)
+            if (quietVideo != null) media.addOption(QuietVideo.PLAYER_OPTION)
             vlcPlayer.media = media
             media.release()
             vlcPlayer.setVolume(if (audioMuted) 0 else 100)
@@ -913,7 +1004,7 @@ class LivePreviewManager(
                 withTimeoutOrNull(2_500L) { attached.await() }
             }
 
-            val success = withTimeoutOrNull(PROBE_TIMEOUT_MS) {
+            val success = withTimeoutOrNull(PROBE_TIMEOUT_MS + if (videoControl?.asks == true) GlassesRtspRelay.VIDEO_CONTROL_LIMIT_MS else 0L) {
                 ready.await()
                 true
             } == true
@@ -948,7 +1039,11 @@ class LivePreviewManager(
     }
 
     private fun releaseRelay() {
-        rtspRelay?.stop()
+        LiveVideoQuality.endSession()
+        rtspRelay?.let {
+            it.stop()
+            closingRelay = it
+        }
         rtspRelay = null
     }
 

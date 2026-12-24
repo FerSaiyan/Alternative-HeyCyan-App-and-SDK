@@ -65,6 +65,8 @@ class LiveTokenRejection(
     val activeMode: String? = null,
     /** The relay's own (localized) message, when it sent one. */
     val serverMessage: String? = null,
+    /** The plan the relay (or this device) has for the account. */
+    val plan: String? = null,
     /** Replaces the whole message (tests, special cases). */
     detail: String? = null,
 ) : IllegalStateException(
@@ -73,17 +75,16 @@ class LiveTokenRejection(
             "Another ${activeMode ?: "Live"} session is still active. End it and try again" +
                 (if (retryAfterMs > 0) " (reservation expires in approximately ${(retryAfterMs + 999L) / 1000L} seconds)" else "") + "."
         "live_rate_limited" -> "Too many Private Live starts. Try again in ${((retryAfterMs + 999L) / 1000L).coerceAtLeast(1L)} seconds."
-        "live_quota_exhausted" -> serverMessage ?: "Live quota exhausted. Please wait for quota reset or upgrade."
+        "live_quota_exhausted" -> serverMessage ?: LiveAnnouncementMessages.text(LiveAnnouncement.quotaExhausted(plan), "en")
         "live_free_queued" -> serverMessage ?: "Too many free users on Live mode right now. Please try again in a moment."
-        "live_free_daily_limit" -> serverMessage
-            ?: "You've used your 25 free Live minutes for today. Come back tomorrow, or use Pro quota for more access."
+        "live_free_daily_limit" -> serverMessage ?: LiveAnnouncementMessages.text(LiveAnnouncement.FREE_DAILY_LIMIT_REACHED, "en")
         "live_usage_busy" -> "Live is busy renewing the session. Try again in a moment."
         "live_paid_plan_required", "live_subscription_inactive" -> "Live Economy and Private need an active paid Pro plan."
         else -> serverMessage ?: "Gemini Live could not start ($errorCode, HTTP $httpStatus)."
     },
 ) {
     /** What is spoken for this rejection at a start (Android GeminiLiveTokenFailures.announcement). */
-    val announcement: LiveAnnouncement get() = LiveTokenFailures.announcement(errorCode)
+    val announcement: LiveAnnouncement get() = LiveTokenFailures.announcement(errorCode, plan)
 }
 
 /** The relay could not be reached (Android: an IOException in the cause chain); renewals retry it. */
@@ -102,7 +103,8 @@ object LiveTokenFailures {
     const val MAX_RENEWAL_ATTEMPTS = 5
 
     /** The spoken notice for a refused start. */
-    fun announcement(errorCode: String?): LiveAnnouncement = when (errorCode) {
+    fun announcement(errorCode: String?, plan: String? = null): LiveAnnouncement = when (errorCode) {
+        "live_quota_exhausted" -> LiveAnnouncement.quotaExhausted(plan)
         "live_concurrent_session" -> LiveAnnouncement.PRIVATE_SESSION_BUSY
         "live_rate_limited" -> LiveAnnouncement.PRIVATE_RATE_LIMITED
         "live_free_queued" -> LiveAnnouncement.FREE_BUSY
@@ -119,15 +121,20 @@ object LiveTokenFailures {
         return Renewal.End(
             when (code) {
                 "live_free_queued" -> LiveAnnouncement.FREE_BUSY
+                "live_quota_exhausted" -> LiveAnnouncement.quotaExhausted(rejection.plan)
                 "live_free_daily_limit" -> LiveAnnouncement.FREE_DAILY_LIMIT_REACHED
                 else -> LiveAnnouncement.SESSION_ENDED
             },
         )
     }
 
-    /** The UI detail of a refused request: a queued free start without its own message gets the localized queue text. */
+    /**
+     * The UI detail of a refused request: used-up usage shows what is spoken, and a queued free start without its own
+     * message gets the localized queue text.
+     */
     fun detail(error: Throwable, languageTag: String): String {
         val rejection = error as? LiveTokenRejection
+        rejection?.announcement?.takeIf { it.usageLimit }?.let { return LiveAnnouncementMessages.text(it, languageTag) }
         return if (rejection?.errorCode == "live_free_queued" && rejection.serverMessage == null) {
             LiveSocketFailurePolicy.freeQueueMessage(languageTag)
         } else {
@@ -144,6 +151,9 @@ object LiveRoutes {
     val PAID_PLANS = setOf("cheap", "standard", "max")
 
     fun isPaidPlan(plan: String): Boolean = plan.trim().lowercase() in PAID_PLANS
+
+    /** The highest plan: nothing to upgrade to. */
+    fun isTopPlan(plan: String): Boolean = plan.trim().lowercase() == "max"
 
     /**
      * No paid plan: [LiveConnectionRoute.FREE]. A paid plan asks for Economy unless Economy is off
@@ -205,7 +215,8 @@ object LiveTokenResponses {
         else -> false
     }
 
-    fun failure(httpStatus: Int, json: JsonObject): LiveTokenRejection {
+    /** [plan]: the stored plan, when the relay names none. */
+    fun failure(httpStatus: Int, json: JsonObject, plan: String? = null): LiveTokenRejection {
         val error = json.optString("error").ifBlank { "gemini_live_token_request_failed" }
         val message = json.optString("message").trim().takeIf { it.isNotBlank() && it != "null" }
         val quotaDetail = if (error == "live_quota_exhausted") {
@@ -227,6 +238,7 @@ object LiveTokenResponses {
             retryAfterMs = json.optLong("retry_after_ms", 0L).coerceAtLeast(0L),
             activeMode = json.optString("active_mode").takeIf { it.isNotBlank() && it != "null" },
             serverMessage = message ?: quotaDetail,
+            plan = json.optJsonObject("quota")?.optString("plan")?.takeIf { it.isNotBlank() && it != "null" } ?: plan,
         )
     }
 
@@ -308,7 +320,7 @@ class LiveTokenClient(
             val storedToken = stored.apiToken.trim()
             if (LiveTokenResponses.canUseStoredAccount(storedToken, stored.plan, stored.activeLocally, renewing = renewal != null)) {
                 try {
-                    return postToken(storedToken, LiveTokenResponses.isPaidPlan(stored.plan), language, imagePrompt, tools, renewal)
+                    return postToken(storedToken, stored.plan, language, imagePrompt, tools, renewal)
                 } catch (refused: LiveTokenRejection) {
                     if (refused.httpStatus != 401 && refused.httpStatus != 403) throw refused
                     PlatformLogger.i(TAG, "Live token refused with the stored account (HTTP ${refused.httpStatus}); refreshing the account")
@@ -318,12 +330,12 @@ class LiveTokenClient(
         val current = account()
         // Never silently downgrade a paid account because local prefs are stale: the server
         // validates expiry/active status for the requested mode.
-        return postToken(current.apiToken.trim(), LiveTokenResponses.isPaidPlan(current.plan), language, imagePrompt, tools, renewal)
+        return postToken(current.apiToken.trim(), current.plan, language, imagePrompt, tools, renewal)
     }
 
     private suspend fun postToken(
         authToken: String,
-        paidPlan: Boolean,
+        plan: String,
         language: String,
         imagePrompt: String,
         tools: List<String>,
@@ -332,7 +344,7 @@ class LiveTokenClient(
         check(authToken.isNotBlank()) { SIGN_IN_REQUIRED }
         val base = relayBaseUrl().trim().trimEnd('/')
         check(base.startsWith("https://")) { "Gemini Live requires a secure relay URL" }
-        val mode = renewal?.mode ?: LiveRoutes.mode(paidPlan, economyPreferred())
+        val mode = renewal?.mode ?: LiveRoutes.mode(LiveRoutes.isPaidPlan(plan), economyPreferred())
         val body = LiveTokenResponses.requestBody(language, imagePrompt, systemPrompt(), tools, mode, renewal)
         val headers = linkedMapOf(
             "Authorization" to "Bearer $authToken",
@@ -349,9 +361,10 @@ class LiveTokenClient(
             json.optString("reservation_id").takeIf { code in 200..299 && it.isNotBlank() && it != "null" }
                 ?.let { releaseUnused(base, authToken, it) }
             return proxySession(base, authToken, language, imagePrompt, tools, economy = mode == LiveTokenModes.ECONOMY)
+                .copy(plan = plan)
         }
-        if (code !in 200..299) throw LiveTokenResponses.failure(code, json)
-        return LiveTokenResponses.parse(json, requestedMode = mode)
+        if (code !in 200..299) throw LiveTokenResponses.failure(code, json, plan)
+        return LiveTokenResponses.parse(json, requestedMode = mode).copy(plan = plan)
     }
 
     private suspend fun execute(request: HttpRequest): HttpResponse = try {

@@ -122,8 +122,10 @@ class RemindMeTest {
         val timer = list.addSpoken("Timer 10 minutes")
         assertEquals(RemindMeOutcome.ReminderSet("Timer", monday + 10 * UtcClock.MINUTE), timer)
         assertEquals(RemindMeOutcome.NothingToDo, list.addSpoken("Timer at 6 PM"))
+        // Already past: on the list, instead of ringing at once.
+        assertEquals(RemindMeOutcome.TaskAdded("Buy milk"), list.addSpoken("Buy milk today 12:01 AM"))
 
-        assertEquals(listOf("Buy bread"), list.tasks().map { it.title })
+        assertEquals(listOf("Buy bread", "Buy milk"), list.tasks().map { it.title })
         assertEquals(listOf("Alarm", "Timer"), list.reminders().map { it.title })
         assertEquals(2, alarms.scheduled.size)
     }

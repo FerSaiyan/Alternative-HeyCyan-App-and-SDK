@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The update cards on the glasses screen (GlassesUpdateCard). -->
+<resources>
+    <string name="glasses_update_title">Mise à jour des lunettes</string>
+    <string name="glasses_update_ready">Mise à jour prête pour vos lunettes</string>
+    <string name="glasses_update_later">Me le rappeler plus tard</string>
+    <string name="glasses_update_preparing">Préparation</string>
+    <string name="glasses_update_downloading">Téléchargement sur le téléphone</string>
+    <string name="glasses_update_sending">Envoi aux lunettes</string>
+    <string name="glasses_update_installing">Installation sur les lunettes</string>
+    <string name="glasses_update_checking">Vérification de la nouvelle version</string>
+    <string name="glasses_update_stopping">Arrêt de la mise à jour</string>
+    <string name="glasses_update_done">Terminé</string>
+    <string name="glasses_update_unconfirmed">Pas encore confirmée</string>
+    <string name="glasses_update_failed">Mise à jour non terminée</string>
+    <string name="glasses_update_part">Partie %1$d sur 2</string>
+    <string name="glasses_update_keep_close">Gardez les lunettes allumées et près du téléphone.</string>
+    <string name="glasses_update_installing_minutes">Cela prend environ %1$d minutes. Gardez-les allumées et près du téléphone.</string>
+    <string name="glasses_update_done_detail">Vos lunettes ont la nouvelle version.</string>
+    <string name="glasses_update_unconfirmed_detail">Vos lunettes ont reçu la mise à jour, mais n'ont pas encore indiqué la nouvelle version. Gardez-les allumées et reconnectez-les pour vérifier.</string>
+    <string name="glasses_update_battery_low">Chargez d'abord vos lunettes à au moins %1$s (actuellement %2$s).</string>
+    <string name="glasses_update_battery_unknown">CyanBridge n'a pas pu lire la batterie des lunettes. La mise à jour demande au moins %1$s.</string>
+    <string name="glasses_update_failed_download">La mise à jour n'a pas pu être téléchargée. Vérifiez votre connexion internet, puis reconnectez les lunettes pour réessayer.</string>
+    <string name="glasses_update_failed_wifi_off">Le Wi-Fi est désactivé. Activez-le, puis reconnectez les lunettes pour réessayer.</string>
+    <string name="glasses_update_failed_wifi">Le téléphone n'a pas pu joindre les lunettes en Wi-Fi. Gardez-les à proximité, puis reconnectez-les pour réessayer.</string>
+    <string name="glasses_update_failed_bluetooth">La connexion Bluetooth a été perdue. Reconnectez les lunettes pour réessayer.</string>
+    <string name="glasses_update_failed_other">Gardez les lunettes chargées et près du téléphone, puis reconnectez-les pour réessayer.</string>
+</resources>

@@ -23,7 +23,6 @@
     <string name="mentra_ota_before_title">업데이트 전 확인</string>
     <string name="mentra_ota_battery_ok">배터리: %1$d%</string>
     <string name="mentra_ota_battery_low">배터리: %1$d%. 업데이트 전에 안경을 %2$d% 이상 충전하세요.</string>
-    <string name="mentra_ota_battery_unknown">안경이 아직 배터리 상태를 보고하지 않았습니다.</string>
     <string name="mentra_ota_charging">안경이 충전 중입니다.</string>
     <string name="mentra_ota_charging_recommended">권장: 업데이트하는 동안 안경을 충전기에 연결해 두세요.</string>
     <string name="mentra_ota_wifi_connected">안경 Wi-Fi: %1$s</string>

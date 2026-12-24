@@ -22,13 +22,13 @@ class GeminiLiveSocketFailurePolicyTest {
     }
 
     @Test
-    fun `free daily limit uses server message or default text`() {
+    fun `free daily limit with and without a server message`() {
         assertEquals(
-            Outcome.FreeDailyLimit("Server says stop"),
+            Outcome.FreeDailyLimit,
             GeminiLiveSocketFailurePolicy.classify(free, 429, """{"error":"live_free_daily_limit","message":"Server says stop"}""", null),
         )
         assertEquals(
-            Outcome.FreeDailyLimit("You've used your 25 free Live minutes for today. Come back tomorrow, or use Pro quota for more access."),
+            Outcome.FreeDailyLimit,
             GeminiLiveSocketFailurePolicy.classify(free, 429, "live_free_daily_limit", null),
         )
     }
@@ -36,7 +36,7 @@ class GeminiLiveSocketFailurePolicyTest {
     @Test
     fun `economy 4xx is terminal with code specific text`() {
         assertEquals(
-            Outcome.EconomyRejected("Live quota exhausted. Please wait for quota reset or upgrade."),
+            Outcome.QuotaExhausted,
             GeminiLiveSocketFailurePolicy.classify(economy, 402, "", null),
         )
         assertEquals(

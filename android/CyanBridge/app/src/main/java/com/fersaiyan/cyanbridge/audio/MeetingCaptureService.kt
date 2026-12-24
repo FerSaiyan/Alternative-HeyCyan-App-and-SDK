@@ -92,7 +92,7 @@ class MeetingCaptureService : Service() {
                 startCapture(timerSec = durationSec, deviceClass = dc)
             }
             ACTION_STOP -> {
-                stopCapture(stopReason = "user")
+                stopCapture(stopReason = "user", makeNotes = intent.getBooleanExtra(EXTRA_MAKE_NOTES, false))
             }
             else -> {
                 // no-op
@@ -349,7 +349,7 @@ class MeetingCaptureService : Service() {
         }
     }
 
-    private fun stopCapture(stopReason: String?) {
+    private fun stopCapture(stopReason: String?, makeNotes: Boolean = false) {
         val session = audioSession
         val r = recorder ?: run {
             if (session != null && audioSession === session) {
@@ -403,7 +403,8 @@ class MeetingCaptureService : Service() {
                     )
                     Log.i(TAG, "Persisted capture session id=$sessionId path=$path")
                     MyApplication.repository.getCaptureSessionById(sessionId)?.let { saved ->
-                        com.fersaiyan.cyanbridge.plugins.meetingsparknotes.MeetingNotesWorker.onRecordingSaved(applicationContext, saved)
+                        val notes = com.fersaiyan.cyanbridge.plugins.meetingsparknotes.MeetingNotesWorker
+                        if (makeNotes) notes.enqueue(applicationContext, saved.id) else notes.onRecordingSaved(applicationContext, saved)
                     }
                 }.onFailure { dbErr ->
                     Log.e(TAG, "Failed to persist capture session", dbErr)
@@ -549,6 +550,7 @@ class MeetingCaptureService : Service() {
         const val EXTRA_ERROR = "extra_error"
 
         const val EXTRA_TIMER_DURATION_SEC = "extra_timer_duration_sec"
+        private const val EXTRA_MAKE_NOTES = "extra_make_notes"
         const val EXTRA_DEVICE_CLASS = "extra_device_class"
 
         private const val NOTIFICATION_CHANNEL_ID = "meeting_capture"
@@ -580,9 +582,11 @@ class MeetingCaptureService : Service() {
             }
         }
 
-        fun stop(context: Context) {
+        /** [makeNotes]: the user asked for this meeting's notes, whatever Spark Meetings' automatic setting is. */
+        fun stop(context: Context, makeNotes: Boolean = false) {
             val intent = Intent(context, MeetingCaptureService::class.java).apply {
                 action = ACTION_STOP
+                putExtra(EXTRA_MAKE_NOTES, makeNotes)
             }
             context.startService(intent)
         }

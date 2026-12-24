@@ -17,4 +17,20 @@
     <string name="fw_offer_battery_title">먼저 안경을 충전하세요</string>
     <string name="fw_offer_battery_body">안경 배터리가 %1$d%%예요. 업데이트하려면 %2$d%% 이상이 필요해요. 배터리가 준비되면 CyanBridge가 다시 알려 드려요.</string>
     <string name="fw_offer_battery_unknown_body">CyanBridge가 안경 배터리를 읽지 못했어요. 업데이트하려면 %1$d%% 이상이 필요해요. 배터리가 준비되면 CyanBridge가 다시 알려 드려요.</string>
+    <!-- The camera chip's offer; the results are the same. -->
+    <string name="fw_camera_offer_title">안경을 업데이트할까요?</string>
+    <string name="fw_camera_offer_body">이 CyanBridge 펌웨어를 설치하면 말하는 동안 Livestream이 더 안정적입니다. 몇 분 정도 걸립니다. 안경을 가까이에 두세요. 그동안 다른 앱을 사용해도 됩니다.</string>
+    <string name="fw_camera_offer_yes">예</string>
+    <string name="fw_camera_offer_later">나중에 알림</string>
+    <string name="fw_camera_offer_wifi_off">이 업데이트를 하려면 Wi-Fi를 켜세요.</string>
+    <!-- FirmwareUpdateService -->
+    <string name="fw_update_channel">안경 업데이트</string>
+    <string name="fw_update_running_title">안경을 업데이트하는 중</string>
+    <string name="fw_update_running_text">안경을 켠 채로 휴대전화 가까이에 두세요.</string>
+    <string name="fw_update_step_preparing">준비 중</string>
+    <string name="fw_update_step_downloading">휴대전화로 다운로드 중</string>
+    <string name="fw_update_step_sending">안경으로 전송 중</string>
+    <string name="fw_update_step_installing">안경에 설치 중</string>
+    <string name="fw_update_step_checking">새 버전 확인 중</string>
+    <string name="fw_update_step_stopping">업데이트 중지 중</string>
 </resources>

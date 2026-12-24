@@ -108,6 +108,10 @@ import com.fersaiyan.cyanbridge.shared.glasses.GlassesAudioPairing
 import com.fersaiyan.cyanbridge.shared.glasses.AiWakeWordRoute
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardAction
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardUiState
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesUpdateBatteryUiState
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesUpdateUiState
+import com.fersaiyan.cyanbridge.shared.glasses.FamilyFirmwareCommand
+import com.fersaiyan.cyanbridge.shared.glasses.updateCard
 import com.fersaiyan.cyanbridge.shared.localmodels.ModelSetupStripUiState
 import com.fersaiyan.cyanbridge.shared.glasses.FirmwarePatchRequestUiState
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginShortcutAction
@@ -123,6 +127,7 @@ import com.fersaiyan.cyanbridge.shared.glasses.MemoMindPanelCommand
 import com.fersaiyan.cyanbridge.shared.glasses.MemoMindUiState
 import com.fersaiyan.cyanbridge.shared.glasses.MentraDisplayPanelCommand
 import com.fersaiyan.cyanbridge.shared.glasses.MentraDisplayUiState
+import com.fersaiyan.cyanbridge.shared.glasses.OtaChips
 import com.fersaiyan.cyanbridge.shared.glasses.OtaFirmwareSource
 import com.fersaiyan.cyanbridge.shared.glasses.OtaSectionUiState
 import com.fersaiyan.cyanbridge.shared.glasses.WifiAdbDebugUiState
@@ -132,6 +137,8 @@ import com.fersaiyan.cyanbridge.shared.ui.components.ConnectedChoiceButton
 import com.fersaiyan.cyanbridge.shared.ui.components.ConnectedChoiceRow
 import com.fersaiyan.cyanbridge.shared.ui.components.CyanBridgeTransferProgress
 import com.fersaiyan.cyanbridge.shared.ui.localizedOtaSourceDescription
+import com.fersaiyan.cyanbridge.shared.ui.localizedOtaChipsDescription
+import com.fersaiyan.cyanbridge.shared.ui.localizedOtaChipsLabel
 import com.fersaiyan.cyanbridge.shared.ui.localizedOtaSourceLabel
 import com.fersaiyan.cyanbridge.shared.ui.localizedOtaTargetLabel
 import com.fersaiyan.cyanbridge.shared.ui.theme.LocalReducedMotion
@@ -148,6 +155,12 @@ fun GlassesDashboardScreen(
     modelSetup: ModelSetupStripUiState? = null,
     onModelSetupRetry: () -> Unit = {},
     onModelSetupDismiss: () -> Unit = {},
+    /** A HeyCyan update (GlassesUpdateHub); the other families' comes from [state]. */
+    glassesUpdate: GlassesUpdateUiState? = null,
+    onGlassesUpdateDismiss: () -> Unit = {},
+    /** A found update that waits for the glasses battery. */
+    glassesUpdateBattery: GlassesUpdateBatteryUiState? = null,
+    onGlassesUpdateLater: () -> Unit = {},
 ) {
     var showWifiAdbConfirmation by remember { mutableStateOf(false) }
     var wifiAdbRiskAcknowledged by remember { mutableStateOf(false) }
@@ -210,10 +223,10 @@ fun GlassesDashboardScreen(
                 showOtaFirmwareSourcePicker = false
                 otaFirmwareRiskAcknowledged = false
             },
-            onSourceSelected = { source ->
+            onSelected = { source, chips ->
                 showOtaFirmwareSourcePicker = false
                 otaFirmwareRiskAcknowledged = false
-                onAction(GlassesDashboardAction.RequestOtaFirmware(source))
+                onAction(GlassesDashboardAction.RequestOtaFirmware(source, chips))
             },
         )
     }
@@ -266,6 +279,22 @@ fun GlassesDashboardScreen(
                 item(key = "audio_pairing") {
                     AudioPairingCard(pairing, onPair = { onAction(GlassesDashboardAction.PairGlassesAudio) })
                 }
+            }
+            val update = glassesUpdate ?: state.familyOta?.updateCard()
+            if (update != null) {
+                item(key = "glasses_update") {
+                    GlassesUpdateCard(
+                        state = update,
+                        onCancel = { onAction(GlassesDashboardAction.CancelOta) },
+                        onDismiss = {
+                            if (glassesUpdate != null) onGlassesUpdateDismiss()
+                            else onAction(GlassesDashboardAction.FamilyFirmware(FamilyFirmwareCommand.DISMISS))
+                        },
+                    )
+                }
+            }
+            glassesUpdateBattery?.takeIf { update?.step?.isRunning != true }?.let { waiting ->
+                item(key = "glasses_update_battery") { GlassesUpdateBatteryCard(waiting, onLater = onGlassesUpdateLater) }
             }
             modelSetup?.let { setup ->
                 item(key = "model_setup") {
@@ -955,6 +984,9 @@ private fun CoreGlassesControls(
                 liveVideoSlot()
             } else if (state.livePreview.isPlaying) {
                 state.livePreview.inlineVideo?.Content()
+            }
+            state.livePreview.quality?.let { quality ->
+                LiveStreamQualityCard(quality, onSelect = { onAction(GlassesDashboardAction.SetLiveVideoQuality(it)) })
             }
             state.livePreview.broadcastLabel?.let { label ->
                 ActionButton(
@@ -1874,7 +1906,7 @@ private fun OtaFirmwareSourcePickerDialog(
     riskAcknowledged: Boolean,
     onRiskAcknowledgedChange: (Boolean) -> Unit,
     onDismissRequest: () -> Unit,
-    onSourceSelected: (OtaFirmwareSource) -> Unit,
+    onSelected: (OtaFirmwareSource, OtaChips) -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -1884,7 +1916,6 @@ private fun OtaFirmwareSourcePickerDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(Res.string.dashboard_ota_source_body_one))
-                Text(stringResource(Res.string.dashboard_ota_source_body_two))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = riskAcknowledged,
@@ -1894,23 +1925,24 @@ private fun OtaFirmwareSourcePickerDialog(
                     Text(stringResource(Res.string.dashboard_ota_acknowledge))
                 }
                 OtaFirmwareSource.offered.forEach { source ->
-                    OutlinedButton(
-                        enabled = riskAcknowledged,
-                        onClick = { onSourceSelected(source) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 64.dp)
-                            .testTag("ota_firmware_source_${source.name.lowercase()}"),
-                        shapes = ButtonDefaults.shapes(),
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Text(localizedOtaSourceLabel(source), style = MaterialTheme.typography.labelLarge)
-                            Text(
-                                localizedOtaSourceDescription(source),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (source == OtaFirmwareSource.PERSONAL_FILE) {
+                        OtaChips.entries.forEach { chips ->
+                            OtaChoiceButton(
+                                label = localizedOtaChipsLabel(chips),
+                                description = localizedOtaChipsDescription(chips),
+                                enabled = riskAcknowledged,
+                                tag = "ota_firmware_chips_${chips.name.lowercase()}",
+                                onClick = { onSelected(source, chips) },
                             )
                         }
+                    } else {
+                        OtaChoiceButton(
+                            label = localizedOtaSourceLabel(source),
+                            description = localizedOtaSourceDescription(source),
+                            enabled = riskAcknowledged,
+                            tag = "ota_firmware_source_${source.name.lowercase()}",
+                            onClick = { onSelected(source, OtaChips.BOTH) },
+                        )
                     }
                 }
             }
@@ -1924,6 +1956,21 @@ private fun OtaFirmwareSourcePickerDialog(
             ) { Text(stringResource(Res.string.action_cancel)) }
         },
     )
+}
+
+@Composable
+private fun OtaChoiceButton(label: String, description: String, enabled: Boolean, tag: String, onClick: () -> Unit) {
+    OutlinedButton(
+        enabled = enabled,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag(tag),
+        shapes = ButtonDefaults.shapes(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(label, style = MaterialTheme.typography.labelLarge)
+            Text(description, style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }
 
 @Composable

@@ -28,9 +28,9 @@ class MentraOtaMachineTest {
     fun blockersFollowTheOfficialPreconditions() {
         fun blockers(g: MentraOtaGlasses, busy: Boolean = false, cooldown: Long = 0) =
             MentraOtaRules.blockers(g, null, busy, cooldown, nowMs = 1_000)
-        assertEquals(emptySet(), blockers(glasses.copy(batteryPercent = 25)))
-        assertEquals(emptySet(), blockers(glasses.copy(batteryPercent = null)), "unknown battery fails open")
-        assertEquals(setOf(MentraOtaBlocker.BATTERY_LOW), blockers(glasses.copy(batteryPercent = 24)))
+        assertEquals(emptySet(), blockers(glasses.copy(batteryPercent = 50)))
+        assertEquals(setOf(MentraOtaBlocker.BATTERY_LOW), blockers(glasses.copy(batteryPercent = null)), "unknown refuses too")
+        assertEquals(setOf(MentraOtaBlocker.BATTERY_LOW), blockers(glasses.copy(batteryPercent = 49)))
         assertEquals(setOf(MentraOtaBlocker.WIFI_REQUIRED), blockers(glasses.copy(wifiSsid = null)))
         assertEquals(
             setOf(MentraOtaBlocker.NOT_CONNECTED, MentraOtaBlocker.MICROPHONE_IN_USE, MentraOtaBlocker.GLASSES_BUSY, MentraOtaBlocker.COOLDOWN),

@@ -138,7 +138,7 @@ private fun phaseLabel(phase: ModelSetupPhase): String = stringResource(
 )
 
 @Composable
-private fun sizeText(bytes: Long): String {
+internal fun sizeText(bytes: Long): String {
     val (number, gb) = ModelSetupFormat.size(bytes)
     return stringResource(if (gb) Res.string.model_setup_gb else Res.string.model_setup_mb, number)
 }
@@ -170,8 +170,9 @@ private fun etaText(seconds: Long?): String = when {
 }
 
 @Composable
-private fun PhasePill(text: String, error: Boolean) {
+internal fun PhasePill(text: String, error: Boolean, modifier: Modifier = Modifier) {
     Surface(
+        modifier = modifier,
         color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary,
         contentColor = if (error) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onTertiary,
         shape = MaterialTheme.shapes.large,

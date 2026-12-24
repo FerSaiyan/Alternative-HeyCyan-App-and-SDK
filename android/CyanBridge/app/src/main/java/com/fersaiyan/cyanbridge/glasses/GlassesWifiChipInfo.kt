@@ -14,6 +14,7 @@ object GlassesWifiChipInfo {
     fun record(hardware: String?, firmware: String?) {
         hardware?.trim()?.takeIf { it.isNotEmpty() }?.let { hardwareVersion = it }
         firmware?.trim()?.takeIf { it.isNotEmpty() }?.let { firmwareVersion = it }
+        HeyCyanCameraVersions.onRead(firmware)
     }
 
     fun clear() {

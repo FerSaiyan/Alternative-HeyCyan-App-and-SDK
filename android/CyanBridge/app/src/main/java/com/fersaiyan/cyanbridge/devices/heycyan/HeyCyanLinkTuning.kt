@@ -79,6 +79,14 @@ object HeyCyanLinkTuning {
      */
     fun bleMicrophone(): Boolean = debugProp("heycyan_mic") != "sco" && photoFirst()
     /**
+     * A question from the glasses' button goes on with the microphone the button opened, so their sound plays once;
+     * `debug.cyanbridge.heycyan_keep_mic` = `0` closes it and opens it again after the cue.
+     */
+    fun keepsButtonMicrophone(): Boolean = debugProp("heycyan_keep_mic") != "0" && bleMicrophone()
+    /** [com.fersaiyan.cyanbridge.shared.glasses.HeyCyanQuestionTiming.LOOK_CUE_DELAY_MS]; `debug.cyanbridge.look_cue_ms` = 0..4000 overrides it. */
+    fun lookCueDelayMs(): Long = debugProp("look_cue_ms").toLongOrNull()?.coerceIn(0L, 4_000L)
+        ?: com.fersaiyan.cyanbridge.shared.glasses.HeyCyanQuestionTiming.LOOK_CUE_DELAY_MS
+    /**
      * When the question mic is the headset (SCO): start bringing SCO up this many ms before the
      * photo's predicted end. Default 0 (SCO waits for the whole photo, the safer order);
      * `debug.cyanbridge.sco_lead_ms` = 1..3000 tries the predictive start.

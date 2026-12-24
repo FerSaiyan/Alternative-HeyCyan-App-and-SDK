@@ -10,6 +10,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -19,6 +20,7 @@ import com.fersaiyan.cyanbridge.R
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionPreferences
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionPromptResolver
 import com.fersaiyan.cyanbridge.audio.TtsSpeaker
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesVideoRefusal
 import com.fersaiyan.cyanbridge.ui.localization.AppLanguagePreferences
 import java.io.File
 import java.util.Locale
@@ -62,7 +64,16 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
     private val hardwareInProgress = AtomicBoolean(false)
     private var hardwareRegistered = false
     private var announcementTts: TtsSpeaker? = null
-    private var terminalAnnouncementIssued = false
+    /** The session failed or ended (set at once, on any thread): no start cue any more. */
+    @Volatile private var sessionOver = false
+    /** Says why the session is over; the service and the audio route stay until it is done. */
+    private var endingJob: Job? = null
+    private var finished = false
+    private var startCueJob: Job? = null
+    /** Gemini has spoken in this session: too late for the start cue. */
+    @Volatile private var modelHasSpoken = false
+    private val greeting = LiveGreeting(SystemClock::elapsedRealtime)
+    private var greetingJob: Job? = null
     private val hardwareHandler: (ManualGlassesPhoto) -> Unit = { photo ->
         serviceScope.launch(Dispatchers.Main) { captureHardwareImageQuestion(photo) }
     }
@@ -96,7 +107,7 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
         }
         client = GeminiLiveClient(this, this, tokenProvider = GeminiLiveDebugEndpoint.tokenProvider(this))
         announcementTts = TtsSpeaker(applicationContext, TAG)
-        visionController = GeminiLiveVisionController(this, client!!) { message ->
+        visionController = GeminiLiveVisionController(this, client!!, ::speakVideoRefusal) { message ->
             visionStatus = message
             updateNotification()
         }
@@ -107,6 +118,13 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
             ACTION_STOP -> {
                 Log.i(TAG, "Stop requested via notification")
                 stopLive()
+                if (endingJob?.isActive == true) {
+                    // Pressed again while the reason is being said.
+                    endingJob?.cancel()
+                    announcementTts?.stop()
+                    client?.releaseReplyRoute()
+                    finish()
+                }
                 return START_NOT_STICKY
             }
             ACTION_START -> {
@@ -119,6 +137,7 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
                         // A photo question while Live runs belongs to this session.
                         Log.i(TAG, "Adding a photo question to the running Live session prompt=${turn.prompt != null}")
                         cancelResponseIdleTimeout("new photo question")
+                        greeting.drop()
                         questionTurns.offer(turn)?.let { sendQuestionTurns(listOf(it)) }
                         return START_NOT_STICKY
                     }
@@ -134,6 +153,7 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
                     ?: AppLanguagePreferences.selected(this).languageTag.ifBlank { Locale.getDefault().toLanguageTag() }
                 questionTurns.reset()
                 val opening = GeminiLiveOpeningImage.take()
+                if (opening == null && turn.isEmpty) greeting.arm() else greeting.drop()
                 if (opening == null) {
                     questionTurns.offer(turn)
                 } else {
@@ -165,11 +185,12 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
                 // Vision + client start
                 visionController?.start()
                 // Reset per-session flags
-                terminalAnnouncementIssued = false
                 isListening = false
                 currentDetail = if (intent.getBooleanExtra(EXTRA_USE_RELAY, false)) "Connecting to CyanBridge Live relay" else "Connecting to Gemini Live"
                 updateNotification()
+                modelHasSpoken = false
                 client?.start(language, imagePrompt)
+                speakStartCue(language)
                 Log.i(TAG, "Live service started language=$language initialImage=${turn.hasImage} useRelay=${intent.getBooleanExtra(EXTRA_USE_RELAY, false)}")
                 return START_NOT_STICKY
             }
@@ -215,9 +236,7 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
         idleStopJob = serviceScope.launch {
             delay(MAX_WORK_DURATION_MS)
             Log.w(TAG, "Live max duration reached, stopping")
-            terminalAnnouncementIssued = true
-            speakAnnouncement(GeminiLiveAnnouncement.SESSION_ENDED)
-            delay(6_000L)
+            sayEnding(GeminiLiveAnnouncement.SESSION_ENDED)
             stopLive()
         }
     }
@@ -312,18 +331,51 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
     private fun stopLive() {
         if (stopping) return
         stopping = true
+        sessionOver = true
         sessionStarted = false
         sessionRunning = false
         idleStopJob?.cancel()
         cancelResponseIdleTimeout("session stopped")
         pendingEndTimeout?.cancel()
         pendingEndAction = null
+        startCueJob?.cancel()
+        greeting.drop()
+        greetingJob?.cancel()
         tickerJob?.cancel()
         unregisterHardwareButton()
         visionController?.stop()
         client?.stop()
         startedAtMs = 0L
         isListening = false
+        if (endingJob?.isActive != true) finish()
+    }
+
+    /**
+     * Tells the user on the glasses why the session is over or did not start. The first reason counts. The audio route
+     * of Gemini's replies is kept until it is said, and [stopLive] leaves the rest to [finish].
+     */
+    private fun sayEnding(kind: GeminiLiveAnnouncement) {
+        if (endingJob != null || finished) return
+        sessionOver = true
+        val speaker = announcementTts ?: return
+        val sessionClient = client ?: return
+        sessionClient.holdReplyRoute()
+        startCueJob?.cancel()
+        greeting.drop()
+        speaker.stop()
+        endingJob = serviceScope.launch {
+            LiveStartCue(speaker, sessionClient::awaitReplyAudio, sessionClient::ownSpeech).speakEnding(kind, appLanguageTag())
+            sessionClient.releaseReplyRoute()
+            if (stopping) finish()
+        }
+    }
+
+    private fun appLanguageTag(): String =
+        AppLanguagePreferences.selected(this).languageTag.ifBlank { Locale.getDefault().toLanguageTag() }
+
+    private fun finish() {
+        if (finished) return
+        finished = true
         if (wakeLock.isHeld) wakeLock.release()
         stopForeground(STOP_FOREGROUND_REMOVE)
         leaveSharedNotification()
@@ -358,6 +410,7 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
     private fun captureHardwareImageQuestion(photo: ManualGlassesPhoto) {
         if (!isListening) { photo.acquisition?.cancel(); return }
         val sessionClient = client ?: run { photo.acquisition?.cancel(); return }
+        greeting.drop()
         cancelResponseIdleTimeout("manual glasses image request")
         if (!hardwareInProgress.compareAndSet(false, true)) { photo.acquisition?.cancel(); return }
         // The user usually asks right after pressing: hold that turn's end until the photo is in.
@@ -405,6 +458,7 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
     // GeminiLiveClient.Listener
 
     override fun onStateChanged(state: GeminiLiveState, detail: String) {
+        if (state == GeminiLiveState.ERROR || state == GeminiLiveState.STOPPED) sessionOver = true
         serviceScope.launch(Dispatchers.Main) {
             currentDetail = detail.ifBlank { state.name.lowercase().replaceFirstChar(Char::uppercase) }
             val listening = state == GeminiLiveState.LISTENING
@@ -427,6 +481,8 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
             }
             if (state == GeminiLiveState.ERROR) {
                 Log.w(TAG, "Live reached error state: $detail; releasing microphone immediately")
+                sayEnding(GeminiLiveAnnouncement.GENERIC_FAILURE) // Only when no other reason was given.
+                if (!finished) updateNotification()
                 // Do not retain an AudioRecord for ten more seconds while presenting an error.
                 stopLive()
                 return@launch
@@ -447,6 +503,7 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
 
     override fun onUserSpeechActivity(active: Boolean) {
         visionController?.onSpeechActivity(active)
+        greeting.onSpeechActivity(active)
         // The local detector only cancels an existing inactivity timer; it never
         // finalizes a Gemini speech turn (server VAD remains the sole turn authority).
         if (active) serviceScope.launch(Dispatchers.Main) {
@@ -455,7 +512,13 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
     }
 
     override fun onModelOutputStarted() {
+        modelHasSpoken = true
+        greeting.drop()
         serviceScope.launch(Dispatchers.Main) { cancelResponseIdleTimeout("Gemini responding") }
+    }
+
+    override fun onReplyPlayback(playing: Boolean) {
+        visionController?.onReplyPlayback(playing)
     }
 
     override fun onModelTurnComplete() {
@@ -531,6 +594,7 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
     }
 
     override fun onTranscription(input: Boolean, text: String) {
+        if (input && text.isNotBlank()) greeting.drop()
         if (input && text.isNotBlank()) serviceScope.launch(Dispatchers.Main) {
             cancelResponseIdleTimeout("user transcription")
         }
@@ -543,6 +607,49 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
 
     override fun onSetupComplete() {
         sendQuestionTurns(questionTurns.onSetupComplete())
+        serviceScope.launch(Dispatchers.Main) { greetWhenReady() }
+    }
+
+    /** The session does not wait for the cue; a session that failed or already talks does without it. */
+    private fun speakStartCue(languageTag: String) {
+        val speaker = announcementTts ?: return
+        val sessionClient = client ?: return
+        startCueJob?.cancel()
+        startCueJob = serviceScope.launch {
+            LiveStartCue(speaker, sessionClient::awaitReplyAudio, sessionClient::ownSpeech)
+                .speak(languageTag) { !sessionOver && !modelHasSpoken }
+        }
+    }
+
+    /** After the start cue; the greeting waits for it. */
+    private fun speakVideoRefusal(reason: GlassesVideoRefusal) {
+        val speaker = announcementTts ?: return
+        val sessionClient = client ?: return
+        val before = startCueJob
+        startCueJob = serviceScope.launch {
+            before?.join()
+            LiveStartCue(speaker, sessionClient::awaitReplyAudio, sessionClient::ownSpeech)
+                .speakNotice(GeminiLiveAnnouncement.of(reason), appLanguageTag()) { !sessionOver }
+        }
+    }
+
+    /** Gemini speaks first in a session without an opening question; renewed windows never greet again. */
+    private fun greetWhenReady() {
+        if (!greeting.isPending || greetingJob?.isActive == true) return
+        greetingJob = serviceScope.launch {
+            startCueJob?.join()
+            val view = visionController?.awaitOpeningFrame(GREETING_FRAME_WAIT_MS)
+            while (true) {
+                val wait = greeting.waitMs() ?: return@launch
+                if (wait == 0L) break
+                delay(wait)
+            }
+            Log.i(TAG, "Gemini greets first image=${view != null}")
+            withContext(questionTurnDispatcher) {
+                if (view == null) client?.sendTextTurn(LiveGreeting.PROMPT)
+                else if (client?.sendImageQuestion(view, LiveGreeting.PROMPT_WITH_VIEW) == true) visionController?.onVisualContextSent()
+            }
+        }
     }
 
     private fun sendQuestionTurns(turns: List<LiveQuestionTurn>) {
@@ -562,27 +669,19 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
         }
     }
 
+    override val speaksEndings: Boolean get() = true
+
     override fun onAnnouncement(kind: GeminiLiveAnnouncement) {
+        if (kind.endsSession) sessionOver = true
         serviceScope.launch(Dispatchers.Main) {
-            if (kind in setOf(
-                    GeminiLiveAnnouncement.IMAGE_LIMIT_REACHED,
-                    GeminiLiveAnnouncement.SESSION_ENDED,
-                    GeminiLiveAnnouncement.FREE_DAILY_LIMIT_REACHED,
-                    GeminiLiveAnnouncement.FREE_BUSY,
-                    GeminiLiveAnnouncement.GENERIC_FAILURE,
-                )
-            ) {
-                terminalAnnouncementIssued = true
-            }
-            speakAnnouncement(kind)
+            if (kind.endsSession) sayEnding(kind) else speakAnnouncement(kind)
         }
     }
 
     private fun speakAnnouncement(kind: GeminiLiveAnnouncement) {
         // Before the engine is ready only the latest announcement is kept.
         announcementTts?.whenReady { engine ->
-            val languageTag = AppLanguagePreferences.selected(this).languageTag
-                .ifBlank { Locale.getDefault().toLanguageTag() }
+            val languageTag = appLanguageTag()
             engine.setLanguage(Locale.forLanguageTag(languageTag))
             engine.useVoiceCommunicationAudio()
             engine.speak(
@@ -600,6 +699,8 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
         private const val MAX_WORK_DURATION_MS = 15L * 60L * 1000L
         /** Gemini speaks a goodbye / hand-over line before Live ends; never wait longer than this. */
         private const val END_AFTER_REPLY_TIMEOUT_MS = 8_000L
+        /** The greeting waits this long after setup for the first live video frame. */
+        private const val GREETING_FRAME_WAIT_MS = 10_000L
         private const val ACTION_START = "com.fersaiyan.cyanbridge.action.GEMINI_LIVE_START"
         private const val ACTION_STOP = "com.fersaiyan.cyanbridge.action.GEMINI_LIVE_STOP"
         private const val EXTRA_LANGUAGE = "language"

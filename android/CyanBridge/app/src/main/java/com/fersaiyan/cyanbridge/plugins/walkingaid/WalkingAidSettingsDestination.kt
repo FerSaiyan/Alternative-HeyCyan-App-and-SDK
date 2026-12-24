@@ -106,7 +106,6 @@ fun WalkingAidSettingsScreen(
     val vm = viewModel
     val hasCamera = vm.hasCamera
     val cameraUnavailableReason = vm.cameraUnavailableReason
-    val enabled = vm.enabled
     val running = vm.running
     val videoMode = vm.videoMode
     val aidMode = vm.aidMode
@@ -202,12 +201,16 @@ fun WalkingAidSettingsScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
+                    // Mode and video source are read when a session starts; switching the plugin on starts none.
+                    if (running) {
+                        Text(stringResource(R.string.walking_aid_next_start_note), style = MaterialTheme.typography.bodySmall)
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
                     Text(stringResource(R.string.walking_aid_mode_title), fontWeight = FontWeight.Medium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         WalkingAidMode.entries.forEach { mode ->
                             FilterChip(
                                 selected = aidMode == mode,
-                                enabled = !enabled && !running,
                                 onClick = { vm.onAidModeSelected(mode) },
                                 label = { Text(stringResource(if (mode == WalkingAidMode.EXPLORE)
                                     R.string.walking_aid_mode_explore else R.string.walking_aid_mode_walking)) },
@@ -225,7 +228,7 @@ fun WalkingAidSettingsScreen(
                         selected = videoMode,
                         deviceClass = selectedDevice,
                         sdk = Build.VERSION.SDK_INT,
-                        enabled = !enabled && !running,
+                        enabled = true,
                         onSelected = { mode ->
                             vm.onVideoModeSelected(mode)
                             // Live video needs more than photos do: ask now, as a start by voice cannot.

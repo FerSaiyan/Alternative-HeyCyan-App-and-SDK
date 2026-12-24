@@ -130,7 +130,7 @@ object IosVoiceQuestion {
     private const val TONE_TO_CUE_MS = 180L
 
     /** Screen off: after "Ask." the glasses microphone is read this long after the synthesizer's end (its echo). */
-    private const val BACKGROUND_CUE_TAIL_MS = 250L
+    private const val BACKGROUND_CUE_TAIL_MS = com.fersaiyan.cyanbridge.shared.glasses.HeyCyanQuestionTiming.CUE_TAIL_MS
     private const val TONE_VOLUME = 0.6f
     /** The tone and its echo in the glasses' microphone are kept out of the question (and its endpointing). */
     private const val TONE_SKIP_MS = TONE_MS + 200L
@@ -276,6 +276,7 @@ object IosVoiceQuestion {
         }
         if (source != "iPhone microphone") IosChatPlatform.awaitBluetoothInput()
         if (cue != null) {
+            IosGlassesWakeSound.awaitQuiet()
             // Android: the beep, then "Ask." (or "Anything else?") on the same (HFP) route, then listening.
             if (LISTENING_TONE && playListeningTone()) delay(TONE_MS + TONE_TO_CUE_MS)
             PlatformLogger.i(TAG, "Question cue: beep + \"$cue\"")
@@ -328,6 +329,7 @@ object IosVoiceQuestion {
      * microphone stream is read. The stream keeps only audio that arrives after this, so the cue is not in the question.
      */
     private suspend fun speakCueInBackground(cue: String) {
+        IosGlassesWakeSound.awaitQuiet()
         PlatformLogger.i(TAG, "Question cue with the screen off: \"$cue\", then the glasses microphone")
         try {
             IosChatPlatform.speak(cue)

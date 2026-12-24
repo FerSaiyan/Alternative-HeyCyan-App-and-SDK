@@ -12,6 +12,7 @@ import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueCameraStage
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueCameraTarget
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueCameraUpdateProtocol
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueMediaProfile
+import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueWifiStart
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.UploadOutcome
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FamilyGlassesFirmware
 import com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaEvent
@@ -81,11 +82,13 @@ internal class IosEyevueCameraUpdate(private val session: () -> IosEyevueSession
         private val network = IosGlassesNetwork()
         private var joinAsked = false
 
-        override suspend fun enterUpdateMode(timeoutMs: Long): String? = eyevue.startCameraUpdateHotspot(timeoutMs)
+        override suspend fun enterUpdateMode(timeoutMs: Long): String? = when (val start = eyevue.startCameraUpdateHotspot(timeoutMs)) {
+            is EyevueWifiStart.Name -> start.ssid
+            EyevueWifiStart.Refused -> error("The glasses refused the camera update. Charge them to at least 50% first.")
+            else -> null
+        }
 
         override suspend fun joinNetwork(ssid: String): Result<Unit> {
-            // A Wi-Fi Direct name means that the glasses ignored the request for their hotspot.
-            if (ssid.startsWith("DIRECT-", ignoreCase = true)) return failed("the glasses offered Wi-Fi Direct, which iPhones do not have")
             joinAsked = true
             network.join(ssid, EyevueCameraUpdateProtocol.WIFI_PASSPHRASE)?.let { return failed(it) }
             // The image goes only to an address in the glasses' network that answers like their camera chip.

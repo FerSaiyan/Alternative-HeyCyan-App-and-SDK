@@ -1,6 +1,14 @@
 package com.fersaiyan.cyanbridge.media.rtsp
 
+import com.fersaiyan.cyanbridge.ota.HeyCyanLive
+import com.fersaiyan.cyanbridge.shared.glasses.HeyCyanControlReply
+import com.fersaiyan.cyanbridge.shared.glasses.HeyCyanLiveMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import com.fersaiyan.cyanbridge.shared.media.rtsp.LiveVideoControl
+import com.fersaiyan.cyanbridge.shared.media.rtsp.LiveVideoProfile
 import com.fersaiyan.cyanbridge.shared.media.rtsp.RtspDescription
 import com.fersaiyan.cyanbridge.shared.media.rtsp.RtspMessage
 import java.io.ByteArrayInputStream
@@ -12,6 +20,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -262,12 +271,9 @@ class GlassesRtspRelayTest {
     }
 
     private fun assertFrame(viewer: TestViewer, channel: Int, payload: ByteArray) {
-        val input = viewer.socket.getInputStream()
-        assertEquals('$'.code, input.read())
-        val header = readRtspBytes(input, 3)
-        assertEquals(channel, header[0].toInt() and 255)
-        val size = ((header[1].toInt() and 255) shl 8) or (header[2].toInt() and 255)
-        assertArrayEquals(payload, readRtspBytes(input, size))
+        val (actualChannel, actual) = viewer.packet()
+        assertEquals(channel, actualChannel)
+        assertArrayEquals(payload, actual)
     }
 
     @Test(timeout = 10_000)
@@ -304,6 +310,41 @@ class GlassesRtspRelayTest {
                     assertFrame(viewer, 0, FIRST_FRAME)
                     assertEquals(1, glasses.connections.get())
                     assertTrue(logs.any { it.startsWith("glasses PLAY: RTSP/1.0 200 OK") })
+                }
+            } finally { relay.stop() }
+        }
+    }
+
+    @Test(timeout = 10_000)
+    fun aCutOffPacketDoesNotEndTheStream() {
+        // HeyCyan's server, 2026-12-23: after a Wi-Fi stall it cut a packet short and the relay read video bytes as headers.
+        fun rtp(sequence: Int, size: Int) = ByteArray(size) { (it * 7 + sequence).toByte() }.also {
+            byteArrayOf(0x80.toByte(), 96, 0, sequence.toByte(), 0, 0, 0, 1, 0x12, 0x34, 0x56, 0x78).copyInto(it)
+        }
+        FakeGlasses().use { glasses ->
+            val logs = CopyOnWriteArrayList<String>()
+            val relay = GlassesRtspRelay("127.0.0.1", glasses.port, listenPort = 0, videoOnly = true, log = { logs.add(it) })
+            val port = relay.start()
+            try {
+                TestViewer(port).use { viewer ->
+                    viewer.command("DESCRIBE")
+                    viewer.setup(1, "RTP/AVP/TCP;unicast;interleaved=0-1")
+                    viewer.play()
+                    glasses.emit(0, rtp(1, 900))
+                    assertFrame(viewer, 0, rtp(1, 900))
+                    glasses.emitCutOff(0, rtp(2, 6_000), sent = 2_000)
+                    (3..12).forEach { glasses.emit(0, rtp(it, 1_500)) }
+                    val input = viewer.socket.getInputStream()
+                    var sequence = 0
+                    while (sequence != 12) {
+                        assertEquals('$'.code, input.read())
+                        val header = readRtspBytes(input, 3)
+                        val payload = readRtspBytes(input, ((header[1].toInt() and 255) shl 8) or (header[2].toInt() and 255))
+                        sequence = payload[3].toInt()
+                        if (sequence > 6) assertArrayEquals(rtp(sequence, 1_500), payload)
+                    }
+                    assertEquals(1, glasses.connections.get())
+                    assertTrue(logs.any { it.startsWith("glasses sent a cut-off packet") })
                 }
             } finally { relay.stop() }
         }
@@ -358,6 +399,234 @@ class GlassesRtspRelayTest {
         }
     }
 
+    /** One viewer on a video-only relay whose glasses can close and reopen their stream. */
+    private fun quietVideo(glasses: FakeGlasses, test: (GlassesRtspRelay, TestViewer) -> Unit) {
+        val relay = GlassesRtspRelay("127.0.0.1", glasses.port, streamPath = "/ch0", upstreamPlayRange = null, listenPort = 0, videoOnly = true)
+        val port = relay.start()
+        try {
+            TestViewer(port).use { viewer ->
+                viewer.command("DESCRIBE", headers = listOf("Accept: application/sdp"))
+                viewer.setup(1, "RTP/AVP/TCP;unicast;interleaved=0-1")
+                viewer.play()
+                glasses.emit(0, rtp(100, 9_000, 1, 0x65))
+                assertArrayEquals(rtp(100, 9_000, 1, 0x65), viewer.packet().second)
+                test(relay, viewer)
+            }
+        } finally { relay.stop() }
+    }
+
+    private fun rtp(sequence: Int, timestamp: Int, source: Int, nal: Int): ByteArray =
+        ByteBuffer.allocate(16).put(0x80.toByte()).put(96).putShort(sequence.toShort()).putInt(timestamp).putInt(source)
+            .put(nal.toByte()).put(byteArrayOf(1, 2, 3)).array()
+
+    private fun methods(glasses: FakeGlasses) = glasses.requests.map { it.firstLine.substringBefore(' ') }
+
+    @Test(timeout = 15_000)
+    fun quietVideoReopensOnTheSameConnectionAsOneContinuousStream() = FakeGlasses(heycyan = true).use { glasses ->
+        quietVideo(glasses) { relay, viewer ->
+            assertTrue(relay.closeVideo())
+            assertTrue(relay.videoClosed)
+            assertFalse("already closed", relay.closeVideo())
+            val filler = viewer.packet().second
+            assertEquals(101, ByteBuffer.wrap(filler).getShort(2).toInt())
+            assertEquals("an access unit delimiter", 9, filler[12].toInt() and 0x1F)
+
+            glasses.onPlay = {
+                glasses.emit(1, RTCP_SR) // the new session's own clock: not for the viewers
+                glasses.emit(0, rtp(7, 5, 2, 0x41)) // needs a picture the viewers never got
+                glasses.emit(0, rtp(8, 50, 2, 0x67))
+                glasses.emit(0, rtp(9, 140, 2, 0x41))
+            }
+            relay.reopenVideo()
+            assertFalse(relay.videoClosed)
+            var previous = ByteBuffer.wrap(filler)
+            var next = ByteBuffer.wrap(viewer.packet().second)
+            while (next.get(12).toInt() and 0x1F == 9) { previous = next; next = ByteBuffer.wrap(viewer.packet().second) }
+            assertEquals("the parameter sets come first", 0x67, next.get(12).toInt())
+            assertEquals(previous.getShort(2) + 1, next.getShort(2).toInt())
+            assertTrue("time went on", next.getInt(4) - previous.getInt(4) in 0..90_000)
+            assertEquals("same source", 1, next.getInt(8))
+            val after = ByteBuffer.wrap(viewer.packet().second)
+            assertEquals(next.getShort(2) + 1, after.getShort(2).toInt())
+            assertEquals(90, after.getInt(4) - next.getInt(4))
+
+            assertEquals(1, glasses.connections.get())
+            assertEquals(listOf("OPTIONS", "DESCRIBE", "SETUP", "PLAY", "TEARDOWN", "DESCRIBE", "SETUP", "PLAY"), methods(glasses))
+            assertTrue("and again", relay.closeVideo())
+            relay.reopenVideo()
+        }
+    }
+
+    @Test(timeout = 15_000)
+    fun quietVideoUsesANewConnectionWhenTheGlassesCloseTheirs() = FakeGlasses(heycyan = true).use { glasses ->
+        quietVideo(glasses) { relay, viewer ->
+            glasses.disconnectOnTeardown = true
+            assertTrue(relay.closeVideo())
+            assertEquals(9, viewer.packet().second[12].toInt() and 0x1F)
+            glasses.onPlay = { glasses.emit(0, rtp(1, 1, 2, 0x65)) }
+            relay.reopenVideo()
+            assertEquals(2, glasses.connections.get())
+            var packet = viewer.packet().second
+            while (packet[12].toInt() and 0x1F == 9) packet = viewer.packet().second
+            assertEquals(0x65, packet[12].toInt())
+        }
+    }
+
+    /** Servers that keep the connection open after TEARDOWN but serve nothing more on it. */
+    @Test(timeout = 15_000)
+    fun quietVideoUsesANewConnectionWhenTheOldOneIsNoUse() {
+        for (behaviour in listOf("reject", "silent")) FakeGlasses(heycyan = true).use { glasses ->
+            glasses.afterTeardown = behaviour
+            quietVideo(glasses) { relay, _ ->
+                assertTrue(relay.closeVideo())
+                glasses.onPlay = { glasses.emit(0, rtp(1, 1, 2, 0x65)) }
+                relay.reopenVideo()
+                assertEquals(behaviour, 2, glasses.connections.get())
+            }
+        }
+    }
+
+    /** EyeVue sends RTCP and the first picture before its PLAY reply, also when the video reopens. */
+    @Test(timeout = 15_000)
+    fun quietVideoKeepsAPictureSentBeforeThePlayReply() = FakeGlasses().use { glasses ->
+        quietVideo(glasses) { relay, viewer ->
+            assertTrue(relay.closeVideo())
+            glasses.mediaBeforePlayReply = true
+            relay.reopenVideo()
+            var packet = viewer.packet()
+            while (packet.second[12].toInt() and 0x1F == 9) packet = viewer.packet()
+            assertEquals("no RTCP of the new session", 0, packet.first)
+            assertEquals(0x65, packet.second[12].toInt())
+        }
+    }
+
+    @Test(timeout = 15_000)
+    fun quietVideoSurvivesFailuresAndGivesUpAfterThreeInARow() {
+        FakeGlasses(heycyan = true).use { glasses ->
+            val log = CopyOnWriteArrayList<String>()
+            val quiet = QuietVideo("tunebuds", clockMs = { System.nanoTime() / 1_000_000 }, log = { log += it })
+            suspend fun until(condition: () -> Boolean) { while (!condition()) kotlinx.coroutines.delay(10) }
+            quietVideo(glasses) { relay, viewer ->
+                runBlocking {
+                    val following = async(Dispatchers.Default) { runCatching { quiet.follow(relay) } }
+                    glasses.onPlay = { glasses.emit(0, rtp(1, 1, 2, 0x65)) }
+                    assertTrue(quiet.onPicture())
+                    quiet.set(true)
+                    assertFalse("the player still shows older pictures", quiet.onPicture())
+                    until { log.size == 1 }
+                    assertTrue(log[0], Regex("quiet video: closed in \\d+ ms \\(tunebuds\\)").matches(log[0]))
+                    quiet.set(false)
+                    until { log.size == 2 }
+                    assertFalse("the player held one back", quiet.onPicture())
+                    assertTrue(quiet.onPicture())
+                    assertTrue(quiet.onPicture())
+                    assertTrue(log[2], Regex("quiet video: first picture after \\d+ ms \\(tunebuds\\)").matches(log[2]))
+
+                    var current = following
+                    for (failure in 1..QuietVideo.MAX_FAILURES) {
+                        quiet.set(true)
+                        until { relay.videoClosed && glasses.requests.last().firstLine.startsWith("TEARDOWN") }
+                        glasses.refuse = "PLAY"
+                        quiet.set(false)
+                        assertTrue(current.await().exceptionOrNull() is IOException)
+                        assertTrue(quiet.isBroken)
+                        assertEquals("failure $failure", failure == QuietVideo.MAX_FAILURES, quiet.gaveUp)
+                        assertFalse(relay.videoClosed)
+
+                        // The family's restart: a new player on the same relay opens the stream itself.
+                        glasses.refuse = ""
+                        val next = TestViewer(viewer.socket.port)
+                        next.command("DESCRIBE")
+                        next.setup(1, "RTP/AVP/TCP;unicast;interleaved=0-1")
+                        next.play()
+                        assertArrayEquals(rtp(1, 1, 2, 0x65), next.packet().second)
+                        assertTrue(quiet.onPicture())
+                        assertFalse(quiet.isBroken)
+                        if (!quiet.gaveUp) current = async(Dispatchers.Default) { runCatching { quiet.follow(relay) } }
+                    }
+                    quiet.set(true)
+                    assertFalse("the video stays open from now on", quiet.isQuiet)
+                }
+            }
+        }
+    }
+
+    /** A slow link: data at once, the first whole picture later than the limit. */
+    @Test(timeout = 15_000)
+    fun quietVideoWaitsForALatePictureWhileDataFlows() = FakeGlasses(heycyan = true).use { glasses ->
+        val log = CopyOnWriteArrayList<String>()
+        val quiet = QuietVideo("heycyan", clockMs = { System.nanoTime() / 1_000_000 }, log = { log += it })
+        quietVideo(glasses) { relay, viewer ->
+            runBlocking {
+                val following = async(Dispatchers.Default) { quiet.follow(relay) }
+                quiet.set(true)
+                while (log.size < 1) kotlinx.coroutines.delay(10)
+                glasses.onPlay = { glasses.emit(0, rtp(1, 1, 2, 0x41)) }
+                quiet.set(false)
+                while (log.size < 2) kotlinx.coroutines.delay(10)
+                assertTrue(log[1], log[1].startsWith("quiet video: glasses stream again"))
+                for (sequence in 2..8) {
+                    kotlinx.coroutines.delay(500)
+                    glasses.emit(0, rtp(sequence, sequence, 2, 0x41))
+                    assertFalse("only older pictures so far", quiet.onPicture())
+                }
+                glasses.emit(0, rtp(9, 9, 2, 0x65))
+                var packet = viewer.packet().second
+                while (packet[12].toInt() and 0x1F == 9) packet = viewer.packet().second
+                assertEquals(0x65, packet[12].toInt())
+                assertFalse("the player held one back", quiet.onPicture())
+                assertTrue(quiet.onPicture())
+                assertFalse(quiet.isPaused || quiet.isBroken || quiet.gaveUp)
+                quiet.set(true)
+                while (!relay.videoClosed) kotlinx.coroutines.delay(10)
+                following.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun quietVideoDebugSwitchTakesFamilies() {
+        for (all in listOf("", "1\n", "on")) assertTrue(QuietVideo.enabledFor("eyevue", all))
+        for (none in listOf("0", "off\n", "heycyan,tunebuds")) assertFalse(QuietVideo.enabledFor("eyevue", none))
+        assertTrue(QuietVideo.enabledFor("eyevue", "heycyan, EyeVue\n"))
+    }
+
+    @Test(timeout = 20_000)
+    fun quietVideoReportsGlassesThatDoNotStreamAgain() {
+        FakeGlasses(heycyan = true).use { glasses ->
+            quietVideo(glasses) { relay, viewer ->
+                assertTrue(relay.closeVideo())
+                glasses.refuse = "DESCRIBE"
+                assertThrows(IOException::class.java) { relay.reopenVideo() }
+                assertEquals("tried a new connection too", 2, glasses.connections.get())
+                assertEquals("the viewer was held, not cut off", 9, viewer.packet().second[12].toInt() and 0x1F)
+            }
+        }
+        FakeGlasses(heycyan = true).use { glasses ->
+            quietVideo(glasses) { relay, _ ->
+                assertTrue(relay.closeVideo())
+                val started = System.nanoTime()
+                assertThrows("PLAY accepted, no picture", IOException::class.java) { relay.reopenVideo() }
+                assertTrue("in about 3 s", (System.nanoTime() - started) / 1_000_000 in 2_900..4_000)
+            }
+        }
+    }
+
+    @Test(timeout = 15_000)
+    fun quietVideoIsOnlyForVideoOnlyRelays() = FakeGlasses().use { glasses ->
+        val relay = GlassesRtspRelay("127.0.0.1", glasses.port, listenPort = 0)
+        val port = relay.start()
+        try {
+            TestViewer(port).use { viewer ->
+                assertFalse("nothing open", relay.closeVideo())
+                viewer.describe()
+                viewer.setup(1, "RTP/AVP/TCP;unicast;interleaved=0-1")
+                viewer.play()
+                assertFalse(relay.closeVideo())
+            }
+        } finally { relay.stop() }
+    }
+
     private class TestViewer(port: Int) : AutoCloseable {
         val socket = Socket("127.0.0.1", port).apply { soTimeout = 3_000 }
         private val url = "rtsp://127.0.0.1:$port/live/"
@@ -379,16 +648,203 @@ class GlassesRtspRelayTest {
             return response
         }
         fun play() { command("PLAY", headers = listOf("Session: $session")) }
+        /** The next interleaved packet: its channel and content. */
+        fun packet(): Pair<Int, ByteArray> {
+            val input = socket.getInputStream()
+            assertEquals('$'.code, input.read())
+            val header = readRtspBytes(input, 3)
+            return header[0].toInt() to readRtspBytes(input, ((header[1].toInt() and 255) shl 8) or (header[2].toInt() and 255))
+        }
         override fun close() { socket.close() }
+    }
+
+    private class RecordingControl(var selected: LiveVideoProfile?) : GlassesVideoControl {
+        val events = CopyOnWriteArrayList<String>()
+        override fun wanted(current: LiveVideoProfile) = selected.takeUnless { current.sameStreamAs(it) }
+        override fun onUnsupported() { events += "unsupported" }
+        override fun onNoAnswer() { events += "no answer" }
+        override fun onStreaming(profile: LiveVideoProfile, refused: Boolean) { events += "${profile.encode()} refused=$refused" }
+        override fun onMeasured(kbps: Int) = Unit
+    }
+
+    /** Patched glasses get the chosen quality before DESCRIBE, waiting for the encoder; stock glasses still stream. */
+    @Test(timeout = 15_000)
+    fun asksForTheVideoQualityBeforeOpeningTheStream() {
+        val stock = LiveVideoProfile(1600, 1200, 30, 1_500_000)
+        listOf(
+            Triple(stock, LiveVideoProfile.STEADY, "640x480@5/300000 refused=false"),
+            Triple(stock, null, "1600x1200@30/1500000 refused=false"),
+            Triple(null, LiveVideoProfile.STEADY, "unsupported"),
+        ).forEach { (glassesProfile, selected, expected) ->
+            FakeGlasses(heycyan = true, videoProfile = glassesProfile).use { glasses ->
+                glasses.encoderStarting = 2
+                val control = RecordingControl(selected)
+                val relay = GlassesRtspRelay("127.0.0.1", glasses.port, streamPath = "/ch0", upstreamPlayRange = null,
+                    listenPort = 0, videoControl = control)
+                try {
+                    TestViewer(relay.start()).use { it.describe() }
+                    assertEquals(listOf(expected), control.events.toList())
+                    val methods = glasses.requests.map { it.firstLine.substringBefore(' ') }
+                    assertEquals("DESCRIBE", methods.last { it != "SETUP" })
+                    val sets = glasses.requests.filter { it.firstLine.startsWith("SET_PARAMETER * ") }
+                    assertEquals(if (glassesProfile != null && selected != null) 3 else 0, sets.size)
+                    sets.forEach { assertEquals("fps: 5\r\nbitrate: 300000\r\ngop: 5\r\nresolution: 640x480\r\n", String(it.body)) }
+                } finally { relay.stop() }
+            }
+        }
+    }
+
+    /** Any camera firmware that is not ours: one viewer request, one stream, whatever happens to the question. */
+    @Test(timeout = 20_000)
+    fun aQuestionTheGlassesDoNotKnowNeverCostsTheStream() {
+        for (behaviour in listOf("silent", "hangup", "garbage", "refused")) {
+            FakeGlasses(heycyan = true, videoProfile = LiveVideoProfile(1600, 1200, 30, 1_500_000).takeIf { behaviour == "refused" }).use { glasses ->
+                glasses.control = behaviour
+                val control = RecordingControl(LiveVideoProfile.GEMINI_LIVE)
+                val relay = GlassesRtspRelay("127.0.0.1", glasses.port, streamPath = "/ch0", upstreamPlayRange = null,
+                    listenPort = 0, videoOnly = true, videoControl = control)
+                val port = relay.start()
+                try {
+                    TestViewer(port).use { viewer ->
+                        val started = System.nanoTime()
+                        viewer.command("DESCRIBE")
+                        val ms = (System.nanoTime() - started) / 1_000_000
+                        assertTrue("$behaviour took $ms ms", ms < if (behaviour == "silent") 2_500 else 1_000)
+                        viewer.setup(1, "RTP/AVP/TCP;unicast;interleaved=0-1")
+                        glasses.onPlay = { glasses.emit(0, FIRST_FRAME) }
+                        viewer.play()
+                        assertArrayEquals(FIRST_FRAME, viewer.packet().second)
+                    }
+                    val expected = if (behaviour == "refused") "1600x1200@30/1500000 refused=true" else "no answer"
+                    assertEquals(behaviour, listOf(expected), control.events.toList())
+                } finally { relay.stop() }
+            }
+        }
+    }
+
+    /** Live mode as the relay's owner uses it; every command and every video change in one list. */
+    private class LiveRig(glasses: FakeGlasses, val events: MutableList<String> = CopyOnWriteArrayList()) {
+        val mode: HeyCyanLiveMode = HeyCyanLiveMode(
+            clockMs = { System.nanoTime() / 1_000_000 }, isConnected = { true },
+            sendStart = { reply(0x14) }, sendStop = { events += "live stop"; reply(0x15) },
+        )
+        private fun reply(workType: Int): Unit = mode.onReply(HeyCyanControlReply.WORK_MODE, workType)
+        init {
+            glasses.onRequest = { events += it }
+            glasses.onSetReply = { events += "set answered" }
+        }
+        suspend fun end(relay: GlassesRtspRelay) = HeyCyanLive.end(relay, mode) { events += "wifi off" }
+    }
+
+    /** The glasses' camera stays on when a stop reaches them while they change their video. */
+    @Test(timeout = 20_000)
+    fun aStopWaitsForTheReplyToAVideoChange() = runBlocking {
+        for (moment in listOf("during", "after")) FakeGlasses(heycyan = true, videoProfile = LiveVideoProfile(1600, 1200, 30, 1_500_000)).use { glasses ->
+            val rig = LiveRig(glasses)
+            rig.mode.start()
+            val setArrived = CountDownLatch(1)
+            val answer = CountDownLatch(1)
+            glasses.beforeSetReply = { setArrived.countDown(); answer.await() }
+            val relay = GlassesRtspRelay("127.0.0.1", glasses.port, streamPath = "/ch0", upstreamPlayRange = null,
+                listenPort = 0, videoOnly = true, videoControl = RecordingControl(LiveVideoProfile.GEMINI_LIVE))
+            val viewer = Socket("127.0.0.1", relay.start())
+            viewer.getOutputStream().write("DESCRIBE rtsp://127.0.0.1/live/ RTSP/1.0\r\nCSeq: 1\r\n\r\n".toByteArray())
+            setArrived.await()
+            if (moment == "after") {
+                answer.countDown()
+                while ("set answered" !in rig.events) Thread.sleep(1)
+            }
+            val started = System.nanoTime()
+            relay.stop()
+            assertTrue("the caller is not held up", System.nanoTime() - started < 500_000_000)
+            val end = launch(Dispatchers.IO) { rig.end(relay) }
+            if (moment == "during") {
+                Thread.sleep(300)
+                assertFalse(rig.events.toString(), "live stop" in rig.events)
+                answer.countDown()
+            }
+            end.join()
+            viewer.close()
+            Thread.sleep(100)
+            val events = rig.events.toList()
+            assertEquals(moment, 1, events.count { it == "SET_PARAMETER" })
+            assertTrue(events.toString(), events.indexOf("set answered") < events.indexOf("live stop"))
+            assertEquals(listOf("live stop", "wifi off"), events.takeLast(2))
+        }
+    }
+
+    /** Glasses that never answer the change hold the stop for three seconds. */
+    @Test(timeout = 20_000)
+    fun aStopDoesNotWaitForeverForAVideoChange() = runBlocking {
+        FakeGlasses(heycyan = true, videoProfile = LiveVideoProfile(1600, 1200, 30, 1_500_000)).use { glasses ->
+            val rig = LiveRig(glasses)
+            rig.mode.start()
+            val setArrived = CountDownLatch(1)
+            val never = CountDownLatch(1)
+            glasses.beforeSetReply = { setArrived.countDown(); never.await() }
+            val relay = GlassesRtspRelay("127.0.0.1", glasses.port, streamPath = "/ch0", upstreamPlayRange = null,
+                listenPort = 0, videoOnly = true, videoControl = RecordingControl(LiveVideoProfile.GEMINI_LIVE))
+            Socket("127.0.0.1", relay.start()).use { viewer ->
+                viewer.getOutputStream().write("DESCRIBE rtsp://127.0.0.1/live/ RTSP/1.0\r\nCSeq: 1\r\n\r\n".toByteArray())
+                setArrived.await()
+                relay.stop()
+                val started = System.nanoTime()
+                rig.end(relay)
+                val ms = (System.nanoTime() - started) / 1_000_000
+                assertTrue("$ms ms", ms in 2_000..4_000)
+            }
+            never.countDown()
+        }
+    }
+
+    /** A stop while quiet video has the stream closed, while it reopens, and while it plays. */
+    @Test(timeout = 20_000)
+    fun aStopEndsTheRtspSessionBeforeLiveMode() = runBlocking {
+        for (moment in listOf("playing", "closed", "reopening")) FakeGlasses(heycyan = true).use { glasses ->
+            val rig = LiveRig(glasses)
+            rig.mode.start()
+            quietVideo(glasses) { relay, _ ->
+                if (moment != "playing") assertTrue(relay.closeVideo())
+                val reopening = if (moment != "reopening") null else {
+                    // No picture comes, so it is still busy when the stop arrives.
+                    glasses.onPlay = { }
+                    Thread { runCatching { relay.reopenVideo(timeoutMs = 2_000) } }.apply { start() }
+                        .also { while (rig.events.count { event -> event == "PLAY" } < 2) Thread.sleep(5) }
+                }
+                relay.stop()
+                runBlocking { rig.end(relay) }
+                reopening?.join()
+                Thread.sleep(100)
+            }
+            val events = rig.events.toList()
+            assertEquals("$moment: $events", if (moment == "reopening") 2 else 1, events.count { it == "TEARDOWN" })
+            assertEquals("$moment: $events", listOf("live stop", "wifi off"), events.takeLast(2))
+        }
     }
 
     private class FakeGlasses(
         private val blockDescribe: Boolean = false,
         private val emitOnPlay: Boolean = false,
         private val heycyan: Boolean = false,
-        private val mediaBeforePlayReply: Boolean = false,
+        @Volatile var mediaBeforePlayReply: Boolean = false,
+        /** Patched HeyCyan camera firmware: the profile it streams now. Null = stock firmware. */
+        @Volatile var videoProfile: LiveVideoProfile? = null,
     ) : AutoCloseable {
         private val server = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
+        @Volatile var encoderStarting = 0
+        /** Sent right after the PLAY reply. */
+        @Volatile var onPlay: () -> Unit = {}
+        @Volatile var disconnectOnTeardown = false
+        /** After TEARDOWN the connection only gets errors ("reject") or no answers at all ("silent"). */
+        @Volatile var afterTeardown = ""
+        /** How the video control question goes: "" as [videoProfile] says, else "silent", "hangup", "garbage" or "refused". */
+        @Volatile var control = ""
+        /** The method answered with an error. */
+        @Volatile var refuse = ""
+        @Volatile var onRequest: (String) -> Unit = {}
+        /** Runs between a SET_PARAMETER and its answer, as the glasses set up their encoder. */
+        @Volatile var beforeSetReply: () -> Unit = {}
+        @Volatile var onSetReply: () -> Unit = {}
         val port = server.localPort
         val connections = AtomicInteger()
         val requests = CopyOnWriteArrayList<RtspMessage>()
@@ -397,15 +853,24 @@ class GlassesRtspRelayTest {
         private val outputLock = Any()
         private val thread = Thread {
             try {
-                val socket = server.accept()
+                while (true) serve(server.accept())
+            } catch (_: Exception) { }
+        }.apply { isDaemon = true; start() }
+
+        private fun serve(socket: Socket) {
+            try {
                 peer = socket
                 connections.incrementAndGet()
+                var tornDown = false
                 while (!socket.isClosed) {
                     val request = readRtspMessage(socket.getInputStream()) ?: break
                     requests.add(request)
                     val method = request.firstLine.substringBefore(' ')
+                    onRequest(method)
+                    if (method == "SET_PARAMETER") beforeSetReply()
                     var headers = listOf("CSeq: ${request.header("CSeq")}")
                     var body = byteArrayOf()
+                    var status = "200 OK"
                     when (method) {
                         "OPTIONS" -> headers += "Public: OPTIONS, DESCRIBE, SETUP, PLAY, GET_PARAMETER"
                         "DESCRIBE" -> {
@@ -415,19 +880,51 @@ class GlassesRtspRelayTest {
                             body = (if (heycyan) SDP.replace("MPEG4-GENERIC/16000", "MPEG4-GENERIC/8000") else SDP).toByteArray()
                         }
                         "SETUP" -> headers += listOf("Session: glasses;timeout=60", "Transport: ${request.header("Transport")}")
-                        "PLAY", "GET_PARAMETER" -> headers += "Session: glasses"
+                        "PLAY" -> headers += "Session: glasses"
+                        "GET_PARAMETER", "SET_PARAMETER" -> {
+                            if (request.header("Session") != null) headers += "Session: glasses"
+                            if (method == "SET_PARAMETER") {
+                                val asked = String(request.body)
+                                if (encoderStarting > 0) { encoderStarting--; status = "503 Service Unavailable" }
+                                else if (control != "refused") videoProfile = LiveVideoControl.parseProfile("cb-livectl: 1\r\n$asked".toByteArray())
+                            }
+                            body = (videoProfile?.let { "cb-livectl: 1\r\n" + String(LiveVideoControl.requestBody(it)) + "state: 2\r\n" }
+                                ?: "20170726").toByteArray()
+                        }
                     }
+                    if (method == refuse || tornDown && afterTeardown == "reject") status = "454 Session Not Found"
+                    if (tornDown && afterTeardown == "silent") continue
+                    if (method == "TEARDOWN") tornDown = true
+                    if (request.header("Session") == null && method == "GET_PARAMETER") when (control) {
+                        "silent" -> continue
+                        "hangup" -> { socket.close(); break }
+                        "garbage" -> { socket.getOutputStream().apply { write("\r\n\r\n".toByteArray()); flush() }; continue }
+                    }
+                    if (method == "SET_PARAMETER" && control == "refused") {
+                        socket.getOutputStream().apply { write("RTSP/1.0 451 Invalid Parameter\r\nCSeq: ${request.header("CSeq")}\r\n\r\n".toByteArray()); flush() }
+                        continue
+                    }
+                    if (method == "TEARDOWN" && disconnectOnTeardown) { socket.close(); break }
                     if (method == "PLAY" && mediaBeforePlayReply) { emit(1, RTCP_SR); emit(0, FIRST_FRAME) }
-                    val response = RtspMessage(listOf("RTSP/1.0 200 OK") + headers + "Content-Length: ${body.size}", body)
+                    val response = RtspMessage(listOf("RTSP/1.0 $status") + headers + "Content-Length: ${body.size}", body)
+                    if (method == "SET_PARAMETER") onSetReply()
                     synchronized(outputLock) { socket.getOutputStream().apply { write(response.bytes()); flush() } }
                     if (method == "PLAY" && emitOnPlay) emit(0, FIRST_FRAME)
+                    if (method == "PLAY") onPlay()
                 }
             } catch (_: Exception) { }
-        }.apply { isDaemon = true; start() }
+        }
 
         fun emit(channel: Int, payload: ByteArray) = synchronized(outputLock) {
             peer!!.getOutputStream().apply {
                 write(byteArrayOf('$'.code.toByte(), channel.toByte(), (payload.size shr 8).toByte(), payload.size.toByte()) + payload)
+                flush()
+            }
+        }
+        /** Announces the whole packet but sends only its first [sent] bytes. */
+        fun emitCutOff(channel: Int, payload: ByteArray, sent: Int) = synchronized(outputLock) {
+            peer!!.getOutputStream().apply {
+                write(byteArrayOf('$'.code.toByte(), channel.toByte(), (payload.size shr 8).toByte(), payload.size.toByte()) + payload.copyOf(sent))
                 flush()
             }
         }

@@ -160,11 +160,14 @@ class RtspClient(
         log("keep-alive answered ${reply.firstLine}")
     }
 
-    /** Best effort and short: a broken link must not hold up the stop. */
+    /**
+     * Ends the session and reads on until the glasses answered, so what ends their live mode next cannot overtake it.
+     * Best effort and short: a broken link must not hold up the stop.
+     */
     suspend fun teardown() {
         val id = session ?: return
         session = null
-        runCatching { withTimeoutOrNull(TEARDOWN_TIMEOUT_MS) { send("TEARDOWN", aggregateUrl, listOf("Session: $id")) } }
+        runCatching { withTimeoutOrNull(TEARDOWN_TIMEOUT_MS) { exchange("TEARDOWN", aggregateUrl, "Session: $id") } }
     }
 
     fun close() = socket.close()
@@ -198,7 +201,9 @@ class RtspClient(
     /** Reads and parses once; false when the connection ended. */
     private suspend fun receive(): Boolean {
         val bytes = socket.read() ?: return false
+        val skippedBefore = parser.skippedBytes
         parser.feed(bytes, listener)
+        if (parser.skippedBytes != skippedBefore) log("cut-off packet: skipped ${parser.skippedBytes - skippedBefore} bytes")
         while (serverRequests.isNotEmpty()) {
             val request = serverRequests.removeFirst()
             socket.write(RtspMessage(listOf("RTSP/1.0 200 OK", "CSeq: ${request.header("CSeq") ?: "0"}")).bytes())

@@ -12,6 +12,13 @@ data class HeyCyanControlReply(val dataType: Int, val workType: Int, val errorCo
         const val TRANSFER = 0x04
         const val UPDATE = 0x05
         const val LIVE_START = 0x14
+        const val LIVE_STOP = 0x15
+
+        /** The glasses' low battery reply: it stands in the place of the work type, and the command was not carried out. */
+        const val LOW_BATTERY = 0x8A
+
+        /** [workType] may be the signed byte of the vendor SDK. */
+        fun isLowBattery(dataType: Int, workType: Int): Boolean = dataType == WORK_MODE && (workType and 0xFF) == LOW_BATTERY
 
         /** Null for a refusal, the empty frame, and anything too short to be a reply. */
         fun parse(opcode: Int, payload: ByteArray): HeyCyanControlReply? {
@@ -46,11 +53,16 @@ class HeyCyanCommandWatch(private val workType: Int) {
     var refused: Boolean = false
         private set
 
-    val answered: Boolean get() = reply != null || refused
+    /** The low battery reply to a live video start, which would otherwise look like silence. */
+    var lowBattery: Boolean = false
+        private set
+
+    val answered: Boolean get() = reply != null || refused || lowBattery
 
     fun onFrame(opcode: Int, payload: ByteArray) {
         if (HeyCyanAuthProtocol.refusedCommand(opcode, payload) == HeyCyanAuthProtocol.CMD_CAMERA) refused = true
         val parsed = HeyCyanControlReply.parse(opcode, payload) ?: return
+        if (workType == HeyCyanControlReply.LIVE_START && HeyCyanControlReply.isLowBattery(parsed.dataType, parsed.workType)) lowBattery = true
         if (parsed.dataType == HeyCyanControlReply.WORK_MODE && parsed.workType == workType && reply == null) reply = parsed
     }
 
@@ -60,12 +72,13 @@ class HeyCyanCommandWatch(private val workType: Int) {
     val busyWork: GlassesBusyWork?
         get() = reply?.let { HeyCyanSyncChecks.busyWork(it.dataType, it.errorCode ?: return null, it.currentWork ?: return null) }
 
-    fun describe(): String = reply?.let { "error=${it.errorCode},work=${it.currentWork}" } ?: if (refused) "refused" else "no reply"
+    fun describe(): String = reply?.let { "error=${it.errorCode},work=${it.currentWork}" } ?: if (refused) "refused" else if (lowBattery) "low battery" else "no reply"
 }
 
 /** Glasses commands both apps send as raw bytes. */
 object HeyCyanCommands {
-    /** Live video over the glasses' own hotspot; `14 01` is the Wi-Fi Direct form Android uses. */
+    /** Live video over Wi-Fi Direct (Android) or over the glasses' own hotspot (iPhone). */
+    val LIVE_START_WIFI_DIRECT: ByteArray = byteArrayOf(0x02, 0x01, 0x14, 0x01)
     val LIVE_START_HOTSPOT: ByteArray = byteArrayOf(0x02, 0x01, 0x14, 0x02)
     val LIVE_STOP: ByteArray = byteArrayOf(0x02, 0x01, 0x15, 0x01)
     val WIFI_IP: ByteArray = byteArrayOf(0x02, 0x03)

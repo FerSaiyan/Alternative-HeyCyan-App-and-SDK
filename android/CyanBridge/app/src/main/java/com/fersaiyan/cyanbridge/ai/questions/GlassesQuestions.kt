@@ -108,9 +108,10 @@ internal class GlassesQuestions private constructor(context: Context) : Question
         onQuestionRecorded = ::armLocalModelLoadCue,
         audioGoesToModel = { voice.questionAudioGoesToModel() },
         onCaptureStarted = ::warmRelayForQuestion,
+        awaitGlassesQuiet = { audioStop.awaitQuiet() },
     )
     private val providers: AssistantProviderQueries = AssistantProviderQueries({ context }, ::languageTag)
-    private val live: GeminiLiveQuestions = GeminiLiveQuestions(this, speaker, ::currentRoute, ::languageTag)
+    private val live: GeminiLiveQuestions = GeminiLiveQuestions(this, ::currentRoute, ::languageTag)
     val external: ExternalAssistantHandoff = ExternalAssistantHandoff(
         env = this,
         speaker = speaker,
@@ -392,8 +393,17 @@ internal class GlassesQuestions private constructor(context: Context) : Question
         val route = AiWakeWordPreferences.route(appContext)
         Log.i("AIHijack", "AI wake activation source=$source route=$route")
         runOnUiThread {
-            releaseGlassesWake(source)
             val wakeQuestion = AssistantQuestionRouting.wakeQuestion(route, QuestionRoutingPrefs.mode(appContext), voice::questionAudioGoesToModel)
+            // HeyCyan's button already opened the microphone this question records from: it stays open.
+            val keepsMicrophone = source == "heycyan" && wakeQuestion == WakeQuestion.SPOKEN_DECISION &&
+                com.fersaiyan.cyanbridge.devices.heycyan.HeyCyanLinkTuning.keepsButtonMicrophone() &&
+                !isQuestionActive() && AssistantTestReadiness.blockingIssue(appContext, currentRoute(), AssistantTestKind.VOICE) == null
+            if (keepsMicrophone) {
+                audioStop.onGlassesWoke()
+                com.fersaiyan.cyanbridge.devices.heycyan.HeyCyanBleMicrophone.onGlassesOpened()
+            } else {
+                releaseGlassesWake(source)
+            }
             // The same setup check as the other entry points: a local model that isn't ready makes the glasses say so.
             val kind = if (wakeQuestion == WakeQuestion.IMAGE_QUESTION) AssistantTestKind.IMAGE else AssistantTestKind.VOICE
             if (announceSetupIssue(kind, offerPro = true)) return@runOnUiThread
@@ -423,7 +433,10 @@ internal class GlassesQuestions private constructor(context: Context) : Question
             "eyevue" -> EyevueManager.getInstance(appContext).stopVoiceRecognition()
             // The phone answers; close the AI chat the glasses opened on their wake word.
             "tunebuds" -> com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager.getInstance(appContext).closeAiChat()
-            else -> stopGlassesAiAudio("$source wake-word route")
+            else -> {
+                if (source == "heycyan") audioStop.onGlassesWoke()
+                stopGlassesAiAudio("$source wake-word route")
+            }
         }
     }
 

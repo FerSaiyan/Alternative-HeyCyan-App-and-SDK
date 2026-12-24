@@ -166,6 +166,7 @@ internal class IosWifiP2pManager : WifiP2pManager {
         val ssid = ssidValue.trim()
         if (ssid.isEmpty()) return "Missing hotspot SSID"
         _connectionState.value = P2pConnectionState.CONNECTING
+        joinDeclined = false
         if (glassesNetworkReady) return null
         val configuration = if (passphrase.isBlank()) {
             NEHotspotConfiguration(sSID = ssid)
@@ -193,10 +194,15 @@ internal class IosWifiP2pManager : WifiP2pManager {
         Platform.isDebugBinary && "-glassesNetworkReady" in platform.Foundation.NSProcessInfo.processInfo.arguments
     }
 
+    /** The user answered the last join question with Cancel. */
+    var joinDeclined = false
+        private set
+
     private suspend fun applyConfiguration(configuration: NEHotspotConfiguration): String? =
         suspendCancellableCoroutine { continuation ->
             NEHotspotConfigurationManager.sharedManager.applyConfiguration(configuration) { error ->
                 if (continuation.isActive) {
+                    joinDeclined = error?.code == NE_HOTSPOT_USER_DENIED
                     // Already on that network (saved configuration): not an error.
                     val alreadyAssociated = error?.code == NE_HOTSPOT_ALREADY_ASSOCIATED
                     continuation.resume(if (alreadyAssociated) null else error?.localizedDescription)
@@ -228,4 +234,5 @@ internal class IosWifiP2pManager : WifiP2pManager {
 
 /** NEHotspotConfigurationError.alreadyAssociated. */
 private const val NE_HOTSPOT_ALREADY_ASSOCIATED = 13L
+private const val NE_HOTSPOT_USER_DENIED = 7L
 private const val LEAVE_HOTSPOT_TIMEOUT_MS = 5_000L

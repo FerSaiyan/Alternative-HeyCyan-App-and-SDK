@@ -17,4 +17,20 @@
     <string name="fw_offer_battery_title">Chargez d\'abord vos lunettes</string>
     <string name="fw_offer_battery_body">Vos lunettes sont à %1$d %%. La mise à jour demande au moins %2$d %%. CyanBridge la proposera de nouveau quand la batterie sera prête.</string>
     <string name="fw_offer_battery_unknown_body">CyanBridge n\'a pas pu lire la batterie de vos lunettes. La mise à jour demande au moins %1$d %%. CyanBridge la proposera de nouveau quand la batterie sera prête.</string>
+    <!-- The camera chip's offer; the results are the same. -->
+    <string name="fw_camera_offer_title">Mettre à jour vos lunettes ?</string>
+    <string name="fw_camera_offer_body">Ce firmware CyanBridge rend le Livestream plus stable pendant que vous parlez. Cela prend quelques minutes. Gardez les lunettes à proximité. Vous pouvez utiliser d\'autres applis en attendant.</string>
+    <string name="fw_camera_offer_yes">Oui</string>
+    <string name="fw_camera_offer_later">Me le rappeler plus tard</string>
+    <string name="fw_camera_offer_wifi_off">Activez le Wi-Fi pour cette mise à jour.</string>
+    <!-- FirmwareUpdateService -->
+    <string name="fw_update_channel">Mises à jour des lunettes</string>
+    <string name="fw_update_running_title">Mise à jour de vos lunettes</string>
+    <string name="fw_update_running_text">Gardez les lunettes allumées et près du téléphone.</string>
+    <string name="fw_update_step_preparing">Préparation</string>
+    <string name="fw_update_step_downloading">Téléchargement sur le téléphone</string>
+    <string name="fw_update_step_sending">Envoi aux lunettes</string>
+    <string name="fw_update_step_installing">Installation sur les lunettes</string>
+    <string name="fw_update_step_checking">Vérification de la nouvelle version</string>
+    <string name="fw_update_step_stopping">Arrêt de la mise à jour</string>
 </resources>

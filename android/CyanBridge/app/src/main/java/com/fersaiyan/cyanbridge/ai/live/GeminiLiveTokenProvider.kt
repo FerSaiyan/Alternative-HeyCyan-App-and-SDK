@@ -67,13 +67,17 @@ class LiveTokenRequestException(
     val activeMode: String? = null,
     /** The relay's own (localized) message, when it sent one. */
     val serverMessage: String? = null,
+    /** The account's plan as the relay reports it. */
+    val plan: String? = null,
 ) : IllegalStateException(
     when (errorCode) {
         "live_concurrent_session" -> "Another ${activeMode ?: "Live"} session is still active. End it and try again${if (retryAfterMs > 0) " (reservation expires in approximately ${((retryAfterMs + 999L) / 1000L)} seconds)" else ""}."
         "live_rate_limited" -> "Too many Private Live starts. Try again in ${((retryAfterMs + 999L) / 1000L).coerceAtLeast(1L)} seconds."
-        "live_quota_exhausted" -> serverMessage ?: "Live quota exhausted. Please wait for quota reset or upgrade."
+        "live_quota_exhausted" -> serverMessage
+            ?: GeminiLiveAnnouncementMessages.text(GeminiLiveAnnouncement.quotaExhausted(plan), "en")
         "live_free_queued" -> serverMessage ?: "Too many free users on Live mode right now. Please try again in a moment."
-        "live_free_daily_limit" -> serverMessage ?: "You've used your 25 free Live minutes for today. Come back tomorrow, or use Pro quota for more access."
+        "live_free_daily_limit" -> serverMessage
+            ?: GeminiLiveAnnouncementMessages.text(GeminiLiveAnnouncement.FREE_DAILY_LIMIT_REACHED, "en")
         "live_usage_busy" -> "Live is busy renewing the session. Try again in a moment."
         "live_paid_plan_required", "live_subscription_inactive" -> "Live Economy and Private need an active paid Pro plan."
         else -> serverMessage ?: "Gemini Live could not start ($errorCode, HTTP $httpStatus)."
@@ -292,6 +296,7 @@ internal object LiveTokenResponses {
             retryAfterMs = json.optLong("retry_after_ms", 0L).coerceAtLeast(0L),
             activeMode = json.optString("active_mode").takeIf { it.isNotBlank() },
             serverMessage = message ?: quotaDetail,
+            plan = json.optJSONObject("quota")?.optString("plan")?.takeIf { it.isNotBlank() },
         )
     }
 

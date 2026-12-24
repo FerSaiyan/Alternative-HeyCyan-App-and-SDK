@@ -500,6 +500,10 @@ class SpokenQuestionFlow(
             question = null
             if (route == SpokenRoute.IGNORE) SpokenConversation.reset() else SpokenConversation.turnEnded(clock())
             if (!settings.listenForFollowUps || !SpokenFollowUpPolicy.listensForFollowUp(sessions, route)) break
+            if (turn > SpokenFollowUps.MAX_IN_A_ROW) {
+                events.emit("follow-up", "stopped after ${SpokenFollowUps.MAX_IN_A_ROW} in a row")
+                break
+            }
             val followUp = microphone.recordQuestion(settings.followUpWindowMs, followUp = true)
             recording(followUp.audioPath)
             audio = followUp.audioPath ?: break
@@ -826,7 +830,9 @@ class SpokenQuestionFlow(
                 // Queue the rest of the streamed answer and wait until it was spoken.
                 withTimeoutOrNull(settings.answerSpeechTimeoutMs) { streamed.finish(SpokenDecisionParser.clean(spokenReply.orEmpty())) }
             } else if (!spokenReply.isNullOrBlank()) {
-                withTimeoutOrNull(settings.answerSpeechTimeoutMs) { speech.speakAnswer(SpokenDecisionParser.clean(spokenReply)) }
+                // The app's own sentences are not model text: "Captions: on." is no stray tag.
+                val sentence = if (decision.route.isPlugin) spokenReply else SpokenDecisionParser.clean(spokenReply)
+                withTimeoutOrNull(settings.answerSpeechTimeoutMs) { speech.speakAnswer(sentence) }
             }
             return decision.route
         } catch (failure: Throwable) {

@@ -11,6 +11,7 @@ import com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidWarningEngine
 import com.fersaiyan.cyanbridge.plugins.walkingaid.WarningDecision
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.DetectedObject
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.DetectionResult
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesVideoRefusal
 import com.fersaiyan.cyanbridge.shared.platform.platformElapsedRealtimeMillis
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -32,7 +33,7 @@ interface WalkingAidVoice {
 }
 
 /** What Walking Aid says about itself. */
-enum class WalkingAidNotice { SAFETY, STARTING, SEEING, CAMERA_LOST, CAMERA_BACK, PHOTOS_INSTEAD, PAUSED }
+enum class WalkingAidNotice { SAFETY, STARTING, SEEING, CAMERA_LOST, CAMERA_BACK, PHOTOS_INSTEAD, PHOTOS_LOW_BATTERY, PHOTOS_CAMERA_STUCK, PAUSED }
 
 /** The sentences, in the app language. */
 interface WalkingAidWords {
@@ -113,7 +114,7 @@ class WalkingAidSession(
         walking = settings().mode == WalkingAidMode.WALKING
         tracker.reset()
         explore.reset()
-        explore.walking = walking
+        explore.repeatAfterMs = WalkingAidExploreEngine.WALKING_REPEAT_MS.takeIf { walking }
         WalkingAidWarningEngine.reset()
         held.clear()
         paused = false
@@ -141,14 +142,19 @@ class WalkingAidSession(
         explore.reset()
     }
 
-    /** The video does not work: photos from now on. */
-    fun photosInstead() {
+    /** The video does not work, or not until the wearer does something ([refusal]): photos from now on. */
+    fun photosInstead(refusal: GlassesVideoRefusal? = null) {
         if (!isRunning || photos) return
         photos = true
         quietSinceMs = clock()
         // A photo frames the scene differently: measured against the video, everything would seem to come closer.
         tracker.reset()
-        hold(WalkingAidNotice.PHOTOS_INSTEAD, kind = "photos")
+        val notice = when (refusal) {
+            GlassesVideoRefusal.LOW_BATTERY -> WalkingAidNotice.PHOTOS_LOW_BATTERY
+            GlassesVideoRefusal.CAMERA_STUCK -> WalkingAidNotice.PHOTOS_CAMERA_STUCK
+            null -> WalkingAidNotice.PHOTOS_INSTEAD
+        }
+        hold(notice, kind = "photos")
     }
 
     /**
@@ -317,9 +323,7 @@ class WalkingAidSession(
         val heard = sayScene(announcements, sentences, current)
         heard.forEach(explore::complete)
         val pause = if (heard.size == announcements.size) {
-            val chosen = WalkingAidPacing.pauseAfterSpeechMs(current.announcementPauseMs, current.fastNarration)
-            // Someone walking also listens to the street: Walking leaves longer gaps than Explore.
-            if (walking) maxOf(chosen, WALKING_PAUSE_MS) else chosen
+            WalkingAidPacing.pauseAfterSpeechMs(current.announcementPauseMs, current.fastNarration)
         } else {
             WalkingAidPacing.retryDelayMs(current.fastNarration)
         }
@@ -383,7 +387,5 @@ class WalkingAidSession(
         /** Quiet after a hazard warning before the scene description goes on. */
         private const val WARNING_QUIET_MS = 3_000L
 
-        /** Walking mode's minimum gap between scene descriptions. */
-        private const val WALKING_PAUSE_MS = 2_500L
     }
 }

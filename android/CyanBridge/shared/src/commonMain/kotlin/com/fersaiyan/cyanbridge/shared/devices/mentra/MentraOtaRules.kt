@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.devices.mentra
 
+import com.fersaiyan.cyanbridge.shared.devices.firmware.FirmwareBatteryRule
+
 /*
  * Mentra Live firmware update (OTA), platform-neutral part. The glasses own the install: the
  * phone checks the update manifest pinned to its Mentra SDK release, then sends `ota_start`
@@ -66,15 +68,15 @@ enum class MentraOtaBlocker {
 enum class MentraOtaErrorKind { NETWORK, STORAGE, INSTALL, BATTERY, UNKNOWN }
 
 object MentraOtaRules {
-    /** The official Mentra app refuses to start an update below this glasses battery level. */
-    const val MIN_BATTERY_PERCENT = 25
+    /** CyanBridge's rule for every family; the official Mentra app only asks for 25%. */
+    const val MIN_BATTERY_PERCENT = FirmwareBatteryRule.MIN_PERCENT
 
     /** Glasses app builds below this use the legacy update protocol (the SDK picks its manifest). */
     const val LEGACY_PROTOCOL_BUILD = 39
 
     /**
-     * Why an update cannot start. An unknown battery level does not block (the official app
-     * and the glasses both fail open); the glasses refuse below 5% themselves.
+     * Why an update cannot start. An unknown battery level blocks too ([FirmwareBatteryRule]); the glasses
+     * themselves refuse only below 5%.
      */
     fun blockers(
         glasses: MentraOtaGlasses,
@@ -84,7 +86,7 @@ object MentraOtaRules {
         nowMs: Long,
     ): Set<MentraOtaBlocker> = buildSet {
         if (!glasses.ready) add(MentraOtaBlocker.NOT_CONNECTED)
-        glasses.batteryPercent?.let { if (it < MIN_BATTERY_PERCENT) add(MentraOtaBlocker.BATTERY_LOW) }
+        if (FirmwareBatteryRule.check(glasses.batteryPercent) != null) add(MentraOtaBlocker.BATTERY_LOW)
         // The native SDK update is downloaded by the glasses over their own Wi-Fi.
         if (glasses.wifiSsid.isNullOrBlank()) add(MentraOtaBlocker.WIFI_REQUIRED)
         if (glasses.microphoneInUse) add(MentraOtaBlocker.MICROPHONE_IN_USE)

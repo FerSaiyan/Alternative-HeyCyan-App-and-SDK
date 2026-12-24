@@ -11,6 +11,7 @@ import com.fersaiyan.cyanbridge.bridge.core.MediaSyncTransport
 import com.fersaiyan.cyanbridge.bridge.core.OnboardRecording
 import com.fersaiyan.cyanbridge.bridge.core.RecordingSettingsControl
 import com.fersaiyan.cyanbridge.bridge.core.VolumeReporting
+import com.fersaiyan.cyanbridge.media.rtsp.LiveVideoQuality
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfile
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
 import com.fersaiyan.cyanbridge.shared.glasses.LivePreviewUiState
@@ -162,4 +163,5 @@ internal class HeyCyanGlasses(context: GlassesDeviceContext) :
 
     override fun dashboardLivePreview(): LivePreviewUiState =
         context.livePreviewUiState(context.host.heyCyanLivePreviewManager.uiState.value, isAvailable = true)
+            .copy(quality = LiveVideoQuality.uiState(context.activity).value)
 }

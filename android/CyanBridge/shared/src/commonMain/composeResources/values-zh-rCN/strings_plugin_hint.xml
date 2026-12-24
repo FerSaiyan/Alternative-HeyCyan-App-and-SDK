@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_say_hint">对眼镜说：“%1$s”</string>
+    <string name="plugin_say_walk">打开行走辅助。</string>
+    <string name="plugin_say_captions">打开字幕。</string>
+    <string name="plugin_say_translate">打开翻译。</string>
+    <string name="plugin_say_notes">记录这次会议。</string>
+    <string name="plugin_say_remind">一小时后提醒我给安娜打电话。</string>
+</resources>

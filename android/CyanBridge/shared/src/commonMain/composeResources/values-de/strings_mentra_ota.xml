@@ -23,7 +23,6 @@
     <string name="mentra_ota_before_title">Vor dem Update</string>
     <string name="mentra_ota_battery_ok">Akku: %1$d%</string>
     <string name="mentra_ota_battery_low">Akku: %1$d%. Lade die Brille vor dem Update auf mindestens %2$d%.</string>
-    <string name="mentra_ota_battery_unknown">Die Brille hat ihren Akkustand noch nicht gemeldet.</string>
     <string name="mentra_ota_charging">Die Brille wird geladen.</string>
     <string name="mentra_ota_charging_recommended">Empfohlen: Lass die Brille während des Updates am Ladegerät.</string>
     <string name="mentra_ota_wifi_connected">WLAN der Brille: %1$s</string>

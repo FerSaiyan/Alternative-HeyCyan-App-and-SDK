@@ -23,7 +23,6 @@
     <string name="mentra_ota_before_title">Prima di aggiornare</string>
     <string name="mentra_ota_battery_ok">Batteria: %1$d%</string>
     <string name="mentra_ota_battery_low">Batteria: %1$d%. Carica gli occhiali almeno al %2$d% prima di aggiornare.</string>
-    <string name="mentra_ota_battery_unknown">Gli occhiali non hanno ancora comunicato la batteria.</string>
     <string name="mentra_ota_charging">Gli occhiali sono in carica.</string>
     <string name="mentra_ota_charging_recommended">Consigliato: tieni gli occhiali in carica durante l'aggiornamento.</string>
     <string name="mentra_ota_wifi_connected">Wi-Fi degli occhiali: %1$s</string>

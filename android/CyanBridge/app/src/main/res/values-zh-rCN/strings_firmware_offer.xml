@@ -17,4 +17,20 @@
     <string name="fw_offer_battery_title">请先给眼镜充电</string>
     <string name="fw_offer_battery_body">眼镜电量为 %1$d%%。更新需要至少 %2$d%% 的电量。电量足够后，CyanBridge 会再次提示更新。</string>
     <string name="fw_offer_battery_unknown_body">CyanBridge 无法读取眼镜电量。更新需要至少 %1$d%% 的电量。电量足够后，CyanBridge 会再次提示更新。</string>
+    <!-- The camera chip's offer; the results are the same. -->
+    <string name="fw_camera_offer_title">更新您的眼镜吗？</string>
+    <string name="fw_camera_offer_body">此 CyanBridge 固件可让您说话时的 Livestream 更稳定。更新需要几分钟。请让眼镜留在附近。期间您可以使用其他应用。</string>
+    <string name="fw_camera_offer_yes">是</string>
+    <string name="fw_camera_offer_later">稍后提醒我</string>
+    <string name="fw_camera_offer_wifi_off">请打开 Wi-Fi 以进行此更新。</string>
+    <!-- FirmwareUpdateService -->
+    <string name="fw_update_channel">眼镜更新</string>
+    <string name="fw_update_running_title">正在更新眼镜</string>
+    <string name="fw_update_running_text">请保持眼镜开机并靠近手机。</string>
+    <string name="fw_update_step_preparing">正在准备</string>
+    <string name="fw_update_step_downloading">正在下载到手机</string>
+    <string name="fw_update_step_sending">正在发送到眼镜</string>
+    <string name="fw_update_step_installing">正在眼镜上安装</string>
+    <string name="fw_update_step_checking">正在检查新版本</string>
+    <string name="fw_update_step_stopping">正在停止更新</string>
 </resources>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The update cards on the glasses screen (GlassesUpdateCard). -->
+<resources>
+    <string name="glasses_update_title">Glasses update</string>
+    <string name="glasses_update_ready">Update ready for your glasses</string>
+    <string name="glasses_update_later">Remind me later</string>
+    <string name="glasses_update_preparing">Getting ready</string>
+    <string name="glasses_update_downloading">Downloading to your phone</string>
+    <string name="glasses_update_sending">Sending to your glasses</string>
+    <string name="glasses_update_installing">Installing on your glasses</string>
+    <string name="glasses_update_checking">Checking the new version</string>
+    <string name="glasses_update_stopping">Stopping the update</string>
+    <string name="glasses_update_done">Done</string>
+    <string name="glasses_update_unconfirmed">Not confirmed yet</string>
+    <string name="glasses_update_failed">Update not finished</string>
+    <string name="glasses_update_part">Part %1$d of 2</string>
+    <string name="glasses_update_keep_close">Keep your glasses on and close to the phone.</string>
+    <string name="glasses_update_installing_minutes">This takes about %1$d minutes. Keep them on and close to the phone.</string>
+    <string name="glasses_update_done_detail">Your glasses have the new version.</string>
+    <string name="glasses_update_unconfirmed_detail">Your glasses received the update but have not reported the new version yet. Keep them on and reconnect them to check.</string>
+    <string name="glasses_update_battery_low">Charge your glasses to at least %1$s first (now %2$s).</string>
+    <string name="glasses_update_battery_unknown">CyanBridge could not read the glasses battery. The update needs at least %1$s.</string>
+    <string name="glasses_update_failed_download">The update could not be downloaded. Check your internet connection, then reconnect the glasses to try again.</string>
+    <string name="glasses_update_failed_wifi_off">Wi-Fi is off. Turn it on, then reconnect the glasses to try again.</string>
+    <string name="glasses_update_failed_wifi">The phone could not reach the glasses over Wi-Fi. Keep them close, then reconnect them to try again.</string>
+    <string name="glasses_update_failed_bluetooth">The Bluetooth connection was lost. Reconnect the glasses to try again.</string>
+    <string name="glasses_update_failed_other">Keep the glasses charged and close to the phone, then reconnect them to try again.</string>
+</resources>

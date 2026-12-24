@@ -16,7 +16,8 @@ import java.io.IOException
 
 internal class TuneBudsLiveConnection(context: Context, private val manager: TuneBudsManager) : GlassesLiveConnection {
     private val hotspot = TuneBudsLocalHotspot(context)
-    private var relay: GlassesRtspRelay? = null
+    override var rtspRelay: GlassesRtspRelay? = null
+        private set
     private var commandAttempted = false
 
     override suspend fun open(onStatus: (String, String) -> Unit): String {
@@ -47,7 +48,7 @@ internal class TuneBudsLiveConnection(context: Context, private val manager: Tun
             appendTrackControl = true,
             preferUdp = RtspDebugFlags.preferUdp(),
         )
-        relay = proxy
+        rtspRelay = proxy
         proxy.startWhenPortFree()
         return GlassesRtspRelay.URL
     }
@@ -73,8 +74,8 @@ internal class TuneBudsLiveConnection(context: Context, private val manager: Tun
     }
 
     override suspend fun close() {
-        relay?.stop()
-        relay = null
+        rtspRelay?.stop()
+        rtspRelay = null
         try {
             if (commandAttempted && manager.isConnected()) manager.finishTransferBlocking()
         } catch (error: Exception) {

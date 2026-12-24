@@ -186,6 +186,19 @@ class SpokenDecisionParserTest {
         assertEquals(PluginCommand.Summary, PluginCommand.of(SpokenRoute.NOTES, "summary"))
         assertEquals(PluginCommand.Summary, PluginCommand.of(SpokenRoute.NOTES, "resumo"))
         assertEquals(PluginCommand.Task("Call Ana in 1 hour"), PluginCommand.of(SpokenRoute.REMIND, "Call Ana in 1 hour."))
+        // Replies seen from the Pro model: the next sentence follows without a space.
+        fun commandIn(reply: String) = SpokenDecisionParser.parse(reply).let { PluginCommand.of(it.route, it.payload) }
+        listOf(
+            "[walk] stopWalking aid stopped. [heard] Stop the walking aid.",
+            "[walk] stopStopped the walking aid. [heard] Stop the walking aid.",
+            "[translate] stopTranslation stopped. [heard] Stop the translation.",
+            "[captions] stopCaptions: off. [heard] Stop the captions.",
+            "[notes] stopMeeting notes have been stopped. [heard] Stop the meeting notes.",
+            "[translate] pararTradução parada.",
+        ).forEach { assertEquals(PluginCommand.Stop, commandIn(it), it) }
+        assertEquals(PluginCommand.Summary, commandIn("[notes] summaryMeeting notes summary is ready."))
+        assertEquals(PluginCommand.Start, commandIn("[notes] startMeeting notes are on. Say stop to end them."))
+        assertEquals(PluginCommand.Start, commandIn("[captions] start [heard] Turn on captions."))
         // A bare "stop" is no task; a task that merely contains "stop" stays a task.
         assertNull(PluginCommand.of(SpokenRoute.REMIND, "stop"))
         assertEquals(PluginCommand.Task("Stop by the bank"), PluginCommand.of(SpokenRoute.REMIND, "Stop by the bank"))

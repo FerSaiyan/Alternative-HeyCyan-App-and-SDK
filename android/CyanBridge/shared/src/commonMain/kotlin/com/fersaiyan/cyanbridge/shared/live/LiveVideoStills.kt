@@ -12,6 +12,10 @@ class LiveVideoStills(
     /** The newest upright frame as JPEG, or null when there is none younger than [MAX_FRAME_AGE_MS]. */
     private val newestFrame: suspend (maxAgeMs: Long) -> ByteArray?,
     private val photo: suspend (reason: String) -> ByteArray?,
+    /** Waits for a new frame when the stream was closed during Gemini's answer ([LiveVideoPause]). */
+    private val awaitFrame: suspend () -> Unit = {},
+    /** True when an image is about to be taken, false when that is over: the stream must not close in between. */
+    private val onTaking: (Boolean) -> Unit = {},
     /** The newest frame's [LiveSceneSignature], or null when there is none younger than the limit. */
     private val signature: suspend (maxAgeMs: Long) -> IntArray? = { null },
 ) : LiveImageSource {
@@ -25,6 +29,16 @@ class LiveVideoStills(
             lastSent = null
             return photo(reason)
         }
+        onTaking(true)
+        try {
+            awaitFrame()
+            return newFrame(reason, state)
+        } finally {
+            onTaking(false)
+        }
+    }
+
+    private suspend fun newFrame(reason: String, state: LiveVideoState): ByteArray? {
         val now = signature(MAX_FRAME_AGE_MS)
         if (now != null && !LiveSceneSignature.changed(lastSent, now)) {
             PlatformLogger.i("GeminiLive", "Same view as the last image; not sent again for the $reason image")

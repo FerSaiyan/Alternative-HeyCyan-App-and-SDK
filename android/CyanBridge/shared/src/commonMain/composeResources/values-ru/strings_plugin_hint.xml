@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_say_hint">Скажите очкам: «%1$s»</string>
+    <string name="plugin_say_walk">Включи помощника при ходьбе.</string>
+    <string name="plugin_say_captions">Включи субтитры.</string>
+    <string name="plugin_say_translate">Включи переводчик.</string>
+    <string name="plugin_say_notes">Записывай эту встречу.</string>
+    <string name="plugin_say_remind">Напомни через час позвонить Анне.</string>
+</resources>

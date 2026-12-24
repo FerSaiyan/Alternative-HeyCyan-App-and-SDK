@@ -83,6 +83,9 @@ class GeminiLiveDirectTokenTest {
         assertEquals(GeminiLiveAnnouncement.FREE_BUSY, GeminiLiveTokenFailures.announcement(queued.errorCode))
         assertEquals(GeminiLiveAnnouncement.FREE_DAILY_LIMIT_REACHED, GeminiLiveTokenFailures.announcement("live_free_daily_limit"))
 
+        assertEquals(GeminiLiveAnnouncement.QUOTA_EXHAUSTED, GeminiLiveTokenFailures.announcement("live_quota_exhausted", "cheap"))
+        assertEquals(GeminiLiveAnnouncement.QUOTA_EXHAUSTED_TOP_PLAN, GeminiLiveTokenFailures.announcement("live_quota_exhausted", "max"))
+
         val busy = LiveTokenRequestException("live_usage_busy", 409, retryAfterMs = 1_000)
         assertEquals(GeminiLiveTokenFailures.Renewal.Retry, GeminiLiveTokenFailures.renewal(busy, attempt = 0))
         assertEquals(GeminiLiveTokenFailures.Renewal.Retry, GeminiLiveTokenFailures.renewal(java.io.IOException("offline"), attempt = 1))
@@ -92,8 +95,8 @@ class GeminiLiveDirectTokenTest {
         )
         val quota = LiveTokenResponses.failure(402, JSONObject("""{"error":"live_quota_exhausted","quota":{"remaining":0}}"""))
         assertEquals(
-            GeminiLiveTokenFailures.Renewal.End(GeminiLiveAnnouncement.SESSION_ENDED),
-            GeminiLiveTokenFailures.renewal(quota, attempt = 0),
+            GeminiLiveTokenFailures.Renewal.End(GeminiLiveAnnouncement.QUOTA_EXHAUSTED),
+            GeminiLiveTokenFailures.renewal(quota, attempt = 0, plan = "standard"),
         )
         assertEquals(
             GeminiLiveTokenFailures.Renewal.End(GeminiLiveAnnouncement.FREE_DAILY_LIMIT_REACHED),

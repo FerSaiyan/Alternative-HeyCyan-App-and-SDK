@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.hil
 
+import com.fersaiyan.cyanbridge.shared.media.video.LiveVideoUser
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.media.ImageReader
@@ -66,7 +67,7 @@ class GlassesVideoHandlesTest {
         while (frames.get() < 60) {
             val had = frames.get()
             withTimeoutOrNull(30_000) {
-                runCatching { WalkingAidLiveVideoCapture(context).collect(WalkingAidVideoMode.EYEVUE_VIDEO) {
+                runCatching { WalkingAidLiveVideoCapture(context, LiveVideoUser.WALKING_AID).collect(WalkingAidVideoMode.EYEVUE_VIDEO) {
                         val bitmap = it.bitmap
                         if (frames.incrementAndGet() == 20) picture = bitmap.getPixel(bitmap.width / 2, bitmap.height / 2) to spread(bitmap)
                         bitmap.recycle()

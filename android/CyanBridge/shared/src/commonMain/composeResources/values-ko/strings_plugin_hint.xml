@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_say_hint">안경에 말해 보세요: “%1$s”</string>
+    <string name="plugin_say_walk">걷기 보조 켜 줘.</string>
+    <string name="plugin_say_captions">자막 켜 줘.</string>
+    <string name="plugin_say_translate">통역 켜 줘.</string>
+    <string name="plugin_say_notes">이 회의를 메모해 줘.</string>
+    <string name="plugin_say_remind">한 시간 뒤에 아나에게 전화하라고 알려 줘.</string>
+</resources>

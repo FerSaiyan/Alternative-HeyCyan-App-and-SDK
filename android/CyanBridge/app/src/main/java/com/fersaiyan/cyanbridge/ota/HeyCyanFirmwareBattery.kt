@@ -48,14 +48,15 @@ internal object HeyCyanFirmwareBattery {
                 pending = null
             }
         }
+        return reported()
+    }
+
+    /** The level the glasses last reported, when that is recent; asks them nothing. */
+    fun reported(): Reading? {
         val condition = GlassesConditionState.snapshot().freshAt(System.currentTimeMillis(), RECENT_MS)
-        val percent = condition.batteryPercent ?: return null
-        return Reading(percent, condition.charging)
+        return condition.batteryPercent?.let { Reading(it, condition.charging) }
     }
 
     /** For the OTA dashboard (English, like its other messages): why an update may not start; null when it may. */
-    suspend fun refusal(): String? {
-        val reading = read() ?: return "The glasses did not report their battery level. Reconnect them and try again."
-        return if (reading.allowsUpdate) null else FirmwareBatteryRule.refusal(reading.percent)
-    }
+    suspend fun refusal(): String? = FirmwareBatteryRule.check(read()?.percent)
 }

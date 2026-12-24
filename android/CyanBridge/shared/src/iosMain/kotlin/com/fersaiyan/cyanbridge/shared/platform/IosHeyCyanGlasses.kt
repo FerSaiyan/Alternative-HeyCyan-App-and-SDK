@@ -531,6 +531,7 @@ internal class IosHeyCyanGlasses(
     private val hotspotLiveVideo = IosHeyCyanLiveVideo(
         vendor = { vendor },
         attached = bleManager.isVendorAttached,
+        cameraVersion = { IosHeyCyanCameraVersions.known(bleManager.connectedDeviceMac.value) },
         starter = hotspotStarter,
         wifi = object : IosHeyCyanWifiSteps {
             override suspend fun join(credentials: VendorWifiCredentials): String? = joinWithinBudget(credentials)
@@ -659,12 +660,14 @@ internal class IosHeyCyanGlasses(
         wifiFirmwareVersion = info.wifiFirmware
         bleVersions = info.hardware to info.firmware
         IosAqcMode.onFirmwareVersion(bleManager.connectedDeviceMac.value, info.firmware, info.wifiFirmware)
+        IosHeyCyanCameraVersions.onRead(bleManager.connectedDeviceMac.value, info.wifiFirmware)
     }
 
     /** These glasses are in AQC mode (the AQC pairing choice, or AQC firmware seen on a connection). */
     private fun isAqcMode(): Boolean = IosAqcMode.isEnabled(bleManager.connectedDeviceMac.value)
 
     private suspend fun onVendorConnected() {
+        IosHeyCyanCameraVersions.onConnected()
         host.updateDashboard { it.copy(agentLastError = "") }
         vendor?.awaitSyncTime()
         val bridge = vendor ?: return

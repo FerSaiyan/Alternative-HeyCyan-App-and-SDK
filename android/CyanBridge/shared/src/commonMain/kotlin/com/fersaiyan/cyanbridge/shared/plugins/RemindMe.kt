@@ -300,7 +300,8 @@ class RemindMeList(
         val parsed = RemindMeSpoken.parse(payload, clock, nowMs)
         val label = parsed.title.orEmpty()
         val atMs = when (val w = parsed.`when`) {
-            is RemindMeWhen.When.At -> w.atMs
+            // An alarm rings at the next such time, as in a Clock app; a reminder for a time that has passed is a to-do.
+            is RemindMeWhen.When.At -> w.atMs.let { if (parsed.kind == RemindMeSpoken.Kind.ALARM && it <= nowMs) it + DAY_MS else it }.takeIf { it > nowMs }
             is RemindMeWhen.When.After -> nowMs + w.durationMs
             null -> null
         }
@@ -320,6 +321,10 @@ class RemindMeList(
     private fun reminder(title: String, atMs: Long, nowMs: Long): RemindMeOutcome {
         addReminder(title, atMs, nowMs)
         return RemindMeOutcome.ReminderSet(title, atMs)
+    }
+
+    private companion object {
+        const val DAY_MS = 24 * 60 * 60_000L
     }
 
     fun addTask(title: String, nowMs: Long = clock.nowMs) {

@@ -17,6 +17,7 @@ class RtpArrivalStats(
     private val clockMs: () -> Long = ::platformElapsedRealtimeMillis,
     private val windowMs: Long = 5_000L,
     private val clockRateHz: Long = 90_000L,
+    private val onBitrate: (kbps: Int) -> Unit = {},
 ) {
     private val lock = SynchronizedObject()
     private var lastTimestamp = -1L
@@ -63,6 +64,7 @@ class RtpArrivalStats(
         if (backlogMs > backlogMaxMs) backlogMaxMs = backlogMs
         val elapsed = now - windowStartMs
         if (elapsed >= windowMs) {
+            onBitrate((bytes * 8 / elapsed).toInt())
             log(
                 "video RTP over $transport: $packets packets, ${bytes * 8 / elapsed} kbit/s, " +
                     "backlog avg ${backlogSumMs / packets} ms, max $backlogMaxMs ms (vs best arrival), lost $lost",

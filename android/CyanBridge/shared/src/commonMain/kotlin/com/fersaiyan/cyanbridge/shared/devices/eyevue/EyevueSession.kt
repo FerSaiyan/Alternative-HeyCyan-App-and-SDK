@@ -168,6 +168,8 @@ class EyevueSession(
         cameraUpdateResult.onFrame(frame)
         EyevueProtocol.parseWifiSsid(frame)?.let { ssid -> wifiWaiter?.complete(EyevueWifiStart.Name(ssid)) }
         if (EyevueProtocol.isWifiRefusal(frame, wifiForLive)) onWifiRefused()
+        // Before the image is sent, "failed" means that they do not start the update.
+        if (EyevueCameraUpdateProtocol.parseCameraUpdateResult(frame) == false) onWifiRefused()
         when (frame.commandId) {
             EyevueProtocol.CMD_RECEIVE_VOICE_DATA -> micListener?.invoke(frame.payload)
             EyevueProtocol.CMD_RECEIVE_VOICE_DATA_START ->
@@ -382,15 +384,15 @@ class EyevueSession(
 
     private val cameraUpdateResult = EyevueCameraResultLatch()
 
-    /** Starts the camera chip's update mode on the glasses' own hotspot and returns the name they report, or null. */
-    suspend fun startCameraUpdateHotspot(timeoutMs: Long): String? {
+    /** Starts the camera chip's update mode on the glasses' own hotspot. They refuse it below half a battery. */
+    suspend fun startCameraUpdateHotspot(timeoutMs: Long): EyevueWifiStart {
         cameraUpdateResult.disarm()
         val waiter = CompletableDeferred<EyevueWifiStart>()
         wifiWaiter = waiter
         wifiForLive = false
         try {
-            if (!send(EyevueCameraUpdateProtocol.buildEnterCameraUpdateHotspotPacket(), "start the camera update")) return null
-            return (withTimeoutOrNull(timeoutMs) { waiter.await() } as? EyevueWifiStart.Name)?.ssid
+            if (!send(EyevueCameraUpdateProtocol.buildEnterCameraUpdateHotspotPacket(), "start the camera update")) return EyevueWifiStart.NotSent
+            return withTimeoutOrNull(timeoutMs) { waiter.await() } ?: EyevueWifiStart.NoAnswer
         } finally {
             if (wifiWaiter === waiter) wifiWaiter = null
         }

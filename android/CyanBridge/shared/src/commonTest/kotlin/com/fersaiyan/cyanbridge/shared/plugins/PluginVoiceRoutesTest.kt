@@ -163,6 +163,26 @@ class PluginVoiceRoutesTest {
     }
 
     @Test
+    fun askingForNotesDuringTheMeetingEndsItFirst() = runTest {
+        val host = FakeHost(running = setOf(PluginVoiceRoute.NOTES))
+        assertEquals(
+            PluginVoiceReply.NotesSummary(PluginVoiceRoute.NOTES, stopped = true),
+            PluginVoiceCommands.run(SpokenRoute.NOTES, PluginCommand.Summary, host),
+        )
+        assertEquals(listOf("stop NOTES", "summary"), host.actions)
+    }
+
+    @Test
+    fun theOtherListeningPluginGivesUpTheMicrophoneAndTheReplySaysSo() = runTest {
+        val host = FakeHost(running = setOf(PluginVoiceRoute.CAPTIONS, PluginVoiceRoute.NOTES))
+        assertEquals(
+            PluginVoiceReply.Started(PluginVoiceRoute.TRANSLATE, replaced = PluginVoiceRoute.CAPTIONS),
+            PluginVoiceCommands.run(SpokenRoute.TRANSLATE, PluginCommand.Start, host),
+        )
+        assertEquals(listOf("stop CAPTIONS", "start TRANSLATE"), host.actions)
+    }
+
+    @Test
     fun aRunningPluginStopsByVoiceEvenWhenSwitchedOffInPlugins() = runTest {
         val host = FakeHost(enabled = emptySet(), running = setOf(PluginVoiceRoute.WALK))
         assertEquals(PluginVoiceReply.Stopped(PluginVoiceRoute.WALK), PluginVoiceCommands.run(SpokenRoute.WALK, PluginCommand.Stop, host))

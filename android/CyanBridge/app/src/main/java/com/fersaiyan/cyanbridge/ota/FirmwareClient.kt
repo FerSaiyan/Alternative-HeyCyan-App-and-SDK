@@ -522,6 +522,8 @@ class FirmwareClient(
         outputDir: File,
         expectedSha256: String,
         expectedSizeBytes: Long,
+        /** Called for every piece, with the bytes so far; may throw to stop the download. */
+        onProgress: (Long) -> Unit = {},
     ): File? {
         val downloadStart = System.currentTimeMillis()
         var connection: HttpURLConnection? = null
@@ -599,6 +601,7 @@ class FirmwareClient(
                         if (read == 0) continue
                         output.write(buf, 0, read)
                         totalRead += read
+                        onProgress(totalRead)
 
                         // Log progress every 2 seconds
                         val now = System.currentTimeMillis()

@@ -15,15 +15,11 @@ class LivePoliciesTest {
     @Test
     fun socketFailuresClassifyLikeAndroid() {
         assertEquals(
-            LiveSocketFailurePolicy.Outcome.FreeDailyLimit("No more minutes"),
+            LiveSocketFailurePolicy.Outcome.FreeDailyLimit,
             LiveSocketFailurePolicy.classify(free, 429, """{"error":"live_free_daily_limit","message":"No more minutes"}""", null),
         )
-        assertTrue(
-            (LiveSocketFailurePolicy.classify(free, 429, "live_free_daily_limit", null) as LiveSocketFailurePolicy.Outcome.FreeDailyLimit)
-                .detail.startsWith("You've used your 25 free Live minutes"),
-        )
         assertEquals(
-            LiveSocketFailurePolicy.Outcome.EconomyRejected("Live quota exhausted. Please wait for quota reset or upgrade."),
+            LiveSocketFailurePolicy.Outcome.QuotaExhausted,
             LiveSocketFailurePolicy.classify(economy, 402, "", null),
         )
         assertTrue(LiveSocketFailurePolicy.classify(economy, 403, "", null) is LiveSocketFailurePolicy.Outcome.EconomyRejected)
@@ -109,6 +105,13 @@ class LivePoliciesTest {
         assertTrue(LiveAnnouncementMessages.text(LiveAnnouncement.PRIVATE_SESSION_BUSY, "es-ES").startsWith("Another Live session"))
         assertEquals("Initializing Live.", LiveAnnouncementMessages.text(LiveAnnouncement.INITIALIZING, "ja"))
         LiveAnnouncement.entries.forEach { kind -> assertTrue(LiveAnnouncementMessages.text(kind, "en").isNotBlank()) }
+        LiveAnnouncement.entries.filter { it.usageLimit }.forEach { kind ->
+            val texts = listOf("en", "pt", "es", "de", "fr", "it", "zh", "ko", "ru").map { LiveAnnouncementMessages.text(kind, it) }
+            assertEquals(texts.size, texts.toSet().size, "$kind")
+            assertTrue(kind.terminal)
+        }
+        assertEquals("Your cloud models usage quota has run out. Please consider upgrading.", LiveAnnouncementMessages.text(LiveAnnouncement.quotaExhausted("Standard"), "en"))
+        assertEquals("Your cloud models usage quota has run out.", LiveAnnouncementMessages.text(LiveAnnouncement.quotaExhausted("max"), "en"))
         assertTrue(LiveAnnouncement.SESSION_ENDED.terminal)
         assertFalse(LiveAnnouncement.SESSION_RESTARTING.terminal)
     }

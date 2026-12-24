@@ -22,6 +22,9 @@
     <string name="customization_delete">Delete</string>
     <string name="customization_consent">I agree that my recordings and files are uploaded to build this firmware and are deleted after the build is emailed or the request is declined. If CyanBridge does not yet hold my glasses' firmware version, I agree that it may review the request and build on the same or a newer official firmware version for my model; installing the custom firmware then updates my glasses to that version. While a version is reviewed my recordings are kept for at most 30 days (consent version %1$s). I install the firmware at my own risk.</string>
     <string name="customization_submit">Send customization</string>
+    <string name="customization_risk_title">Experimental firmware</string>
+    <string name="customization_risk_body">Custom firmware is still experimental. Unexpected things can happen, and in the worst case your glasses may stop working. By downloading and installing it, you agree to these risks.</string>
+    <string name="customization_risk_accept">I agree, send request</string>
     <string name="customization_builds">Your builds</string>
     <string name="customization_no_builds">No builds yet.</string>
     <string name="customization_cancel_build">Cancel</string>

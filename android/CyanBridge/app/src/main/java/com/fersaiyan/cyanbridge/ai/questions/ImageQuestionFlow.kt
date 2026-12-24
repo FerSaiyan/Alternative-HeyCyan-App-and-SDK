@@ -160,7 +160,7 @@ internal class ImageQuestionFlow(
         // Gemini Live handles voice continuously after the session is listening.
         // Skipping the recorded Ask window here keeps local/tasker/
         // non-Live Pro (e.g. gemini 3.7 flash) parallel behavior unchanged while
-        // Live takes a photo and shows Initializing Live instead.
+        // Live takes a photo and says "Starting Live" instead.
         if (live.isRoutedForImageQuestion()) {
             cancelParallelAudioQuestion()
             capture().pendingOfferSpokenQuestion = false
@@ -375,15 +375,19 @@ internal class ImageQuestionFlow(
                 withContext(Dispatchers.Main) { runDecisionPhotoQuestion(CompletableDeferred(imagePath), recording, source, decided) }
                 return@launch
             }
+            var followUpsHeard = 0
             fun offerFollowUp() {
+                // "Continue conversation" is off, or enough in a row (SpokenFollowUps.MAX_IN_A_ROW).
+                val followUps = com.fersaiyan.cyanbridge.shared.assistant.SpokenFollowUps
+                if (!followUps.enabled() || followUpsHeard++ >= followUps.MAX_IN_A_ROW) return
                 // The follow-up window is part of the question: listening plugins stay paused until it closes.
                 val pauseKey = com.fersaiyan.cyanbridge.plugins.PluginQuestionPause.acquireFollowUp()
                 env.scope.launch {
                     try {
-                        delay(500L)
                         val followUp = microphone.capture(
                             timeoutMs = FOLLOW_UP_LISTENING_TIMEOUT_MS,
                             cue = ImageQuestionDefaults.followUpCueForLanguage(ImageQuestionPreferences.get(env.context).appLanguageTag),
+                            followUp = true,
                         )
                         val error = followUp.error
                         if (error != null) {

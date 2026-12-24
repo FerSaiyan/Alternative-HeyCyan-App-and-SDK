@@ -3,25 +3,36 @@ package com.fersaiyan.cyanbridge.shared.platform
 import com.fersaiyan.cyanbridge.plugins.walkingaid.ExploreObjectGroup
 import com.fersaiyan.cyanbridge.plugins.walkingaid.WarningDecision
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesVideoRefusal
 import com.fersaiyan.cyanbridge.shared.plugins.walkingaid.WalkingAidNotice
 import com.fersaiyan.cyanbridge.shared.plugins.walkingaid.WalkingAidWords
 import org.jetbrains.compose.resources.PluralStringResource
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
 
 /** Walking Aid's sentences in the app language (Android WalkingAidSceneFormatter and its "said" texts). */
 internal object IosWalkingAidWords : WalkingAidWords {
-    override suspend fun notice(notice: WalkingAidNotice): String = getString(
+    override suspend fun notice(notice: WalkingAidNotice): String {
+        val text = getString(resource(notice))
+        val refusal = when (notice) {
+            WalkingAidNotice.PHOTOS_LOW_BATTERY -> GlassesVideoRefusal.LOW_BATTERY
+            WalkingAidNotice.PHOTOS_CAMERA_STUCK -> GlassesVideoRefusal.CAMERA_STUCK
+            else -> return text
+        }
+        return "${refusal.text(platformLanguageTag())} $text"
+    }
+
+    private fun resource(notice: WalkingAidNotice): StringResource =
         when (notice) {
             WalkingAidNotice.SAFETY -> Res.string.walking_aid_safety_notice
             WalkingAidNotice.STARTING -> Res.string.walk_starting
             WalkingAidNotice.SEEING -> Res.string.walk_started
             WalkingAidNotice.CAMERA_LOST -> Res.string.walk_said_camera_lost
             WalkingAidNotice.CAMERA_BACK -> Res.string.walk_said_camera_back
-            WalkingAidNotice.PHOTOS_INSTEAD -> Res.string.walk_said_photos_instead
+            WalkingAidNotice.PHOTOS_INSTEAD, WalkingAidNotice.PHOTOS_LOW_BATTERY, WalkingAidNotice.PHOTOS_CAMERA_STUCK -> Res.string.walk_said_photos_instead
             WalkingAidNotice.PAUSED -> Res.string.walk_paused_locked
-        },
-    )
+        }
 
     override suspend fun warning(decision: WarningDecision, clockHour: Int?): String = when (decision.kind) {
         "approaching" -> getString(

@@ -882,8 +882,12 @@ class LiveSessionEngine(
         imageTurns.onSocketClosed(null, message)
         val readableBody = if (LiveSocketFailurePolicy.shouldReadBody(httpStatus)) body.orEmpty() else ""
         when (val outcome = LiveSocketFailurePolicy.classify(callbacks.config, httpStatus, readableBody, message)) {
-            is LiveSocketFailurePolicy.Outcome.FreeDailyLimit -> {
-                teardown(GeminiLiveState.ERROR, outcome.detail, LiveAnnouncement.FREE_DAILY_LIMIT_REACHED)
+            LiveSocketFailurePolicy.Outcome.FreeDailyLimit -> {
+                endForUsageLimit(LiveAnnouncement.FREE_DAILY_LIMIT_REACHED)
+                return
+            }
+            LiveSocketFailurePolicy.Outcome.QuotaExhausted -> {
+                endForUsageLimit(LiveAnnouncement.quotaExhausted(callbacks.config.plan))
                 return
             }
             is LiveSocketFailurePolicy.Outcome.EconomyRejected -> {
@@ -1173,7 +1177,7 @@ class LiveSessionEngine(
                 is LiveServerEvent.Error -> {
                     PlatformLogger.e(TAG, "Live server error quotaExhausted=${event.quotaExhausted}")
                     if (event.quotaExhausted) {
-                        teardown(GeminiLiveState.ERROR, "Live quota exhausted. Please wait for quota reset or upgrade.")
+                        endForUsageLimit(LiveAnnouncement.quotaExhausted(config?.plan))
                     } else {
                         teardown(GeminiLiveState.ERROR, "Gemini Live session failed. Please try again.", LiveAnnouncement.GENERIC_FAILURE)
                     }
@@ -1925,7 +1929,7 @@ class LiveSessionEngine(
             val result = reporter.reportUsage(current.reservationId, usage, deltaInputMs, deltaOutputMs, deltaImages)
             if (result == LiveUsageResult.QUOTA_EXHAUSTED && active) {
                 PlatformLogger.w(TAG, "Live quota exhausted mid-session, stopping")
-                teardown(GeminiLiveState.ERROR, "Live quota exhausted. Please wait for quota reset or upgrade.")
+                endForUsageLimit(LiveAnnouncement.quotaExhausted(current.plan))
             } else if (result == LiveUsageResult.FAILED) {
                 PlatformLogger.w(TAG, "Live usage report failed")
             }
@@ -1947,6 +1951,10 @@ class LiveSessionEngine(
     }
 
     private fun listeningDurationMs(): Long = if (listeningStartedAtMs > 0L) clock() - listeningStartedAtMs else 0L
+
+    /** Says why, and shows the same text. */
+    private fun endForUsageLimit(limit: LiveAnnouncement) =
+        teardown(GeminiLiveState.ERROR, LiveAnnouncementMessages.text(limit, request?.language.orEmpty()), limit)
 
     /**
      * Ends the session (Android GeminiLiveClient.stop + GeminiLiveForegroundService.stopLive): no

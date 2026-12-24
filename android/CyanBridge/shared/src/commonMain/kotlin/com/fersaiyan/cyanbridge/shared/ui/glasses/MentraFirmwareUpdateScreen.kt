@@ -62,11 +62,11 @@ import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraWifiError
 import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraWifiNetwork
 import com.fersaiyan.cyanbridge.shared.generated.resources.Res
 import com.fersaiyan.cyanbridge.shared.generated.resources.action_back
+import com.fersaiyan.cyanbridge.shared.generated.resources.glasses_update_battery_unknown
 import com.fersaiyan.cyanbridge.shared.generated.resources.mentra_ota_back_blocked
 import com.fersaiyan.cyanbridge.shared.generated.resources.mentra_ota_available_title
 import com.fersaiyan.cyanbridge.shared.generated.resources.mentra_ota_battery_low
 import com.fersaiyan.cyanbridge.shared.generated.resources.mentra_ota_battery_ok
-import com.fersaiyan.cyanbridge.shared.generated.resources.mentra_ota_battery_unknown
 import com.fersaiyan.cyanbridge.shared.generated.resources.mentra_ota_before_title
 import com.fersaiyan.cyanbridge.shared.generated.resources.mentra_ota_busy
 import com.fersaiyan.cyanbridge.shared.generated.resources.mentra_ota_cancel
@@ -340,7 +340,10 @@ private fun PreconditionsCard(state: MentraFirmwareUpdateUiState, viewModel: Men
         if (MentraOtaBlocker.NOT_CONNECTED in blockers) Notice(stringResource(Res.string.mentra_ota_not_connected), warning = true)
         val battery = glasses.batteryPercent
         when {
-            battery == null -> BodyText(stringResource(Res.string.mentra_ota_battery_unknown))
+            battery == null -> Notice(
+                stringResource(Res.string.glasses_update_battery_unknown, "${MentraOtaRules.MIN_BATTERY_PERCENT}%"),
+                warning = true,
+            )
             MentraOtaBlocker.BATTERY_LOW in blockers ->
                 Notice(stringResource(Res.string.mentra_ota_battery_low, battery, MentraOtaRules.MIN_BATTERY_PERCENT), warning = true)
             else -> BodyText(stringResource(Res.string.mentra_ota_battery_ok, battery))

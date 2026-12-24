@@ -10,6 +10,7 @@ import com.google.ai.edge.litert.CompiledModel
 import org.tensorflow.lite.Interpreter
 import org.tensorflow.lite.DataType
 import org.tensorflow.lite.Tensor
+import com.fersaiyan.cyanbridge.BuildConfig
 import com.fersaiyan.cyanbridge.localmodels.engine.GpuFloatModel
 import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtGpu
 import com.fersaiyan.cyanbridge.localmodels.engine.LiteRtNpuModel
@@ -19,7 +20,6 @@ import com.fersaiyan.cyanbridge.localmodels.engine.NpuArtifactDownloader
 import com.fersaiyan.cyanbridge.localmodels.engine.NpuArtifacts
 import com.fersaiyan.cyanbridge.localmodels.engine.NpuFloatRunner
 import com.fersaiyan.cyanbridge.localmodels.settings.LocalComputeBackend
-import com.fersaiyan.cyanbridge.localmodels.settings.LocalModelSettingsRepository
 import com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidYoloxModels
 import java.io.File
 import java.io.FileInputStream
@@ -63,6 +63,7 @@ class LiteRtVisionBackend(
     // The YOLOX walking detector (WalkingAidYoloxModels, the default since 2026-12-04): 416 letterbox input, decoded
     // boxes + 40 class scores. Otherwise YOLO11n (installs that only have it) or YOLO-World.
     private var isYolox = false
+    private var yoloxLabels: List<String> = WalkingAidYoloxModels.LABELS
 
     private var activeAcceleratorInfo: AcceleratorInfo = AcceleratorInfo(
         type = AcceleratorType.XNNPACK_CPU,
@@ -104,7 +105,8 @@ class LiteRtVisionBackend(
                     ?: locateModel("yoloworld.tflite")
             } else {
                 // The YOLOX walking detector when it is installed; installs that only have YOLO11n keep using it.
-                locateModel(WalkingAidYoloxModels.CPU_GPU.localName)
+                WalkingAidYoloxModels.ORIGINAL_TEST_FILE.takeIf { BuildConfig.DEBUG }?.let(::locateModel)
+                    ?: locateModel(WalkingAidYoloxModels.CPU_GPU.localName)
                     ?: locateModel("yolo11n_float16.tflite") ?: locateModel("yolov11n.tflite")
             }
             if (modelFile == null) {
@@ -114,7 +116,10 @@ class LiteRtVisionBackend(
             }
 
             detectorModelFile = modelFile
-            isYolox = WalkingAidYoloxModels.isDetectorFile(modelFile.name)
+            val original = modelFile.name == WalkingAidYoloxModels.ORIGINAL_TEST_FILE
+            isYolox = original || WalkingAidYoloxModels.isDetectorFile(modelFile.name)
+            yoloxLabels = if (original) COCO_CLASSES.asList() else WalkingAidYoloxModels.LABELS
+            Log.i(TAG, "Detector file: ${modelFile.name}")
             if (isYolox) {
                 // Known before the CPU interpreter is read: the NPU and GPU builds are checked against this size.
                 modelWidth = WalkingAidYoloxModels.INPUT_SIZE
@@ -123,14 +128,10 @@ class LiteRtVisionBackend(
             val modelBuffer = loadModelFile(modelFile)
             val options = Interpreter.Options()
 
-            // An installed NPU build for this phone (downloaded with the detector) is the fastest and coolest path.
-            val targetBackend = detectorBackend ?: computeBackend
-                ?: LocalComputeBackend.NPU_EXPERIMENTAL.takeIf {
-                    catalogNpuFile(modelFile) != null || npuDetectorFile(modelFile) != null
-                }
-                ?: runCatching {
-                    LocalModelSettingsRepository.getForModel(context, "default").computeBackend
-                }.getOrDefault(LocalComputeBackend.CPU)
+            val chosen = detectorBackend ?: computeBackend
+            val targetBackend = chosen
+                ?: automaticBackend(npuInstalled = catalogNpuFile(modelFile) != null || npuDetectorFile(modelFile) != null)
+            Log.i(TAG, "Detector processor: ${chosen?.let { "$it, chosen in the settings" } ?: "automatic, trying $targetBackend first"}")
 
             var accelType = AcceleratorType.XNNPACK_CPU
             var details = "Defaulting to XNNPACK CPU acceleration"
@@ -162,9 +163,7 @@ class LiteRtVisionBackend(
                         delegatedOps = ops
                     }
                 }
-                LocalComputeBackend.CPU -> {
-                    Log.i(TAG, "CPU compute backend explicitly selected for vision detection.")
-                }
+                LocalComputeBackend.CPU -> Unit
             }
 
             if (detectorInterpreter == null) {
@@ -611,7 +610,7 @@ class LiteRtVisionBackend(
                 isError = true, errorMessage = message)
         }
         val t2 = SystemClock.elapsedRealtime()
-        val objects = WalkingAidYolox.objects(outputs, box)
+        val objects = WalkingAidYolox.objects(outputs, box, yoloxLabels)
         return DetectionResult(
             objects = objects,
             acquisitionTimeMs = acqTime,
@@ -940,6 +939,13 @@ class LiteRtVisionBackend(
 
     companion object {
         private const val TAG = "LiteRtVisionBackend"
+        /**
+         * Automatic: an NPU build made for this phone, the fastest and coolest; else the GPU, which has to beat the CPU in
+         * [cpuBeatsGpu] and hands over to it when it cannot run. (It once followed a chat model's setting: always the CPU.)
+         */
+        internal fun automaticBackend(npuInstalled: Boolean): LocalComputeBackend =
+            if (npuInstalled) LocalComputeBackend.NPU_EXPERIMENTAL else LocalComputeBackend.GPU
+
         private const val CONFIDENCE_THRESHOLD = 0.35f
         private const val IOU_THRESHOLD = 0.45f
         // FP16: same detections as FP16_WITH_FP32_ACCUM and FP32 on 20 COCO images (S25, S24U; WalkingAidGpuBackendTest

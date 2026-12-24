@@ -1,6 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
-import com.fersaiyan.cyanbridge.ota.BleFirmwareIdentity
+import com.fersaiyan.cyanbridge.ota.FirmwareIdentity
 import com.fersaiyan.cyanbridge.ota.CyanBridgeLineOffer
 import com.fersaiyan.cyanbridge.ota.isExactFirmwareBaseMatch
 import com.fersaiyan.cyanbridge.shared.ble.BleConnectionState
@@ -43,7 +43,7 @@ internal class IosHeyCyanOta(
 ) : FirmwareInstaller {
     override val family = CustomizationFamily.HEYCYAN
     override val findsUpdates = true
-    override val wifiPart = IosHeyCyanWifiPart(vendor)
+    override val wifiPart = IosHeyCyanWifiPart(vendor) { IosHeyCyanCameraVersions.forget(bleManager.connectedDeviceMac.value) }
 
     private val server = CyanBridgeLineServer(
         http = IosFamilyOtaHttp,
@@ -75,7 +75,10 @@ internal class IosHeyCyanOta(
     )
 
     /** All four versions, for customization. */
-    suspend fun readVersions(): VendorVersionInfo? = vendor()?.awaitVersion()?.also { versions = it }
+    suspend fun readVersions(): VendorVersionInfo? = vendor()?.awaitVersion()?.also {
+        versions = it
+        IosHeyCyanCameraVersions.onRead(bleManager.connectedDeviceMac.value, it.wifiFirmware)
+    }
 
     fun bluetoothName(): String? = bleManager.connectedDeviceName
 
@@ -89,7 +92,7 @@ internal class IosHeyCyanOta(
     }
 
     private fun identity(glasses: FamilyGlassesFirmware) =
-        BleFirmwareIdentity(glasses.modelCode.orEmpty(), glasses.firmwareVersion.orEmpty())
+        FirmwareIdentity(glasses.modelCode.orEmpty(), glasses.firmwareVersion.orEmpty())
 
     override suspend fun findUpdate(glasses: FamilyGlassesFirmware): FoundFirmware? =
         server.check(identity(glasses))?.let { FoundFirmware(it.targetFirmwareVersion, glasses, offer = it) }

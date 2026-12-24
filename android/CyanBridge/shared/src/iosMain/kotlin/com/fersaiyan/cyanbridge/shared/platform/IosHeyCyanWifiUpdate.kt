@@ -44,11 +44,15 @@ internal object HeyCyanFrames {
 }
 
 /**
- * The HeyCyan Wi-Fi chip's `.swu` from the iPhone ([HeyCyanWifiUpdate]) over the glasses' own hotspot. The update mode with
- * the hotspot's extra byte follows the media and live-video commands; no glasses were seen taking it, and without the
- * exact "ready" answer and a hotspot name nothing is sent.
+ * The HeyCyan Wi-Fi chip's `.swu` from the iPhone ([HeyCyanWifiUpdate]) over the glasses' own hotspot, as another
+ * app of the same vendor does it. It was not run on real glasses yet; without the exact "ready" answer and a hotspot name
+ * nothing is sent.
  */
-internal class IosHeyCyanWifiPart(private val vendor: () -> VendorGlassesBridge?) : WifiPartInstaller {
+internal class IosHeyCyanWifiPart(
+    private val vendor: () -> VendorGlassesBridge?,
+    /** The camera chip's version is about to change. */
+    private val onVersionChanges: () -> Unit,
+) : WifiPartInstaller {
     override suspend fun install(
         part: WifiFirmwarePart,
         glasses: FamilyGlassesFirmware,
@@ -56,15 +60,18 @@ internal class IosHeyCyanWifiPart(private val vendor: () -> VendorGlassesBridge?
         onEvent: (FamilyOtaEvent) -> Unit,
     ): WifiPartOutcome {
         val bridge = vendor() ?: return WifiPartOutcome.Failed("The glasses are not connected.")
+        onVersionChanges()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val fiveGhz = HeyCyanHotspotPlan.isFiveGhzHotspotFirmware(glasses.modelCode, glasses.firmwareVersion)
+        val command = if (fiveGhz) AqcHotspotProtocol.UPDATE_MODE_HOTSPOT_24GHZ else AqcHotspotProtocol.UPDATE_MODE_HOTSPOT
         try {
-            return HeyCyanWifiUpdate(Port(bridge, scope)).install(part.fileName, part.image, cancelRequested) { step, percent, cancelable ->
+            return HeyCyanWifiUpdate(Port(bridge, scope, command)).install(part.fileName, part.image, cancelRequested) { step, percent, cancelable ->
                 onEvent(
                     FamilyOtaEvent.Installing(
                         percent, cancelable,
                         when (step) {
-                            HeyCyanWifiUpdate.Step.ENTERING -> "Wi-Fi part: getting the glasses ready…"
-                            HeyCyanWifiUpdate.Step.JOINING -> "Wi-Fi part: connecting to the glasses' Wi-Fi…"
+                            HeyCyanWifiUpdate.Step.ENTERING -> "Wi-Fi part: getting the glasses ready… When the iPhone asks to join their Wi-Fi, tap Join."
+                            HeyCyanWifiUpdate.Step.JOINING -> "Wi-Fi part: connecting to the glasses' Wi-Fi… Tap Join if the iPhone asks."
                             HeyCyanWifiUpdate.Step.SENDING -> "Wi-Fi part: the glasses are fetching the firmware. Keep CyanBridge open."
                             HeyCyanWifiUpdate.Step.WRITING -> "Wi-Fi part: the glasses are writing the firmware. Keep them on and near the iPhone."
                         },
@@ -76,7 +83,11 @@ internal class IosHeyCyanWifiPart(private val vendor: () -> VendorGlassesBridge?
         }
     }
 
-    private inner class Port(private val bridge: VendorGlassesBridge, private val scope: CoroutineScope) : HeyCyanWifiUpdatePort {
+    private inner class Port(
+        private val bridge: VendorGlassesBridge,
+        private val scope: CoroutineScope,
+        private val enterCommand: ByteArray,
+    ) : HeyCyanWifiUpdatePort {
         private val network = IosGlassesNetwork()
         private var server: SingleFileServer? = null
         private var joinAsked = false
@@ -106,7 +117,7 @@ internal class IosHeyCyanWifiPart(private val vendor: () -> VendorGlassesBridge?
                 HeyCyanFrames.all.mapNotNull { HeyCyanControlReply.updateHotspot(it.opcode, it.payload) }.first()
             }
             try {
-                if (!bridge.awaitGlassesControl(ENTER_UPDATE_HOTSPOT)) return@coroutineScope HeyCyanUpdateMode.NotReady("the command was not sent")
+                if (!bridge.awaitGlassesControl(enterCommand)) return@coroutineScope HeyCyanUpdateMode.NotReady("the command was not sent")
                 val reply = withTimeoutOrNull(REPLY_TIMEOUT_MS) { ready.await() } ?: return@coroutineScope HeyCyanUpdateMode.NotReady("no answer")
                 if (reply.errorCode != 1) return@coroutineScope HeyCyanUpdateMode.NotReady("refused, code ${reply.errorCode}")
                 val hotspot = withTimeoutOrNull(HOTSPOT_TIMEOUT_MS) { named.await() }
@@ -123,11 +134,18 @@ internal class IosHeyCyanWifiPart(private val vendor: () -> VendorGlassesBridge?
             return network.join(hotspot.ssid, hotspot.password)
         }
 
-        override suspend fun phoneAddress(): String? = withTimeoutOrNull(ADDRESS_TIMEOUT_MS) {
+        override val joinDeclined: Boolean get() = network.joinDeclined
+
+        override suspend fun leaveNetwork() {
+            if (joinAsked) runCatching { network.leave() }
+            joinAsked = false
+        }
+
+        override suspend fun phoneAddress(glassesIp: String): String? = withTimeoutOrNull(ADDRESS_TIMEOUT_MS) {
             while (true) {
                 val address = IosNetworkInterfaces.wifiIpv4()?.address?.takeUnless { it.startsWith("169.254.") }
                 // iOS may still report the network it is leaving.
-                if (address != null && HeyCyanHotspotPlan.gatewayGuess(address, null) != null) {
+                if (address != null && network.isOnNetworkOf(glassesIp)) {
                     delay(ADDRESS_SETTLE_MS)
                     if (IosNetworkInterfaces.wifiIpv4()?.address == address) return@withTimeoutOrNull address
                 }
@@ -154,17 +172,16 @@ internal class IosHeyCyanWifiPart(private val vendor: () -> VendorGlassesBridge?
         override suspend fun close() {
             server?.close()
             server = null
-            if (joinAsked) runCatching { network.leave() }
+            leaveNetwork()
         }
     }
 
     private companion object {
         const val TAG = "HeyCyanWifiUpdate"
-
-        /** Android's `02 01 05` with the byte that means "your own hotspot" in the media and live-video commands. */
-        val ENTER_UPDATE_HOTSPOT = byteArrayOf(0x02, 0x01, 0x05, 0x02)
         const val HTTP_PORT = 8080
-        const val REPLY_TIMEOUT_MS = 10_000L
+
+        /** The answer comes only once the hotspot is up; the vendor waits 15 s. */
+        const val REPLY_TIMEOUT_MS = 25_000L
         const val HOTSPOT_TIMEOUT_MS = 20_000L
         const val ADDRESS_TIMEOUT_MS = 15_000L
         const val ADDRESS_SETTLE_MS = 1_000L

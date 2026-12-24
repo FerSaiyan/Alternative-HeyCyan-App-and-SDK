@@ -15,4 +15,6 @@
     <string name="fw_offer_sent_body">I tuoi occhiali hanno ricevuto l'aggiornamento e si stanno riavviando. CyanBridge confermerà la nuova versione quando si ricollegheranno.</string>
     <string name="ios_fw_offer_accept">Accetta il rischio e aggiorna</string>
     <string name="ios_fw_offer_keep_open">Tieni CyanBridge aperta sullo schermo fino alla fine.</string>
+    <string name="ios_fw_update_running">Aggiornamento degli occhiali</string>
+    <string name="ios_fw_update_reopen">Riapri CyanBridge e tienila sullo schermo fino alla fine dell’aggiornamento.</string>
 </resources>

@@ -43,7 +43,7 @@ class GlassesWifiNotifyTest {
 
     @Test
     fun parsesOtaProgressAndResult() {
-        assertEquals(GlassesWifiNotify.OtaProgress(42, 2, 10), GlassesWifiNotify.parse(frame(0x04, 42, 2, 0)))
+        assertEquals(GlassesWifiNotify.OtaProgress(42, 2, 10, installPercent = 0), GlassesWifiNotify.parse(frame(0x04, 42, 2, 0)))
         assertTrue((GlassesWifiNotify.parse(frame(0x07, 1)) as GlassesWifiNotify.OtaResult).succeeded)
         assertFalse((GlassesWifiNotify.parse(frame(0x07, 0)) as GlassesWifiNotify.OtaResult).succeeded)
         assertEquals(GlassesWifiNotify.OtaResult(null), GlassesWifiNotify.parse(frame(0x07)))

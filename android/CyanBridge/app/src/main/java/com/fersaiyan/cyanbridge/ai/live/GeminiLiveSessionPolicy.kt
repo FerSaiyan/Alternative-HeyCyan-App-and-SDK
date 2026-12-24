@@ -72,7 +72,8 @@ internal object GeminiLiveTokenFailures {
     }
 
     /** The spoken notice for a refused start. */
-    fun announcement(errorCode: String?): GeminiLiveAnnouncement = when (errorCode) {
+    fun announcement(errorCode: String?, plan: String? = null): GeminiLiveAnnouncement = when (errorCode) {
+        "live_quota_exhausted" -> GeminiLiveAnnouncement.quotaExhausted(plan)
         "live_concurrent_session" -> GeminiLiveAnnouncement.PRIVATE_SESSION_BUSY
         "live_rate_limited" -> GeminiLiveAnnouncement.PRIVATE_RATE_LIMITED
         "live_free_queued" -> GeminiLiveAnnouncement.FREE_BUSY
@@ -80,7 +81,7 @@ internal object GeminiLiveTokenFailures {
         else -> GeminiLiveAnnouncement.GENERIC_FAILURE
     }
 
-    fun renewal(error: Throwable, attempt: Int): Renewal {
+    fun renewal(error: Throwable, attempt: Int, plan: String? = null): Renewal {
         val code = (error as? LiveTokenRequestException)?.errorCode
         val transient = code == "live_usage_busy" || (code == null && error.isNetworkFailure()) ||
             (error as? LiveTokenRequestException)?.httpStatus?.let { it >= 500 } == true
@@ -88,6 +89,7 @@ internal object GeminiLiveTokenFailures {
         return Renewal.End(
             when (code) {
                 "live_free_queued" -> GeminiLiveAnnouncement.FREE_BUSY
+                "live_quota_exhausted" -> GeminiLiveAnnouncement.quotaExhausted(plan)
                 "live_free_daily_limit" -> GeminiLiveAnnouncement.FREE_DAILY_LIMIT_REACHED
                 else -> GeminiLiveAnnouncement.SESSION_ENDED
             },

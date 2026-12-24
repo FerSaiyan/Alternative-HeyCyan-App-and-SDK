@@ -7,6 +7,7 @@ object DashboardSessionPolicy {
         action is GlassesDashboardAction.SubmitFirmwarePatchRequest ||
             action is GlassesDashboardAction.SelectImageThumbnailQuality ||
             action is GlassesDashboardAction.SetGeminiLiveImageDelay ||
+            action is GlassesDashboardAction.SetLiveVideoQuality ||
             action is GlassesDashboardAction.SetAiWakeWordRoute ||
             action == GlassesDashboardAction.DismissFirmwarePatchRequest ||
             action == GlassesDashboardAction.OpenControlsGuide ||
@@ -47,6 +48,8 @@ object DashboardSessionPolicy {
                 // Returns to a running broadcast, which holds the live preview lease, to stop it.
                 GlassesDashboardAction.OpenLiveBroadcast -> activeSession == GlassesSession.LIVE_PREVIEW
                 GlassesDashboardAction.CancelOta -> activeSession == GlassesSession.OTA
+                // Closes the message of an update that ended.
+                is GlassesDashboardAction.FamilyFirmware -> action.command == FamilyFirmwareCommand.DISMISS
                 // Returns to the running SDK firmware update screen.
                 GlassesDashboardAction.OpenSdkFirmwareUpdate -> activeSession == GlassesSession.OTA
                 else -> false

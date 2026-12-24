@@ -223,43 +223,38 @@ class WalkingAidExploreEngineTest {
         assertEquals(listOf(ExploreObjectGroup("chair", "center", 1)), engine.nextAnnouncements(1_800, max = 2).map { it.group })
     }
 
+    /** Owner, 2026-12-23: Walking describes as fully as Explore, and says again what stays in view. */
     @Test
-    fun walkingDescribesOneDirectionAtATimeKeepsTheSidesQuietAndAheadIsAlwaysNews() {
-        val engine = WalkingAidExploreEngine().apply { walking = true }
-        // Parked cars on the right and a far-away person on the left (a small box): only the cars are said.
+    fun whatStaysInViewIsDescribedAgainAfterAWhileWithoutNews() {
+        val engine = WalkingAidExploreEngine().apply { repeatAfterMs = 20_000L }
+        // A person far away at the side is said too.
         val far = DetectedObject("person", 0.9f, NormalizedBox(0.1f, 0.4f, 0.15f, 0.55f), "left", trackId = 9)
-        val street = objects(obj("car", 0.75f, 1), obj("car", 0.9f, 2), far)
-        engine.update(street, 1_000, 1_000)
-        engine.update(street, 1_700, 1_700)
-        val cars = requireNotNull(engine.nextAnnouncement(1_700))
-        assertEquals(ExploreObjectGroup("car", "right", 2), cars.group)
-        engine.complete(cars)
-        assertNull(engine.nextAnnouncement(1_700), "a far person at the side is not said")
-        // More parked cars on the left while walking on: no running total ("4 cars around you").
-        val more = objects(obj("car", 0.75f, 1), obj("car", 0.9f, 2), obj("car", 0.1f, 3), obj("car", 0.2f, 4))
-        engine.update(more, 3_000, 3_000)
-        engine.update(more, 3_700, 3_700)
-        assertNull(engine.nextAnnouncement(3_700), "cars were said at the sides moments ago")
-        // A car ahead is news, even right after other cars were said.
-        val ahead = objects(*more.objects.toTypedArray(), obj("car", 0.5f, 5))
-        engine.update(ahead, 4_000, 4_000)
-        engine.update(ahead, 4_700, 4_700)
-        assertEquals(ExploreObjectGroup("car", "center", 1), engine.nextAnnouncement(4_700)?.group)
+        val room = objects(obj("cat", 0.5f, 1), far)
+        engine.update(room, 1_000, 1_000)
+        engine.update(room, 1_700, 1_700)
+        val said = List(2) { requireNotNull(engine.nextAnnouncement(1_700)).also(engine::complete).group }
+        assertEquals(setOf(ExploreObjectGroup("cat", "center", 1), ExploreObjectGroup("person", "left", 1)), said.toSet())
+        engine.update(room, 20_000, 20_000)
+        assertNull(engine.nextAnnouncement(20_000), "said moments ago")
+        engine.update(room, 21_700, 21_700)
+        val again = List(2) { requireNotNull(engine.nextAnnouncement(21_700)).also(engine::complete).group }
+        assertEquals(said, again)
+        assertNull(engine.nextAnnouncement(21_700))
     }
 
     @Test
-    fun walkingDoesNotDescribeWhatAWarningJustNamed() {
-        val engine = WalkingAidExploreEngine().apply { walking = true }
+    fun doesNotDescribeWhatAWarningJustNamed() {
+        val engine = WalkingAidExploreEngine()
         val scene = objects(obj("person", 0.5f, 1))
         engine.update(scene, 1_000, 1_000)
         engine.update(scene, 1_700, 1_700)
         engine.heardInWarning("person", "center")
         assertNull(engine.nextAnnouncement(1_700))
-        // A warning about someone ahead does not quiet the people at the sides.
+        // Someone else at the side is still news.
         val beside = objects(obj("person", 0.5f, 1), obj("person", 0.85f, 2))
         engine.update(beside, 2_000, 2_000)
         engine.update(beside, 2_700, 2_700)
-        assertEquals(ExploreObjectGroup("person", "right", 1), engine.nextAnnouncement(2_700)?.group)
+        assertEquals(ExploreObjectGroup("person", "around", 2), engine.nextAnnouncement(2_700)?.group)
     }
 
     private fun confirm(detection: DetectionResult) {

@@ -9,6 +9,7 @@ import android.util.Log
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionDefaults
 import com.fersaiyan.cyanbridge.localagent.LocalAgentController
 import com.fersaiyan.cyanbridge.plugins.PluginVoiceCommands
+import com.fersaiyan.cyanbridge.shared.assistant.SpokenConversation
 
 /**
  * Keeps LiteRT-LM's cached decision system turn in step with the setup it depends on. Spoken and photo questions offer
@@ -50,6 +51,8 @@ internal object SpokenSystemTurnPrimer {
         val cached = cachedSetup ?: return // nothing cached yet: the next question builds the current setup
         val now = currentSetup(app)
         if (now == cached) return
+        // The open conversation was started with the old route list: the next question starts a new one.
+        SpokenConversation.reset()
         cachedSetup = now
         Log.i(TAG, "Route setup changed ($reason): $cached -> $now, priming the system turn")
         GlassesQuestions.get(app).primeSpokenSystemTurn()

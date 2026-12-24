@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_say_hint">Peça aos seus óculos: “%1$s”</string>
+    <string name="plugin_say_walk">Ligue o Auxílio para Caminhada.</string>
+    <string name="plugin_say_captions">Ligue as legendas.</string>
+    <string name="plugin_say_translate">Ligue o tradutor.</string>
+    <string name="plugin_say_notes">Faça anotações desta reunião.</string>
+    <string name="plugin_say_remind">Me lembre em uma hora de ligar para a Ana.</string>
+</resources>

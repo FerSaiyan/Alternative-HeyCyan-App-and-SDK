@@ -203,10 +203,13 @@ class EyevueSessionTest {
     fun theCameraUpdateHotspotAnswersWithItsNameAndItsResultCountsOnlyAfterTheImageWasSent() = runTest {
         val rig = connected()
         rig.answer = { rig.session.onCommandBytes(EyevueProtocol.buildDatagram(37, "DH-wI-00".encodeToByteArray())) }
-        assertEquals("DH-wI-00", rig.session.startCameraUpdateHotspot(1_000))
+        assertEquals(EyevueWifiStart.Name("DH-wI-00"), rig.session.startCameraUpdateHotspot(1_000))
         assertContentEquals(EyevueProtocol.valuePacket(99, 0x30), rig.sent.last())
         rig.answer = {}
-        assertNull(rig.session.startCameraUpdateHotspot(1_000))
+        assertEquals(EyevueWifiStart.NoAnswer, rig.session.startCameraUpdateHotspot(1_000))
+        rig.answer = { rig.reply(150, 0) } // Below half a battery.
+        assertEquals(EyevueWifiStart.Refused, rig.session.startCameraUpdateHotspot(45_000))
+        rig.answer = {}
 
         rig.reply(150, 1) // From an earlier update.
         rig.session.armCameraUpdateResult()

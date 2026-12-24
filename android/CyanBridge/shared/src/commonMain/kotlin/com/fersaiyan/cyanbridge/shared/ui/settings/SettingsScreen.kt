@@ -998,7 +998,7 @@ private fun FollowUpsCard() {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(stringResource(Res.string.settings_follow_ups), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    stringResource(Res.string.settings_follow_ups_description),
+                    com.fersaiyan.cyanbridge.shared.glasses.guide.GlassesWakePhrase.inText(stringResource(Res.string.settings_follow_ups_description)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

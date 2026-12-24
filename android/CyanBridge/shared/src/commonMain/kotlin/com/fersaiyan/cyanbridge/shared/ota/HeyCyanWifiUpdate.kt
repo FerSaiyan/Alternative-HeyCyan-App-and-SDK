@@ -33,8 +33,14 @@ interface HeyCyanWifiUpdatePort {
     /** Null when the phone joined, else why not. */
     suspend fun join(hotspot: AqcHotspotProtocol.HotspotCredentials): String?
 
-    /** The phone's address in the glasses' network, once it has one; null after a time limit. */
-    suspend fun phoneAddress(): String?
+    /** The user declined the last [join]: they are not asked again. */
+    val joinDeclined: Boolean
+
+    /** The phone's address in the network of [glassesIp], once it has one; null after a time limit. */
+    suspend fun phoneAddress(glassesIp: String): String?
+
+    /** Leaves the glasses' network before another try. */
+    suspend fun leaveNetwork()
 
     /** Offers [image] on [address]; fails when the port cannot be opened. */
     suspend fun serve(address: String, fileName: String, image: ByteArray): () -> ServedFirmware
@@ -49,7 +55,9 @@ interface HeyCyanWifiUpdatePort {
 
 /**
  * The HeyCyan Wi-Fi chip's `.swu` over the glasses' own hotspot, in the order of Android's OtaManager.runWifiOta: update
- * mode, join, serve the file, send its address, wait for the glasses' result. Only result 1 counts as installed. Until the
+ * mode, join, wait until the glasses saw the phone join, serve the file, send its address, wait for the glasses' result.
+ * The glasses close their hotspot about half a minute after opening it when nobody joins, which the first "Join" question
+ * can take, so joining gets [JOIN_TRIES] tries. Only result 1 counts as installed. Until the
  * address is sent, every problem ends it with nothing written; from then on the glasses decide, so it cannot be stopped,
  * and the phone keeps the file ready until they report or the time is up.
  */
@@ -62,6 +70,12 @@ class HeyCyanWifiUpdate(
     private var result: Boolean? = null
     private var wifiError: String? = null
     private var reportedPercent: Int? = null
+
+    /** The glasses' own address; they report it once a phone joined their hotspot. */
+    private var glassesIp: String? = null
+
+    /** The glasses ended the update mode by themselves. */
+    private var modeEnded = false
 
     suspend fun install(
         fileName: String,
@@ -76,18 +90,45 @@ class HeyCyanWifiUpdate(
         var linkSent = false
         port.onNotify = ::onNotify
         try {
-            onProgress(Step.ENTERING, null, true)
-            modeAsked = true
-            val hotspot = when (val mode = port.enterUpdateMode()) {
-                is HeyCyanUpdateMode.NotReady -> return unchanged("The glasses did not get ready for the update (${mode.reason}).")
-                is HeyCyanUpdateMode.Ready -> mode.hotspot
+            var joined: String? = null
+            var tries = 0
+            while (joined == null) {
+                onProgress(Step.ENTERING, null, true)
+                modeAsked = true
+                glassesIp = null
+                modeEnded = false
+                val hotspot = when (val mode = port.enterUpdateMode()) {
+                    is HeyCyanUpdateMode.NotReady -> return unchanged("The glasses did not get ready for the update (${mode.reason}).")
+                    is HeyCyanUpdateMode.Ready -> mode.hotspot
+                }
+                val openedAt = clock()
+                if (cancelRequested()) return WifiPartOutcome.Cancelled
+                onProgress(Step.JOINING, null, true)
+                val problem = port.join(hotspot)?.let { "The iPhone did not join the glasses' Wi-Fi ($it)." } ?: run {
+                    val ip = awaitGlassesIp(cancelRequested)
+                    joined = ip?.let { port.phoneAddress(it) }
+                    when {
+                        joined != null -> null
+                        ip == null -> "The glasses did not see the iPhone in their Wi-Fi."
+                        else -> "The iPhone got no address in the glasses' Wi-Fi."
+                    }
+                } ?: break
+                if (cancelRequested()) return WifiPartOutcome.Cancelled
+                if (++tries >= JOIN_TRIES || port.joinDeclined) return unchanged(problem)
+                port.leaveNetwork()
+                // They take no other command until their own time limit ended the mode.
+                while (!modeEnded && clock() - openedAt < MODE_LIMIT_MS) {
+                    if (cancelRequested()) return WifiPartOutcome.Cancelled
+                    if (!port.isConnected) return unchanged("The Bluetooth link to the glasses is lost.")
+                    delay(POLL_MS)
+                }
+                delay(SETTLE_MS)
             }
-            if (cancelRequested()) return WifiPartOutcome.Cancelled
-            onProgress(Step.JOINING, null, true)
-            port.join(hotspot)?.let { return unchanged("The iPhone did not join the glasses' Wi-Fi ($it).") }
-            val address = port.phoneAddress() ?: return unchanged("The iPhone got no address in the glasses' Wi-Fi.")
+            val address = checkNotNull(joined)
+            delay(SETTLE_MS)
             val served = port.serve(address, fileName, image)
             wifiError?.let { return unchanged("The glasses reported a Wi-Fi problem ($it).") }
+            if (modeEnded) return unchanged("The glasses ended the update before it began.")
             if (!port.isConnected) return unchanged("The Bluetooth link to the glasses is lost.")
             if (cancelRequested()) return WifiPartOutcome.Cancelled
             // A result from before the file was offered says nothing about this file.
@@ -104,6 +145,12 @@ class HeyCyanWifiUpdate(
                 port.close()
             }
         }
+    }
+
+    private suspend fun awaitGlassesIp(cancelRequested: () -> Boolean): String? {
+        val startedAt = clock()
+        while (glassesIp == null && !modeEnded && !cancelRequested() && port.isConnected && clock() - startedAt < SEEN_TIMEOUT_MS) delay(POLL_MS)
+        return glassesIp
     }
 
     private suspend fun awaitResult(
@@ -146,12 +193,15 @@ class HeyCyanWifiUpdate(
     private fun onNotify(notify: GlassesWifiNotify) {
         when (notify) {
             is GlassesWifiNotify.OtaResult -> result = notify.succeeded
-            is GlassesWifiNotify.OtaProgress -> reportedPercent = notify.percent.takeIf { it in 0..100 }
-            is GlassesWifiNotify.WifiError ->
+            is GlassesWifiNotify.OtaProgress -> reportedPercent = notify.installPercent?.takeIf { it in 0..100 }
+            is GlassesWifiNotify.WifiError -> {
+                if (notify.reason != null) modeEnded = true
                 if (GlassesWifiErrorPolicy.decide(GlassesWifiErrorContext.OTA, notify.code, sessionActive = true) == GlassesWifiErrorAction.FAIL_OTA) {
                     wifiError = "code ${notify.code}" + (notify.reasonDescription?.let { ", $it" } ?: "")
                 }
-            is GlassesWifiNotify.GlassesIp, is GlassesWifiNotify.GlassesIpTooShort, is GlassesWifiNotify.Other -> Unit
+            }
+            is GlassesWifiNotify.GlassesIp -> glassesIp = notify.ip
+            is GlassesWifiNotify.GlassesIpTooShort, is GlassesWifiNotify.Other -> Unit
         }
     }
 
@@ -163,6 +213,14 @@ class HeyCyanWifiUpdate(
 
     companion object {
         const val POLL_MS = 500L
+        const val JOIN_TRIES = 3
+
+        /** From joining to the glasses' report of it. */
+        const val SEEN_TIMEOUT_MS = 15_000L
+
+        /** The glasses end the update mode after about 31 s without a phone. */
+        const val MODE_LIMIT_MS = 35_000L
+        const val SETTLE_MS = 1_000L
         const val REQUEST_TIMEOUT_MS = 60_000L
 
         /** Android's limit for download and writing. */

@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsFota
 import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsFrame
 import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsFrameDecoder
 import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsFrameType
@@ -272,6 +273,22 @@ class TuneBudsManagerTest {
 
         glasses.notify(TuneBudsProtocol.CMD_AI_PICTURE, byteArrayOf(2))
         awaitState { it.lastError == "TuneBuds AI photo failed with status 2" }
+    }
+
+    /** Also for a custom build from the Pro card, which has no check of its own. */
+    @Test
+    fun anUpdateNeedsHalfABattery() = runBlocking {
+        connectToCapableGlasses()
+        suspend fun install() = manager.installFirmware(ByteArray(64), ByteArray(4), 1L) { _, _ -> }
+        glasses.deviceInfo[TuneBudsProtocol.INFO_BATTERY] = byteArrayOf(49)
+        val start = glasses.requests.size
+        assertTrue("now 49%" in (install() as TuneBudsFota.Outcome.Failed).message)
+        assertEquals("only the battery was asked", listOf(TuneBudsProtocol.CMD_DEVICE_INFO), glasses.commands().drop(start))
+
+        glasses.deviceInfo[TuneBudsProtocol.INFO_BATTERY] = byteArrayOf(50)
+        val sending = CoroutineScope(Dispatchers.IO).async { install() }
+        awaitRequests(start + 3)
+        sending.cancel()
     }
 
     @Test

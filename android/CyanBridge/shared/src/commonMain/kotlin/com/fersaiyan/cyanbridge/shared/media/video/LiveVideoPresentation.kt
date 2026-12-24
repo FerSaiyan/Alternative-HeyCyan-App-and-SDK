@@ -27,7 +27,7 @@ internal object LiveVideoPresentation {
             LiveVideoProblem.BUSY -> Res.string.i18n_ios_live_video_error_busy
             LiveVideoProblem.START_TIMEOUT -> Res.string.i18n_ios_live_video_error_start
             LiveVideoProblem.INTERRUPTED -> Res.string.i18n_ios_live_video_error_interrupted
-            LiveVideoProblem.NO_VIDEO, LiveVideoProblem.GLASSES -> Res.string.i18n_ios_live_video_error_no_video
+            LiveVideoProblem.NO_VIDEO, LiveVideoProblem.GLASSES, LiveVideoProblem.BATTERY_LOW, LiveVideoProblem.CAMERA_STUCK -> Res.string.i18n_ios_live_video_error_no_video
         },
     )
 

@@ -26,6 +26,7 @@ import com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaUiState
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesSession
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesSessionCoordinator
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesSessionLease
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesUpdateProblem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -343,7 +344,8 @@ class FirmwareUpdater(
         val check = installer.check(candidate, glasses)
         if (check is FirmwareCheck.Refused) throw FirmwareUpdateException(check.reason)
         val target = (check as FirmwareCheck.Accepted).targetVersion
-        // Downloading and checking took a while: ask again right before the first byte.
+        // Downloading and checking took a while: look again right before the first byte.
+        requireBattery(installer.knownGlasses().batteryPercent ?: glasses.batteryPercent)
         refusal(installer, install = true, ownWork = true)?.let { throw FirmwareUpdateException(it) }
         val fields = mapOf(
             "family" to family.wire,
@@ -374,13 +376,12 @@ class FirmwareUpdater(
         return glasses
     }
 
-    /** Unlike Android, an unknown battery level refuses too, for every family. */
-    private suspend fun readForInstall(installer: FirmwareInstaller): FamilyGlassesFirmware {
-        val glasses = read(installer)
-        val battery = glasses.batteryPercent
-            ?: throw FirmwareUpdateException("The glasses did not report their battery level. Reconnect them and try again.")
-        if (!FirmwareBatteryRule.allows(battery)) throw FirmwareUpdateException(FirmwareBatteryRule.refusal(battery))
-        return glasses
+    private suspend fun readForInstall(installer: FirmwareInstaller): FamilyGlassesFirmware =
+        read(installer).also { requireBattery(it.batteryPercent) }
+
+    /** An unknown level refuses too, for every family. */
+    private fun requireBattery(percent: Int?) {
+        FirmwareBatteryRule.check(percent)?.let { throw FirmwareUpdateException(it, GlassesUpdateProblem.BATTERY) }
     }
 
     private fun allowed(installer: FirmwareInstaller, offer: Boolean = false): Boolean {
@@ -415,7 +416,13 @@ class FirmwareUpdater(
                 throw cancelled
             } catch (error: Exception) {
                 host.log("firmware update failed", mapOf("family" to family.wire, "error" to (error.message ?: error::class.simpleName.orEmpty())))
-                dispatch(family, FamilyOtaEvent.Failed(error.message ?: "The update failed."))
+                dispatch(
+                    family,
+                    FamilyOtaEvent.Failed(
+                        error.message ?: "The update failed.",
+                        (error as? FirmwareUpdateException)?.problem ?: GlassesUpdateProblem.OTHER,
+                    ),
+                )
             } finally {
                 lease?.let(GlassesSessionCoordinator::release)
                 lease = null

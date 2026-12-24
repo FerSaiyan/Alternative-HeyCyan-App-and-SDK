@@ -17,4 +17,20 @@
     <string name="fw_offer_battery_title">Carregue os óculos primeiro</string>
     <string name="fw_offer_battery_body">Os óculos estão com %1$d%%. A atualização precisa de pelo menos %2$d%%. O CyanBridge oferece de novo quando a bateria estiver pronta.</string>
     <string name="fw_offer_battery_unknown_body">O CyanBridge não conseguiu ler a bateria dos óculos. A atualização precisa de pelo menos %1$d%%. O CyanBridge oferece de novo quando a bateria estiver pronta.</string>
+    <!-- The camera chip's offer; the results are the same. -->
+    <string name="fw_camera_offer_title">Atualizar seus óculos?</string>
+    <string name="fw_camera_offer_body">Este firmware da CyanBridge deixa o Livestream mais estável enquanto você fala. Leva alguns minutos. Mantenha os óculos por perto. Você pode usar outros apps enquanto isso.</string>
+    <string name="fw_camera_offer_yes">Sim</string>
+    <string name="fw_camera_offer_later">Lembrar mais tarde</string>
+    <string name="fw_camera_offer_wifi_off">Ative o Wi-Fi para esta atualização.</string>
+    <!-- FirmwareUpdateService -->
+    <string name="fw_update_channel">Atualizações dos óculos</string>
+    <string name="fw_update_running_title">Atualizando seus óculos</string>
+    <string name="fw_update_running_text">Mantenha os óculos ligados e perto do celular.</string>
+    <string name="fw_update_step_preparing">Preparando</string>
+    <string name="fw_update_step_downloading">Baixando para o celular</string>
+    <string name="fw_update_step_sending">Enviando para os óculos</string>
+    <string name="fw_update_step_installing">Instalando nos óculos</string>
+    <string name="fw_update_step_checking">Verificando a nova versão</string>
+    <string name="fw_update_step_stopping">Parando a atualização</string>
 </resources>

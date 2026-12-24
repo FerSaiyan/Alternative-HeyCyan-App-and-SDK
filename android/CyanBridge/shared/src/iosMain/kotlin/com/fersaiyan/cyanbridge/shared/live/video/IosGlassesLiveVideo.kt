@@ -20,6 +20,7 @@ import com.fersaiyan.cyanbridge.shared.media.video.LiveVideoUser
 import com.fersaiyan.cyanbridge.shared.platform.IosBackgroundExecution
 import com.fersaiyan.cyanbridge.shared.platform.IosGlassesDevice
 import com.fersaiyan.cyanbridge.shared.platform.PlatformLogger
+import com.fersaiyan.cyanbridge.shared.platform.platformElapsedRealtimeMillis
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -52,6 +53,7 @@ internal object IosGlassesLiveVideo {
     /** A Bluetooth gap this short does not end the video; its family may end it earlier. */
     private const val LINK_GAP_MS = 12_000L
     private const val STOP_WAIT_MS = 8_000L
+    private const val FRESH_FRAME_LIMIT_MS = 3_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val player = IosLiveVideoPlayer()
@@ -113,6 +115,25 @@ internal object IosGlassesLiveVideo {
         controller.stop(user)
     }
 
+    /** Closes only the stream while Gemini speaks ([GlassesLiveVideoController.setQuiet]). */
+    fun setQuiet(on: Boolean) = controller.setQuiet(on)
+
+    /** Frames from before the last quiet time do not show what the glasses see now. */
+    private fun freshAge(maxAgeMs: Long): Long =
+        if (controller.closedForVoice.value) 0L
+        else controller.quietEndedAtMs?.let { (platformElapsedRealtimeMillis() - it).coerceIn(0L, maxAgeMs) } ?: maxAgeMs
+
+    /** After a quiet time: waits for the first new frame, for a moment at most. */
+    suspend fun awaitFreshFrame() {
+        if (!controller.closedForVoice.value && controller.quietEndedAtMs == null) return
+        withTimeoutOrNull(FRESH_FRAME_LIMIT_MS) {
+            // The user's first word asks for the picture and for the stream at the same time.
+            controller.closedForVoice.first { !it }
+            while (!player.hasFrame(freshAge(FRESH_FRAME_LIMIT_MS))) delay(50)
+            true
+        } ?: PlatformLogger.w(TAG, "No new frame within $FRESH_FRAME_LIMIT_MS ms after a quiet time")
+    }
+
     /** Pictures run, or cannot (false). */
     suspend fun awaitPlaying(timeoutMs: Long): Boolean = controller.awaitPlaying(timeoutMs)
 
@@ -127,13 +148,13 @@ internal object IosGlassesLiveVideo {
 
     /** The newest frame in 8x8 grey ([LiveSceneSignature]), or null without one younger than [maxAgeMs]. */
     suspend fun sceneSignature(maxAgeMs: Long): IntArray? = withContext(Dispatchers.Default) {
-        player.newestPixels(maxAgeMs, maxEdge = 64)?.let { frame ->
+        player.newestPixels(freshAge(maxAgeMs), maxEdge = 64)?.let { frame ->
             LiveSceneSignature.of(PixelImage(frame.argb, frame.width, frame.height).resized(LiveSceneSignature.EDGE, LiveSceneSignature.EDGE))
         }
     }
 
     /** The newest upright frame as JPEG, or null without one younger than [maxAgeMs]. Any thread. */
-    fun newestJpeg(maxAgeMs: Long): ByteArray? = player.newestJpeg(maxAgeMs)
+    fun newestJpeg(maxAgeMs: Long): ByteArray? = player.newestJpeg(freshAge(maxAgeMs))
 
     /**
      * The selected glasses or their link changed. Video of other glasses ends at once, and of lost ones after a short

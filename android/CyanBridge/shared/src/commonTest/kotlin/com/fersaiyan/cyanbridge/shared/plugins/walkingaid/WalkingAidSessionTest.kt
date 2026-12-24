@@ -5,6 +5,7 @@ import com.fersaiyan.cyanbridge.plugins.walkingaid.ExploreObjectGroup
 import com.fersaiyan.cyanbridge.plugins.walkingaid.WarningDecision
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.DetectedObject
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.NormalizedBox
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesVideoRefusal
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -264,5 +265,15 @@ class WalkingAidSessionTest {
         rig.frame(person(0.3f))
         advanceTimeBy(2_000)
         assertFalse(rig.voice.said.any { "approaching" in it }, rig.voice.said.toString())
+    }
+
+    @Test
+    fun tooLittleBatteryForVideoIsSaid() = runTest {
+        val rig = Rig(this)
+        rig.session.start(photos = false)
+        rig.session.photosInstead(GlassesVideoRefusal.LOW_BATTERY)
+        advanceTimeBy(20_000)
+        assertTrue(WalkingAidNotice.PHOTOS_LOW_BATTERY.name in rig.voice.said, rig.voice.said.toString())
+        rig.session.stop()
     }
 }

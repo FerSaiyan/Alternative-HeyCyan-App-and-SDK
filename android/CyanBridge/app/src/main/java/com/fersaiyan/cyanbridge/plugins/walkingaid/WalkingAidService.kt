@@ -2,6 +2,7 @@ package com.fersaiyan.cyanbridge.plugins.walkingaid
 
 import com.fersaiyan.cyanbridge.plugins.PluginSpeech
 import com.fersaiyan.cyanbridge.R
+import com.fersaiyan.cyanbridge.shared.media.video.LiveVideoUser
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
 import com.fersaiyan.cyanbridge.plugins.PluginSessions
 import com.fersaiyan.cyanbridge.ui.findFragmentActivity
@@ -77,6 +78,9 @@ class WalkingAidService : Service() {
     private var visionWorkerJob: Job? = null
     private var enrichmentJob: Job? = null
     private var cleanupJob: Job? = null
+
+    /** Started again while the last session still ended (the glasses' camera can take seconds). */
+    private var startAfterCleanup = false
     private var exploreNarrationJob: Job? = null
     private var readerJob: Job? = null
     private var cameraWatchJob: Job? = null
@@ -236,7 +240,8 @@ class WalkingAidService : Service() {
 
     private fun startLoop() {
         if (cleanupJob?.isActive == true) {
-            Log.w(TAG, "Walking Aid is still shutting down; ignoring start request")
+            Log.i(TAG, "Walking Aid is still shutting down; starting after that")
+            startAfterCleanup = true
             return
         }
         if (RUNNING.getAndSet(true)) {
@@ -290,7 +295,7 @@ class WalkingAidService : Service() {
         safetyDisclaimerSpoken = false
         hazardTracker.reset()
         exploreEngine.reset()
-        exploreEngine.walking = activeMode == WalkingAidMode.WALKING
+        exploreEngine.repeatAfterMs = WalkingAidExploreEngine.WALKING_REPEAT_MS.takeIf { activeMode == WalkingAidMode.WALKING }
         lastWarningAtMs = 0L
         latestFrameSequence.set(0L)
         lastCaptureStartAtMs.set(0L)
@@ -301,16 +306,18 @@ class WalkingAidService : Service() {
         }
         // The scene description starts after the safety notice.
         val safetyNotice = CompletableDeferred<Boolean>()
-        if (activeMode == WalkingAidMode.WALKING && WalkingAidPreferences.isSafetyDisclaimerEnabled(this)) {
-            val notice = localizedString(R.string.walking_aid_safety_notice)
+        val notice = localizedString(R.string.walking_aid_safety_notice).takeIf {
+            activeMode == WalkingAidMode.WALKING && WalkingAidPreferences.isSafetyDisclaimerEnabled(this)
+        }
+        safetyDisclaimerSpoken = notice != null
+        // The glasses' video needs about ten seconds to its first picture: say so instead of leaving silence.
+        val connecting = localizedString(R.string.walking_aid_said_connecting).takeIf { videoMode != WalkingAidVideoMode.PERIODIC_PHOTOS }
+        scope.launch(Dispatchers.Main) {
             // The speech engine was created just now; speaking before it is ready drops the notice.
-            scope.launch(Dispatchers.Main) {
-                tts?.awaitReady(5_000L)
-                if (speakTts(notice, safetyNotice, kind = "system") == null) safetyNotice.complete(false)
-            }
-            safetyDisclaimerSpoken = true
-        } else {
-            safetyNotice.complete(true)
+            tts?.awaitReady(5_000L)
+            connecting?.let { speakTts(it, kind = "system") }
+            if (notice == null) safetyNotice.complete(true)
+            else if (speakTts(notice, safetyNotice, kind = "system") == null) safetyNotice.complete(false)
         }
         lastHistorySavedAtMs = 0L
         lastNotificationAtMs = 0L
@@ -327,6 +334,7 @@ class WalkingAidService : Service() {
         scope.launch(Dispatchers.IO) { WalkingAidModelInstaller.ensureNpuCompanions(this@WalkingAidService) }
         val accelInfo = visionBackend?.acceleratorInfo()
         Log.i(TAG, "Vision engine active: ${accelInfo?.details}")
+        WalkingAidFieldLog.start("mode=$activeMode video=$videoMode pause=${WalkingAidPreferences.getAnnouncementPauseMs(this)} ms")
         startDepthWorker(videoMode != WalkingAidVideoMode.PERIODIC_PHOTOS)
         val detectorOnNpu = accelInfo?.type == AcceleratorType.NPU_ON_DEVICE
 
@@ -343,7 +351,6 @@ class WalkingAidService : Service() {
         // The scene is described in both modes: Explore at its own pace, Walking next to the hazard warnings.
         exploreNarrationJob = scope.launch {
             withTimeoutOrNull(15_000L) { safetyNotice.await() }
-            val walking = activeMode == WalkingAidMode.WALKING
             WalkingAidTestHooks.emit("narration", "mode=$activeMode")
             while (isActive) {
                 if (!WalkingAidPreferences.isTtsEnabled(this@WalkingAidService) || assistantBusy() ||
@@ -364,9 +371,7 @@ class WalkingAidService : Service() {
                 val spoken = heard.size == announcements.size
                 delay(
                     if (spoken) {
-                        val pause = WalkingAidPacing.pauseAfterSpeechMs(WalkingAidPreferences.getAnnouncementPauseMs(this@WalkingAidService), fast)
-                        // Someone walking also listens to the street: Walking leaves longer gaps than Explore.
-                        if (walking) maxOf(pause, WALKING_NARRATION_PAUSE_MS) else pause
+                        WalkingAidPacing.pauseAfterSpeechMs(WalkingAidPreferences.getAnnouncementPauseMs(this@WalkingAidService), fast)
                     } else {
                         WalkingAidPacing.retryDelayMs(fast)
                     },
@@ -421,6 +426,7 @@ class WalkingAidService : Service() {
                 ) else null
                 // Scene memory for the narration (Explore, and Walking's scene description; cheap when unused).
                 exploreEngine.update(detectionResult, frame.timestampMs, cameraMotion = cameraMotion)
+                WalkingAidFieldLog.analysed(frame, rawDetection, detectionResult)
                 if (WalkingAidTestHooks.events != null) {
                     // raw= is the detector's own output (box left,top,right,bottom) with the exposure time and camera
                     // motion the tracker got: enough to replay tracking, warnings and narration off the device.
@@ -543,13 +549,15 @@ class WalkingAidService : Service() {
         cameraWatchJob = scope.launch { watchCamera() }
         captureLoopJob = scope.launch {
             if (videoMode != WalkingAidVideoMode.PERIODIC_PHOTOS) {
-                captureVideo(videoMode)
+                val advice = captureVideo(videoMode)
                 if (!isActive) return@launch
                 // Photos see less, but a walker without any warnings is worse off.
                 Log.w(TAG, "Live video does not work; continuing with photos")
                 reader?.photos = true
                 usingPhotos = true
-                speakWhenAssistantIdle(localizedString(R.string.walking_aid_said_photos_instead), kind = "system")
+                speakWhenAssistantIdle(
+                    listOfNotNull(advice, localizedString(R.string.walking_aid_said_photos_instead)).joinToString(" "), kind = "system",
+                )
             }
             var captureIndex = 0
             if (isMetaRayban) {
@@ -616,19 +624,21 @@ class WalkingAidService : Service() {
     /**
      * Live video until it cannot be had: a stream that worked and broke off is opened again (after the glasses are back,
      * if they disconnected), up to [MAX_VIDEO_FAILURES] times in a row; one that never gave a picture is not retried.
+     * Returns what to tell the wearer when they can do something about it (GlassesVideoRefusal).
      */
-    private suspend fun captureVideo(mode: WalkingAidVideoMode) {
+    private suspend fun captureVideo(mode: WalkingAidVideoMode): String? {
         var failures = 0
         while (true) {
             val startedAt = android.os.SystemClock.elapsedRealtime()
             var frames = 0
             try {
-                WalkingAidLiveVideoCapture(this).collect(mode) { frame ->
+                WalkingAidLiveVideoCapture(this, LiveVideoUser.WALKING_AID).collect(mode) { frame ->
                     if (WalkingAidTestHooks.dropFrames) {
                         frame.bitmap.recycle()
                         return@collect
                     }
                     frames++
+                    WalkingAidFieldLog.received(frame)
                     lastFrameAtMs = android.os.SystemClock.elapsedRealtime()
                     lastCaptureStartAtMs.set(frame.timestampMs)
                     lastMeasuredCaptureMs.set(frame.receivedAtMs - frame.estimatedExposureAtMs)
@@ -636,12 +646,15 @@ class WalkingAidService : Service() {
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (refused: GlassesVideoRefusedException) {
+                Log.w(TAG, "No video from the glasses: ${refused.reason}")
+                return refused.message
             } catch (error: Exception) {
                 Log.e(TAG, "Walking Aid live video failed after $frames frames", error)
             }
-            if (frames == 0) return
+            if (frames == 0) return null
             if (android.os.SystemClock.elapsedRealtime() - startedAt >= VIDEO_WORKED_MS) failures = 0
-            if (++failures >= MAX_VIDEO_FAILURES) return
+            if (++failures >= MAX_VIDEO_FAILURES) return null
             while (!isMetaRaybanSelected() && !WalkingAidTestHooks.videoActive && !areGlassesConnected()) delay(1_000)
             delay(VIDEO_RETRY_MS)
         }
@@ -793,6 +806,7 @@ class WalkingAidService : Service() {
         // Warnings come first: the scene description stops (the warning flushes it) and waits a moment, and does not
         // say again what the warning just named.
         lastWarningAtMs = android.os.SystemClock.elapsedRealtime()
+        WalkingAidTestHooks.emit("warn", "kind=${decision.kind} label=${decision.label} position=${decision.position}")
         decision.label?.let { exploreEngine.heardInWarning(it, decision.position) }
         speakWarning(WalkingAidSceneFormatter.warning(this, decision, clockHour(decision.position, decision.centerX)))
         if (WalkingAidHaptics.vibratesFor(decision.kind)) {
@@ -989,6 +1003,7 @@ class WalkingAidService : Service() {
     }
 
     private fun stopLoop(reason: String) {
+        startAfterCleanup = false
         if (!RUNNING.getAndSet(false)) {
             if (cleanupJob?.isActive != true) stopSelf()
             return
@@ -1034,8 +1049,14 @@ class WalkingAidService : Service() {
                     .onFailure { Log.w(TAG, "Auto Audio resume deferred: ${it.message}") }
             }
 
-            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
             cleanupJob = null
+            if (startAfterCleanup) {
+                startAfterCleanup = false
+                initializeRuntimeIfNeeded()
+                startLoop()
+                return@launch
+            }
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
             stopSelf()
         }
     }
@@ -1115,8 +1136,6 @@ class WalkingAidService : Service() {
         private const val RIDE_CHECK_MS = 15_000L
         /** Quiet after a hazard warning before the scene description goes on. */
         private const val WARNING_QUIET_MS = 3_000L
-        /** Walking mode's minimum gap between scene descriptions. */
-        private const val WALKING_NARRATION_PAUSE_MS = 2_500L
 
         /**
          * Context for a question asked while Walking Aid runs, in English like the other model instructions. A ride

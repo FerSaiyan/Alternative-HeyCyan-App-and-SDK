@@ -14,6 +14,9 @@ internal class FakeRtspGlasses(
     private val mediaBeforePlayReply: List<ByteArray> = emptyList(),
     private val knowsGetParameter: Boolean = true,
     private val chunk: Int = Int.MAX_VALUE,
+    private val answersTeardown: Boolean = true,
+    /** HeyCyan glasses that answer the live video control (`GET_PARAMETER *`); null: like stock firmware. */
+    private val video: FakeVideoControl? = null,
 ) : RtspSocket {
     private val toClient = Channel<ByteArray>(Channel.UNLIMITED)
     val requests = mutableListOf<RtspMessage>()
@@ -72,14 +75,33 @@ internal class FakeRtspGlasses(
                     reply(request, headers = listOf("Session: 7A"))
                     onPlay.forEach { send(it) }
                 }
-            "GET_PARAMETER" -> reply(request, if (knowsGetParameter) "200 OK" else "501 Not Implemented")
-            else -> reply(request)
+            "GET_PARAMETER" -> if (url == "*" && video != null) video.answer()?.let { reply(request, body = it) } else reply(request, if (knowsGetParameter) "200 OK" else "501 Not Implemented")
+            "SET_PARAMETER" -> {
+                video?.let { kotlinx.coroutines.delay(it.setTakesMs) }
+                reply(request, video?.set(lines) ?: "501 Not Implemented")
+            }
+            else -> if (method != "TEARDOWN" || answersTeardown) reply(request)
         }
     }
 
     private fun reply(request: RtspMessage, status: String = "200 OK", headers: List<String> = emptyList(), body: ByteArray = byteArrayOf()) {
         val length = if (body.isEmpty()) emptyList() else listOf("Content-Length: ${body.size}")
         send(RtspMessage(listOf("RTSP/1.0 $status", "CSeq: ${request.header("CSeq")}") + headers + length, body).bytes())
+    }
+}
+
+/** The state of the glasses' encoder, shared by their connections. */
+internal class FakeVideoControl(var stream: LiveVideoProfile, private val refuses: Boolean = false, private val silent: Boolean = false, var busy: Int = 0, val setTakesMs: Long = 0) {
+    fun answer(): ByteArray? =
+        if (silent) null else "cb-livectl: 1\r\n".encodeToByteArray() + LiveVideoControl.requestBody(stream)
+
+    fun set(lines: List<String>): String {
+        if (busy-- > 0) return "503 Service Unavailable"
+        if (refuses) return "451 Parameter Not Understood"
+        fun value(name: String) = lines.first { it.startsWith("$name:") }.substringAfter(": ")
+        val (width, height) = value("resolution").split('x').map(String::toInt)
+        stream = LiveVideoProfile(width, height, value("fps").toInt(), value("bitrate").toInt(), value("gop").toInt())
+        return "200 OK"
     }
 }
 

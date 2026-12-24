@@ -15,12 +15,15 @@ import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager
 import com.fersaiyan.cyanbridge.glasses.GlassesSession
 import com.fersaiyan.cyanbridge.glasses.GlassesSessionLease
 import com.fersaiyan.cyanbridge.media.autocapture.AutoAudioCaptureService
+import com.fersaiyan.cyanbridge.media.rtsp.LiveVideoQuality
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardUiState
 import com.fersaiyan.cyanbridge.ui.ensureNotificationPermission
 import com.fersaiyan.cyanbridge.ui.hasBluetooth
 import com.fersaiyan.cyanbridge.ui.hasNotificationPermission
 import com.fersaiyan.cyanbridge.ui.hasWifiP2pPermission
 import com.oudmon.ble.base.bluetooth.BleOperateManager
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
@@ -58,6 +61,7 @@ internal class LivePreviewCoordinator(
     }
 
     private val livePreviewManager: LivePreviewManager get() = livePreviewManagerProvider()
+    private var pendingStart: Job? = null
     private var heyCyanLiveStopReceiver: android.content.BroadcastReceiver? = null
 
     private var dashboardState: GlassesDashboardUiState
@@ -93,6 +97,15 @@ internal class LivePreviewCoordinator(
             return
         }
         if (livePreviewManager.isActive) return
+        if (HeyCyanLive.isEnding) {
+            // The last video still ends on the glasses.
+            if (pendingStart?.isActive != true) pendingStart = activity.lifecycleScope.launch {
+                val free = HeyCyanLive.acquireGlasses() ?: return@launch
+                host.releaseExclusiveGlassesSession(free)
+                startLivePreview()
+            }
+            return
+        }
         if (host.isHeyCyanWifiSyncActive()) {
             Toast.makeText(activity, "Stop the current Wi-Fi sync before starting live preview.", Toast.LENGTH_LONG).show()
             return
@@ -231,7 +244,7 @@ internal class LivePreviewCoordinator(
     fun observeLivePreviewState() {
         activity.lifecycleScope.launch {
             var lastLabel = ""
-            livePreviewManager.uiState.collect { lp ->
+            combine(livePreviewManager.uiState, LiveVideoQuality.uiState(activity)) { lp, quality -> lp to quality }.collect { (lp, quality) ->
                 if (!host.isHeyCyanSelected()) return@collect
                 if (lp.stateLabel != lastLabel) {
                     Log.i(
@@ -250,6 +263,7 @@ internal class LivePreviewCoordinator(
                         streamUrl = lp.streamUrl,
                         canStart = lp.canStart,
                         canStop = lp.canStop,
+                        quality = quality,
                     ),
                 )
                 host.heyCyanLivePlayer = if (lp.isPlaying) livePreviewManager.getPlayer() else null
@@ -262,9 +276,11 @@ internal class LivePreviewCoordinator(
     }
 
     fun stopLivePreview() {
+        pendingStart?.cancel()
         livePreviewManager.stop()
         host.heyCyanLivePlayer = null
-        com.fersaiyan.cyanbridge.devices.heycyan.HeyCyanLiveForegroundService.stop(activity)
+        // While the glasses' live mode ends, the service keeps the app alive; the end of the session stops it.
+        if (!HeyCyanLive.isEnding) com.fersaiyan.cyanbridge.devices.heycyan.HeyCyanLiveForegroundService.stop(activity)
         livePreviewDialog?.let { dialog ->
             livePreviewDialog = null
             dialog.dismiss()

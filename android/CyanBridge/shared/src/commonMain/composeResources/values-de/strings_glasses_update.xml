@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The update cards on the glasses screen (GlassesUpdateCard). -->
+<resources>
+    <string name="glasses_update_title">Brillen-Update</string>
+    <string name="glasses_update_ready">Update für deine Brille bereit</string>
+    <string name="glasses_update_later">Später erinnern</string>
+    <string name="glasses_update_preparing">Wird vorbereitet</string>
+    <string name="glasses_update_downloading">Wird auf dein Handy geladen</string>
+    <string name="glasses_update_sending">Wird an die Brille gesendet</string>
+    <string name="glasses_update_installing">Wird auf der Brille installiert</string>
+    <string name="glasses_update_checking">Neue Version wird geprüft</string>
+    <string name="glasses_update_stopping">Update wird gestoppt</string>
+    <string name="glasses_update_done">Fertig</string>
+    <string name="glasses_update_unconfirmed">Noch nicht bestätigt</string>
+    <string name="glasses_update_failed">Update nicht abgeschlossen</string>
+    <string name="glasses_update_part">Teil %1$d von 2</string>
+    <string name="glasses_update_keep_close">Lass die Brille eingeschaltet und nah am Handy.</string>
+    <string name="glasses_update_installing_minutes">Das dauert etwa %1$d Minuten. Lass sie eingeschaltet und nah am Handy.</string>
+    <string name="glasses_update_done_detail">Deine Brille hat die neue Version.</string>
+    <string name="glasses_update_unconfirmed_detail">Deine Brille hat das Update erhalten, aber die neue Version noch nicht gemeldet. Lass sie eingeschaltet und verbinde sie neu, um es zu prüfen.</string>
+    <string name="glasses_update_battery_low">Lade deine Brille zuerst auf mindestens %1$s auf (jetzt %2$s).</string>
+    <string name="glasses_update_battery_unknown">CyanBridge konnte den Akkustand der Brille nicht lesen. Das Update braucht mindestens %1$s.</string>
+    <string name="glasses_update_failed_download">Das Update konnte nicht geladen werden. Prüfe deine Internetverbindung und verbinde die Brille dann neu, um es noch einmal zu versuchen.</string>
+    <string name="glasses_update_failed_wifi_off">WLAN ist aus. Schalte es ein und verbinde die Brille dann neu, um es noch einmal zu versuchen.</string>
+    <string name="glasses_update_failed_wifi">Das Handy konnte die Brille nicht über WLAN erreichen. Halte sie nah am Handy und verbinde sie neu, um es noch einmal zu versuchen.</string>
+    <string name="glasses_update_failed_bluetooth">Die Bluetooth-Verbindung ist abgebrochen. Verbinde die Brille neu, um es noch einmal zu versuchen.</string>
+    <string name="glasses_update_failed_other">Halte die Brille geladen und nah am Handy und verbinde sie neu, um es noch einmal zu versuchen.</string>
+</resources>

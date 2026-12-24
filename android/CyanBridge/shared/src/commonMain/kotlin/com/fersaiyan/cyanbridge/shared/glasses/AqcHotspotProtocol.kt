@@ -30,6 +30,10 @@ object AqcHotspotProtocol {
      */
     val TRANSFER_MODE_HOTSPOT_24GHZ: ByteArray = byteArrayOf(0x02, 0x01, 0x04, 0x02, 0x02)
     val TRANSFER_MODE_WIFI_DIRECT: ByteArray = byteArrayOf(0x02, 0x01, 0x04, 0x01)
+    /** The Wi-Fi chip's update over Wi-Fi Direct and over the glasses' hotspot; the bytes mean the same as for transfers. */
+    val UPDATE_MODE_WIFI_DIRECT: ByteArray = byteArrayOf(0x02, 0x01, 0x05, 0x01)
+    val UPDATE_MODE_HOTSPOT: ByteArray = byteArrayOf(0x02, 0x01, 0x05, 0x02)
+    val UPDATE_MODE_HOTSPOT_24GHZ: ByteArray = byteArrayOf(0x02, 0x01, 0x05, 0x02, 0x02)
     val EXIT_TRANSFER_MODE: ByteArray = byteArrayOf(0x02, 0x01, 0x09)
 
     /** Fixed in the vendor app for every unit. */

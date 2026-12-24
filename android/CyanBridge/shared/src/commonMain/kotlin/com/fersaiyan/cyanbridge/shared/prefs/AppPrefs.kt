@@ -56,6 +56,9 @@ object AppPrefs {
          */
         val mediaSyncFlow: PrefValue<GlassesSyncFlow?> = optionalString("media_sync_flow")
             .map(GlassesSyncFlow::fromStoredName) { it?.name }
+
+        /** HeyCyan live stream quality (LiveVideoProfile.encode); absent keeps the glasses' own. Debug builds only. */
+        val heyCyanLiveQuality = optionalString("heycyan_live_quality")
     }
 
     /**
@@ -183,6 +186,9 @@ object AppPrefs {
          * build (`*` = normalized MAC + "_" + firmware version; reader: ota/CyanBridgeLineUpdate).
          */
         val firmwareOfferSnoozedUntil = longFamily("fw_offer_snooze_*", 0L)
+
+        /** HeyCyan camera chip version last read from these glasses (`*` = normalized MAC; reader: glasses/HeyCyanCameraVersions). */
+        val cameraFirmware = stringFamily("camera_fw_*", "")
 
         /**
          * The controls walkthrough was offered for these glasses and answered or dismissed, so it is not

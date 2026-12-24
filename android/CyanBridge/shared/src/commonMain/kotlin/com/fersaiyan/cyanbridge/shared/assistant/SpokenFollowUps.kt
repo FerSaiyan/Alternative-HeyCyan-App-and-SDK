@@ -14,6 +14,12 @@ object SpokenFollowUps {
     /** Android's follow-up window (SpokenQuestionSettings.followUpWindowMs). */
     const val LISTEN_MS = 4_000L
 
+    /** After this many follow-ups in a row the app stops listening by itself, so no sound can keep a conversation going. */
+    const val MAX_IN_A_ROW = 10
+
+    /** Voiced sound a follow-up needs without a break: more than a question's, because nobody may be speaking. */
+    const val MINIMUM_SPEECH_MS = 160L
+
     fun enabled(): Boolean = AssistantPrefs.QuestionRouting.store()[AssistantPrefs.QuestionRouting.followUps]
 
     fun setEnabled(on: Boolean) {

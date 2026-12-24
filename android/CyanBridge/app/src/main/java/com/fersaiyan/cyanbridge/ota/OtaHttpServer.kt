@@ -2,6 +2,7 @@ package com.fersaiyan.cyanbridge.ota
 
 import android.util.Log
 import java.io.File
+import java.io.IOException
 import java.net.BindException
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -16,6 +17,8 @@ import java.net.Socket
  */
 class OtaHttpServer(
     private val port: Int = 8080,
+    /** The whole file went out to the glasses. */
+    private val onServed: () -> Unit = {},
 ) {
     private var serverSocket: ServerSocket? = null
     @Volatile
@@ -43,8 +46,15 @@ class OtaHttpServer(
             {
                 try {
                     while (running && serverSocket === socket) {
+                        // Without a timeout, accept only fails when the socket is dead: Android closes it once the glasses'
+                        // Wi-Fi Direct group is gone. Trying again would never end.
+                        val client = try {
+                            socket.accept()
+                        } catch (e: IOException) {
+                            if (running && serverSocket === socket) Log.i(TAG, "No longer listening: ${e.message}")
+                            break
+                        }
                         try {
-                            val client = socket.accept()
                             client.soTimeout = CLIENT_READ_TIMEOUT_MS
                             val shouldHandle = synchronized(this@OtaHttpServer) {
                                 if (running && serverSocket === socket) {
@@ -65,7 +75,7 @@ class OtaHttpServer(
                             }
                         } catch (e: Exception) {
                             if (running && serverSocket === socket) {
-                                Log.e(TAG, "Accept error: ${e.message}")
+                                Log.e(TAG, "Client error: ${e.message}")
                             }
                         }
                     }
@@ -161,6 +171,7 @@ class OtaHttpServer(
                     }
                 }
                 Log.i(TAG, "Served ${file.name} to ${socket.inetAddress.hostAddress}")
+                onServed()
             } else {
                 val resp = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                 socket.getOutputStream().write(resp.toByteArray())

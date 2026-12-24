@@ -56,6 +56,8 @@ data class LiveSessionConfig(
     val renewable: Boolean = false,
     /** The session's image cap from the token response; 0 for the app default ([LiveSessionPolicy.imageLimit]). */
     val maxImagesPerSession: Int = 0,
+    /** The account's plan when the session was requested. */
+    val plan: String = "",
 ) {
     /**
      * The old Free/Economy WebSocket proxy (/api/pro/live/free), kept as the old-server fallback.

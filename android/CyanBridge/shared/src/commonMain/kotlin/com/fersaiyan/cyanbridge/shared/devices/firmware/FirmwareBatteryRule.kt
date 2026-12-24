@@ -15,5 +15,9 @@ object FirmwareBatteryRule {
 
     /** The refusal shown when [allows] is false ([percent] null: the level could not be read). */
     fun refusal(percent: Int?): String =
-        "Charge the glasses to at least $MIN_PERCENT% before updating" + (percent?.let { " (now $it%)" } ?: "") + "."
+        if (percent == null) "The glasses did not report their battery level. An update needs at least $MIN_PERCENT%. Reconnect them and try again."
+        else "Charge the glasses to at least $MIN_PERCENT% before updating (now $percent%)."
+
+    /** Why an update may not be sent now; null when it may. An unknown level refuses too. */
+    fun check(percent: Int?): String? = if (percent != null && allows(percent)) null else refusal(percent)
 }

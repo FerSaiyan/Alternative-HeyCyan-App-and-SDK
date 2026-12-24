@@ -63,7 +63,7 @@ class GlassesDashboardControllerTest {
         override fun askVoiceQuestion() { calls += "ask:voice" }
         override fun askImageQuestion() { calls += "ask:image" }
         override fun onAdvancedToggled() { calls += "advanced" }
-        override fun requestOtaFirmware(source: OtaFirmwareSource) { calls += "ota:$source" }
+        override fun requestOtaFirmware(source: OtaFirmwareSource, chips: OtaChips) { calls += "ota:$source:$chips" }
         override fun submitFirmwarePatchRequest(request: FirmwarePatchRequestUiState, contactEmail: String) {
             calls += "patch:$contactEmail"
         }
@@ -106,7 +106,7 @@ class GlassesDashboardControllerTest {
             Triple(
                 DeviceClass.HEY_CYAN,
                 GlassesDashboardAction.RequestOtaFirmware(OtaFirmwareSource.PERSONAL_FILE),
-                listOf("ota:PERSONAL_FILE"),
+                listOf("ota:PERSONAL_FILE:BOTH"),
             ),
             Triple(DeviceClass.TUNEBUDS, GlassesDashboardAction.CancelOta, listOf("unavailable:CancelOta")),
             // Features a host does not implement report themselves unavailable.

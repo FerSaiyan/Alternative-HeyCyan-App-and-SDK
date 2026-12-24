@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The update cards on the glasses screen (GlassesUpdateCard). -->
+<resources>
+    <string name="glasses_update_title">Обновление очков</string>
+    <string name="glasses_update_ready">Обновление для очков готово</string>
+    <string name="glasses_update_later">Напомнить позже</string>
+    <string name="glasses_update_preparing">Подготовка</string>
+    <string name="glasses_update_downloading">Загрузка на телефон</string>
+    <string name="glasses_update_sending">Отправка на очки</string>
+    <string name="glasses_update_installing">Установка на очки</string>
+    <string name="glasses_update_checking">Проверка новой версии</string>
+    <string name="glasses_update_stopping">Остановка обновления</string>
+    <string name="glasses_update_done">Готово</string>
+    <string name="glasses_update_unconfirmed">Пока не подтверждено</string>
+    <string name="glasses_update_failed">Обновление не завершено</string>
+    <string name="glasses_update_part">Часть %1$d из 2</string>
+    <string name="glasses_update_keep_close">Держите очки включёнными и рядом с телефоном.</string>
+    <string name="glasses_update_installing_minutes">Это займёт около %1$d мин. Держите очки включёнными и рядом с телефоном.</string>
+    <string name="glasses_update_done_detail">На очках установлена новая версия.</string>
+    <string name="glasses_update_unconfirmed_detail">Очки получили обновление, но ещё не сообщили новую версию. Не выключайте их и подключите снова, чтобы проверить.</string>
+    <string name="glasses_update_battery_low">Сначала зарядите очки хотя бы до %1$s (сейчас %2$s).</string>
+    <string name="glasses_update_battery_unknown">CyanBridge не удалось узнать заряд очков. Для обновления нужно не менее %1$s.</string>
+    <string name="glasses_update_failed_download">Не удалось загрузить обновление. Проверьте подключение к интернету, затем снова подключите очки, чтобы повторить.</string>
+    <string name="glasses_update_failed_wifi_off">Wi-Fi выключен. Включите его, затем снова подключите очки, чтобы повторить.</string>
+    <string name="glasses_update_failed_wifi">Телефону не удалось связаться с очками по Wi-Fi. Держите их рядом и подключите снова, чтобы повторить.</string>
+    <string name="glasses_update_failed_bluetooth">Соединение Bluetooth прервалось. Подключите очки снова, чтобы повторить.</string>
+    <string name="glasses_update_failed_other">Зарядите очки, держите их рядом с телефоном и подключите снова, чтобы повторить.</string>
+</resources>

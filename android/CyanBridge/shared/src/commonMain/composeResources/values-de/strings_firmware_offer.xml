@@ -15,4 +15,6 @@
     <string name="fw_offer_sent_body">Deine Brille hat das Update erhalten und startet neu. CyanBridge bestätigt die neue Version, sobald sie wieder verbunden ist.</string>
     <string name="ios_fw_offer_accept">Risiko akzeptieren und aktualisieren</string>
     <string name="ios_fw_offer_keep_open">Lass CyanBridge bis zum Ende auf dem Bildschirm geöffnet.</string>
+    <string name="ios_fw_update_running">Deine Brille wird aktualisiert</string>
+    <string name="ios_fw_update_reopen">Öffne CyanBridge wieder und lass es bis zum Ende des Updates auf dem Bildschirm.</string>
 </resources>

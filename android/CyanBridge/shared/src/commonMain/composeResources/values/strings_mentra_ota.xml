@@ -23,7 +23,6 @@
     <string name="mentra_ota_before_title">Before updating</string>
     <string name="mentra_ota_battery_ok">Battery: %1$d%</string>
     <string name="mentra_ota_battery_low">Battery: %1$d%. Charge the glasses to at least %2$d% before updating.</string>
-    <string name="mentra_ota_battery_unknown">The glasses have not reported their battery yet.</string>
     <string name="mentra_ota_charging">The glasses are charging.</string>
     <string name="mentra_ota_charging_recommended">Recommended: keep the glasses on the charger during the update.</string>
     <string name="mentra_ota_wifi_connected">Glasses Wi-Fi: %1$s</string>

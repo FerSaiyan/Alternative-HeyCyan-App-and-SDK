@@ -132,7 +132,10 @@ object LiveSessionPolicy {
 object LiveSocketFailurePolicy {
     sealed interface Outcome {
         /** Free tier spent its daily Live minutes (HTTP 429 `live_free_daily_limit`). */
-        data class FreeDailyLimit(val detail: String) : Outcome
+        data object FreeDailyLimit : Outcome
+
+        /** Economy proxy: the plan's quota is used up (HTTP 402). */
+        data object QuotaExhausted : Outcome
 
         /** Economy proxy rejected the session with a 4xx. */
         data class EconomyRejected(val detail: String) : Outcome
@@ -150,14 +153,12 @@ object LiveSocketFailurePolicy {
         // Only the old proxy answers the handshake itself; a direct Google handshake falls through.
         if (!config.viaProxy) return Outcome.Retryable
         if (httpCode == 429 && config.freeTier && responseBody.contains("live_free_daily_limit")) {
-            val detail = message(responseBody)
-                ?: "You've used your 25 free Live minutes for today. Come back tomorrow, or use Pro quota for more access."
-            return Outcome.FreeDailyLimit(detail)
+            return Outcome.FreeDailyLimit
         }
+        if (config.economy && httpCode == 402) return Outcome.QuotaExhausted
         if (config.economy && httpCode != null && httpCode in 400..499) {
             return Outcome.EconomyRejected(
                 when (httpCode) {
-                    402 -> "Live quota exhausted. Please wait for quota reset or upgrade."
                     429 -> "Live is busy or another session is active. Please try again shortly."
                     else -> "Unable to start Economy Live. Check your Pro subscription and try again."
                 },
@@ -203,6 +204,10 @@ enum class LiveAnnouncement {
     IMAGE_LIMIT_REACHED,
     SESSION_ENDED,
     FREE_DAILY_LIMIT_REACHED,
+
+    /** A paid plan's cloud quota is used up; the top plan has nothing to upgrade to. */
+    QUOTA_EXHAUSTED,
+    QUOTA_EXHAUSTED_TOP_PLAN,
     FREE_BUSY,
     PRIVATE_SESSION_BUSY,
     PRIVATE_RATE_LIMITED,
@@ -223,7 +228,16 @@ enum class LiveAnnouncement {
 
     /** Announcements after which the session is over (GeminiLiveForegroundService.onAnnouncement). */
     val terminal: Boolean
-        get() = this in setOf(IMAGE_LIMIT_REACHED, SESSION_ENDED, FREE_DAILY_LIMIT_REACHED, FREE_BUSY, GENERIC_FAILURE)
+        get() = this in setOf(IMAGE_LIMIT_REACHED, SESSION_ENDED, FREE_BUSY, GENERIC_FAILURE) || usageLimit
+
+    /** The user's usage ran out; the screen shows the spoken text. */
+    val usageLimit: Boolean
+        get() = this in setOf(FREE_DAILY_LIMIT_REACHED, QUOTA_EXHAUSTED, QUOTA_EXHAUSTED_TOP_PLAN)
+
+    companion object {
+        fun quotaExhausted(plan: String?): LiveAnnouncement =
+            if (LiveRoutes.isTopPlan(plan.orEmpty())) QUOTA_EXHAUSTED_TOP_PLAN else QUOTA_EXHAUSTED
+    }
 }
 
 /** Localized announcement texts (Android GeminiLiveAnnouncementMessages; en fallback). */
@@ -241,7 +255,9 @@ object LiveAnnouncementMessages {
             LiveAnnouncement.IMAGE_SESSION_RESTARTING to "Image limit reached for this session. Starting a new Gemini Live session.",
             LiveAnnouncement.IMAGE_LIMIT_REACHED to "Image limit reached for this session. Trigger Live again to start a new one.",
             LiveAnnouncement.SESSION_ENDED to "Your Live session has ended. Trigger Live again to start a new one.",
-            LiveAnnouncement.FREE_DAILY_LIMIT_REACHED to "You've used your 25 free Live minutes for today. Come back tomorrow, or use Pro quota for more access.",
+            LiveAnnouncement.FREE_DAILY_LIMIT_REACHED to "Your free Live usage for today has ended. Please consider our Pro Sub, starting at 1 dollar a month, for more usage.",
+            LiveAnnouncement.QUOTA_EXHAUSTED to "Your cloud models usage quota has run out. Please consider upgrading.",
+            LiveAnnouncement.QUOTA_EXHAUSTED_TOP_PLAN to "Your cloud models usage quota has run out.",
             LiveAnnouncement.FREE_BUSY to "Live is busy. Please try again in a moment.",
             LiveAnnouncement.PRIVATE_SESSION_BUSY to "Another Live session is still active. End it before starting Private Live.",
             LiveAnnouncement.PRIVATE_RATE_LIMITED to "Too many Live session starts. Wait a few minutes before trying Private Live again.",
@@ -258,7 +274,9 @@ object LiveAnnouncementMessages {
             LiveAnnouncement.IMAGE_SESSION_RESTARTING to "O limite de imagens desta sessão foi atingido. Iniciando uma nova sessão do Gemini Live.",
             LiveAnnouncement.IMAGE_LIMIT_REACHED to "O limite de imagens desta sessão foi atingido. Acione o Live novamente para iniciar outra.",
             LiveAnnouncement.SESSION_ENDED to "Sua sessão do Live terminou. Acione o Live novamente para iniciar outra.",
-            LiveAnnouncement.FREE_DAILY_LIMIT_REACHED to "Você usou seus 25 minutos gratuitos do Live hoje. Volte amanhã ou use a cota Pro para continuar.",
+            LiveAnnouncement.FREE_DAILY_LIMIT_REACHED to "Seu uso gratuito do Live por hoje acabou. Para usar mais, considere nossa assinatura Pro, a partir de um dólar por mês.",
+            LiveAnnouncement.QUOTA_EXHAUSTED to "Sua cota de uso dos modelos na nuvem acabou. Considere fazer um upgrade do seu plano.",
+            LiveAnnouncement.QUOTA_EXHAUSTED_TOP_PLAN to "Sua cota de uso dos modelos na nuvem acabou.",
             LiveAnnouncement.FREE_BUSY to "O Live está ocupado. Tente novamente em instantes.",
             LiveAnnouncement.PRIVATE_SESSION_BUSY to "Outra sessão Live ainda está ativa. Encerre-a antes de iniciar o Live Privado.",
             LiveAnnouncement.PRIVATE_RATE_LIMITED to "Muitas tentativas de iniciar o Live. Aguarde alguns minutos antes de tentar o Live Privado novamente.",
@@ -275,7 +293,9 @@ object LiveAnnouncementMessages {
             LiveAnnouncement.IMAGE_SESSION_RESTARTING to "Se alcanzó el límite de imágenes de esta sesión. Iniciando una nueva sesión de Gemini Live.",
             LiveAnnouncement.IMAGE_LIMIT_REACHED to "Se alcanzó el límite de imágenes de esta sesión. Activa Live de nuevo para iniciar otra.",
             LiveAnnouncement.SESSION_ENDED to "Tu sesión de Live terminó. Activa Live de nuevo para iniciar otra.",
-            LiveAnnouncement.FREE_DAILY_LIMIT_REACHED to "Has usado tus 25 minutos gratuitos de Live de hoy. Vuelve mañana o usa la cuota Pro para continuar.",
+            LiveAnnouncement.FREE_DAILY_LIMIT_REACHED to "Tu uso gratuito de Live de hoy ha terminado. Para usarlo más, considera nuestra suscripción Pro, desde un dólar al mes.",
+            LiveAnnouncement.QUOTA_EXHAUSTED to "Se ha agotado tu cuota de uso de los modelos en la nube. Considera mejorar tu plan.",
+            LiveAnnouncement.QUOTA_EXHAUSTED_TOP_PLAN to "Se ha agotado tu cuota de uso de los modelos en la nube.",
             LiveAnnouncement.FREE_BUSY to "Live está ocupado. Inténtalo de nuevo en un momento.",
             LiveAnnouncement.GENERIC_FAILURE to "La sesión de Gemini Live falló. Inténtalo de nuevo.",
             LiveAnnouncement.ECONOMY_FALLBACK_PRIVATE to "Live Economy está ocupado, así que esta sesión usa Live Privado al precio de Economy.",
@@ -290,7 +310,9 @@ object LiveAnnouncementMessages {
             LiveAnnouncement.IMAGE_SESSION_RESTARTING to "Das Bildlimit dieser Sitzung ist erreicht. Eine neue Gemini-Live-Sitzung wird gestartet.",
             LiveAnnouncement.IMAGE_LIMIT_REACHED to "Das Bildlimit dieser Sitzung ist erreicht. Löse Live erneut aus, um eine neue Sitzung zu starten.",
             LiveAnnouncement.SESSION_ENDED to "Deine Live-Sitzung ist beendet. Löse Live erneut aus, um eine neue zu starten.",
-            LiveAnnouncement.FREE_DAILY_LIMIT_REACHED to "Du hast heute deine 25 kostenlosen Live-Minuten verwendet. Komm morgen wieder oder nutze dein Pro-Kontingent.",
+            LiveAnnouncement.FREE_DAILY_LIMIT_REACHED to "Deine kostenlose Live-Nutzung für heute ist aufgebraucht. Für mehr Nutzung gibt es unser Pro-Abo, ab einem Dollar im Monat.",
+            LiveAnnouncement.QUOTA_EXHAUSTED to "Dein Nutzungskontingent für Cloud-Modelle ist aufgebraucht. Du kannst auf einen größeren Tarif wechseln.",
+            LiveAnnouncement.QUOTA_EXHAUSTED_TOP_PLAN to "Dein Nutzungskontingent für Cloud-Modelle ist aufgebraucht.",
             LiveAnnouncement.FREE_BUSY to "Live ist beschäftigt. Bitte versuche es gleich erneut.",
             LiveAnnouncement.GENERIC_FAILURE to "Die Gemini-Live-Sitzung ist fehlgeschlagen. Bitte versuche es erneut.",
             LiveAnnouncement.ECONOMY_FALLBACK_PRIVATE to "Live Economy ist ausgelastet, deshalb nutzt diese Sitzung Live Private zum Economy-Preis.",
@@ -305,7 +327,9 @@ object LiveAnnouncementMessages {
             LiveAnnouncement.IMAGE_SESSION_RESTARTING to "La limite d'images de cette session est atteinte. Démarrage d'une nouvelle session Gemini Live.",
             LiveAnnouncement.IMAGE_LIMIT_REACHED to "La limite d'images de cette session est atteinte. Déclenchez de nouveau Live pour en démarrer une autre.",
             LiveAnnouncement.SESSION_ENDED to "Votre session Live est terminée. Déclenchez de nouveau Live pour en démarrer une autre.",
-            LiveAnnouncement.FREE_DAILY_LIMIT_REACHED to "Vous avez utilisé vos 25 minutes Live gratuites aujourd'hui. Revenez demain ou utilisez votre quota Pro.",
+            LiveAnnouncement.FREE_DAILY_LIMIT_REACHED to "Votre utilisation gratuite de Live est terminée pour aujourd'hui. Pour en profiter davantage, pensez à notre abonnement Pro, à partir d'un dollar par mois.",
+            LiveAnnouncement.QUOTA_EXHAUSTED to "Votre quota d'utilisation des modèles cloud est épuisé. Pensez à passer à un forfait supérieur.",
+            LiveAnnouncement.QUOTA_EXHAUSTED_TOP_PLAN to "Votre quota d'utilisation des modèles cloud est épuisé.",
             LiveAnnouncement.FREE_BUSY to "Live est occupé. Veuillez réessayer dans un instant.",
             LiveAnnouncement.GENERIC_FAILURE to "La session Gemini Live a échoué. Veuillez réessayer.",
             LiveAnnouncement.ECONOMY_FALLBACK_PRIVATE to "Live Économie est saturé : cette session utilise Live Privé au prix Économie.",
@@ -320,7 +344,9 @@ object LiveAnnouncementMessages {
             LiveAnnouncement.IMAGE_SESSION_RESTARTING to "È stato raggiunto il limite di immagini per questa sessione. Avvio di una nuova sessione Gemini Live.",
             LiveAnnouncement.IMAGE_LIMIT_REACHED to "È stato raggiunto il limite di immagini per questa sessione. Attiva di nuovo Live per avviarne una nuova.",
             LiveAnnouncement.SESSION_ENDED to "La sessione Live è terminata. Attiva di nuovo Live per avviarne una nuova.",
-            LiveAnnouncement.FREE_DAILY_LIMIT_REACHED to "Hai utilizzato i 25 minuti Live gratuiti di oggi. Torna domani o usa la quota Pro per continuare.",
+            LiveAnnouncement.FREE_DAILY_LIMIT_REACHED to "Il tuo utilizzo gratuito di Live per oggi è terminato. Per usarlo di più, valuta il nostro abbonamento Pro, a partire da un dollaro al mese.",
+            LiveAnnouncement.QUOTA_EXHAUSTED to "La tua quota di utilizzo dei modelli cloud è esaurita. Valuta il passaggio a un piano superiore.",
+            LiveAnnouncement.QUOTA_EXHAUSTED_TOP_PLAN to "La tua quota di utilizzo dei modelli cloud è esaurita.",
             LiveAnnouncement.FREE_BUSY to "Live è occupato. Riprova tra un momento.",
             LiveAnnouncement.GENERIC_FAILURE to "La sessione Gemini Live non è riuscita. Riprova.",
             LiveAnnouncement.ECONOMY_FALLBACK_PRIVATE to "Live Economy è occupato, quindi questa sessione usa Live Privato al prezzo Economy.",
@@ -335,7 +361,9 @@ object LiveAnnouncementMessages {
             LiveAnnouncement.IMAGE_SESSION_RESTARTING to "本次会话已达到图片上限。正在启动新的 Gemini Live 会话。",
             LiveAnnouncement.IMAGE_LIMIT_REACHED to "本次会话已达到图片上限。请再次触发 Live 以启动新会话。",
             LiveAnnouncement.SESSION_ENDED to "您的 Live 会话已结束。请再次触发 Live 以启动新会话。",
-            LiveAnnouncement.FREE_DAILY_LIMIT_REACHED to "您今天的 25 分钟免费 Live 时间已用完。请明天再来，或使用 Pro 配额继续。",
+            LiveAnnouncement.FREE_DAILY_LIMIT_REACHED to "您今天的免费 Live 用量已用完。如需更多用量，请考虑我们的 Pro 订阅，每月一美元起。",
+            LiveAnnouncement.QUOTA_EXHAUSTED to "您的云端模型用量配额已用完。请考虑升级套餐。",
+            LiveAnnouncement.QUOTA_EXHAUSTED_TOP_PLAN to "您的云端模型用量配额已用完。",
             LiveAnnouncement.FREE_BUSY to "Live 当前繁忙。请稍后重试。",
             LiveAnnouncement.GENERIC_FAILURE to "Gemini Live 会话失败。请重试。",
             LiveAnnouncement.ECONOMY_FALLBACK_PRIVATE to "Live 经济模式繁忙，本次会话将以经济模式的价格使用 Live 私密模式。",
@@ -350,7 +378,9 @@ object LiveAnnouncementMessages {
             LiveAnnouncement.IMAGE_SESSION_RESTARTING to "이 세션의 이미지 한도에 도달했습니다. 새로운 Gemini Live 세션을 시작합니다.",
             LiveAnnouncement.IMAGE_LIMIT_REACHED to "이 세션의 이미지 한도에 도달했습니다. 새 세션을 시작하려면 Live를 다시 실행하세요.",
             LiveAnnouncement.SESSION_ENDED to "Live 세션이 종료되었습니다. 새 세션을 시작하려면 Live를 다시 실행하세요.",
-            LiveAnnouncement.FREE_DAILY_LIMIT_REACHED to "오늘 제공되는 무료 Live 25분을 모두 사용했습니다. 내일 다시 이용하거나 Pro 할당량을 사용하세요.",
+            LiveAnnouncement.FREE_DAILY_LIMIT_REACHED to "오늘의 무료 Live 사용량을 모두 사용했습니다. 더 사용하려면 한 달에 1달러부터 시작하는 Pro 구독을 고려해 주세요.",
+            LiveAnnouncement.QUOTA_EXHAUSTED to "클라우드 모델 사용 할당량을 모두 사용했습니다. 요금제 업그레이드를 고려해 주세요.",
+            LiveAnnouncement.QUOTA_EXHAUSTED_TOP_PLAN to "클라우드 모델 사용 할당량을 모두 사용했습니다.",
             LiveAnnouncement.FREE_BUSY to "Live가 사용 중입니다. 잠시 후 다시 시도하세요.",
             LiveAnnouncement.GENERIC_FAILURE to "Gemini Live 세션에 실패했습니다. 다시 시도하세요.",
             LiveAnnouncement.ECONOMY_FALLBACK_PRIVATE to "Live 이코노미가 혼잡해 이번 세션은 이코노미 가격으로 Live 프라이빗을 사용합니다.",
@@ -365,7 +395,9 @@ object LiveAnnouncementMessages {
             LiveAnnouncement.IMAGE_SESSION_RESTARTING to "Достигнут лимит изображений для этого сеанса. Запускается новый сеанс Gemini Live.",
             LiveAnnouncement.IMAGE_LIMIT_REACHED to "Достигнут лимит изображений для этого сеанса. Запустите Live снова, чтобы начать новый.",
             LiveAnnouncement.SESSION_ENDED to "Сеанс Live завершён. Запустите Live снова, чтобы начать новый.",
-            LiveAnnouncement.FREE_DAILY_LIMIT_REACHED to "Сегодня вы использовали все 25 бесплатных минут Live. Возвращайтесь завтра или используйте квоту Pro.",
+            LiveAnnouncement.FREE_DAILY_LIMIT_REACHED to "Бесплатное использование Live на сегодня закончилось. Чтобы пользоваться больше, рассмотрите подписку Pro — от одного доллара в месяц.",
+            LiveAnnouncement.QUOTA_EXHAUSTED to "Ваша квота на использование облачных моделей исчерпана. Рассмотрите переход на более высокий тариф.",
+            LiveAnnouncement.QUOTA_EXHAUSTED_TOP_PLAN to "Ваша квота на использование облачных моделей исчерпана.",
             LiveAnnouncement.FREE_BUSY to "Live сейчас занят. Повторите попытку через некоторое время.",
             LiveAnnouncement.GENERIC_FAILURE to "Сеанс Gemini Live завершился с ошибкой. Повторите попытку.",
             LiveAnnouncement.ECONOMY_FALLBACK_PRIVATE to "Live Эконом сейчас занят, поэтому этот сеанс использует Live Приватный по цене Эконом.",

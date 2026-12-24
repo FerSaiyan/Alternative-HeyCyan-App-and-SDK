@@ -14,9 +14,10 @@ import com.fersaiyan.cyanbridge.agent.ProSubscriptionRelayClient
 import com.fersaiyan.cyanbridge.agent.ProSubscriptionServerPrefs
 import com.fersaiyan.cyanbridge.agent.ProSubscriptionVerifier
 import com.fersaiyan.cyanbridge.ai.image.GlassesQuestionTestHooks
+import com.fersaiyan.cyanbridge.ai.live.GeminiLiveAnnouncement
+import com.fersaiyan.cyanbridge.ai.live.GeminiLiveAnnouncementMessages
 import com.fersaiyan.cyanbridge.ai.live.GeminiLiveForegroundService
 import com.fersaiyan.cyanbridge.ai.router.QuestionRoutingPrefs
-import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionDefaults
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionPreferences
 import com.fersaiyan.cyanbridge.shared.billing.ProLiveModelChoice
 import com.fersaiyan.cyanbridge.shared.glasses.AiWakeWordRoute
@@ -47,7 +48,7 @@ import org.junit.runner.RunWith
  * - [everyPickerModelAnswersPhotoAndVoiceQuestions]: every non-Live model of the Questions picker.
  * - [liveSessionAnswersEveryPhoto]: Gemini Live (Economy, then Private) through the foreground
  *   service: the second and third photo in one session, Live ↔ non-Live switching, a photo after a
- *   voice question, the "Initializing Live" cue, and the 60 s idle close.
+ *   voice question, the "Starting Live" cue, and the 60 s idle close.
  * - [livePreviewWithoutNotificationsAnswersEachPhoto]: the notifications-denied preview route. Revoking
  *   POST_NOTIFICATIONS kills the app process (and this instrumentation with it), so the host denies it
  *   before `am instrument` and passes `-e pro_notifications_denied true`; in that mode only this test runs:
@@ -199,9 +200,9 @@ class ProQuestionsHilTest {
         cueChecks.forEachIndexed { i, (wasRunning, cueSpoken) ->
             println("PRO_Q cue photo=${i + 1} sessionWasRunning=$wasRunning cueSpoken=$cueSpoken")
         }
-        assertTrue("the Initializing Live cue was spoken into a running session: $cueChecks",
+        assertTrue("the Starting Live cue was spoken into a running session: $cueChecks",
             cueChecks.none { (wasRunning, cueSpoken) -> wasRunning && cueSpoken })
-        assertTrue("a new session started without the Initializing Live cue: $cueChecks",
+        assertTrue("a new session started without the Starting Live cue: $cueChecks",
             cueChecks.none { (wasRunning, cueSpoken) -> !wasRunning && !cueSpoken })
     }
 
@@ -263,7 +264,7 @@ class ProQuestionsHilTest {
         GlassesQuestionTestHooks.photo = { File(images, image.file) }
         scenario!!.onActivity { it.debugGlassesEvent(MainActivity.DEBUG_EVENT_PHOTO_BUTTON) }
         val answer = awaitLiveAnswer(since, image.words)
-        val cue = ImageQuestionDefaults.initializingLiveCueForLanguage(languageTag())
+        val cue = GeminiLiveAnnouncementMessages.text(GeminiLiveAnnouncement.STARTING, languageTag())
         val cueSpoken = generateSequence { events.poll() }.any { (name, detail) -> name == "speak" && detail == cue }
         cueChecks += wasRunning to cueSpoken
         val joined = liveLog(since).any { "Adding a photo question to the running Live session" in it.message }

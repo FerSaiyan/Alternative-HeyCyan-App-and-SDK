@@ -28,6 +28,12 @@ import com.fersaiyan.cyanbridge.shared.generated.resources.nav_plugins
 import com.fersaiyan.cyanbridge.shared.generated.resources.nav_settings
 import com.fersaiyan.cyanbridge.shared.generated.resources.ota_source_debug
 import com.fersaiyan.cyanbridge.shared.generated.resources.ota_source_debug_description
+import com.fersaiyan.cyanbridge.shared.generated.resources.ota_chips_bluetooth
+import com.fersaiyan.cyanbridge.shared.generated.resources.ota_chips_bluetooth_description
+import com.fersaiyan.cyanbridge.shared.generated.resources.ota_chips_both
+import com.fersaiyan.cyanbridge.shared.generated.resources.ota_chips_both_description
+import com.fersaiyan.cyanbridge.shared.generated.resources.ota_chips_camera
+import com.fersaiyan.cyanbridge.shared.generated.resources.ota_chips_camera_description
 import com.fersaiyan.cyanbridge.shared.generated.resources.ota_source_personal
 import com.fersaiyan.cyanbridge.shared.generated.resources.ota_source_personal_description
 import com.fersaiyan.cyanbridge.shared.generated.resources.ota_source_stealth
@@ -56,6 +62,7 @@ import com.fersaiyan.cyanbridge.shared.generated.resources.theme_dark
 import com.fersaiyan.cyanbridge.shared.generated.resources.theme_follow_system
 import com.fersaiyan.cyanbridge.shared.generated.resources.theme_light
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesSyncFlow
+import com.fersaiyan.cyanbridge.shared.glasses.OtaChips
 import com.fersaiyan.cyanbridge.shared.glasses.OtaFirmwareSource
 import com.fersaiyan.cyanbridge.shared.glasses.OtaTargetSelection
 import com.fersaiyan.cyanbridge.shared.navigation.AppDestination
@@ -166,6 +173,26 @@ fun localizedOtaTargetLabel(target: OtaTargetSelection): String = stringResource
     when (target) {
         OtaTargetSelection.V821_WIFI -> Res.string.ota_target_wifi
         OtaTargetSelection.JIELI_BLE -> Res.string.ota_target_ble
+    },
+)
+
+@OptIn(ExperimentalResourceApi::class)
+@Composable
+fun localizedOtaChipsLabel(chips: OtaChips): String = stringResource(
+    when (chips) {
+        OtaChips.CAMERA -> Res.string.ota_chips_camera
+        OtaChips.BLUETOOTH -> Res.string.ota_chips_bluetooth
+        OtaChips.BOTH -> Res.string.ota_chips_both
+    },
+)
+
+@OptIn(ExperimentalResourceApi::class)
+@Composable
+fun localizedOtaChipsDescription(chips: OtaChips): String = stringResource(
+    when (chips) {
+        OtaChips.CAMERA -> Res.string.ota_chips_camera_description
+        OtaChips.BLUETOOTH -> Res.string.ota_chips_bluetooth_description
+        OtaChips.BOTH -> Res.string.ota_chips_both_description
     },
 )
 

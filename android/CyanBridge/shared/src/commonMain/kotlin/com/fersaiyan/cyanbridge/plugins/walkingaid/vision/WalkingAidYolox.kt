@@ -39,11 +39,14 @@ object WalkingAidYolox {
 
     fun label(classIndex: Int): String = LABELS.getOrElse(classIndex) { "object" }
 
-    /** The model's outputs for a frame letterboxed as [letterbox], as objects in fractions of that frame. */
-    fun objects(outputs: List<FloatArray>, letterbox: YoloxDecoder.Letterbox): List<DetectedObject> =
-        YoloxDecoder.decode(outputs, letterbox, CLASSES.size, CONFIDENCE_THRESHOLD, NMS_IOU).map { d ->
+    /**
+     * The model's outputs for a frame letterboxed as [letterbox], as objects in fractions of that frame. [labels] are the
+     * model's classes in order.
+     */
+    fun objects(outputs: List<FloatArray>, letterbox: YoloxDecoder.Letterbox, labels: List<String> = LABELS): List<DetectedObject> =
+        YoloxDecoder.decode(outputs, letterbox, labels.size, CONFIDENCE_THRESHOLD, NMS_IOU).map { d ->
             DetectedObject(
-                label = label(d.classIndex),
+                label = labels.getOrElse(d.classIndex) { "object" },
                 confidence = d.score,
                 boundingBox = NormalizedBox(d.left, d.top, d.right, d.bottom),
                 position = position((d.left + d.right) / 2f),

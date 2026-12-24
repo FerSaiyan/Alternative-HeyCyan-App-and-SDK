@@ -9,11 +9,15 @@ import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsLivePreviewManager
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager
 import com.fersaiyan.cyanbridge.media.rtsp.GlassesLiveConnection
 import com.fersaiyan.cyanbridge.media.rtsp.LibVlcLivePreviewManager
+import com.fersaiyan.cyanbridge.media.rtsp.QuietVideo
 import com.fersaiyan.cyanbridge.devices.metarayban.MetaRaybanManager
 import com.fersaiyan.cyanbridge.glasses.GlassesSession
+import com.fersaiyan.cyanbridge.ota.HeyCyanLive
 import com.fersaiyan.cyanbridge.ota.LivePreviewManager
 import com.fersaiyan.cyanbridge.glasses.GlassesSessionCoordinator
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.VisionFrame
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesVideoRefusal
+import com.fersaiyan.cyanbridge.shared.media.video.LiveVideoUser
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -28,9 +32,38 @@ import kotlinx.coroutines.withTimeout
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
 
+private const val VIDEO_START_MS = 60_000L
+private const val VIDEO_STALL_MS = 15_000L
+
+/** The glasses give no video until the user acts on [reason]; [message] says so in the app's language. */
+internal class GlassesVideoRefusedException(val reason: GlassesVideoRefusal, message: String) : IOException(message)
+
+/**
+ * Throws once the glasses send no pictures for [VIDEO_STALL_MS]; the first check comes after [VIDEO_START_MS], which
+ * includes the transport's start. Time without pictures counts from the end of quiet video at the earliest
+ * ([sinceQuietMs]: 0 during it, null without any).
+ */
+internal suspend fun failWhenVideoStops(
+    featureName: String,
+    clockMs: () -> Long,
+    lastFrameAtMs: () -> Long,
+    sinceQuietMs: () -> Long?,
+): Nothing {
+    delay(VIDEO_START_MS)
+    while (true) {
+        val missingMs = minOf(clockMs() - lastFrameAtMs(), sinceQuietMs() ?: Long.MAX_VALUE)
+        if (missingMs > VIDEO_STALL_MS) {
+            throw IOException("Glasses video stopped delivering frames. Reconnect and restart $featureName.")
+        }
+        delay(1_000)
+    }
+}
+
 /** Owns a continuous camera session until cancellation; never takes an existing preview. */
 internal class WalkingAidLiveVideoCapture(
     private val context: Context,
+    /** Who the video is for; decides what HeyCyan glasses stream. */
+    private val user: LiveVideoUser,
     private val heyCyanFactory: () -> LivePreviewManager = { LivePreviewManager(context) },
     private val eyevueFactory: () -> EyevueLivePreviewManager = {
         EyevueLivePreviewManager(context, EyevueManager.getInstance(context))
@@ -39,13 +72,20 @@ internal class WalkingAidLiveVideoCapture(
     private val tuneBudsFactory: () -> LibVlcLivePreviewManager = {
         TuneBudsLivePreviewManager(context, TuneBudsManager.getInstance(context))
     },
-    /** Names the feature in user-facing errors (Gemini Live reuses this capture). */
-    private val featureName: String = "Walking Aid",
+    /** Gemini Live: closes the glasses' video while Gemini speaks; no frames are expected then. */
+    private val quietVideo: QuietVideo? = null,
 ) {
+    /** Names the feature in user-facing errors. */
+    private val featureName = if (user == LiveVideoUser.GEMINI_LIVE) "Gemini Live" else "Walking Aid"
+
     suspend fun collect(mode: WalkingAidVideoMode, onFrame: (VisionFrame) -> Unit) = coroutineScope {
         val lastFrameAt = AtomicLong(System.currentTimeMillis())
         var index = 0
-        val deliver: (Bitmap) -> Unit = { bitmap ->
+        val deliver: (Bitmap) -> Unit = deliver@{ bitmap ->
+            if (quietVideo?.onPicture() == false) {
+                bitmap.recycle()
+                return@deliver
+            }
             val now = System.currentTimeMillis()
             lastFrameAt.set(now)
             if (index == 0 || index % 100 == 0) {
@@ -55,14 +95,7 @@ internal class WalkingAidLiveVideoCapture(
             else bitmap.recycle()
         }
         val watchdog = launch {
-            // Includes transport startup. A stale camera must not leave "active" warnings hanging.
-            delay(60_000)
-            while (isActive) {
-                if (System.currentTimeMillis() - lastFrameAt.get() > 15_000) {
-                    throw IOException("Glasses video stopped delivering frames. Reconnect and restart $featureName.")
-                }
-                delay(1_000)
-            }
+            failWhenVideoStops(featureName, System::currentTimeMillis, lastFrameAt::get) { quietVideo?.sinceQuietMs }
         }
         try {
             val testClip = WalkingAidTestHooks.videoPath?.takeIf { WalkingAidTestHooks.videoActive }
@@ -109,15 +142,17 @@ internal class WalkingAidLiveVideoCapture(
     }
 
     private suspend fun collectHeyCyan(onFrame: (Bitmap) -> Unit): Unit = withContext(Dispatchers.Main.immediate) {
-        val lease = GlassesSessionCoordinator.tryAcquireLease(GlassesSession.LIVE_PREVIEW)
+        val lease = HeyCyanLive.acquireGlasses()
             ?: throw IOException("Stop the current glasses transport before starting $featureName video.")
         var manager: LivePreviewManager? = null
         val finished = CompletableDeferred<Unit>()
         try {
             val activeManager = heyCyanFactory().also { manager = it }
-            activeManager.startFrames(onFrame) { finished.complete(Unit) }
+            activeManager.startFrames(onFrame, user, quietVideo) { finished.complete(Unit) }
             finished.await()
-            throw IOException(activeManager.uiState.value.detail.ifBlank { "HeyCyan video stopped" })
+            val detail = activeManager.uiState.value.detail
+            activeManager.refusal?.let { throw GlassesVideoRefusedException(it, detail) }
+            throw IOException(detail.ifBlank { "HeyCyan video stopped" })
         } finally {
             withContext(NonCancellable) {
                 try {
@@ -137,7 +172,7 @@ internal class WalkingAidLiveVideoCapture(
         val finished = CompletableDeferred<Unit>()
         try {
             val activeManager = eyevueFactory().also { manager = it }
-            activeManager.startFrames(onFrame) { finished.complete(Unit) }
+            activeManager.startFrames(onFrame, quietVideo) { finished.complete(Unit) }
             finished.await()
             throw IOException(activeManager.uiState.value.detail.ifBlank { "Eyevue video stopped" })
         } finally {
@@ -164,7 +199,7 @@ internal class WalkingAidLiveVideoCapture(
         val finished = CompletableDeferred<Unit>()
         try {
             val activeManager = factory().also { manager = it }
-            activeManager.startFrames(onFrame) { finished.complete(Unit) }
+            activeManager.startFrames(onFrame, quietVideo) { finished.complete(Unit) }
             finished.await()
             throw IOException(activeManager.uiState.value.detail.ifBlank { "$deviceName video stopped" })
         } finally {

@@ -2,7 +2,7 @@ package com.fersaiyan.cyanbridge.shared.ota
 
 import com.fersaiyan.cyanbridge.customization.CustomFirmwareBundle
 import com.fersaiyan.cyanbridge.customization.CustomFirmwareBundleFormat
-import com.fersaiyan.cyanbridge.ota.BleFirmwareIdentity
+import com.fersaiyan.cyanbridge.ota.FirmwareIdentity
 import com.fersaiyan.cyanbridge.shared.backup.BackupZipWriter
 import com.fersaiyan.cyanbridge.shared.customization.CustomizationFamily
 import com.fersaiyan.cyanbridge.shared.customization.PickedDocument
@@ -19,6 +19,10 @@ import com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaStage
 import com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaUiState
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesSession
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesSessionCoordinator
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesUpdateProblem
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesUpdateStep
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesUpdateUiState
+import com.fersaiyan.cyanbridge.shared.glasses.updateCard
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.TestScope
@@ -343,7 +347,7 @@ class FirmwareUpdaterTest {
         assertFailsWith<FirmwareUpdateException> { eyevue("content-length" to "5", "etag" to "06".repeat(16)) }
         assertFailsWith<FirmwareUpdateException> { eyevue(etag, status = 302) }
 
-        val installed = BleFirmwareIdentity("A02S_V2.0", "A02S_1")
+        val installed = FirmwareIdentity("A02S_V2.0", "A02S_1")
         fun reply(size: Int, target: String = "A02S_2") = """{"available":true,"ble_hardware_version":"A02S_V2.0","base_ble_firmware_version":"A02S_1",
             "target_ble_firmware_version":"$target","filename":"a.bin","sha256":"${"05".repeat(32)}","size_bytes":$size,"download_url":"https://s.example/a.bin"}"""
         var json = reply(5)
@@ -364,5 +368,27 @@ class FirmwareUpdaterTest {
         assertFailsWith<FirmwareUpdateException> { line.download(installed, found) {} }
         json = reply(5, target = "A02S_3")
         assertFailsWith<FirmwareUpdateException> { line.download(installed, found) {} }
+    }
+
+    /** The battery drops, or stops being known, while the image downloads: nothing is sent. */
+    @Test
+    fun theBatteryIsCheckedAgainRightBeforeSending() = runTest {
+        for ((percent, sent) in listOf(49 to 0, 50 to 1)) {
+            installer.installs = 0
+            installer.glasses = installer.glasses.copy(batteryPercent = 80)
+            installer.onDownload = { installer.glasses = installer.glasses.copy(batteryPercent = percent) }
+            val updater = updater()
+            updater.onCommand(FamilyFirmwareCommand.CHECK_OFFICIAL)
+            updater.onCommand(FamilyFirmwareCommand.INSTALL_OFFICIAL)
+            assertEquals(sent, installer.installs, "at $percent%")
+        }
+
+        val updater = updater()
+        installer.glasses = installer.glasses.copy(batteryPercent = null)
+        installer.onDownload = {}
+        updater.onCommand(FamilyFirmwareCommand.CHECK_OFFICIAL)
+        updater.onCommand(FamilyFirmwareCommand.INSTALL_OFFICIAL)
+        assertEquals(1, installer.installs)
+        assertEquals(GlassesUpdateUiState(GlassesUpdateStep.FAILED, problem = GlassesUpdateProblem.BATTERY), host.section!!.updateCard())
     }
 }

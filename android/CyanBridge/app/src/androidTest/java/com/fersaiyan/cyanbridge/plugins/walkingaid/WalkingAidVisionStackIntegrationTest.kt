@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.plugins.walkingaid
 
+import com.fersaiyan.cyanbridge.shared.media.video.LiveVideoUser
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -59,7 +60,7 @@ class WalkingAidVisionStackIntegrationTest {
         }
         // Only the BLE/Wi-Fi connection is substituted: production VLC output, rotation,
         // Walking Aid acquisition/queue, and real YOLO inference are exercised below.
-        val capture = WalkingAidLiveVideoCapture(context, eyevueFactory = { EyevueLivePreviewManager(context, connection) })
+        val capture = WalkingAidLiveVideoCapture(context, LiveVideoUser.WALKING_AID, eyevueFactory = { EyevueLivePreviewManager(context, connection) })
         runVideoDetector(capture, WalkingAidVideoMode.EYEVUE_VIDEO)
         assertTrue("Eyevue transport must close on stop", connectionClosed)
         assertNull("Eyevue lease leaked", GlassesSessionCoordinator.currentSession())
@@ -85,7 +86,7 @@ class WalkingAidVisionStackIntegrationTest {
             // DAT's mock transport negotiates HEVC; an AVC feed starts the stream
             // but its HEVC decoder produces no frames. Exercise the negotiated codec.
             glasses.services.camera.setCameraFeed(Uri.fromFile(stageVideo("meta-scenes.mp4")))
-            runVideoDetector(WalkingAidLiveVideoCapture(context), WalkingAidVideoMode.META_VIDEO)
+            runVideoDetector(WalkingAidLiveVideoCapture(context, LiveVideoUser.WALKING_AID), WalkingAidVideoMode.META_VIDEO)
             assertFalse("Meta stream must stop", manager.isStreaming.value)
             assertEquals(MetaRaybanManager.DeviceSessionState.IDLE, manager.deviceSessionState.value)
             assertNull("Meta lease leaked", GlassesSessionCoordinator.currentSession())

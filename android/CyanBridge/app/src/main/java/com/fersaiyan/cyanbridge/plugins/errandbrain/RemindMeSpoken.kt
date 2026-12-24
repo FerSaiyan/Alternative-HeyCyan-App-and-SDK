@@ -104,7 +104,8 @@ internal object RemindMeSpoken {
             }
             Kind.REMINDER, Kind.TODO -> {
                 val atMs = when (val w = parsed.`when`) {
-                    is RemindMeWhen.When.At -> w.atMs
+                    // A reminder for a time that has passed would ring at once: it goes on the list.
+                    is RemindMeWhen.When.At -> w.atMs.takeIf { it > nowMs }
                     is RemindMeWhen.When.After -> nowMs + w.duration.toMillis()
                     null -> null
                 }

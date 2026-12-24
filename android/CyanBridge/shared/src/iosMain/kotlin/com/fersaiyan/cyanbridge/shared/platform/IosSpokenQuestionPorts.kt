@@ -24,15 +24,19 @@ import com.fersaiyan.cyanbridge.shared.assistant.SpokenQuestionSpeech
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenSessionTurn
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenSessionUnavailableException
 import com.fersaiyan.cyanbridge.shared.assistant.WebSearchOutcome
+import com.fersaiyan.cyanbridge.shared.glasses.HeyCyanQuestionTiming
 import com.fersaiyan.cyanbridge.shared.settings.AgentProviderType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val TAG = ASSISTANT_TAG
@@ -851,31 +855,46 @@ internal class IosSpokenSpeech(
     private val hooks: () -> AssistantGlassesHooks,
     private val turn: IosSpokenTurn,
     private val failedSentence: () -> String = { texts.questionFailed },
+    private val scope: CoroutineScope = MainScope(),
+    /** HeyCyan glasses are about to take the photo ([HeyCyanQuestionTiming.LOOK_CUE_DELAY_MS]). */
+    private val lookingCueWaits: () -> Boolean = { IosGlassesVoiceStream.vendorAttached },
 ) : SpokenQuestionSpeech {
+    /** The looking cue that still waits for the glasses' camera; whatever is said first replaces it. */
+    private var lookingCue: Job? = null
+
     override fun queueCue(cue: SpokenCue) {
         when (cue) {
-            SpokenCue.LOOKING -> out.queue(texts.looking)
+            SpokenCue.LOOKING -> if (!lookingCueWaits()) out.queue(texts.looking) else {
+                lookingCue = scope.launch {
+                    delay(HeyCyanQuestionTiming.LOOK_CUE_DELAY_MS)
+                    out.queue(texts.looking)
+                }
+            }
             // No web search runs on iOS (IosSpokenActions.searchWeb): "checking the web" would be untrue.
             SpokenCue.CHECKING_WEB -> PlatformLogger.i(TAG, "[search] cue skipped: no web search on iOS")
         }
     }
 
     override fun say(text: String) {
+        lookingCue?.cancel()
         out.interruptAndSay(text)
     }
 
     /** Android parity: the sentence, in the app language (no tone). */
     override fun sayNotHeard() {
+        lookingCue?.cancel()
         turn.notHeard = true
         out.interruptAndSay(texts.notHeard)
     }
 
     override fun sayQuestionFailed() {
+        lookingCue?.cancel()
         turn.failed = true
         out.interruptAndSay(failedSentence())
     }
 
     override suspend fun speakAnswer(text: String) {
+        lookingCue?.cancel()
         val stream = out.stream { hooks().beforeFirstChunk() }
         try {
             stream.append(text)
@@ -888,6 +907,7 @@ internal class IosSpokenSpeech(
     }
 
     override fun answerStream(afterCue: Boolean): SpokenAnswerStream {
+        lookingCue?.cancel()
         // [afterCue]: the first words queue behind the cue that was just played (the speech queue is serial on iOS).
         val stream = out.stream { hooks().beforeFirstChunk() }
         return object : SpokenAnswerStream {

@@ -16,6 +16,7 @@
     <string name="walking_aid_ride_access_off">Nicht erlaubt: Ich kann das Auto deiner Fahrt nicht suchen.</string>
     <!-- Said when Walking Aid cannot see, start or go on. -->
     <string name="walking_aid_said_camera_lost">Ich kann gerade nicht durch deine Brille sehen und dich deshalb nicht warnen.</string>
+    <string name="walking_aid_said_connecting">Verbindung zur Kamera wird hergestellt.</string>
     <string name="walking_aid_said_camera_back">Ich kann wieder sehen.</string>
     <string name="walking_aid_said_photos_instead">Das Video funktioniert nicht. Ich nutze stattdessen Fotos, Warnungen kommen also später.</string>
     <string name="walking_aid_said_not_connected">Walking Aid ist aus: Deine Brille ist nicht verbunden.</string>

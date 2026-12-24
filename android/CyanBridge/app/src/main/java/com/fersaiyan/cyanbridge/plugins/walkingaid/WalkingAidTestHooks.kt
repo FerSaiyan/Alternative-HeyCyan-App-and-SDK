@@ -32,7 +32,9 @@ object WalkingAidTestHooks {
     @Volatile var events: ((event: String, detail: String) -> Unit)? = null
 
     fun emit(event: String, detail: String) {
-        if (BuildConfig.DEBUG) events?.invoke(event, detail)
+        if (!BuildConfig.DEBUG) return
+        events?.invoke(event, detail)
+        if (event != "frame") WalkingAidFieldLog.event(event, detail)
     }
 
     fun reset() {

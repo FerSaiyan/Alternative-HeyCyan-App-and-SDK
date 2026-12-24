@@ -155,6 +155,16 @@ internal class IosAppController {
     private val imageAiService = IosRoutedImageAiService(RelayImageAiService(settings = IosRelaySettings))
     private val meetingRecorder = IosMeetingRecorder(chatAiService, notesRepository)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    init {
+        com.fersaiyan.cyanbridge.shared.glasses.guide.GlassesWakePhrase.selected = {
+            val session = if (selectedDeviceClass == DeviceClass.EYEVUE) eyevue.firmwareSession.state.value else null
+            com.fersaiyan.cyanbridge.shared.glasses.guide.GlassesWakePhrase.of(
+                selectedDeviceClass,
+                com.fersaiyan.cyanbridge.shared.devices.GlassesIdentity.eyevueModelCode(session?.project, session?.customer),
+            )
+        }
+    }
+
     private val pluginsRuntime: IosPluginsRuntime = IosPluginsRuntime(
         chatAiService = chatAiService,
         selectedGlassesDevice = { selectedDevice },
@@ -1254,6 +1264,7 @@ internal class IosAppController {
             IosQuestionPhotoPrefetch.awaitWakeShot(timeoutMs = WAKE_SHOT_TIMEOUT_MS, settleMs = WAKE_SHOT_SETTLE_MS)
         } else {
             IosQuestionPhotoPrefetch.voiceWake()
+            IosGlassesWakeSound.onWake(wakeAt) { wakeAiModeRelease?.join() }
         }
         assistant.askByVoice()
     }

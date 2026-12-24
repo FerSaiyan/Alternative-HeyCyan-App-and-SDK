@@ -12,12 +12,17 @@ import com.fersaiyan.cyanbridge.shared.glasses.GlassesSession
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesSessionCoordinator
 import com.fersaiyan.cyanbridge.shared.glasses.HeyCyanCommands
 import com.fersaiyan.cyanbridge.shared.glasses.HeyCyanControlReply
+import com.fersaiyan.cyanbridge.shared.glasses.HeyCyanLiveMode
 import com.fersaiyan.cyanbridge.shared.media.video.GlassesLiveVideoSource
 import com.fersaiyan.cyanbridge.shared.media.video.LiveVideoEndpoint
 import com.fersaiyan.cyanbridge.shared.media.video.LiveVideoException
 import com.fersaiyan.cyanbridge.shared.media.video.LiveVideoNetwork
+import com.fersaiyan.cyanbridge.shared.media.video.LiveVideoProblem
 import com.fersaiyan.cyanbridge.shared.media.video.LiveVideoStep
+import com.fersaiyan.cyanbridge.shared.media.rtsp.LiveVideoRule
 import com.fersaiyan.cyanbridge.shared.media.video.LiveVideoStreamProfile
+import com.fersaiyan.cyanbridge.shared.media.video.LiveVideoUser
+import kotlin.native.Platform
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -44,14 +49,23 @@ internal interface IosHeyCyanWifiSteps {
 internal class IosHeyCyanLiveVideo(
     private val vendor: () -> VendorGlassesBridge?,
     private val attached: StateFlow<Boolean>,
+    /** The camera chip's version as last read; null when not known. */
+    private val cameraVersion: () -> String?,
     private val starter: IosHeyCyanHotspotStarter,
     private val wifi: IosHeyCyanWifiSteps,
     private val wifiP2pManager: IosWifiP2pManager,
     private val onStart: () -> Unit,
 ) : GlassesLiveVideoSource {
     private var started = false
+
+    /** The whole time for the acknowledgement of the start is over. */
+    private var unanswered = false
     private var joining: String? = null
     private var joined = false
+
+    @OptIn(kotlin.experimental.ExperimentalNativeApi::class)
+    override fun asksVideoFor(user: LiveVideoUser): Boolean =
+        LiveVideoRule.asksGlasses(user, cameraVersion(), debugBuild = Platform.isDebugBinary)
 
     override suspend fun open(onStep: (LiveVideoStep) -> Unit): LiveVideoEndpoint {
         val bridge = vendor() ?: throw LiveVideoException(getString(Res.string.ios_heycyan_live_connect))
@@ -64,6 +78,7 @@ internal class IosHeyCyanLiveVideo(
             onStep(LiveVideoStep.STARTING_GLASSES)
             onStart()
             started = true
+            unanswered = false
             val keepAlive = launch {
                 while (true) {
                     delay(HeyCyanCommands.LIVE_HEARTBEAT_INTERVAL_MS)
@@ -71,11 +86,26 @@ internal class IosHeyCyanLiveVideo(
                 }
             }
             try {
-                val start = starter.start(bridge, HeyCyanControlReply.LIVE_START, HeyCyanCommands.LIVE_START_HOTSPOT)
+                var start = starter.start(bridge, HeyCyanControlReply.LIVE_START, HeyCyanCommands.LIVE_START_HOTSPOT)
+                if ((start as? HotspotStart.Stopped)?.stage == IosHeyCyanHotspotStarter.STAGE_NO_ANSWER) {
+                    // As on Android (HeyCyanLiveMode): stopped and started once more.
+                    bridge.awaitGlassesControl(HeyCyanCommands.LIVE_STOP)
+                    delay(HeyCyanLiveMode.RESTART_PAUSE_MS)
+                    start = starter.start(bridge, HeyCyanControlReply.LIVE_START, HeyCyanCommands.LIVE_START_HOTSPOT)
+                }
                 if (start is HotspotStart.Stopped) {
+                    unanswered = start.stage == IosHeyCyanHotspotStarter.STAGE_NO_ANSWER
                     // Refused: nothing runs, and the stop command would only be refused too.
-                    if (start.stage == IosHeyCyanHotspotStarter.STAGE_REFUSED) started = false
-                    throw LiveVideoException(start.message, start.stage)
+                    val lowBattery = start.stage == IosHeyCyanHotspotStarter.STAGE_LOW_BATTERY
+                    if (lowBattery || start.stage == IosHeyCyanHotspotStarter.STAGE_REFUSED) started = false
+                    throw LiveVideoException(
+                        start.message, start.stage,
+                        problem = when (start.stage) {
+                            IosHeyCyanHotspotStarter.STAGE_LOW_BATTERY -> LiveVideoProblem.BATTERY_LOW
+                            IosHeyCyanHotspotStarter.STAGE_NO_ANSWER -> LiveVideoProblem.CAMERA_STUCK
+                            else -> LiveVideoProblem.GLASSES
+                        },
+                    )
                 }
                 val hotspot = (start as HotspotStart.Ready).hotspot
                 val ssid = hotspot.credentials.ssid
@@ -117,6 +147,8 @@ internal class IosHeyCyanLiveVideo(
     override suspend fun close() {
         if (started) {
             started = false
+            // The glasses lose a stop that comes before they acknowledged the start.
+            if (attached.value && !unanswered) starter.awaitAnswer(HeyCyanLiveMode.START_REPLY_MS)
             val stopped = vendor()?.awaitGlassesControl(HeyCyanCommands.LIVE_STOP) == true
             PlatformLogger.i(TAG, "Live video stop ${if (stopped) "sent" else "not sent (glasses disconnected)"}")
             DiagnosticEvents.info(DiagnosticSubsystem.LIVE, "HeyCyan live stopped", mapOf("stop_sent" to stopped.toString()))

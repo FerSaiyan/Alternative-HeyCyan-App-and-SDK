@@ -16,6 +16,7 @@
     <string name="walking_aid_ride_access_off">未允许：我无法寻找您叫的车。</string>
     <!-- Said when Walking Aid cannot see, start or go on. -->
     <string name="walking_aid_said_camera_lost">我现在无法通过眼镜看到画面，因此无法提醒您。</string>
+    <string name="walking_aid_said_connecting">正在连接摄像头。</string>
     <string name="walking_aid_said_camera_back">我又能看到了。</string>
     <string name="walking_aid_said_photos_instead">视频无法使用。我改用照片，提醒会晚一些。</string>
     <string name="walking_aid_said_not_connected">Walking Aid 已关闭：您的眼镜未连接。</string>

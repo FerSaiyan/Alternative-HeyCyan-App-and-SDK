@@ -76,10 +76,12 @@ class OtaSectionUiStateTest {
     }
 
     @Test
-    fun cancelRequiresActivityAndIsHiddenWhileCompleteOrCancelling() {
+    fun cancelRequiresActivityAndIsHiddenWhenTooLate() {
         for (state in OtaState.values()) {
             assertFalse(otaSectionUiState(OtaUiState(state = state), false, false).canCancel)
-            val expected = state != OtaState.COMPLETE && state != OtaState.CANCELLING
+            val expected = state !in setOf(
+                OtaState.TEARING_DOWN_P2P, OtaState.WAITING_FOR_FRESH_BLE, OtaState.VERIFYING_FIRMWARE, OtaState.COMPLETE, OtaState.CANCELLING,
+            )
             assertEquals(expected, otaSectionUiState(OtaUiState(state = state), true, false).canCancel)
             assertEquals(expected, otaSectionUiState(OtaUiState(state = state), false, true).canCancel)
         }

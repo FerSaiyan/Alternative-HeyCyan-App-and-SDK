@@ -217,9 +217,10 @@ internal class IosWalkingAidController(
                 runVideo(video, detector)
                 PlatformLogger.w(TAG, "Live video does not work; Walking Aid goes on with photos")
                 DiagnosticEvents.warn(DiagnosticSubsystem.UI, "walking aid fell back to photos", mapOf("state" to IosGlassesLiveVideo.state.value.toString()))
+                val refusal = (IosGlassesLiveVideo.state.value as? LiveVideoState.Failed)?.refusal
                 stopVideo()
                 reader?.photos = true
-                session.photosInstead()
+                session.photosInstead(refusal)
             }
             runPhotos(detector)
         } catch (cancelled: CancellationException) {
@@ -414,7 +415,8 @@ internal class IosWalkingAidController(
 
     /** A JPEG as pixels (UIImage → CGImage drawn into an RGBA bitmap). */
     private fun decode(jpeg: ByteArray): PixelImage? = autoreleasepool {
-        val image = UIImage(data = jpeg.toNSData()).CGImage ?: return@autoreleasepool null
+        // The constructor throws for a photo that arrived damaged.
+        val image = UIImage.imageWithData(jpeg.toNSData())?.CGImage ?: return@autoreleasepool null
         val width = CGImageGetWidth(image).toInt()
         val height = CGImageGetHeight(image).toInt()
         if (width <= 0 || height <= 0) return@autoreleasepool null

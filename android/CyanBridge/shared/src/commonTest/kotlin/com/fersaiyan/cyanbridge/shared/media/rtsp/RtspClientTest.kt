@@ -110,6 +110,21 @@ class RtspClientTest {
     }
 
     @Test
+    fun theEndWaitsForTheGlassesAnswerButNotForLong() = runTest {
+        for ((answers, waitedMs) in listOf(true to 0L, false to 250L)) {
+            val glasses = FakeRtspGlasses(sdp = sdp("track0"), trackUrl = "rtsp://h/live/track0", answersTeardown = answers)
+            val client = client(glasses, "rtsp://h/live")
+            client.open()
+            // Video still on its way is read past.
+            repeat(3) { glasses.sendRtp(rtp(it, 0, H264Samples.slice(keyframe = false))) }
+            val before = testScheduler.currentTime
+            client.teardown()
+            assertEquals("TEARDOWN", glasses.methods.last())
+            assertEquals(waitedMs, testScheduler.currentTime - before, "answers=$answers")
+        }
+    }
+
+    @Test
     fun aTrackThatIsNotWhereItShouldBeIsTriedAtItsOtherAddress() = runTest {
         for ((track, append) in listOf("rtsp://h/live/t1" to false, "rtsp://h/t1" to true)) {
             val glasses = FakeRtspGlasses(sdp = sdp("t1"), trackUrl = track)

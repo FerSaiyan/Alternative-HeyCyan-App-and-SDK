@@ -102,6 +102,19 @@ class GeminiLiveSpeakerGateClientTest {
         assertEquals("""{"realtimeInput":{"audioStreamEnd":true}}""", socket.sent.last())
     }
 
+    @Test
+    fun `the app's own cue reaches Live only as silence`() {
+        field("speakerGate").set(client, null)
+        client.ownSpeech(true)
+        repeat(5) { client.offerGlassesPcm(speech(), 16_000) }
+        client.ownSpeech(false)
+        client.offerGlassesPcm(speech(), 16_000)
+        assertTrue("cue and its echo", audioMessages().size == 6 && audioMessages().all { packet -> packet.all { it == 0.toByte() } })
+        Thread.sleep(600)
+        client.offerGlassesPcm(speech(), 16_000)
+        assertTrue("the user again", audioMessages().last().any { it != 0.toByte() })
+    }
+
     private fun audioMessages(): List<ByteArray> = synchronized(socket.sent) {
         socket.sent.mapNotNull { text ->
             JSONObject(text).optJSONObject("realtimeInput")?.optJSONObject("audio")?.getString("data")

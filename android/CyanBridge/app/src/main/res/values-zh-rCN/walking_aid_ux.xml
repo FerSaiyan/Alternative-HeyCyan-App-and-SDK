@@ -18,4 +18,5 @@
     <string name="walking_aid_processor_title">处理器</string>
     <string name="walking_aid_processor_auto">自动（最快）</string>
     <string name="walking_aid_processor_note">自动会使用此手机上可用的最快处理器。如果你选择的处理器在这里无法运行，Walking Aid 会改用下一个。更改将在下次启动 Walking Aid 时生效。</string>
+    <string name="walking_aid_next_start_note">Walking Aid 正在运行。新的模式或视频来源将在下次启动时生效。</string>
 </resources>

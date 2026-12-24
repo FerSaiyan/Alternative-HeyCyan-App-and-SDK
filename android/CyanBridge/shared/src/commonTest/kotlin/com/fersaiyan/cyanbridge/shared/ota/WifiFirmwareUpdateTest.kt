@@ -37,11 +37,20 @@ class WifiFirmwareUpdateTest {
         var joinError: String? = null
         var address: String? = "10.0.0.2"
         var onLink: suspend Glasses.() -> Unit = {}
+
+        /** What each join does; the last one also for later joins. */
+        var joins: List<suspend Glasses.() -> String?> = listOf({ onNotify!!(GlassesWifiNotify.GlassesIp("10.0.0.1", intArrayOf(10, 0, 0, 1))); joinError })
+        override var joinDeclined = false
         override var isConnected = true
         override var onNotify: ((GlassesWifiNotify) -> Unit)? = null
         override suspend fun enterUpdateMode() = mode.also { calls += "mode" }
-        override suspend fun join(hotspot: HotspotCredentials) = joinError.also { calls += "join ${hotspot.ssid}" }
-        override suspend fun phoneAddress() = address
+        override suspend fun join(hotspot: HotspotCredentials): String? {
+            calls += "join ${hotspot.ssid}"
+            val number = calls.count { it.startsWith("join") }
+            return (joins.getOrNull(number - 1) ?: joins.last())()
+        }
+        override suspend fun phoneAddress(glassesIp: String) = address.takeIf { glassesIp == "10.0.0.1" }
+        override suspend fun leaveNetwork() { calls += "leave Wi-Fi" }
         override suspend fun serve(address: String, fileName: String, image: ByteArray): () -> ServedFirmware {
             calls += "serve"
             return { file }
@@ -91,7 +100,10 @@ class WifiFirmwareUpdateTest {
             assertEquals(listOf("leave mode", "close"), glasses.calls.takeLast(2))
         }
         Glasses(this).apply { mode = HeyCyanUpdateMode.NotReady("refused") }.let { check(it, run(it)) }
-        Glasses(this).apply { joinError = "denied" }.let { check(it, run(it)) }
+        Glasses(this).apply { joinError = "denied"; joinDeclined = true }.let {
+            check(it, run(it))
+            assertEquals(1, it.calls.count { call -> call == "mode" })
+        }
         Glasses(this).apply { address = null }.let { check(it, run(it)) }
         val cancelled = Glasses(this)
         assertEquals(WifiPartOutcome.Cancelled, run(cancelled) { "join GLASSES_1" in cancelled.calls })
@@ -102,6 +114,38 @@ class WifiFirmwareUpdateTest {
         assertIs<WifiPartOutcome.Failed>(HeyCyanWifiUpdate(glasses).install("a.swu", ByteArray(100_000), { false }) { _, _, _ -> })
         assertIs<WifiPartOutcome.Failed>(HeyCyanWifiUpdate(glasses).install("../a.swu", image, { false }) { _, _, _ -> })
         assertTrue(glasses.calls.isEmpty())
+    }
+
+    @Test
+    fun aJoinThatTookTooLongStartsOverWhenTheGlassesEndedTheirHotspot() = runTest {
+        val glasses = Glasses(this).apply {
+            val seen = joins.single()
+            joins = listOf(
+                {
+                    // The question stayed open too long: the hotspot is gone.
+                    kotlinx.coroutines.delay(31_000)
+                    onNotify!!(GlassesWifiNotify.WifiError(255, -1, 2))
+                    "unable to join"
+                },
+                { null }, // iOS says joined, the glasses never see it.
+                seen,
+            )
+            onLink = { fetched(); report(1) }
+        }
+        val startedAt = currentTime
+        assertEquals(WifiPartOutcome.Installed, run(glasses))
+        assertEquals(
+            listOf("mode", "join GLASSES_1", "leave Wi-Fi", "mode", "join GLASSES_1", "leave Wi-Fi", "mode", "join GLASSES_1", "serve", "link", "close"),
+            glasses.calls,
+        )
+        // The second try waited until the glasses had left the mode by themselves.
+        assertTrue(currentTime - startedAt in 66_000L..72_000L, "${currentTime - startedAt}")
+
+        val never = Glasses(this).apply { joins = listOf({ null }) }
+        val outcome = assertIs<WifiPartOutcome.Failed>(run(never))
+        assertTrue("did not see the iPhone" in outcome.message && "Nothing was written" in outcome.message)
+        assertEquals(HeyCyanWifiUpdate.JOIN_TRIES, never.calls.count { it == "mode" })
+        assertFalse("link" in never.calls)
     }
 
     @Test

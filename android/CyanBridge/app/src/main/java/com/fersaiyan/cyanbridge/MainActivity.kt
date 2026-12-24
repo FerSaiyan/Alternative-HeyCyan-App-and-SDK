@@ -119,6 +119,7 @@ import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardUiState
 import com.fersaiyan.cyanbridge.shared.glasses.FirmwarePatchRequestUiState
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesSyncFlow
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesTransferUiState
+import com.fersaiyan.cyanbridge.shared.glasses.OtaChips
 import com.fersaiyan.cyanbridge.shared.glasses.OtaFirmwareSource
 import com.fersaiyan.cyanbridge.shared.glasses.WifiAdbDebugUiState
 import com.fersaiyan.cyanbridge.shared.navigation.AppDestination
@@ -285,7 +286,7 @@ class MainActivity : AppCompatActivity() {
     private var heyCyanLivePlayer by mutableStateOf<org.videolan.libvlc.MediaPlayer?>(null)
     private var mediaSessionLease: GlassesSessionLease? = null
     private var wifiAdbDebugSessionLease: GlassesSessionLease? = null
-    private val otaManager by lazy { OtaManager(this) }
+    private val otaManager by lazy { OtaManager.shared(this) }
     private var otaPreparationJob: Job?
         get() = otaCoordinator.otaPreparationJob
         set(value) {
@@ -627,8 +628,8 @@ class MainActivity : AppCompatActivity() {
             this@MainActivity.stopMoyoungW620MediaSync()
         }
 
-        override fun requestOtaFirmware(source: OtaFirmwareSource) {
-            this@MainActivity.requestOtaFirmware(source)
+        override fun requestOtaFirmware(source: OtaFirmwareSource, chips: OtaChips) {
+            this@MainActivity.requestOtaFirmware(source, chips)
         }
 
         override fun submitFirmwarePatchRequest(
@@ -1000,7 +1001,7 @@ class MainActivity : AppCompatActivity() {
         eyevueLiveStopReceiver?.let { runCatching { unregisterReceiver(it) } }
         eyevueLiveStopReceiver = null
         livePreviewCoordinator.unregisterHeyCyanLiveStopReceiver()
-        com.fersaiyan.cyanbridge.devices.heycyan.HeyCyanLiveForegroundService.stop(this)
+        if (!com.fersaiyan.cyanbridge.ota.HeyCyanLive.isEnding) com.fersaiyan.cyanbridge.devices.heycyan.HeyCyanLiveForegroundService.stop(this)
         vendorMediaSync.cancelSyncJobsForDestroy(moyoungW620Manager)
         otaCoordinator.onActivityDestroyed()
         if (GlassesSessionCoordinator.currentSession() == GlassesSession.MEDIA_SYNC) {
@@ -1352,7 +1353,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun observeOtaState() = otaCoordinator.observeOtaState().also { familyOta.start() }
 
-    private fun requestOtaFirmware(source: OtaFirmwareSource) = otaCoordinator.requestOtaFirmware(source)
+    private fun requestOtaFirmware(source: OtaFirmwareSource, chips: OtaChips) = otaCoordinator.requestOtaFirmware(source, chips)
 
     private fun resetOtaDashboardToIdle() = otaCoordinator.resetOtaDashboardToIdle()
 
@@ -1405,8 +1406,7 @@ class MainActivity : AppCompatActivity() {
             val otaPreparationWasActive = otaPreparationJob?.isActive == true
             otaManager.onBluetoothDisconnected()
             if (!expectedOtaReconnect) {
-                otaPreparationJob?.cancel()
-                otaPreparationJob = null
+                otaCoordinator.onGlassesLostWhilePreparing()
                 if (!otaWasActive && otaPreparationWasActive) {
                     resetOtaDashboardToIdle()
                 }

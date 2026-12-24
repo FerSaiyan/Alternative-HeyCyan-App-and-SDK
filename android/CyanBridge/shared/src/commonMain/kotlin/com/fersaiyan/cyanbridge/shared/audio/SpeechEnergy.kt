@@ -79,6 +79,12 @@ class QuestionEndpoint(
     private val silenceMs: Long = 1_000,
     private val minimumOnsetMs: Long = 80,
     private val resourceLimitMs: Long = 120_000,
+    /**
+     * Sound this soon after the start is not taken as speech (it is still recorded): the glasses' own microphone sound
+     * or the end of the spoken cue. A sound still playing then must end first, for [GUARD_TAIL_MS] at most; what goes on
+     * longer is speech, and so is anything new.
+     */
+    private val onsetGuardMs: Long = 0,
 ) {
     enum class Decision { CONTINUE, NO_SPEECH, COMPLETE, LIMIT_REACHED }
 
@@ -87,8 +93,20 @@ class QuestionEndpoint(
     var heardSpeech = false
         private set
 
+    /** Quiet since the last sound of the guard; the guard's sound is over after [GUARD_QUIET_MS] of it. */
+    private var guardQuietMs = GUARD_QUIET_MS
+
+    private fun isGuarded(voiced: Boolean, frameMs: Long, elapsedMs: Long): Boolean {
+        if (heardSpeech || onsetGuardMs <= 0 || elapsedMs > onsetGuardMs + GUARD_TAIL_MS) return false
+        if (elapsedMs > onsetGuardMs && guardQuietMs >= GUARD_QUIET_MS) return false
+        guardQuietMs = if (voiced) 0 else guardQuietMs + frameMs
+        return true
+    }
+
     fun advance(voiced: Boolean, frameMs: Long, elapsedMs: Long): Decision {
-        if (voiced) {
+        if (isGuarded(voiced, frameMs, elapsedMs)) {
+            activeMs = 0
+        } else if (voiced) {
             activeMs += frameMs
             silentMs = 0
             if (activeMs >= minimumOnsetMs) heardSpeech = true
@@ -106,6 +124,10 @@ class QuestionEndpoint(
     companion object {
         /** RMS a 16 kHz question frame must reach to count as voiced. */
         const val VOICED_RMS_THRESHOLD = 250.0
+
+        /** How long a sound may outlast the guard before it is taken as speech. */
+        const val GUARD_TAIL_MS = 400L
+        private const val GUARD_QUIET_MS = 60L
     }
 }
 

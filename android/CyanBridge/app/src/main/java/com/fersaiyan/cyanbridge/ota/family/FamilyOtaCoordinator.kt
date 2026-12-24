@@ -35,6 +35,7 @@ import com.fersaiyan.cyanbridge.shared.devices.firmware.EyevueOtaOffer
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FamilyFirmwareRules
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FamilyGlassesFirmware
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FamilyOtaBlocker
+import com.fersaiyan.cyanbridge.shared.devices.firmware.FirmwareBatteryRule
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FirmwareCandidate
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FirmwareCheck
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FirmwareOrigin
@@ -43,7 +44,12 @@ import com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaEvent
 import com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaMachine
 import com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaOffer
 import com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaStage
+import com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaUiState
+import com.fersaiyan.cyanbridge.ota.FirmwareUpdateResult
+import com.fersaiyan.cyanbridge.ota.FirmwareUpdateService
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardUiState
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesUpdateProblem
+import com.fersaiyan.cyanbridge.shared.glasses.updateCard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -137,7 +143,7 @@ internal class FamilyOtaCoordinator(
      * the installer stops only where that keeps the installed firmware.
      */
     fun cancel(): Boolean {
-        if (!isActive) return false
+        if (!isActive) return otherRun()?.owner?.cancel() ?: false
         when (host.dashboardState.familyOta?.stage) {
             FamilyOtaStage.INSTALLING, FamilyOtaStage.RECONNECTING -> {
                 cancelRequested = true
@@ -192,7 +198,7 @@ internal class FamilyOtaCoordinator(
         if (!FamilyFirmwareRules.hasOfficialUpdates(installer.family)) return
         if (!begin(installer, forInstall = false)) return
         dispatch(installer.family, FamilyOtaEvent.CheckStarted)
-        run(installer) {
+        run(installer, install = false) {
             val glasses = installer.readGlasses()
                 ?: throw UserFacing("The glasses did not report their firmware. Reconnect them and try again.")
             publish(installer, glasses)
@@ -256,10 +262,8 @@ internal class FamilyOtaCoordinator(
         val glasses = installer.readGlasses()
             ?: throw UserFacing("The glasses did not report their firmware. Reconnect them and try again.")
         publish(installer, glasses)
-        val minimum = FamilyFirmwareRules.minBatteryPercent(installer.family)
-        glasses.batteryPercent?.let { battery ->
-            if (battery < minimum) throw UserFacing("Charge the glasses to at least $minimum% first (now $battery%).")
-        }
+        // The managers ask once more right before they send.
+        FirmwareBatteryRule.check(glasses.batteryPercent)?.let { throw UserFacing(it, GlassesUpdateProblem.BATTERY) }
         return glasses
     }
 
@@ -347,7 +351,7 @@ internal class FamilyOtaCoordinator(
 
     /** Claims the glasses for an update; false (with the reason shown) when it cannot start. */
     private fun begin(installer: FamilyFirmwareInstaller, forInstall: Boolean): Boolean {
-        if (isActive || readLease != null) return false
+        if (isActive || readLease != null || otherRun() != null) return false
         var blockers = blockersNow(installer)
         if (!forInstall) blockers = blockers - FamilyOtaBlocker.BATTERY_LOW - FamilyOtaBlocker.AUDIO_BUSY
         if (blockers.isNotEmpty()) {
@@ -359,9 +363,13 @@ internal class FamilyOtaCoordinator(
         return true
     }
 
-    private fun run(installer: FamilyFirmwareInstaller, block: suspend () -> Unit) {
+    private fun run(installer: FamilyFirmwareInstaller, install: Boolean = true, block: suspend () -> Unit) {
         val family = installer.family
         setKeepScreenOn(true)
+        if (install) {
+            FirmwareUpdateService.begin(activity, this)
+            running = Run(this, host.dashboardState.familyOta)
+        }
         job = host.glassesTeardownScope.launch(Dispatchers.IO) {
             try {
                 block()
@@ -369,12 +377,24 @@ internal class FamilyOtaCoordinator(
                 dispatch(family, FamilyOtaEvent.Cancelled("Stopped before anything was sent to the glasses."))
                 throw error
             } catch (error: UserFacing) {
-                dispatch(family, FamilyOtaEvent.Failed(error.message.orEmpty()))
+                dispatch(family, FamilyOtaEvent.Failed(error.message.orEmpty(), error.problem))
             } catch (error: Exception) {
                 Log.w(TAG, "$family firmware update failed", error)
                 dispatch(family, FamilyOtaEvent.Failed(error.message ?: "The update failed."))
             } finally {
                 withContext(Dispatchers.Main + kotlinx.coroutines.NonCancellable) {
+                    if (install) {
+                        val end = running?.takeIf { it.owner === this@FamilyOtaCoordinator }?.also { it.finished = true }?.state?.stage
+                        FirmwareUpdateService.end(
+                            activity,
+                            this@FamilyOtaCoordinator,
+                            when (end) {
+                                FamilyOtaStage.SUCCEEDED -> FirmwareUpdateResult.INSTALLED
+                                FamilyOtaStage.FAILED -> FirmwareUpdateResult.FAILED
+                                else -> FirmwareUpdateResult.CANCELLED
+                            },
+                        )
+                    }
                     host.releaseExclusiveGlassesSession(lease)
                     lease = null
                     cancelRequested = false
@@ -385,7 +405,22 @@ internal class FamilyOtaCoordinator(
         }
     }
 
+    /** An update started from a screen that is gone; this screen shows it and can cancel it. */
+    private fun otherRun(): Run? = running?.takeIf { it.owner !== this && !it.finished }
+
+    /** Copies that update's state; true while it runs, and once more for its result. */
+    private fun mirrorOtherRun(): Boolean {
+        val run = running?.takeIf { it.owner !== this } ?: return false
+        val shown = run.state ?: return false
+        if (host.dashboardState.familyOta?.family == shown.family) {
+            host.dashboardState = host.dashboardState.copy(familyOta = shown)
+        }
+        if (run.finished) running = null
+        return true
+    }
+
     private fun refresh() {
+        if (mirrorOtherRun()) return
         val ota = host.dashboardState.familyOta ?: return
         val installer = installers[ota.family] ?: return
         val known = installer.knownGlasses()
@@ -461,6 +496,8 @@ internal class FamilyOtaCoordinator(
             val ota = state.familyOta?.takeIf { it.family == family } ?: return@runOnUiThread
             val next = FamilyOtaMachine.reduce(ota, event)
             if (next != ota) host.dashboardState = state.copy(familyOta = next)
+            running?.takeIf { it.owner === this }?.state = next
+            if (next.isRunning) FirmwareUpdateService.progress(activity, this, next.progress, next.updateCard()?.step)
         }
     }
 
@@ -490,9 +527,16 @@ internal class FamilyOtaCoordinator(
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     /** A failure whose message is meant for the user as is. */
-    private class UserFacing(message: String) : Exception(message)
+    private class UserFacing(message: String, val problem: GlassesUpdateProblem = GlassesUpdateProblem.OTHER) : Exception(message)
+
+    /** The update that runs, or whose result a new screen has not shown yet. Main thread. */
+    private class Run(val owner: FamilyOtaCoordinator, var state: FamilyOtaUiState?) {
+        var finished = false
+    }
 
     private companion object {
+        @android.annotation.SuppressLint("StaticFieldLeak") // held only while an update runs, or until its result is shown
+        private var running: Run? = null
         const val TAG = "FamilyOta"
         const val PICKER_KEY = "family_ota_firmware_file"
         const val REFRESH_MS = 2_000L

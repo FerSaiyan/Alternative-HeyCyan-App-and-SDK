@@ -22,6 +22,7 @@ import com.fersaiyan.cyanbridge.shared.glasses.FirmwarePatchRequestUiState
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardAction
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardUiState
 import com.fersaiyan.cyanbridge.shared.glasses.MetaRaybanUiState
+import com.fersaiyan.cyanbridge.shared.glasses.OtaChips
 import com.fersaiyan.cyanbridge.shared.glasses.OtaFirmwareSource
 import com.fersaiyan.cyanbridge.shared.glasses.OtaTargetSelection
 import com.fersaiyan.cyanbridge.shared.glasses.WifiAdbDebugUiState
@@ -472,14 +473,14 @@ class GlassesDashboardScreenUiTest {
         onNodeWithTag("glasses_dashboard").performScrollToNode(hasText("Choose combined OTA files"))
         onNodeWithText("Choose combined OTA files").performClick()
         onNodeWithTag("ota_firmware_source_picker").assertIsDisplayed()
-        onNodeWithTag("ota_firmware_source_personal_file").assertIsNotEnabled()
+        onNodeWithTag("ota_firmware_chips_camera").assertIsNotEnabled()
 
         onNodeWithTag("ota_firmware_risk_acknowledgement").performClick()
-        onNodeWithTag("ota_firmware_source_personal_file").assertIsEnabled().performClick()
+        onNodeWithTag("ota_firmware_chips_camera").assertIsEnabled().performClick()
 
         runOnIdle {
             assertEquals(
-                GlassesDashboardAction.RequestOtaFirmware(OtaFirmwareSource.PERSONAL_FILE),
+                GlassesDashboardAction.RequestOtaFirmware(OtaFirmwareSource.PERSONAL_FILE, OtaChips.CAMERA),
                 action,
             )
         }

@@ -1,6 +1,8 @@
 package com.fersaiyan.cyanbridge.audio
 
 import android.content.Context
+import android.util.Log
+import com.fersaiyan.cyanbridge.media.autocapture.AutoAudioCapturePrefs
 import com.fersaiyan.cyanbridge.shared.prefs.MediaPrefs.MeetingCapture
 import com.fersaiyan.cyanbridge.shared.prefs.clear
 import com.fersaiyan.cyanbridge.shared.prefs.edit
@@ -31,6 +33,14 @@ object MeetingCapturePrefs {
             this[MeetingCapture.audioPath] = audioPath
             this[MeetingCapture.deviceClass] = deviceClass
         }
+    }
+
+    /** A new process records nothing yet: a recording still marked here ended with the process before (a crash). */
+    fun clearAfterProcessDeath(context: Context) {
+        if (!getState(context).isRecording) return
+        Log.w("MeetingCapture", "The app ended during a meeting recording; it is no longer marked as running")
+        setRecording(context, isRecording = false)
+        AutoAudioCapturePrefs.setPausedForMeeting(context, false)
     }
 
     data class State(

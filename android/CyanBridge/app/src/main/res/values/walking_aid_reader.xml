@@ -17,6 +17,7 @@
     <string name="walking_aid_ride_access_off">Not allowed: I can\'t look for your ride\'s car.</string>
     <!-- Said when Walking Aid cannot see, start or go on. -->
     <string name="walking_aid_said_camera_lost">I can\'t see through your glasses right now, so I can\'t warn you.</string>
+    <string name="walking_aid_said_connecting">Connecting to the camera.</string>
     <string name="walking_aid_said_camera_back">I can see again.</string>
     <string name="walking_aid_said_photos_instead">The video isn\'t working. I\'m using photos instead, so warnings come later.</string>
     <string name="walking_aid_said_not_connected">Walking Aid is off: your glasses aren\'t connected.</string>

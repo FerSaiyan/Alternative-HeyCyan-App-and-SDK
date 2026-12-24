@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The update cards on the glasses screen (GlassesUpdateCard). -->
+<resources>
+    <string name="glasses_update_title">Atualização dos óculos</string>
+    <string name="glasses_update_ready">Atualização pronta para seus óculos</string>
+    <string name="glasses_update_later">Lembrar mais tarde</string>
+    <string name="glasses_update_preparing">Preparando</string>
+    <string name="glasses_update_downloading">Baixando para o celular</string>
+    <string name="glasses_update_sending">Enviando para os óculos</string>
+    <string name="glasses_update_installing">Instalando nos óculos</string>
+    <string name="glasses_update_checking">Verificando a nova versão</string>
+    <string name="glasses_update_stopping">Parando a atualização</string>
+    <string name="glasses_update_done">Pronto</string>
+    <string name="glasses_update_unconfirmed">Ainda não confirmada</string>
+    <string name="glasses_update_failed">Atualização não concluída</string>
+    <string name="glasses_update_part">Parte %1$d de 2</string>
+    <string name="glasses_update_keep_close">Mantenha os óculos ligados e perto do celular.</string>
+    <string name="glasses_update_installing_minutes">Isso leva cerca de %1$d minutos. Mantenha-os ligados e perto do celular.</string>
+    <string name="glasses_update_done_detail">Seus óculos estão com a nova versão.</string>
+    <string name="glasses_update_unconfirmed_detail">Seus óculos receberam a atualização, mas ainda não informaram a nova versão. Mantenha-os ligados e reconecte-os para verificar.</string>
+    <string name="glasses_update_battery_low">Carregue os óculos até pelo menos %1$s primeiro (agora %2$s).</string>
+    <string name="glasses_update_battery_unknown">O CyanBridge não conseguiu ler a bateria dos óculos. A atualização precisa de pelo menos %1$s.</string>
+    <string name="glasses_update_failed_download">Não foi possível baixar a atualização. Verifique sua conexão com a internet e reconecte os óculos para tentar de novo.</string>
+    <string name="glasses_update_failed_wifi_off">O Wi-Fi está desligado. Ligue-o e reconecte os óculos para tentar de novo.</string>
+    <string name="glasses_update_failed_wifi">O celular não conseguiu acessar os óculos por Wi-Fi. Mantenha-os por perto e reconecte-os para tentar de novo.</string>
+    <string name="glasses_update_failed_bluetooth">A conexão Bluetooth caiu. Reconecte os óculos para tentar de novo.</string>
+    <string name="glasses_update_failed_other">Mantenha os óculos carregados e perto do celular e reconecte-os para tentar de novo.</string>
+</resources>

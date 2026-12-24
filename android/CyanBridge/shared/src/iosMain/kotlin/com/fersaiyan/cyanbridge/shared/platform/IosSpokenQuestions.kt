@@ -785,6 +785,7 @@ internal class IosSpokenQuestions(
             failedSentence = {
                 if (turn.path == SpokenQuestionPath.AUDIO_LOCAL && environment.inputs().inBackground) texts.modelStoppedInBackground else texts.questionFailed
             },
+            scope = scope,
         )
         val brain = when (turn.path) {
             SpokenQuestionPath.AUDIO_PRO -> IosProSpokenBrain(

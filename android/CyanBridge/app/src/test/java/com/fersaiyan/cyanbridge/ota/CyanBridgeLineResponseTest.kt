@@ -9,7 +9,7 @@ import org.robolectric.RobolectricTestRunner
 /** Parsing of `GET /api/firmware/cyanbridge-line` replies (org.json needs Robolectric). */
 @RunWith(RobolectricTestRunner::class)
 class CyanBridgeLineResponseTest {
-    private val installed = BleFirmwareIdentity("A02S_V2.0", "A02S_2.00.20_261015")
+    private val installed = FirmwareIdentity("A02S_V2.0", "A02S_2.00.20_261015")
     private val sha = "13a9356e6dfece20cc78a25362a1c5bfb255da76710d2cc241cf0bd102ab148e"
 
     private fun body(
@@ -68,7 +68,7 @@ class CyanBridgeLineResponseTest {
         assertTrue(parse(200, body(filename = "A02S.swu")) is CyanBridgeLineLookup.Failed)
         assertTrue(parse(200, body(sha256 = "abc")) is CyanBridgeLineLookup.Failed)
         assertTrue(parse(200, body(size = 0)) is CyanBridgeLineLookup.Failed)
-        assertTrue(parse(200, body(size = MAX_CYANBRIDGE_LINE_IMAGE_BYTES + 1)) is CyanBridgeLineLookup.Failed)
+        assertTrue(parse(200, body(size = CyanBridgeLineChip.BLUETOOTH.maxImageBytes + 1)) is CyanBridgeLineLookup.Failed)
         assertTrue(parse(200, body(filename = "A02S_2.00.91_261204.BIN")) is CyanBridgeLineLookup.Available)
     }
 
@@ -80,6 +80,56 @@ class CyanBridgeLineResponseTest {
         assertEquals("https://storage.example.com/a.bin?token=t", (ok as CyanBridgeLineLookup.Available).offer.downloadUrl)
         // Debug builds may use the local test stack.
         assertTrue(parse(200, body(downloadUrl = "http://10.0.2.2:3100/a.bin"), download = true, debugBuild = true) is CyanBridgeLineLookup.Available)
+    }
+
+    private val stockCamera = "WIFIAM01G1_1.00.28_2603031800"
+
+    private fun camera(
+        installed: String = stockCamera,
+        hw: String = "WIFIAM01G1_V9.2",
+        base: String = installed,
+        target: String = "WIFIAM01G1_1.00.91_2603031800",
+        filename: String = "WIFIAM01G1_1.00.91.swu",
+        size: Long = 20_000_000,
+    ) = parseCyanBridgeLineResponse(
+        200,
+        """{"available":true,"wifi_hardware_version":"$hw","base_wifi_firmware_version":"$base",
+        "target_wifi_firmware_version":"$target","filename":"$filename","sha256":"$sha","size_bytes":$size}""",
+        FirmwareIdentity("WIFIAM01G1_V9.2", installed), requireDownloadUrl = false, chip = CyanBridgeLineChip.CAMERA,
+    )
+
+    @Test
+    fun `camera offers follow the same rules with their own fields, name and size`() {
+        val offer = (camera() as CyanBridgeLineLookup.Available).offer
+        assertEquals(stockCamera, offer.baseFirmwareVersion)
+        assertEquals("WIFIAM01G1_1.00.91_2603031800", offer.targetFirmwareVersion)
+        assertTrue(camera(size = 32L * 1024 * 1024) is CyanBridgeLineLookup.Available)
+        assertTrue(camera(size = 32L * 1024 * 1024 + 1) is CyanBridgeLineLookup.Failed)
+        assertTrue(camera(hw = "WIFIAM01G2_V9.2") is CyanBridgeLineLookup.Failed)
+        assertTrue(camera(base = "WIFIAM01G1_1.00.23_2510111600") is CyanBridgeLineLookup.Failed)
+        for (name in listOf("a.bin", "../a.swu", "a b.swu", "a?x=1.swu", ".a.swu", "ä.swu", ".swu")) {
+            assertTrue(name, camera(filename = name) is CyanBridgeLineLookup.Failed)
+        }
+        // Neither chip's reply passes for the other's.
+        assertTrue(parse(200, body(filename = "a.swu")) is CyanBridgeLineLookup.Failed)
+        assertTrue(
+            parseCyanBridgeLineResponse(200, body(), installed, requireDownloadUrl = false, chip = CyanBridgeLineChip.CAMERA)
+                is CyanBridgeLineLookup.Failed,
+        )
+    }
+
+    @Test
+    fun `glasses with our camera firmware can be offered any other build of it`() {
+        val ours = "WIFIAM01G1_1.00.92_2603031800"
+        for (target in listOf("WIFIAM01G1_1.00.93_2603031800", "WIFIAM01G1_1.00.92_2612231200", "WIFIAM01G1_1.00.91_2603031800")) {
+            assertTrue(target, camera(installed = ours, target = target) is CyanBridgeLineLookup.Available)
+        }
+        assertTrue(camera(installed = ours, target = ours) is CyanBridgeLineLookup.Failed)
+        // "Later" was said for the build that was installed then.
+        assertTrue(
+            CyanBridgeLinePolicy.snoozeKey("AA:BB:CC:DD:EE:FF", ours) !=
+                CyanBridgeLinePolicy.snoozeKey("AA:BB:CC:DD:EE:FF", "WIFIAM01G1_1.00.92_2612231200"),
+        )
     }
 
     @Test

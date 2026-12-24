@@ -10,6 +10,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -21,6 +22,7 @@ import com.fersaiyan.cyanbridge.audio.AudioSessionGrant
 import com.fersaiyan.cyanbridge.audio.AudioSessionHandle
 import com.fersaiyan.cyanbridge.audio.AudioSessionListener
 import com.fersaiyan.cyanbridge.audio.PcmRecorder
+import com.fersaiyan.cyanbridge.audio.TtsSpeaker
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueBleMicrophone
 import com.fersaiyan.cyanbridge.devices.heycyan.HeyCyanBleMicrophone
@@ -35,9 +37,12 @@ import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Gemini Live audio I/O: microphone capture (phone AudioRecord, Mentra SDK PCM or EyeVue's BLE
@@ -90,7 +95,8 @@ internal class GeminiLiveAudioIo(
 
     @Volatile
     private var session: AudioSessionHandle? = null
-    private var liveAudioRouteConfigured = false
+    @Volatile private var liveAudioRouteConfigured = false
+    @Volatile private var routeOnBluetooth = false
 
     private val sessionListener = object : AudioSessionListener {
         override fun onSuspended() {
@@ -215,6 +221,27 @@ internal class GeminiLiveAudioIo(
         glassesMic = null
         glassesMicActive = false
     }
+
+    /**
+     * Waits (up to [maxMs]) until a cue would play where Gemini's replies do, and returns the attributes for it. A
+     * cue spoken before the headset (SCO) route is up plays on the phone, or loses its first words.
+     */
+    suspend fun awaitReplyAudio(maxMs: Long): AudioAttributes = withContext(Dispatchers.Default) {
+        val onCallRoute = inputRoute() == GeminiLiveInput.PHONE_HEADSET && withTimeoutOrNull(maxMs) {
+            while (!callRouteReady()) delay(50)
+            if (routeOnBluetooth) delay(SCO_SETTLE_MS)
+            true
+        } == true
+        if (onCallRoute) TtsSpeaker.VOICE_COMMUNICATION_SPEECH else MEDIA_SPEECH
+    }
+
+    private fun callRouteReady(): Boolean = liveAudioRouteConfigured && (
+        !routeOnBluetooth || Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            audioManager.communicationDevice?.type in setOf(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET)
+        )
+
+    /** Queued reply audio left to play; negative once it has run out. */
+    fun playbackRemainingMs(): Long = echoGate.playbackEndsAt() - SystemClock.elapsedRealtime()
 
     /** Waits (up to [maxMs]) until queued reply audio has played out, before a per-turn photo. */
     suspend fun awaitPlaybackDrained(maxMs: Long) {
@@ -457,6 +484,7 @@ internal class GeminiLiveAudioIo(
     private fun configureAudioRoute() {
         if (liveAudioRouteConfigured) return
         val route = session?.connectRouteNow() ?: return
+        routeOnBluetooth = route.bluetoothActive
         liveAudioRouteConfigured = true
         Log.i(TAG, "Live audio route selectedBluetooth=${route.bluetoothActive} device=${route.inputDevice?.productName}")
     }
@@ -497,6 +525,12 @@ internal class GeminiLiveAudioIo(
         const val TAG = "GeminiLiveClient"
         const val INPUT_CHUNK_BYTES = 1_280 // 40 ms PCM16 mono at 16 kHz; halves WS message rate vs 20 ms.
         const val EYEVUE_OWNER = "GeminiLive"
+        /** Audio sent right after the headset link came up is cut off at the start. */
+        const val SCO_SETTLE_MS = 300L
+        val MEDIA_SPEECH: AudioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
         const val PLAYBACK_IDLE_MARGIN_MS = 500L
     }
 }

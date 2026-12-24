@@ -18,4 +18,20 @@
     <string name="fw_offer_battery_title">Charge your glasses first</string>
     <string name="fw_offer_battery_body">Your glasses are at %1$d%%. The update needs at least %2$d%%. CyanBridge offers it again once the battery is ready.</string>
     <string name="fw_offer_battery_unknown_body">CyanBridge could not read your glasses battery. The update needs at least %1$d%%. CyanBridge offers it again once the battery is ready.</string>
+    <!-- The camera chip's offer; the results are the same. -->
+    <string name="fw_camera_offer_title">Update your glasses?</string>
+    <string name="fw_camera_offer_body">This CyanBridge firmware makes Livestream steadier while you talk. It takes a few minutes. Keep the glasses close. You can use other apps meanwhile.</string>
+    <string name="fw_camera_offer_yes">Yes</string>
+    <string name="fw_camera_offer_later">Remind me later</string>
+    <string name="fw_camera_offer_wifi_off">Turn on Wi-Fi for this update.</string>
+    <!-- FirmwareUpdateService -->
+    <string name="fw_update_channel">Glasses updates</string>
+    <string name="fw_update_running_title">Updating your glasses</string>
+    <string name="fw_update_running_text">Keep the glasses on and near your phone.</string>
+    <string name="fw_update_step_preparing">Getting ready</string>
+    <string name="fw_update_step_downloading">Downloading to your phone</string>
+    <string name="fw_update_step_sending">Sending to your glasses</string>
+    <string name="fw_update_step_installing">Installing on your glasses</string>
+    <string name="fw_update_step_checking">Checking the new version</string>
+    <string name="fw_update_step_stopping">Stopping the update</string>
 </resources>

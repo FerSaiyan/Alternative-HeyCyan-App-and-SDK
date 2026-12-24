@@ -22,6 +22,9 @@
     <string name="customization_delete">Löschen</string>
     <string name="customization_consent">Ich stimme zu, dass meine Aufnahmen und Dateien zum Erstellen dieser Firmware hochgeladen und gelöscht werden, nachdem der Build per E-Mail gesendet oder die Anfrage abgelehnt wurde. Falls CyanBridge die Firmware-Version meiner Brille noch nicht vorliegt, stimme ich zu, dass die Anfrage geprüft und der Build auf derselben oder einer neueren offiziellen Firmware-Version für mein Modell erstellt werden darf; die Installation der eigenen Firmware aktualisiert meine Brille dann auf diese Version. Während eine Version geprüft wird, werden meine Aufnahmen höchstens 30 Tage aufbewahrt (Einwilligungsversion %1$s). Ich installiere die Firmware auf eigenes Risiko.</string>
     <string name="customization_submit">Anpassung senden</string>
+    <string name="customization_risk_title">Experimentelle Firmware</string>
+    <string name="customization_risk_body">Eigene Firmware ist noch experimentell. Es kann zu unerwarteten Problemen kommen, und im schlimmsten Fall funktioniert Ihre Brille nicht mehr. Mit dem Herunterladen und Installieren stimmen Sie diesen Risiken zu.</string>
+    <string name="customization_risk_accept">Ich stimme zu, Anfrage senden</string>
     <string name="customization_builds">Ihre Builds</string>
     <string name="customization_no_builds">Noch keine Builds.</string>
     <string name="customization_cancel_build">Abbrechen</string>

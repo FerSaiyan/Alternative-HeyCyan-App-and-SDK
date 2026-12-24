@@ -1074,7 +1074,7 @@ class LiveSessionEngineTest {
         assertEquals(3, tokens.renewals.size)
         assertEquals(GeminiLiveState.ERROR, live.ui.value.state)
         assertEquals(LiveAnnouncement.FREE_DAILY_LIMIT_REACHED, recorder.announcements.last())
-        assertTrue(live.ui.value.detail.startsWith("You've used your 25 free Live minutes"))
+        assertTrue(live.ui.value.detail.startsWith("Your free Live usage for today has ended"))
         assertEquals(1, sockets.requests.size)
     }
 
@@ -1242,6 +1242,7 @@ class LiveSessionEngineTest {
         runCurrent()
         assertEquals(GeminiLiveState.ERROR, live.ui.value.state)
         assertTrue("quota" in live.ui.value.detail)
+        assertEquals(LiveAnnouncement.QUOTA_EXHAUSTED, recorder.announcements.last())
     }
 
     @Test
@@ -1377,7 +1378,8 @@ class LiveSessionEngineTest {
         sockets.listener.onMessage("""{"error":{"message":"live_quota_exhausted"}}""")
         runCurrent()
         assertEquals(GeminiLiveState.ERROR, live.ui.value.state)
-        assertEquals("Live quota exhausted. Please wait for quota reset or upgrade.", live.ui.value.detail)
+        assertEquals("Your cloud models usage quota has run out. Please consider upgrading.", live.ui.value.detail)
+        assertEquals(LiveAnnouncement.QUOTA_EXHAUSTED, recorder.announcements.last())
     }
 
     @Test

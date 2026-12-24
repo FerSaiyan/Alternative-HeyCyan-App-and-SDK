@@ -67,6 +67,14 @@ enum class PluginVoiceRoute(
     ),
 }
 
+/** Captions and the translator both listen all the time: only one of them can have the microphone. */
+val PluginVoiceRoute.sharesMicrophoneWith: PluginVoiceRoute?
+    get() = when (this) {
+        PluginVoiceRoute.CAPTIONS -> PluginVoiceRoute.TRANSLATE
+        PluginVoiceRoute.TRANSLATE -> PluginVoiceRoute.CAPTIONS
+        else -> null
+    }
+
 object PluginVoiceRoutes {
     /** The plugin ids that have a voice tag (a change to one of them changes the decision turn). */
     val TAGGED_PLUGIN_IDS: Set<String> = PluginVoiceRoute.entries.map { it.pluginId }.toSet()
@@ -198,7 +206,8 @@ object NativePluginSupport {
 sealed interface PluginVoiceReply {
     val route: PluginVoiceRoute
 
-    data class Started(override val route: PluginVoiceRoute) : PluginVoiceReply
+    /** [replaced]: the other listening plugin, which had the microphone and was stopped for this one. */
+    data class Started(override val route: PluginVoiceRoute, val replaced: PluginVoiceRoute? = null) : PluginVoiceReply
     data class Stopped(override val route: PluginVoiceRoute) : PluginVoiceReply
     data class AlreadyOn(override val route: PluginVoiceRoute) : PluginVoiceReply
     data class TurnOnFirst(override val route: PluginVoiceRoute) : PluginVoiceReply
@@ -207,7 +216,8 @@ sealed interface PluginVoiceReply {
     data class FinishSetup(override val route: PluginVoiceRoute) : PluginVoiceReply
     data class Failed(override val route: PluginVoiceRoute) : PluginVoiceReply
     data class NoTask(override val route: PluginVoiceRoute) : PluginVoiceReply
-    data class NotesSummary(override val route: PluginVoiceRoute) : PluginVoiceReply
+    /** [stopped]: the meeting was still being recorded; it ended and its notes are made. */
+    data class NotesSummary(override val route: PluginVoiceRoute, val stopped: Boolean = false) : PluginVoiceReply
     /** Remind Me's `[remind]` task was handled; [outcome] says what was stored. */
     data class Remind(override val route: PluginVoiceRoute, val outcome: RemindMeOutcome) : PluginVoiceReply
 }
@@ -259,12 +269,18 @@ object PluginVoiceCommands {
             else -> when {
                 command == PluginCommand.Stop -> PluginVoiceReply.Stopped(plugin).also { host.stop(plugin) }
                 command == PluginCommand.Summary && plugin == PluginVoiceRoute.NOTES ->
-                    PluginVoiceReply.NotesSummary(plugin).also { host.summarizeNotes() }
+                    // Notes are made of a finished recording, so asking for them ends the one that runs.
+                    PluginVoiceReply.NotesSummary(plugin, stopped = host.isRunning(plugin)).also {
+                        if (it.stopped) host.stop(plugin)
+                        host.summarizeNotes()
+                    }
                 host.isRunning(plugin) -> PluginVoiceReply.AlreadyOn(plugin)
                 plugin == PluginVoiceRoute.WALK && !host.walkingAidReady() -> PluginVoiceReply.FinishSetup(plugin)
                 plugin != PluginVoiceRoute.WALK && !host.hasMicrophone() -> PluginVoiceReply.NeedsMicrophone(plugin)
-                host.start(plugin) -> PluginVoiceReply.Started(plugin)
-                else -> PluginVoiceReply.Failed(plugin)
+                else -> {
+                    val other = plugin.sharesMicrophoneWith?.takeIf(host::isRunning)?.also { host.stop(it) }
+                    if (host.start(plugin)) PluginVoiceReply.Started(plugin, other) else PluginVoiceReply.Failed(plugin)
+                }
             }
         }
 }

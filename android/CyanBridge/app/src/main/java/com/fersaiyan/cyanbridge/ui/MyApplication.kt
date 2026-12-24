@@ -76,6 +76,14 @@ class MyApplication : Application(){
             com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.APP, "process started",
             mapOf("family" to DeviceProfileStore.selectedClass(this).name),
         )
+        com.fersaiyan.cyanbridge.audio.MeetingCapturePrefs.clearAfterProcessDeath(this)
+        com.fersaiyan.cyanbridge.shared.glasses.guide.GlassesWakePhrase.selected = {
+            val eyevue = com.fersaiyan.cyanbridge.devices.eyevue.EyevueManager.instanceOrNull()?.state?.value
+            com.fersaiyan.cyanbridge.shared.glasses.guide.GlassesWakePhrase.of(
+                DeviceProfileStore.selectedClass(this),
+                com.fersaiyan.cyanbridge.shared.devices.GlassesIdentity.eyevueModelCode(eyevue?.project, eyevue?.customer),
+            )
+        }
         AppLanguagePreferences.applyStoredLocale(this)
         // 2.6.0: a saved Pro choice without a plan becomes Local, before anything routes a request.
         com.fersaiyan.cyanbridge.agent.LocalFirstMigration.runOnce(this)

@@ -1,10 +1,13 @@
 package com.fersaiyan.cyanbridge.media.rtsp
 
+import com.fersaiyan.cyanbridge.shared.media.rtsp.LiveVideoControl
+import com.fersaiyan.cyanbridge.shared.media.rtsp.LiveVideoProfile
 import com.fersaiyan.cyanbridge.shared.media.rtsp.RtpArrivalStats
 import com.fersaiyan.cyanbridge.shared.media.rtsp.RtspDescription
 import com.fersaiyan.cyanbridge.shared.media.rtsp.RtspMessage
 import com.fersaiyan.cyanbridge.shared.media.rtsp.RtspTrack
 import kotlinx.coroutines.delay
+import java.io.BufferedInputStream
 import java.io.IOException
 import java.net.BindException
 import java.net.DatagramPacket
@@ -15,6 +18,8 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -49,6 +54,8 @@ internal class GlassesRtspRelay(
      * resolution (`/track0`). Off: resolve against the URL like a web link.
      */
     private val appendTrackControl: Boolean = false,
+    /** Asks the glasses for a video quality before the stream opens; null never asks. */
+    private val videoControl: GlassesVideoControl? = null,
 ) {
     companion object {
         const val PORT = 8554
@@ -56,9 +63,28 @@ internal class GlassesRtspRelay(
         private const val PORT_RELEASE_WAIT_MS = 1_500L
         private const val PORT_RETRY_MS = 50L
         private const val MAX_EARLY_PACKETS = 256
+        private const val VIDEO_CONTROL_TIMEOUT_MS = 3_000
+        /** Glasses without the control may not answer the question at all. */
+        private const val VIDEO_CONTROL_ANSWER_MS = 1_500
+        /** The question and the setting together never hold a stream up longer. */
+        const val VIDEO_CONTROL_LIMIT_MS = 4_000L
+        private const val BENCH_RECEIVE_BUFFER = 16 * 1024
+        private const val ENCODER_START_RETRIES = 8
+        private const val ENCODER_START_RETRY_MS = 250L
+        private const val CONNECT_TIMEOUT_MS = 5_000
+        private const val READ_TIMEOUT_MS = 10_000
+        private const val TEARDOWN_REPLY_MS = 1_000L
+        /** How long the glasses may take to answer [stop]'s TEARDOWN; a blocked socket never holds Stop up longer. */
+        private const val STOP_REPLY_MS = 250L
+        private const val REOPEN_TIMEOUT_MS = 3_000
+        private const val KEPT_CONNECTION_REPLY_MS = 1_000
+        private const val FILLER_INTERVAL_MS = 1_000L
+        private const val FLUSH_FILLERS = 5
+        private const val FLUSH_INTERVAL_MS = 100L
     }
 
     private val active = AtomicBoolean(false)
+    val isRunning: Boolean get() = active.get()
     private val upstreamLock = Any()
     private val upstreamWriteLock = Any()
     private val cseq = AtomicInteger(1)
@@ -78,6 +104,34 @@ internal class GlassesRtspRelay(
     @Volatile private var upstreamUdp: List<Pair<RtspTrack, Pair<DatagramSocket, DatagramSocket>>> = emptyList()
     @Volatile private var udpRefused = false
     private val loopback = InetAddress.getByName("127.0.0.1")
+    /** Reads [upstream]; one buffer for its whole life, so nothing is lost between its readers. */
+    @Volatile private var upstreamInput: BufferedInputStream? = null
+    /** Quiet video ([closeVideo]): no glasses session, viewers held. */
+    @Volatile var videoClosed = false
+        private set
+    private val videoHold = RtpVideoHold { System.nanoTime() / 1_000_000L } // Guarded by itself.
+    @Volatile private var teardownCSeq: String? = null
+    @Volatile private var teardownDone = CountDownLatch(0)
+    @Volatile private var dataAfterReopen: CountDownLatch? = null
+    @Volatile private var onPictureStart: (() -> Unit)? = null
+    private var filler: Thread? = null
+
+    /**
+     * Open from a SET_PARAMETER until its reply: the glasses set up their encoder anew. Nothing may end their session or
+     * their live mode in between, or their camera can stay on. Guarded by [changeLock] together with the end of [active].
+     */
+    private var videoChange: CountDownLatch? = null
+    private val changeLock = Any()
+
+    /**
+     * [stop]'s TEARDOWN. Its connection is read on until the glasses answer or close it: whatever ends their live mode
+     * next cannot overtake it, and closing a connection with unread video could throw it away.
+     */
+    private class Goodbye(val socket: Socket, val teardown: RtspMessage) {
+        val answered = CountDownLatch(1)
+        val done = CountDownLatch(1)
+    }
+    @Volatile private var goodbye: Goodbye? = null
     private val upstreamUrl: String get() = "rtsp://$upstreamHost" +
         (if (upstreamPort == 554) "" else ":$upstreamPort") + streamPath
     private val localBase: String get() = "rtsp://127.0.0.1:${server?.localPort}/live/"
@@ -134,28 +188,39 @@ internal class GlassesRtspRelay(
 
     /** No handshake lock, thread join or socket write on the caller (UI) thread. */
     fun stop() {
-        active.set(false)
+        val socket = upstream
+        val session = upstreamSession
+        val aggregate = description?.aggregateUrl
+        // Set before the reader of the connection sees the end of [active].
+        val leaving = if (socket == null || session == null || aggregate == null) null
+        else Goodbye(socket, request("TEARDOWN", aggregate, listOf("Session: $session"))).also { goodbye = it }
+        val changing = synchronized(changeLock) {
+            active.set(false)
+            videoChange?.takeIf { it.count > 0 }
+        }
         runCatching { server?.close() }
         server = null
         keepalive?.interrupt()
         clients.forEach { it.close() }
-        val socket = upstream
-        val session = upstreamSession
-        val aggregate = description?.aggregateUrl
-        if (socket != null && session != null && aggregate != null) {
+        if (leaving != null) {
             // Best-effort RTSP teardown, with a separate deadline closer. Neither
             // a socket write nor its write lock can delay the Stop button.
             worker("teardown") {
-                try { sendUpstream(socket, request("TEARDOWN", aggregate, listOf("Session: $session"))) }
-                catch (_: IOException) { }
-                finally { runCatching { socket.close() } }
+                try {
+                    sendUpstream(leaving.socket, leaving.teardown)
+                    leaving.answered.await(STOP_REPLY_MS, TimeUnit.MILLISECONDS)
+                } catch (_: IOException) {
+                } finally {
+                    runCatching { leaving.socket.close() }
+                    leaving.done.countDown()
+                }
             }
             worker("close-deadline") {
-                Thread.sleep(250)
-                runCatching { socket.close() }
+                Thread.sleep(STOP_REPLY_MS)
+                runCatching { leaving.socket.close() }
             }
-        } else {
-            // Cancel a pending DESCRIBE/SETUP immediately.
+        } else if (changing == null) {
+            // Cancel a pending DESCRIBE/SETUP immediately. A video change closes its connection itself, after the reply.
             runCatching { socket?.close() }
         }
         upstream = null
@@ -164,17 +229,25 @@ internal class GlassesRtspRelay(
         closeUpstreamUdp()
     }
 
+    /** After [stop]: blocks until the glasses answered the last video change and the TEARDOWN, or took too long. */
+    fun awaitStopped() {
+        synchronized(changeLock) { videoChange }?.await(VIDEO_CONTROL_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+        goodbye?.done?.await(TEARDOWN_REPLY_MS, TimeUnit.MILLISECONDS)
+    }
+
     private fun ensureUpstream(): RtspDescription = synchronized(upstreamLock) {
         description?.let { return@synchronized it }
-        if (!active.get()) throw IOException("Relay stopped")
-        val socket = Socket()
-        upstream = socket // Publish before connect/read so Stop can cancel the handshake.
+        videoControl?.takeIf { it.asks }?.let(::negotiateVideo)
+        openUpstream()
+    }
+
+    /** Prepares a glasses session on a new connection, or on [kept]. Caller holds [upstreamLock]. */
+    private fun openUpstream(kept: Socket? = null, connectTimeoutMs: Int = CONNECT_TIMEOUT_MS, readTimeoutMs: Int = READ_TIMEOUT_MS): RtspDescription {
+        val socket = kept ?: Socket()
         try {
-            if (!active.get()) throw IOException("Relay stopped")
-            socket.connect(InetSocketAddress(upstreamHost, upstreamPort), 5_000)
-            socket.soTimeout = 10_000
-            socket.tcpNoDelay = true
-            val options = exchange(socket, "OPTIONS", upstreamUrl)
+            if (kept == null) connectUpstream(socket, connectTimeoutMs)
+            socket.soTimeout = readTimeoutMs
+            val options = if (kept == null) exchange(socket, "OPTIONS", upstreamUrl) else null
             val describe = exchange(socket, "DESCRIBE", upstreamUrl, listOf("Accept: application/sdp"))
             // exchange already read the body. Never read it a second time.
             val full = RtspDescription.from(describe, upstreamUrl, appendTrackControl)
@@ -235,11 +308,13 @@ internal class GlassesRtspRelay(
             upstreamSession = sessionId
             description = parsed
             streaming = false
-            keepaliveMethod = if (options.header("Public").orEmpty().contains("GET_PARAMETER", ignoreCase = true)) "GET_PARAMETER" else "OPTIONS"
+            if (options != null) {
+                keepaliveMethod = if (options.header("Public").orEmpty().contains("GET_PARAMETER", ignoreCase = true)) "GET_PARAMETER" else "OPTIONS"
+            }
             // Start PLAY only once a local player is subscribed. Otherwise the
             // first H264 keyframe may be discarded during local DESCRIBE/SETUP.
             log("glasses session prepared: $sessionId")
-            parsed
+            return parsed
         } catch (error: Exception) {
             runCatching { socket.close() }
             if (upstream === socket) upstream = null
@@ -249,18 +324,98 @@ internal class GlassesRtspRelay(
         }
     }
 
+    /** Publishes [socket] before connecting, so Stop can cancel the handshake. */
+    private fun connectUpstream(socket: Socket, timeoutMs: Int = CONNECT_TIMEOUT_MS) {
+        if (!active.get()) throw IOException("Relay stopped")
+        upstream = socket
+        if (!active.get()) throw IOException("Relay stopped")
+        if (RtspDebugFlags.bench) socket.receiveBufferSize = BENCH_RECEIVE_BUFFER
+        socket.connect(InetSocketAddress(upstreamHost, upstreamPort), timeoutMs)
+        socket.soTimeout = READ_TIMEOUT_MS
+        socket.tcpNoDelay = true
+        upstreamInput = socket.getInputStream().buffered(1 shl 16)
+    }
+
+    /**
+     * Asks for the wanted quality on a connection of its own, before DESCRIBE, so the stream description already has
+     * the new size. Best effort: glasses that don't know the request, refuse it or stop answering still stream.
+     */
+    private fun negotiateVideo(control: GlassesVideoControl) {
+        val socket = Socket()
+        var answered = false
+        var timeUp = false // Guarded by changeLock.
+        val limit = worker("video-control-limit") {
+            try {
+                Thread.sleep(VIDEO_CONTROL_LIMIT_MS)
+                val changing = synchronized(changeLock) { timeUp = true; videoChange }
+                changing?.await(VIDEO_CONTROL_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+                runCatching { socket.close() }
+            } catch (_: InterruptedException) { }
+        }
+        try {
+            connectUpstream(socket, VIDEO_CONTROL_ANSWER_MS)
+            socket.soTimeout = VIDEO_CONTROL_ANSWER_MS
+            fun ask(method: String, body: ByteArray = byteArrayOf()) = exchangeAny(socket, method, "*",
+                listOf("Content-Type: ${LiveVideoControl.CONTENT_TYPE}", "Content-Length: ${body.size}"), body)
+
+            fun change(wanted: LiveVideoProfile): RtspMessage {
+                val replied = CountDownLatch(1)
+                synchronized(changeLock) {
+                    if (!active.get()) throw IOException("Relay stopped")
+                    if (timeUp) throw IOException("no time left to change the video")
+                    videoChange = replied
+                }
+                return try { ask("SET_PARAMETER", LiveVideoControl.requestBody(wanted)) } finally { replied.countDown() }
+            }
+
+            val current = LiveVideoControl.parseProfile(ask("GET_PARAMETER").body)
+            answered = true
+            socket.soTimeout = VIDEO_CONTROL_TIMEOUT_MS
+            if (current == null) {
+                log("glasses have no live video control")
+                control.onUnsupported()
+                return
+            }
+            val wanted = control.wanted(current)
+            if (wanted == null) {
+                control.onStreaming(current, refused = false)
+                return
+            }
+            var reply = change(wanted)
+            var retries = 0
+            // 503: live mode is on but the camera encoder has not started yet.
+            while (reply.firstLine.contains(" 503 ") && retries++ < ENCODER_START_RETRIES && active.get()) {
+                Thread.sleep(ENCODER_START_RETRY_MS)
+                reply = change(wanted)
+            }
+            if (!active.get()) throw IOException("Relay stopped")
+            val now = LiveVideoControl.parseProfile(ask("GET_PARAMETER").body) ?: current
+            log("live video ${wanted.encode()} -> ${reply.firstLine}; glasses stream ${now.encode()}")
+            control.onStreaming(now, refused = !wanted.sameStreamAs(now))
+        } catch (error: Exception) {
+            if (!active.get()) throw error
+            log("live video control failed (${error.message}); opening the stream as it is")
+            if (!answered) control.onNoAnswer()
+        } finally {
+            limit.interrupt()
+            runCatching { socket.close() }
+            if (upstream === socket) upstream = null
+        }
+    }
+
     private fun play(viewer: Viewer, message: RtspMessage) = synchronized(upstreamLock) {
         val parsed = ensureUpstream()
+        if (videoClosed) {
+            // Joins during quiet video: the picture comes when the glasses stream again.
+            viewer.replyPlaying(message)
+            return@synchronized
+        }
         val socket = upstream ?: throw IOException("Glasses disconnected")
         val session = upstreamSession ?: throw IOException("Missing glasses Session")
-        // Media the glasses send before their PLAY reply (EyeVue sends RTCP first).
-        val early = mutableListOf<Pair<Int, ByteArray>>()
+        var early = emptyList<Pair<Int, ByteArray>>()
         if (!streaming) {
             try {
-                exchange(socket, "PLAY", parsed.aggregateUrl,
-                    listOf("Session: $session") + listOfNotNull(upstreamPlayRange?.let { "Range: $it" })) { channel, payload ->
-                    if (early.size < MAX_EARLY_PACKETS) early += channel to payload
-                }
+                early = playUpstream(socket, parsed, session)
             } catch (error: Exception) {
                 // The glasses may already be streaming on this socket. Re-sending PLAY on it
                 // only reads media as a reply, so the next viewer must start a fresh handshake.
@@ -271,56 +426,190 @@ internal class GlassesRtspRelay(
         }
         // Serialize the complete PLAY response before any RTP, including the
         // very first keyframe already buffered in the upstream socket.
-        viewer.reply(message, headers = listOf("Session: ${viewer.session}", "Range: npt=0.000-"))
-        viewer.playing = true
-        if (!streaming) {
-            streaming = true
-            lastVideoPacketAt = System.nanoTime()
-            val input = socket.getInputStream()
-            val videoChannel = parsed.tracks.firstOrNull { it.mediaType == "video" }?.rtpChannel
-            val udp = upstreamUdp
-            val arrival = RtpArrivalStats(if (udp.isEmpty()) "TCP" else "UDP", log, clockMs = { System.nanoTime() / 1_000_000L })
-            if (early.isNotEmpty()) {
-                early.forEach { (channel, payload) -> onUpstreamMedia(channel, payload, videoChannel, arrival) }
-                log("forwarded ${early.size} packet(s) the glasses sent before the PLAY reply")
-            }
-            if (udp.isNotEmpty()) {
-                // The TCP connection now only carries RTSP keepalive replies; stalls are caught by
-                // the video watchdog below, not by a read timeout.
-                runCatching { socket.soTimeout = 0 }
-                udp.forEach { (track, pair) ->
-                    worker("udp-rtp") { receiveUpstreamUdp(pair.first, track.rtpChannel, socket, videoChannel, arrival) }
-                    worker("udp-rtcp") { receiveUpstreamUdp(pair.second, track.rtcpChannel, socket, videoChannel, arrival) }
-                }
-            }
-            worker("upstream") { pumpUpstream(socket, input, videoChannel, arrival) }
-            val ping = keepaliveMethod
-            keepalive = worker("keepalive") {
-                try {
-                    while (active.get() && upstream === socket && !socket.isClosed) {
-                        Thread.sleep(5_000)
-                        if (upstream === socket && !socket.isClosed) {
-                            if (videoChannel != null && System.nanoTime() - lastVideoPacketAt > 15_000_000_000L) {
-                                log("no video RTP for 15 seconds; closing stalled session")
-                                socket.close()
-                                break
-                            }
-                            sendUpstream(socket, request(ping, parsed.aggregateUrl, listOf("Session: $session")))
-                        }
-                    }
-                } catch (_: InterruptedException) {
-                } catch (error: IOException) {
-                    log("keepalive failed: ${error.message}")
-                    runCatching { socket.close() }
-                }
-            }
-            log("glasses session playing: $session")
-        }
+        viewer.replyPlaying(message)
+        if (!streaming) startStreaming(socket, parsed, session, early)
     }
 
-    private fun request(method: String, url: String, headers: List<String> = emptyList()) =
+    /** Sends PLAY; returns the media the glasses sent before their reply (EyeVue sends RTCP first). */
+    private fun playUpstream(socket: Socket, parsed: RtspDescription, session: String): List<Pair<Int, ByteArray>> {
+        val early = mutableListOf<Pair<Int, ByteArray>>()
+        exchange(socket, "PLAY", parsed.aggregateUrl,
+            listOf("Session: $session") + listOfNotNull(upstreamPlayRange?.let { "Range: $it" })) { channel, payload ->
+            if (early.size < MAX_EARLY_PACKETS) early += channel to payload
+        }
+        return early
+    }
+
+    /** Relays a session that plays. Caller holds [upstreamLock]. */
+    private fun startStreaming(socket: Socket, parsed: RtspDescription, session: String, early: List<Pair<Int, ByteArray>>) {
+        streaming = true
+        lastVideoPacketAt = System.nanoTime()
+        val input = upstreamInput ?: throw IOException("Glasses disconnected")
+        val videoChannel = parsed.tracks.firstOrNull { it.mediaType == "video" }?.rtpChannel
+        val udp = upstreamUdp
+        val arrival = RtpArrivalStats(if (udp.isEmpty()) "TCP" else "UDP", log,
+            clockMs = { System.nanoTime() / 1_000_000L },
+            onBitrate = { kbps -> videoControl?.onMeasured(kbps) },
+            windowMs = if (RtspDebugFlags.bench) 1_000L else 5_000L)
+        if (early.isNotEmpty()) {
+            early.forEach { (channel, payload) -> onUpstreamMedia(channel, payload, videoChannel, arrival) }
+            log("forwarded ${early.size} packet(s) the glasses sent before the PLAY reply")
+        }
+        if (udp.isNotEmpty()) {
+            // The TCP connection now only carries RTSP keepalive replies; stalls are caught by
+            // the video watchdog below, not by a read timeout.
+            runCatching { socket.soTimeout = 0 }
+            udp.forEach { (track, pair) ->
+                worker("udp-rtp") { receiveUpstreamUdp(pair.first, track.rtpChannel, socket, videoChannel, arrival) }
+                worker("udp-rtcp") { receiveUpstreamUdp(pair.second, track.rtcpChannel, socket, videoChannel, arrival) }
+            }
+        }
+        worker("upstream") { pumpUpstream(socket, input, videoChannel, arrival) }
+        val ping = keepaliveMethod
+        keepalive = worker("keepalive") {
+            try {
+                while (active.get() && upstream === socket && !socket.isClosed) {
+                    Thread.sleep(5_000)
+                    if (upstream === socket && !socket.isClosed) {
+                        if (videoChannel != null && System.nanoTime() - lastVideoPacketAt > 15_000_000_000L) {
+                            log("no video RTP for 15 seconds; closing stalled session")
+                            socket.close()
+                            break
+                        }
+                        synchronized(upstreamWriteLock) {
+                            // Nothing after the TEARDOWN of quiet video: its reply would be read as the next request's.
+                            if (!videoClosed) sendUpstream(socket, request(ping, parsed.aggregateUrl, listOf("Session: $session")))
+                        }
+                    }
+                }
+            } catch (_: InterruptedException) {
+            } catch (error: IOException) {
+                log("keepalive failed: ${error.message}")
+                runCatching { socket.close() }
+            }
+        }
+        log("glasses session playing: $session")
+    }
+
+    /**
+     * Quiet video: ends the glasses' RTSP session so they stop sending, and keeps the viewers. They stay connected to
+     * this relay and get fillers ([RtpVideoHold]), because a LibVLC that is stopped and started again needs much
+     * longer to its first picture. Blocks for the glasses' answer. False when no video-only H.264 stream runs.
+     */
+    fun closeVideo(): Boolean {
+        val socket = synchronized(upstreamLock) {
+            val current = upstream ?: return false
+            val session = upstreamSession ?: return false
+            val parsed = description ?: return false
+            if (!active.get() || !streaming || !videoOnly || !parsed.isH264()) return false
+            val teardown = request("TEARDOWN", parsed.aggregateUrl, listOf("Session: $session"))
+            teardownCSeq = teardown.header("CSeq")
+            teardownDone = CountDownLatch(1)
+            videoClosed = true
+            streaming = false
+            upstreamSession = null
+            synchronized(videoHold) { videoHold.hold(); onPictureStart = null }
+            keepalive?.interrupt()
+            closeUpstreamUdp()
+            try { sendUpstream(current, teardown) } catch (_: IOException) { runCatching { current.close() } }
+            current
+        }
+        filler?.interrupt()
+        filler = worker("filler") {
+            try {
+                // Each of the first ones pushes a picture out that the player still holds back.
+                var sent = 0
+                while (active.get() && sendFiller()) Thread.sleep(if (++sent < FLUSH_FILLERS) FLUSH_INTERVAL_MS else FILLER_INTERVAL_MS)
+            } catch (_: InterruptedException) { }
+        }
+        if (!teardownDone.await(TEARDOWN_REPLY_MS, TimeUnit.MILLISECONDS)) {
+            log("no TEARDOWN reply; closing the connection to the glasses")
+            runCatching { socket.close() }
+        }
+        return true
+    }
+
+    /**
+     * Ends quiet video: a new glasses session on the kept connection, or on a new one when that fails. Blocks until
+     * the glasses send video data; throws when none comes within [timeoutMs]. Then only [resetVideo] helps. On a slow
+     * link the first whole picture can take seconds longer: [onPictureStart] runs when the viewers get it.
+     */
+    fun reopenVideo(timeoutMs: Int = REOPEN_TIMEOUT_MS, onPictureStart: () -> Unit = {}) {
+        if (!videoClosed) return
+        val data = CountDownLatch(1)
+        this.onPictureStart = onPictureStart
+        val expired = AtomicBoolean(false)
+        val deadline = worker("reopen-deadline") {
+            try {
+                Thread.sleep(timeoutMs.toLong())
+                expired.set(true)
+                log("glasses did not stream again within $timeoutMs ms")
+                runCatching { upstream?.close() }
+                data.countDown()
+            } catch (_: InterruptedException) { }
+        }
+        try {
+            synchronized(upstreamLock) {
+                val kept = upstream?.takeUnless { it.isClosed }
+                try {
+                    resumeStreaming(kept, data, minOf(timeoutMs, if (kept != null) KEPT_CONNECTION_REPLY_MS else timeoutMs))
+                } catch (error: IOException) {
+                    if (kept == null || !active.get() || expired.get()) throw error
+                    log("the kept connection did not reopen (${error.message}); trying a new one")
+                    resumeStreaming(null, data, timeoutMs)
+                }
+            }
+            data.await()
+            if (expired.get()) throw IOException("No video data from the glasses after reopening")
+        } finally { deadline.interrupt() }
+    }
+
+    /** Drops the glasses' session and every viewer; the next viewer opens the stream anew. */
+    fun resetVideo() = synchronized(upstreamLock) {
+        runCatching { upstream?.close() }
+        upstream = null
+        description = null
+        upstreamSession = null
+        streaming = false
+        closeUpstreamUdp()
+        keepalive?.interrupt()
+        clients.forEach { it.close() }
+        synchronized(videoHold) { videoHold.reset() }
+        videoClosed = false
+    }
+
+    private fun resumeStreaming(kept: Socket?, data: CountDownLatch, timeoutMs: Int) {
+        val parsed = openUpstream(kept, connectTimeoutMs = timeoutMs, readTimeoutMs = timeoutMs)
+        val socket = upstream ?: throw IOException("Glasses disconnected")
+        val session = upstreamSession ?: throw IOException("Missing glasses Session")
+        val early = try {
+            playUpstream(socket, parsed, session)
+        } catch (error: IOException) {
+            runCatching { socket.close() }
+            if (upstream === socket) upstream = null
+            upstreamSession = null
+            closeUpstreamUdp()
+            throw error
+        }
+        socket.soTimeout = READ_TIMEOUT_MS
+        dataAfterReopen = data
+        synchronized(videoHold) { videoHold.expectKeyFrame() }
+        videoClosed = false
+        startStreaming(socket, parsed, session, early)
+    }
+
+    private fun sendFiller(): Boolean = synchronized(videoHold) {
+        val packet = videoHold.filler() ?: return false
+        val channel = description?.tracks?.firstOrNull { it.mediaType == "video" }?.rtpChannel ?: return false
+        clients.forEach { it.media(channel, packet) }
+        true
+    }
+
+    private fun RtspDescription.isH264(): Boolean = String(localSdp, Charsets.US_ASCII).contains("H264/", ignoreCase = true)
+
+    private fun request(method: String, url: String, headers: List<String> = emptyList(), body: ByteArray = byteArrayOf()) =
         RtspMessage(listOf("$method $url RTSP/1.0", "CSeq: ${cseq.getAndIncrement()}",
-            "User-Agent: CyanBridge LibVLC relay") + headers)
+            "User-Agent: CyanBridge LibVLC relay") + headers, body)
 
     private fun sendUpstream(socket: Socket, message: RtspMessage) = synchronized(upstreamWriteLock) {
         socket.getOutputStream().apply { write(message.bytes()); flush() }
@@ -332,9 +621,19 @@ internal class GlassesRtspRelay(
         url: String,
         headers: List<String> = emptyList(),
         interleaved: ((channel: Int, payload: ByteArray) -> Unit)? = null,
+    ): RtspMessage = exchangeAny(socket, method, url, headers, interleaved = interleaved).requireOk()
+
+    /** [exchange] that returns error replies too. */
+    private fun exchangeAny(
+        socket: Socket,
+        method: String,
+        url: String,
+        headers: List<String> = emptyList(),
+        body: ByteArray = byteArrayOf(),
+        interleaved: ((channel: Int, payload: ByteArray) -> Unit)? = null,
     ): RtspMessage {
-        sendUpstream(socket, request(method, url, headers))
-        val input = socket.getInputStream()
+        sendUpstream(socket, request(method, url, headers, body))
+        val input = upstreamInput ?: throw IOException("Glasses disconnected")
         var skipped = 0
         while (true) {
             val response = readRtspMessageSkippingInterleaved(input) { channel, payload ->
@@ -347,7 +646,7 @@ internal class GlassesRtspRelay(
                 continue
             }
             log("glasses $method: ${response.firstLine}" + if (skipped > 0) " (after $skipped interleaved packet(s))" else "")
-            return response.requireOk()
+            return response
         }
     }
 
@@ -379,8 +678,15 @@ internal class GlassesRtspRelay(
         if (channel == videoChannel) {
             lastVideoPacketAt = System.nanoTime()
             arrival?.onPacket(payload)
+            dataAfterReopen?.let { it.countDown(); dataAfterReopen = null }
+            synchronized(videoHold) {
+                val packet = videoHold.forward(payload) ?: return
+                onPictureStart?.let { it(); onPictureStart = null }
+                clients.forEach { it.media(channel, packet) }
+            }
+            return
         }
-        clients.forEach { it.media(channel, payload) }
+        if (synchronized(videoHold) { videoHold.passesRtcp }) clients.forEach { it.media(channel, payload) }
     }
 
     private fun receiveUpstreamUdp(
@@ -422,18 +728,33 @@ internal class GlassesRtspRelay(
         throw IOException("Unable to allocate UDP ports for the glasses stream")
     }
 
-    private fun pumpUpstream(socket: Socket, input: java.io.InputStream, videoChannel: Int?, arrival: RtpArrivalStats?) {
+    private fun pumpUpstream(socket: Socket, input: BufferedInputStream, videoChannel: Int?, arrival: RtpArrivalStats?) {
+        var keepConnection = false
         val seen = mutableSetOf<Int>()
+        val sources = mutableMapOf<Int, Int>()
+        var readyAt = System.nanoTime()
         try {
-            while (active.get() && upstream === socket) {
-                val first = input.read()
+            while (active.get() && upstream === socket || goodbye?.socket === socket) {
+                var first = input.read()
                 if (first < 0) break
+                if (sources.isNotEmpty() && !startsRtspUnit(input, first)) {
+                    val skipped = skipToInterleavedPacket(input, sources)
+                    log("glasses sent a cut-off packet; video continues after skipping ${skipped + 1} bytes")
+                    first = '$'.code
+                }
                 if (first == '$'.code) {
                     val header = readRtspBytes(input, 3)
                     val channel = header[0].toInt() and 255
                     val size = ((header[1].toInt() and 255) shl 8) or (header[2].toInt() and 255)
                     val payload = readRtspBytes(input, size)
+                    if (channel !in sources) interleavedSource(channel, payload)?.let { sources[channel] = it }
                     onUpstreamMedia(channel, payload, videoChannel, arrival)
+                    val throttle = RtspDebugFlags.benchThrottleKbps
+                    if (throttle > 0) {
+                        val now = System.nanoTime()
+                        readyAt = maxOf(readyAt, now - 200_000_000L) + (size + 4) * 8_000_000L / throttle
+                        if (readyAt > now) Thread.sleep((readyAt - now) / 1_000_000L)
+                    }
                     if (seen.add(channel)) log("first upstream packet channel=$channel bytes=$size")
                     if (com.fersaiyan.cyanbridge.BuildConfig.DEBUG) {
                         val n = channelCounts.merge(channel, 1, Int::plus) ?: 1
@@ -441,6 +762,13 @@ internal class GlassesRtspRelay(
                     }
                 } else {
                     val message = readRtspMessage(input, first) ?: break
+                    val leaving = goodbye?.takeIf { it.socket === socket }
+                    if (leaving != null && message.firstLine.startsWith("RTSP/") && message.header("CSeq") == leaving.teardown.header("CSeq")) break
+                    if (videoClosed && message.firstLine.startsWith("RTSP/") && message.header("CSeq") == teardownCSeq) {
+                        log("glasses TEARDOWN: ${message.firstLine}")
+                        keepConnection = message.isOk
+                        break
+                    }
                     if (!message.firstLine.startsWith("RTSP/")) {
                         sendUpstream(socket, RtspMessage(listOf("RTSP/1.0 200 OK",
                             "CSeq: ${message.header("CSeq") ?: "0"}")))
@@ -450,9 +778,12 @@ internal class GlassesRtspRelay(
         } catch (error: IOException) {
             if (active.get()) log("glasses stream closed: ${error.message}")
         } finally {
-            runCatching { socket.close() }
+            if (!keepConnection) runCatching { socket.close() }
             synchronized(upstreamLock) {
-                if (upstream === socket) {
+                if (upstream === socket && videoClosed) {
+                    // Quiet video: the viewers wait for reopenVideo.
+                    if (!keepConnection) upstream = null
+                } else if (upstream === socket) {
                     description = null
                     upstreamSession = null
                     streaming = false
@@ -462,6 +793,8 @@ internal class GlassesRtspRelay(
                     clients.forEach { it.close() }
                 }
             }
+            if (videoClosed) teardownDone.countDown()
+            goodbye?.takeIf { it.socket === socket }?.answered?.countDown()
         }
     }
 
@@ -495,6 +828,11 @@ internal class GlassesRtspRelay(
         fun reply(request: RtspMessage, status: String = "200 OK", headers: List<String> = emptyList(), body: ByteArray = byteArrayOf()) {
             send(RtspMessage(listOf("RTSP/1.0 $status", "CSeq: ${request.header("CSeq") ?: "0"}") +
                 headers + "Content-Length: ${body.size}", body).bytes())
+        }
+
+        fun replyPlaying(request: RtspMessage) {
+            reply(request, headers = listOf("Session: $session", "Range: npt=0.000-"))
+            playing = true
         }
 
         fun media(channel: Int, payload: ByteArray) {

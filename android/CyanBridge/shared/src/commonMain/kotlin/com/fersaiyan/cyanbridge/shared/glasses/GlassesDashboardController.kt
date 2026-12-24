@@ -4,6 +4,7 @@ import com.fersaiyan.cyanbridge.ai.image.ImageThumbnailQuality
 import com.fersaiyan.cyanbridge.bridge.core.GlassesCapability
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfile
 import com.fersaiyan.cyanbridge.shared.devices.GlassesManagerGating
+import com.fersaiyan.cyanbridge.shared.media.rtsp.LiveVideoProfile
 import com.fersaiyan.cyanbridge.shared.navigation.AppDestination
 import com.fersaiyan.cyanbridge.shared.platform.PlatformLogger
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginShortcutAction
@@ -58,6 +59,10 @@ interface GlassesDashboardHost {
     /** Stores the Gemini Live photo delay; returns the stored seconds, or null without Gemini Live. */
     fun saveGeminiLiveImageDelay(seconds: Int): Int? = null
 
+    /** Stores the live stream quality (null = the glasses' own) and applies it to a running stream. */
+    fun setLiveVideoQuality(profile: LiveVideoProfile?) =
+        onActionUnavailable(GlassesDashboardAction.SetLiveVideoQuality(profile))
+
     fun askVoiceQuestion()
 
     fun askImageQuestion()
@@ -83,8 +88,8 @@ interface GlassesDashboardHost {
 
     fun testPullOta() = onActionUnavailable(GlassesDashboardAction.TestPullOta)
 
-    fun requestOtaFirmware(source: OtaFirmwareSource) =
-        onActionUnavailable(GlassesDashboardAction.RequestOtaFirmware(source))
+    fun requestOtaFirmware(source: OtaFirmwareSource, chips: OtaChips) =
+        onActionUnavailable(GlassesDashboardAction.RequestOtaFirmware(source, chips))
 
     fun submitFirmwarePatchRequest(request: FirmwarePatchRequestUiState, contactEmail: String) =
         onActionUnavailable(GlassesDashboardAction.SubmitFirmwarePatchRequest(contactEmail))
@@ -170,6 +175,7 @@ class GlassesDashboardController(
                     ?: return host.onActionUnavailable(action)
                 host.updateDashboard { state -> state.copy(geminiLiveImageDelaySeconds = seconds) }
             }
+            is GlassesDashboardAction.SetLiveVideoQuality -> host.setLiveVideoQuality(action.profile)
             GlassesDashboardAction.TestVoiceQuestion -> host.askVoiceQuestion()
             GlassesDashboardAction.TestImageQuestion -> host.askImageQuestion()
             GlassesDashboardAction.OpenExternalImageAutomationDiagnostics -> host.openExternalImageAutomationDiagnostics()
@@ -187,7 +193,7 @@ class GlassesDashboardController(
             GlassesDashboardAction.StartClassicBluetoothScan -> host.startClassicBluetoothScan()
             GlassesDashboardAction.DumpOtaInfo -> host.dumpOtaInfo()
             GlassesDashboardAction.TestPullOta -> host.testPullOta()
-            is GlassesDashboardAction.RequestOtaFirmware -> host.requestOtaFirmware(action.source)
+            is GlassesDashboardAction.RequestOtaFirmware -> host.requestOtaFirmware(action.source, action.chips)
             is GlassesDashboardAction.SubmitFirmwarePatchRequest -> {
                 val request = host.dashboard.firmwarePatchRequest ?: return
                 if (request.isSubmitting) return

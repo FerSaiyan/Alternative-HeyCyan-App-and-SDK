@@ -48,6 +48,12 @@ interface VendorPcmMicrophone {
      */
     val startDiscardMs: Long get() = 0L
 
+    /**
+     * In a follow-up window, sound this soon after recording starts is not taken as speech
+     * ([com.fersaiyan.cyanbridge.shared.audio.QuestionEndpoint]); unlike [startDiscardMs] it stays in the recording.
+     */
+    val followUpGuardMs: Long get() = 0L
+
     companion object {
         /**
          * Debug builds only, for A/B timing tests: `adb shell setprop debug.cyanbridge.eyevue_mic sco`

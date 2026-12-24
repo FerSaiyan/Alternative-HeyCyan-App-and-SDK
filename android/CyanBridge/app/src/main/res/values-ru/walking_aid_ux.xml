@@ -18,4 +18,5 @@
     <string name="walking_aid_processor_title">Процессор</string>
     <string name="walking_aid_processor_auto">Автоматически (самый быстрый)</string>
     <string name="walking_aid_processor_note">В автоматическом режиме используется самый быстрый процессор, который работает на этом телефоне. Если выбранный здесь не работает, Walking Aid переходит к следующему. Изменения вступят в силу при следующем запуске Walking Aid.</string>
+    <string name="walking_aid_next_start_note">Walking Aid работает. Новый режим или источник видео применится при следующем запуске.</string>
 </resources>

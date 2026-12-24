@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The update cards on the glasses screen (GlassesUpdateCard). -->
+<resources>
+    <string name="glasses_update_title">안경 업데이트</string>
+    <string name="glasses_update_ready">안경 업데이트 준비됨</string>
+    <string name="glasses_update_later">나중에 알림</string>
+    <string name="glasses_update_preparing">준비 중</string>
+    <string name="glasses_update_downloading">휴대전화로 다운로드 중</string>
+    <string name="glasses_update_sending">안경으로 전송 중</string>
+    <string name="glasses_update_installing">안경에 설치 중</string>
+    <string name="glasses_update_checking">새 버전 확인 중</string>
+    <string name="glasses_update_stopping">업데이트 중지 중</string>
+    <string name="glasses_update_done">완료</string>
+    <string name="glasses_update_unconfirmed">아직 확인되지 않음</string>
+    <string name="glasses_update_failed">업데이트가 완료되지 않음</string>
+    <string name="glasses_update_part">2개 중 %1$d번째</string>
+    <string name="glasses_update_keep_close">안경을 켜 두고 휴대전화 가까이에 두세요.</string>
+    <string name="glasses_update_installing_minutes">약 %1$d분 걸립니다. 안경을 켜 두고 휴대전화 가까이에 두세요.</string>
+    <string name="glasses_update_done_detail">안경에 새 버전이 설치되었습니다.</string>
+    <string name="glasses_update_unconfirmed_detail">안경이 업데이트를 받았지만 아직 새 버전을 알리지 않았습니다. 안경을 켜 두고 다시 연결해 확인하세요.</string>
+    <string name="glasses_update_battery_low">먼저 안경을 %1$s 이상 충전하세요(현재 %2$s).</string>
+    <string name="glasses_update_battery_unknown">CyanBridge가 안경 배터리를 읽지 못했습니다. 업데이트하려면 %1$s 이상이어야 합니다.</string>
+    <string name="glasses_update_failed_download">업데이트를 다운로드하지 못했습니다. 인터넷 연결을 확인한 다음 안경을 다시 연결해 시도하세요.</string>
+    <string name="glasses_update_failed_wifi_off">Wi-Fi가 꺼져 있습니다. Wi-Fi를 켠 다음 안경을 다시 연결해 시도하세요.</string>
+    <string name="glasses_update_failed_wifi">휴대전화가 Wi-Fi로 안경에 연결하지 못했습니다. 안경을 가까이 두고 다시 연결해 시도하세요.</string>
+    <string name="glasses_update_failed_bluetooth">블루투스 연결이 끊겼습니다. 안경을 다시 연결해 시도하세요.</string>
+    <string name="glasses_update_failed_other">안경을 충전하고 휴대전화 가까이에 둔 다음 다시 연결해 시도하세요.</string>
+</resources>

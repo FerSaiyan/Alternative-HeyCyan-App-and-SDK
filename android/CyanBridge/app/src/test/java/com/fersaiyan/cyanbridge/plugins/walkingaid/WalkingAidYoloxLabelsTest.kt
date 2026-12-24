@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.plugins.walkingaid
 
+import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.LiteRtVisionBackend
+import com.fersaiyan.cyanbridge.localmodels.settings.LocalComputeBackend
 import android.content.Context
 import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
@@ -178,5 +180,11 @@ class WalkingAidYoloxLabelsTest {
         assertNull(WalkingAidYoloxModels.npuArtifactFor(LiteRtNpuSupport.Vendor.MEDIATEK, "MT6991"))
         assertNull(WalkingAidYoloxModels.npuArtifactFor(LiteRtNpuSupport.Vendor.SAMSUNG, "E9965"))
         assertNull(WalkingAidYoloxModels.npuArtifactFor(LiteRtNpuSupport.Vendor.QUALCOMM, "SM8350"))
+    }
+
+    /** Without an NPU build, automatic tries the GPU (then the CPU), whatever processor the chat models use. */
+    @Test fun automaticProcessorTriesNpuThenGpu() {
+        assertEquals(LocalComputeBackend.NPU_EXPERIMENTAL, LiteRtVisionBackend.automaticBackend(npuInstalled = true))
+        assertEquals(LocalComputeBackend.GPU, LiteRtVisionBackend.automaticBackend(npuInstalled = false))
     }
 }

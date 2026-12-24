@@ -186,6 +186,8 @@ data class CustomizationJobRequest(
      * declares they are blind or have low vision and that turning the cue off is lawful in [attestedCountry].
      */
     val attestedCountry: String? = null,
+    /** The "experimental firmware" popup exactly as the user accepted it (their language); the server adds the time. */
+    val acceptedRiskText: String,
 ) {
     val capturesCue: Boolean get() = disableLedFlash || muteShutter
 }
@@ -195,6 +197,9 @@ object CustomizationJson {
 
     /** Version of the capture-cue declaration the app shows (the server's ACCESSIBILITY_CONSENT_VERSION). */
     const val ACCESSIBILITY_CONSENT_VERSION = "2026-11-28"
+
+    /** Version of the "experimental firmware" popup; change it whenever `customization_risk_*` says something new. */
+    const val RISK_VERSION = "2026-12-23"
 
     /** Fallback when the server does not name the support address. */
     const val SUPPORT_EMAIL = "suporte_tech@cyanbridgelabs.com"
@@ -338,6 +343,11 @@ object CustomizationJson {
         put("consent", buildJsonObject {
             put("version", request.consentVersion)
             put("accepted", true)
+        })
+        put("experimental_firmware", buildJsonObject {
+            put("accepted", true)
+            put("version", RISK_VERSION)
+            put("text", request.acceptedRiskText)
         })
         if (request.capturesCue) {
             put("accessibility", buildJsonObject {

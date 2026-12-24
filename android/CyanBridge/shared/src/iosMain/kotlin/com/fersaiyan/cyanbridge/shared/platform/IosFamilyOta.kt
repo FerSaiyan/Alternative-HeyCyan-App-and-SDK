@@ -20,6 +20,7 @@ import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsTransport
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
 import com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaEvent
+import com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaStage
 import com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaUiState
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardUiState
 import com.fersaiyan.cyanbridge.shared.ota.FirmwareInstallOutcome
@@ -98,7 +99,22 @@ internal class IosFamilyOta(
 
     override var section: FamilyOtaUiState?
         get() = app.dashboard.familyOta
-        set(value) = app.updateDashboard { it.copy(familyOta = value) }
+        set(value) {
+            app.updateDashboard { it.copy(familyOta = value) }
+            showStatus(value)
+        }
+
+    /** The transfer or the restart after it is on the lock screen and, away from the app, in a notification. */
+    private fun showStatus(section: FamilyOtaUiState?) {
+        when (section?.stage) {
+            FamilyOtaStage.INSTALLING, FamilyOtaStage.RECONNECTING -> IosStatusPresence.updateProgress(section.progress)
+            FamilyOtaStage.SUCCEEDED -> IosStatusPresence.updateEnded(IosStatusPresence.UpdateEnd.INSTALLED)
+            FamilyOtaStage.FAILED -> IosStatusPresence.updateEnded(
+                if (section.detail == FirmwareUpdater.UNCONFIRMED) IosStatusPresence.UpdateEnd.SENT else IosStatusPresence.UpdateEnd.FAILED,
+            )
+            else -> IosStatusPresence.updateEnded(null)
+        }
+    }
 
     override val audioBusy: Boolean
         get() = app.assistantBusy || IosRecordingGuard.isRecording || IosGlassesVoiceStream.isCapturing ||

@@ -279,12 +279,15 @@ internal class AndroidSpokenQuestionPorts(
     override fun queueCue(cue: SpokenCue) {
         val language = languageTag()
         when (cue) {
-            SpokenCue.LOOKING -> speaker.speak(
-                text = LOOKING_CUE,
-                languageTag = language,
-                utteranceId = "spoken_decision_look_${System.nanoTime()}",
-                queueMode = TextToSpeech.QUEUE_ADD,
-            )
+            SpokenCue.LOOKING -> {
+                val heyCyan = com.fersaiyan.cyanbridge.devices.DeviceProfileStore.selectedClass(env.context) ==
+                    com.fersaiyan.cyanbridge.shared.devices.DeviceClass.HEY_CYAN
+                val delayMs = if (heyCyan) com.fersaiyan.cyanbridge.devices.heycyan.HeyCyanLinkTuning.lookCueDelayMs() else 0L
+                if (delayMs == 0L) sayLooking(language) else lookingCue = env.scope.launch {
+                    kotlinx.coroutines.delay(delayMs)
+                    sayLooking(language)
+                }
+            }
             SpokenCue.CHECKING_WEB -> speaker.speak(
                 text = ImageQuestionDefaults.checkingWebCueForLanguage(language),
                 languageTag = language,
@@ -294,7 +297,20 @@ internal class AndroidSpokenQuestionPorts(
         }
     }
 
-    override fun say(text: String) = speaker.speak(text)
+    /** The looking cue that still waits for the glasses' camera; an answer that is there first replaces it. */
+    private var lookingCue: kotlinx.coroutines.Job? = null
+
+    private fun sayLooking(language: String) = speaker.speak(
+        text = LOOKING_CUE,
+        languageTag = language,
+        utteranceId = "spoken_decision_look_${System.nanoTime()}",
+        queueMode = TextToSpeech.QUEUE_ADD,
+    )
+
+    override fun say(text: String) {
+        lookingCue?.cancel()
+        speaker.speak(text)
+    }
 
     /** "I couldn't hear a voice question", in the app language (shared SpokenQuestionTexts). */
     override fun sayNotHeard() = say(SpokenQuestionTexts.notHeard(languageTag()))
@@ -319,6 +335,7 @@ internal class AndroidSpokenQuestionPorts(
      */
     override fun answerStream(afterCue: Boolean): SpokenAnswerStream? {
         if (provider != AgentProviderType.LOCAL_AGENT && provider != AgentProviderType.PRO_SUBSCRIPTION) return null
+        lookingCue?.cancel()
         val streaming = speaker.streaming
         val spoken = CompletableDeferred<Unit>()
         speaker.answerPlayback(true)

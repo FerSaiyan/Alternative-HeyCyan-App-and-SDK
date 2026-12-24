@@ -15,4 +15,6 @@
     <string name="fw_offer_sent_body">眼镜已收到更新，正在重新启动。重新连接后，CyanBridge 会确认新版本。</string>
     <string name="ios_fw_offer_accept">接受风险并更新</string>
     <string name="ios_fw_offer_keep_open">在完成之前，请让 CyanBridge 保持在屏幕上打开。</string>
+    <string name="ios_fw_update_running">正在更新眼镜</string>
+    <string name="ios_fw_update_reopen">请重新打开 CyanBridge，并在更新完成前保持在屏幕上。</string>
 </resources>

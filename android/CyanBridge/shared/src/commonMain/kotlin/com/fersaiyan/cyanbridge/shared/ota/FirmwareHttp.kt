@@ -1,9 +1,9 @@
 package com.fersaiyan.cyanbridge.shared.ota
 
-import com.fersaiyan.cyanbridge.ota.BleFirmwareIdentity
+import com.fersaiyan.cyanbridge.ota.FirmwareIdentity
 import com.fersaiyan.cyanbridge.ota.CyanBridgeLineLookup
 import com.fersaiyan.cyanbridge.ota.CyanBridgeLineOffer
-import com.fersaiyan.cyanbridge.ota.MAX_CYANBRIDGE_LINE_IMAGE_BYTES
+import com.fersaiyan.cyanbridge.ota.CyanBridgeLineChip
 import com.fersaiyan.cyanbridge.ota.parseCyanBridgeLineReply
 import com.fersaiyan.cyanbridge.shared.customization.GlassesCustomizationViewModel.Companion.encodeQuery
 import com.fersaiyan.cyanbridge.shared.devices.firmware.EyevueOfficialFirmware
@@ -84,10 +84,10 @@ class CyanBridgeLineServer(
     private val apiToken: () -> String,
 ) {
     /** The offer for [installed], or null when there is none. */
-    suspend fun check(installed: BleFirmwareIdentity): CyanBridgeLineOffer? = request(installed, download = false)
+    suspend fun check(installed: FirmwareIdentity): CyanBridgeLineOffer? = request(installed, download = false)
 
     /** The image for [installed]; it must still be the build [expected] named. */
-    suspend fun download(installed: BleFirmwareIdentity, expected: CyanBridgeLineOffer, onProgress: (Int?) -> Unit): ByteArray {
+    suspend fun download(installed: FirmwareIdentity, expected: CyanBridgeLineOffer, onProgress: (Int?) -> Unit): ByteArray {
         val offer = request(installed, download = true)
         val url = offer?.downloadUrl
         if (offer == null || url == null || offer.copy(downloadUrl = null) != expected.copy(downloadUrl = null)) {
@@ -104,7 +104,7 @@ class CyanBridgeLineServer(
         return reply.body
     }
 
-    private suspend fun request(installed: BleFirmwareIdentity, download: Boolean): CyanBridgeLineOffer? {
+    private suspend fun request(installed: FirmwareIdentity, download: Boolean): CyanBridgeLineOffer? {
         if (!installed.isComplete()) throw FirmwareUpdateException("The glasses did not report their firmware version.")
         val base = relayBaseUrl().trim().trimEnd('/')
         if (!isHttps(base)) throw FirmwareUpdateException("Firmware relay must use HTTPS")
@@ -115,7 +115,7 @@ class CyanBridgeLineServer(
             apiToken().takeIf { it.isNotBlank() }?.let { put("Authorization", "Bearer $it") }
         }
         val reply = http.get(url, headers, MAX_REPLY_BYTES) {}
-        return when (val lookup = parseCyanBridgeLineReply(reply.status, reply.body.decodeToString(), installed, download, ::isHttps)) {
+        return when (val lookup = parseCyanBridgeLineReply(reply.status, reply.body.decodeToString(), installed, download, isAllowedDownloadUrl = ::isHttps)) {
             is CyanBridgeLineLookup.Available -> lookup.offer
             CyanBridgeLineLookup.NotAvailable -> null
             CyanBridgeLineLookup.RateLimited -> throw FirmwareUpdateException("Too many requests. Please wait a moment and try again.")
@@ -124,7 +124,7 @@ class CyanBridgeLineServer(
     }
 
     companion object {
-        const val MAX_IMAGE_BYTES = MAX_CYANBRIDGE_LINE_IMAGE_BYTES
+        val MAX_IMAGE_BYTES = CyanBridgeLineChip.BLUETOOTH.maxImageBytes
 
         internal fun isHttps(url: String): Boolean =
             url.startsWith("https://", ignoreCase = true) && url.drop(8).substringBefore('/').isNotBlank()

@@ -1,5 +1,12 @@
 package com.fersaiyan.cyanbridge.ui.glasses
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -20,6 +27,9 @@ import com.fersaiyan.cyanbridge.shared.glasses.AiWakeWordRoute
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesAudioPairing
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardAction
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardUiState
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesUpdateStep
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesUpdateUiState
+import com.fersaiyan.cyanbridge.shared.glasses.OtaChips
 import com.fersaiyan.cyanbridge.shared.glasses.OtaFirmwareSource
 import com.fersaiyan.cyanbridge.shared.glasses.MetaRaybanUiState
 import com.fersaiyan.cyanbridge.shared.glasses.WifiAdbDebugUiState
@@ -36,6 +46,40 @@ import org.junit.Test
 class GlassesDashboardScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    /** TalkBack hears the step, not the percent; "Cancel" is gone once the glasses install; "Done" closes itself. */
+    @Test
+    fun updateCardFollowsTheSteps() {
+        var update by mutableStateOf<GlassesUpdateUiState?>(GlassesUpdateUiState(GlassesUpdateStep.SENDING, 62, canCancel = true))
+        var action: GlassesDashboardAction? = null
+        // The status card's animation never lets the screen go idle by itself.
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CyanBridgeTheme {
+                GlassesDashboardScreen(
+                    state = GlassesDashboardUiState(),
+                    onAction = { action = it },
+                    glassesUpdate = update,
+                    onGlassesUpdateDismiss = { update = null },
+                )
+            }
+        }
+        val polite = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+        composeRule.onNodeWithTag("glasses_update_step").assert(polite)
+        composeRule.onNodeWithText("62%").assert(polite.not())
+        composeRule.onNodeWithTag("glasses_update_cancel").performClick()
+        composeRule.mainClock.advanceTimeBy(500)
+        composeRule.runOnIdle { assertEquals(GlassesDashboardAction.CancelOta, action) }
+
+        update = GlassesUpdateUiState(GlassesUpdateStep.INSTALLING, installMinutes = 3)
+        composeRule.mainClock.advanceTimeBy(500)
+        composeRule.onAllNodesWithTag("glasses_update_cancel").assertCountEquals(0)
+        update = GlassesUpdateUiState(GlassesUpdateStep.DONE)
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.onNodeWithTag("glasses_update_card").assertIsDisplayed()
+        composeRule.mainClock.advanceTimeBy(5_000)
+        composeRule.onAllNodesWithTag("glasses_update_card").assertCountEquals(0)
+    }
 
     @Test
     fun rendersCapabilityGatedControlsAndDispatchesActions() {
@@ -465,14 +509,14 @@ class GlassesDashboardScreenTest {
         composeRule.onNodeWithTag("glasses_dashboard").performScrollToNode(hasText("Choose combined OTA files"))
         composeRule.onNodeWithText("Choose combined OTA files").performClick()
         composeRule.onNodeWithTag("ota_firmware_source_picker").assertIsDisplayed()
-        composeRule.onNodeWithTag("ota_firmware_source_personal_file").assertIsNotEnabled()
+        composeRule.onNodeWithTag("ota_firmware_chips_camera").assertIsNotEnabled()
 
         composeRule.onNodeWithTag("ota_firmware_risk_acknowledgement").performClick()
-        composeRule.onNodeWithTag("ota_firmware_source_personal_file").assertIsEnabled().performClick()
+        composeRule.onNodeWithTag("ota_firmware_chips_camera").assertIsEnabled().performClick()
 
         composeRule.runOnIdle {
             assertEquals(
-                GlassesDashboardAction.RequestOtaFirmware(OtaFirmwareSource.PERSONAL_FILE),
+                GlassesDashboardAction.RequestOtaFirmware(OtaFirmwareSource.PERSONAL_FILE, OtaChips.CAMERA),
                 action,
             )
         }

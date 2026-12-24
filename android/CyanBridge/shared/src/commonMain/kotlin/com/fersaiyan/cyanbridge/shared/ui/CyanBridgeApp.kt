@@ -15,6 +15,7 @@ import com.fersaiyan.cyanbridge.shared.billing.ProSubscriptionUiState
 import com.fersaiyan.cyanbridge.shared.billing.unavailableProSubscriptionStatus
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardAction
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardUiState
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesUpdateHub
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesSyncFlow
 import com.fersaiyan.cyanbridge.shared.localmodels.ModelSetupProgressHub
 import com.fersaiyan.cyanbridge.shared.navigation.AppDestination
@@ -135,6 +136,8 @@ fun CyanBridgeApp(
                     }
                 } else {
                     val modelSetup by ModelSetupProgressHub.state.collectAsState()
+                    val glassesUpdate by GlassesUpdateHub.update.collectAsState()
+                    val glassesUpdateBattery by GlassesUpdateHub.battery.collectAsState()
                     GlassesDashboardScreen(
                         state = dashboardState,
                         onAction = { action ->
@@ -148,6 +151,10 @@ fun CyanBridgeApp(
                         modelSetup = modelSetup,
                         onModelSetupRetry = ModelSetupProgressHub::retry,
                         onModelSetupDismiss = ModelSetupProgressHub::dismiss,
+                        glassesUpdate = glassesUpdate,
+                        onGlassesUpdateDismiss = GlassesUpdateHub::dismiss,
+                        glassesUpdateBattery = glassesUpdateBattery,
+                        onGlassesUpdateLater = GlassesUpdateHub::later,
                     )
                     if (showSyncFlowPicker) {
                         GlassesSyncFlowPickerDialog(

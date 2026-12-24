@@ -5,7 +5,12 @@ import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesSession
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesSessionCoordinator
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesSessionLease
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesVideoRefusal
 import com.fersaiyan.cyanbridge.shared.media.rtsp.H264AccessUnit
+import com.fersaiyan.cyanbridge.shared.media.rtsp.LiveVideoAnswer
+import com.fersaiyan.cyanbridge.shared.media.rtsp.LiveVideoNegotiator
+import com.fersaiyan.cyanbridge.shared.media.rtsp.LiveVideoProfile
+import com.fersaiyan.cyanbridge.shared.media.rtsp.LiveVideoRule
 import com.fersaiyan.cyanbridge.shared.media.rtsp.RtspClient
 import com.fersaiyan.cyanbridge.shared.media.rtsp.RtspClientOptions
 import com.fersaiyan.cyanbridge.shared.media.rtsp.RtspException
@@ -25,7 +30,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -44,7 +51,15 @@ sealed interface LiveVideoState {
 
     /** Closed because the app left the screen; starts again when it comes back. */
     data object Paused : LiveVideoState
-    data class Failed(val problem: LiveVideoProblem, val message: String? = null) : LiveVideoState
+    data class Failed(val problem: LiveVideoProblem, val message: String? = null) : LiveVideoState {
+        /** What the user has to do before the glasses give video again. */
+        val refusal: GlassesVideoRefusal?
+            get() = when (problem) {
+                LiveVideoProblem.BATTERY_LOW -> GlassesVideoRefusal.LOW_BATTERY
+                LiveVideoProblem.CAMERA_STUCK -> GlassesVideoRefusal.CAMERA_STUCK
+                else -> null
+            }
+    }
 
     /** The glasses' camera and Wi-Fi are taken by the video, so a photo cannot be requested. */
     val holdsGlasses: Boolean get() = this is Starting || this is Playing || this == Reconnecting || this == Stopping
@@ -53,6 +68,12 @@ sealed interface LiveVideoState {
 enum class LiveVideoProblem {
     /** The family's own message ([LiveVideoException]). */
     GLASSES,
+
+    /** The glasses refuse video because of their battery; the message says so. */
+    BATTERY_LOW,
+
+    /** The glasses do not start live mode, also not at the second try; the message says what to do. */
+    CAMERA_STUCK,
 
     /** Media sync, an update or another feature has the glasses. */
     BUSY,
@@ -96,6 +117,24 @@ class GlassesLiveVideoController(
     private val _users = MutableStateFlow<Set<LiveVideoUser>>(emptySet())
     val users: StateFlow<Set<LiveVideoUser>> = _users.asStateFlow()
 
+    /** Gemini Live wants the radio for its voice ([setQuiet]). */
+    private val quiet = MutableStateFlow(false)
+
+    /** Closing the stream was more trouble than help; for the rest of the session. */
+    private val quietOff = MutableStateFlow(false)
+
+    /** The stream is closed now for Gemini's voice. Nobody else may be watching. */
+    private val isQuiet = combine(quiet, quietOff, _users) { wanted, off, users -> wanted && !off && users == setOf(LiveVideoUser.GEMINI_LIVE) }
+
+    /** When the stream was last asked to come back after a quiet time; frames from before it are old. */
+    var quietEndedAtMs: Long? = null
+        private set
+
+    private val _closedForVoice = MutableStateFlow(false)
+
+    /** The stream is closed for Gemini's voice: no frame shows what the glasses see now. False once [quietEndedAtMs] is set. */
+    val closedForVoice: StateFlow<Boolean> = _closedForVoice.asStateFlow()
+
     private var source: GlassesLiveVideoSource? = null
     private var paused = false
     private var job: Job? = null
@@ -109,6 +148,14 @@ class GlassesLiveVideoController(
             paused -> _state.value = LiveVideoState.Paused
             job?.isActive != true -> launchSession(glasses)
         }
+    }
+
+    /**
+     * While [on], only the stream is closed; live mode and the Wi-Fi stay, so it is back within a moment. [state] stays
+     * [LiveVideoState.Playing]. Without effect while someone else uses the video.
+     */
+    fun setQuiet(on: Boolean) {
+        quiet.value = on
     }
 
     fun stop(user: LiveVideoUser) {
@@ -127,6 +174,8 @@ class GlassesLiveVideoController(
             return
         }
         PlatformLogger.i(TAG, "Live video stopping: $reason")
+        // At once: the end can wait for the glasses' reply to a changed video (LiveVideoNegotiator).
+        _state.value = LiveVideoState.Stopping
         running.cancel()
     }
 
@@ -182,6 +231,10 @@ class GlassesLiveVideoController(
     }
 
     private suspend fun runSession(glasses: GlassesLiveVideoSource): LiveVideoState {
+        quiet.value = false
+        quietOff.value = false
+        quietEndedAtMs = null
+        _closedForVoice.value = false
         val lease = GlassesSessionCoordinator.tryAcquireLease(GlassesSession.LIVE_PREVIEW)
             ?: return LiveVideoState.Failed(LiveVideoProblem.BUSY)
         _state.value = LiveVideoState.Starting(LiveVideoStep.STARTING_GLASSES)
@@ -193,7 +246,7 @@ class GlassesLiveVideoController(
             if (error is CancellationException) currentCoroutineContext().ensureActive()
             failure = when (error) {
                 is LiveVideoFailure -> LiveVideoState.Failed(error.problem)
-                is LiveVideoException -> LiveVideoState.Failed(LiveVideoProblem.GLASSES, error.message)
+                is LiveVideoException -> LiveVideoState.Failed(error.problem, error.message)
                 else -> LiveVideoState.Failed(LiveVideoProblem.NO_VIDEO)
             }
             DiagnosticEvents.warn(
@@ -243,11 +296,11 @@ class GlassesLiveVideoController(
             }
         }
         sink.onOpened(endpoint)
-        playStream(endpoint)
+        playStream(endpoint, VideoChoice(glasses))
     }
 
     /** Opens the stream, and again after a hiccup; gives up after [MAX_FAILURES] failures in a row. */
-    private suspend fun playStream(endpoint: LiveVideoEndpoint): Nothing {
+    private suspend fun playStream(endpoint: LiveVideoEndpoint, choice: VideoChoice): Nothing {
         _state.value = LiveVideoState.Starting(LiveVideoStep.OPENING_STREAM)
         endpoint.incoming?.let { incoming ->
             // The glasses reconnect to the same receiver by themselves; when it gives up there is nothing to open again.
@@ -263,24 +316,53 @@ class GlassesLiveVideoController(
         }
         var urls = endpoint.urls
         var failures = 0
+        var quietFailures = 0
         while (true) {
+            val afterQuiet = isQuiet.first()
+            if (afterQuiet) {
+                _closedForVoice.value = true
+                isQuiet.first { !it }
+                quietEndedAtMs = clock()
+                _closedForVoice.value = false
+            }
             var reason: Throwable? = null
+            var pictures = false
             for (url in urls) {
                 val attempt = Attempt()
                 try {
-                    playOnce(url, endpoint.profile, attempt)
+                    playOnce(url, endpoint.profile, attempt, choice)
                     reason = RtspException("The glasses ended the stream")
                 } catch (cancelled: CancellationException) {
                     throw cancelled
+                } catch (_: QuietWanted) {
+                    urls = listOf(url)
+                    reason = null
+                    pictures = attempt.pictures > 0
+                    break
+                } catch (other: OtherVideoWanted) {
+                    PlatformLogger.i(TAG, "$url: ${other.message}; opening the stream again")
+                    urls = listOf(url)
+                    reason = null
+                    break
                 } catch (error: Exception) {
                     reason = error
                 }
                 PlatformLogger.w(TAG, "$url: ${reason.message} (${attempt.pictures} pictures)")
                 val playingAt = attempt.firstPictureAt ?: continue
+                pictures = true
                 urls = listOf(url)
                 if (clock() - playingAt >= STABLE_MS) failures = 0
                 break
             }
+            if (pictures) quietFailures = 0
+            if (reason == null) continue
+            choice.forget()
+            if (afterQuiet && !pictures && ++quietFailures >= MAX_QUIET_FAILURES) {
+                PlatformLogger.w(TAG, "The glasses do not stream again after quiet times; the video stays open")
+                quietOff.value = true
+            }
+            // No picture with the video that was asked for: once more with the glasses' own, in the same start.
+            if (!pictures && choice.giveUp()) continue
             if (++failures >= MAX_FAILURES) throw LiveVideoFailure(LiveVideoProblem.NO_VIDEO, "gave up: ${reason?.message}")
             if (_state.value is LiveVideoState.Playing) _state.value = LiveVideoState.Reconnecting
             delay(RETRY_MS)
@@ -292,7 +374,69 @@ class GlassesLiveVideoController(
         var pictures = 0L
     }
 
-    private suspend fun playOnce(url: String, profile: LiveVideoStreamProfile, attempt: Attempt) {
+    /** Which video the glasses are asked for during one session. */
+    private inner class VideoChoice(private val glasses: GlassesLiveVideoSource) {
+        /** What the glasses streamed before the first request; null: never changed. */
+        private var own: LiveVideoProfile? = null
+        private var asking = true
+        private var gaveUp = false
+
+        /** What the stream was changed to; a stream reopened after a quiet time still has it. */
+        private var applied: LiveVideoProfile? = null
+
+        fun forget() {
+            applied = null
+        }
+
+        /** The profile for the present users; null: the glasses' own video. */
+        fun wanted(users: Set<LiveVideoUser>): LiveVideoProfile? {
+            if (!asking || gaveUp) return null
+            val user = LiveVideoRule.leadingUser(users) ?: return null
+            return LiveVideoRule.profileFor(user)?.takeIf { glasses.asksVideoFor(user) }
+        }
+
+        /** Asks for it; returns what the stream was changed to, or null for the glasses' own video. */
+        suspend fun apply(url: String, profile: LiveVideoProfile?): LiveVideoProfile? {
+            val negotiator = LiveVideoNegotiator(openSocket) { PlatformLogger.i(TAG, it) }
+            if (gaveUp) {
+                own?.let { negotiator.ask(url, it) }
+                own = null
+                return null
+            }
+            if (profile == null) return null
+            if (profile == applied) return profile
+            val answer = negotiator.ask(url, profile)
+            DiagnosticEvents.info(
+                DiagnosticSubsystem.LIVE, "Glasses live video control",
+                mapOf("wanted" to profile.encode(), "answer" to if (answer is LiveVideoAnswer.Streaming) answer.now.encode() else answer.toString()),
+            )
+            if (answer !is LiveVideoAnswer.Streaming) {
+                asking = false
+                return null
+            }
+            if (own == null) own = answer.before
+            return profile.takeIf { it.sameStreamAs(answer.now) }.also { applied = it }
+        }
+
+        /** True once, when the stream was changed: from now on the glasses' own video. */
+        fun giveUp(): Boolean {
+            if (gaveUp || own == null) return false
+            PlatformLogger.w(TAG, "No picture with the video that was asked for; back to the glasses' own")
+            gaveUp = true
+            return true
+        }
+    }
+
+    private class QuietWanted : Exception("the stream closes for Gemini's voice")
+
+    /** Someone who needs another video joined while the stream ran. */
+    private class OtherVideoWanted(profile: LiveVideoProfile) : Exception("${profile.encode()} is wanted now")
+
+    private suspend fun playOnce(url: String, profile: LiveVideoStreamProfile, attempt: Attempt, choice: VideoChoice) {
+        // Read before the stream opens: someone may join while it does.
+        val before = _users.value
+        val asked = choice.wanted(before)
+        val changed = choice.apply(url, asked)
         val socket = openSocket()
         val client = RtspClient(
             socket = socket,
@@ -308,7 +452,25 @@ class GlassesLiveVideoController(
         try {
             val openedAt = clock()
             client.open()
-            client.play { picture -> onPicture(picture, profile, attempt, openedAt) }
+            coroutineScope {
+                val watch = launch {
+                    launch {
+                        isQuiet.first { it }
+                        throw QuietWanted()
+                    }
+                    launch {
+                        // Only a user who joined: when one leaves, the stream stays as it is for the others.
+                        val other = _users.map { users -> choice.wanted(users)?.takeIf { it != asked && (users - before).isNotEmpty() } }.first { it != null }
+                        throw OtherVideoWanted(other!!)
+                    }
+                    if (changed != null) {
+                        delay(FIRST_PICTURE_LIMIT_MS)
+                        if (attempt.firstPictureAt == null) throw RtspException("No picture within ${FIRST_PICTURE_LIMIT_MS / 1000} s at ${changed.encode()}")
+                    }
+                }
+                client.play { picture -> onPicture(picture, profile, attempt, openedAt) }
+                watch.cancel()
+            }
         } finally {
             withContext(NonCancellable) {
                 client.teardown()
@@ -339,8 +501,12 @@ class GlassesLiveVideoController(
         const val CLOSE_TIMEOUT_MS = 20_000L
         const val MAX_FAILURES = 4
         const val RETRY_MS = 1_000L
+        /** Times in a row that the stream did not come back after a quiet time. */
+        const val MAX_QUIET_FAILURES = 3
         /** Video that ran this long starts a new count of failures. */
         const val STABLE_MS = 30_000L
         const val LEASE_CHECK_MS = 1_000L
+        /** With a video that was asked for; the glasses' own video keeps the longer stall limit. */
+        const val FIRST_PICTURE_LIMIT_MS = 6_000L
     }
 }

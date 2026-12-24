@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_say_hint">Sag deiner Brille: „%1$s“</string>
+    <string name="plugin_say_walk">Starte die Gehhilfe.</string>
+    <string name="plugin_say_captions">Schalte die Untertitel ein.</string>
+    <string name="plugin_say_translate">Starte den Übersetzer.</string>
+    <string name="plugin_say_notes">Mach Notizen von diesem Meeting.</string>
+    <string name="plugin_say_remind">Erinnere mich in einer Stunde, Ana anzurufen.</string>
+</resources>

@@ -23,7 +23,6 @@
     <string name="mentra_ota_before_title">Avant la mise à jour</string>
     <string name="mentra_ota_battery_ok">Batterie : %1$d %</string>
     <string name="mentra_ota_battery_low">Batterie : %1$d %. Chargez les lunettes à au moins %2$d % avant la mise à jour.</string>
-    <string name="mentra_ota_battery_unknown">Les lunettes n'ont pas encore indiqué leur niveau de batterie.</string>
     <string name="mentra_ota_charging">Les lunettes sont en charge.</string>
     <string name="mentra_ota_charging_recommended">Recommandé : laissez les lunettes sur le chargeur pendant la mise à jour.</string>
     <string name="mentra_ota_wifi_connected">Wi-Fi des lunettes : %1$s</string>

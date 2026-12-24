@@ -10,6 +10,7 @@ import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaStage
 import com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaUiState
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesSessionCoordinator
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesUpdateHub
 import com.fersaiyan.cyanbridge.shared.ota.FirmwareUpdater
 import com.fersaiyan.cyanbridge.shared.ota.FoundFirmware
 import com.fersaiyan.cyanbridge.shared.ota.IosFirmwareUpdates
@@ -77,11 +78,8 @@ internal class IosFirmwareOffer(
         val snooze = AppPrefs.DeviceProfile.firmwareOfferSnoozedUntil[CyanBridgeLinePolicy.snoozeKey(id, installed)]
         if (CyanBridgeLinePolicy.isSnoozed(snooze.get(), platformCurrentTimeMillis())) return
         val update = heyCyan.findUpdate(glasses) ?: return
-        while (heyCyan.readGlasses()?.batteryPercent?.let(FirmwareBatteryRule::allows) != true) {
-            waitingForBattery = true
-            delay(BATTERY_RECHECK_MS)
-        }
-        waitingForBattery = false
+        val later = { snooze.set(CyanBridgeLinePolicy.snoozeUntil(platformCurrentTimeMillis())) }
+        if (!awaitBattery(later)) return
         while (!isQuiet() || AppDialogs.isShowing || GlassesSessionCoordinator.currentSession() != null) delay(QUIET_POLL_MS)
         if (!once.isCurrent(token)) return
         val fields = mapOf("base" to installed, "target" to update.version)
@@ -93,9 +91,37 @@ internal class IosFirmwareOffer(
             cancelLabel = getString(Res.string.fw_offer_not_now),
         )
         if (!once.isCurrent(token)) return
-        if (!accepted) return snooze.set(CyanBridgeLinePolicy.snoozeUntil(platformCurrentTimeMillis()))
+        if (!accepted) return later()
         DiagnosticEvents.info(DiagnosticSubsystem.BLE, "firmware offer accepted", fields)
         install(update)
+    }
+
+    /**
+     * Waits for the battery an update needs; the glasses screen shows the level meanwhile. False after "Remind me
+     * later" ([later]).
+     */
+    private suspend fun awaitBattery(later: () -> Unit): Boolean {
+        var percent = heyCyan.readGlasses()?.batteryPercent
+        var putOff = false
+        var askedMs = 0L
+        try {
+            while (percent?.let(FirmwareBatteryRule::allows) != true) {
+                if (putOff) return false
+                waitingForBattery = true
+                GlassesUpdateHub.waitForBattery(percent) {
+                    putOff = true
+                    later()
+                }
+                delay(QUIET_POLL_MS)
+                askedMs += QUIET_POLL_MS
+                percent = if (askedMs >= BATTERY_RECHECK_MS) heyCyan.readGlasses()?.batteryPercent.also { askedMs = 0L }
+                else heyCyan.knownGlasses().batteryPercent
+            }
+            return !putOff
+        } finally {
+            waitingForBattery = false
+            GlassesUpdateHub.stopWaitingForBattery()
+        }
     }
 
     private suspend fun install(update: FoundFirmware) {

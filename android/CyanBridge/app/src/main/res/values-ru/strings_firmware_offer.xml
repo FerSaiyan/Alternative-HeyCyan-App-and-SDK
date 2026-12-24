@@ -17,4 +17,20 @@
     <string name="fw_offer_battery_title">Сначала зарядите очки</string>
     <string name="fw_offer_battery_body">Заряд очков: %1$d%%. Для обновления нужно не меньше %2$d%%. CyanBridge предложит обновление снова, когда заряда будет достаточно.</string>
     <string name="fw_offer_battery_unknown_body">CyanBridge не удалось узнать заряд очков. Для обновления нужно не меньше %1$d%%. CyanBridge предложит обновление снова, когда заряда будет достаточно.</string>
+    <!-- The camera chip's offer; the results are the same. -->
+    <string name="fw_camera_offer_title">Обновить очки?</string>
+    <string name="fw_camera_offer_body">С этой прошивкой CyanBridge Livestream работает стабильнее, пока вы говорите. Это займёт несколько минут. Держите очки рядом. В это время можно пользоваться другими приложениями.</string>
+    <string name="fw_camera_offer_yes">Да</string>
+    <string name="fw_camera_offer_later">Напомнить позже</string>
+    <string name="fw_camera_offer_wifi_off">Включите Wi-Fi для этого обновления.</string>
+    <!-- FirmwareUpdateService -->
+    <string name="fw_update_channel">Обновления очков</string>
+    <string name="fw_update_running_title">Обновление очков</string>
+    <string name="fw_update_running_text">Держите очки включёнными и рядом с телефоном.</string>
+    <string name="fw_update_step_preparing">Подготовка</string>
+    <string name="fw_update_step_downloading">Загрузка на телефон</string>
+    <string name="fw_update_step_sending">Отправка на очки</string>
+    <string name="fw_update_step_installing">Установка на очки</string>
+    <string name="fw_update_step_checking">Проверка новой версии</string>
+    <string name="fw_update_step_stopping">Остановка обновления</string>
 </resources>

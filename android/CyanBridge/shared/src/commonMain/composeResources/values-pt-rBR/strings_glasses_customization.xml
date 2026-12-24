@@ -22,6 +22,9 @@
     <string name="customization_delete">Excluir</string>
     <string name="customization_consent">Concordo que minhas gravações e arquivos sejam enviados para criar este firmware e excluídos depois que a compilação for enviada por e-mail ou o pedido for recusado. Se o CyanBridge ainda não tiver a versão do firmware dos meus óculos, concordo que ele possa analisar o pedido e compilar na mesma versão oficial de firmware ou em uma mais recente para o meu modelo; instalar o firmware personalizado atualiza então meus óculos para essa versão. Enquanto uma versão é analisada, minhas gravações são mantidas por no máximo 30 dias (versão do consentimento %1$s). Instalo o firmware por minha conta e risco.</string>
     <string name="customization_submit">Enviar personalização</string>
+    <string name="customization_risk_title">Firmware experimental</string>
+    <string name="customization_risk_body">O firmware personalizado ainda é experimental. Problemas inesperados podem acontecer e, no pior caso, seus óculos podem parar de funcionar. Ao baixar e instalar, você concorda com esses riscos.</string>
+    <string name="customization_risk_accept">Concordo, enviar pedido</string>
     <string name="customization_builds">Suas compilações</string>
     <string name="customization_no_builds">Nenhuma compilação ainda.</string>
     <string name="customization_cancel_build">Cancelar</string>

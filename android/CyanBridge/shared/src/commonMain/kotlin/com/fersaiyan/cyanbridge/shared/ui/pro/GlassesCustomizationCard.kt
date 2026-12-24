@@ -50,6 +50,7 @@ import org.jetbrains.compose.resources.stringResource
 @OptIn(ExperimentalResourceApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun GlassesCustomizationCard(state: GlassesCustomizationUiState, actions: GlassesCustomizationActions) {
+    if (state.riskNotice) CustomFirmwareRiskDialog(onAccept = actions::acceptRisk, onDismiss = actions::dismissRisk)
     ExpandableSectionCard(
         title = stringResource(Res.string.customization_title),
         subtitle = stringResource(Res.string.customization_subtitle),

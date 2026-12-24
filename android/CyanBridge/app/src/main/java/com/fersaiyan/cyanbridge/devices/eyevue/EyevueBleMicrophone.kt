@@ -75,7 +75,7 @@ internal class EyevueBleMicrophone(
         }
         synchronized(lock) { stream = current }
         val sentAt = SystemClock.elapsedRealtime()
-        if (!manager.startMicStream(current.listener)) {
+        if (!manager.startMicStream(background = owner == com.fersaiyan.cyanbridge.audio.GlassesStreamPcmSource.OWNER, listener = current.listener)) {
             shutdown(current, sendStop = false)
             throw IOException("Could not send the EyeVue microphone start")
         }

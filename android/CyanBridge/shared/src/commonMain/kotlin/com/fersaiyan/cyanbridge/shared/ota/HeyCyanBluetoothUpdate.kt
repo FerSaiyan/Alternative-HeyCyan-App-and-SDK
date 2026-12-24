@@ -1,6 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.ota
 
-import com.fersaiyan.cyanbridge.ota.MAX_CYANBRIDGE_LINE_IMAGE_BYTES
+import com.fersaiyan.cyanbridge.ota.CyanBridgeLineChip
 import com.fersaiyan.cyanbridge.ota.isExactFirmwareBaseMatch
 import com.fersaiyan.cyanbridge.shared.customization.CustomizationFamily
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FamilyGlassesFirmware
@@ -49,7 +49,7 @@ class HeyCyanBluetoothUpdate(private val port: HeyCyanDfuPort) {
     }
 
     suspend fun send(image: ByteArray, cancelRequested: () -> Boolean, onProgress: (Int) -> Unit): Result {
-        if (image.isEmpty() || image.size > MAX_CYANBRIDGE_LINE_IMAGE_BYTES) return Result.Failed("The firmware file has an unexpected size.")
+        if (image.isEmpty() || image.size > CyanBridgeLineChip.BLUETOOTH.maxImageBytes) return Result.Failed("The firmware file has an unexpected size.")
         if (cancelRequested()) return Result.Cancelled
         step("start") { port.start() }?.let { return it }
         step("describe") { port.describeImage(image.size, checksum(image), crc16Modbus(image)) }?.let { return it }
@@ -107,7 +107,7 @@ class HeyCyanBluetoothUpdate(private val port: HeyCyanDfuPort) {
                     FirmwareCheck.Refused("CyanBridge cannot confirm which glasses this file is for. Install the .zip from the CyanBridge firmware email instead.")
                 !isExactFirmwareBaseMatch(base, installed) ->
                     FirmwareCheck.Refused("This firmware was built for firmware $base, but the glasses run ${installed.ifBlank { "an unknown version" }}.")
-                candidate.image.isEmpty() || candidate.image.size > MAX_CYANBRIDGE_LINE_IMAGE_BYTES ->
+                candidate.image.isEmpty() || candidate.image.size > CyanBridgeLineChip.BLUETOOTH.maxImageBytes ->
                     FirmwareCheck.Refused("The firmware file has an unexpected size.")
                 else -> FirmwareCheck.Accepted(candidate.targetVersion, notNewer = false)
             }

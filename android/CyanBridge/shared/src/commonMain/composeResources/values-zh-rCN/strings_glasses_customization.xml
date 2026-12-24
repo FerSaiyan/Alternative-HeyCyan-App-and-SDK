@@ -22,6 +22,9 @@
     <string name="customization_delete">删除</string>
     <string name="customization_consent">我同意上传我的录音和文件以构建此固件，并在构建结果通过电子邮件发送或请求被拒绝后删除。如果 CyanBridge 尚未掌握我的眼镜的固件版本，我同意其审核请求，并可基于我的型号的相同或更新的官方固件版本进行构建；安装自定义固件后，我的眼镜将更新到该版本。在版本审核期间，我的录音最多保留 30 天（同意书版本 %1$s）。我自行承担安装固件的风险。</string>
     <string name="customization_submit">发送自定义请求</string>
+    <string name="customization_risk_title">实验性固件</string>
+    <string name="customization_risk_body">自定义固件仍处于实验阶段。可能会出现意外问题，最坏的情况下，您的眼镜可能无法再使用。下载并安装即表示您同意承担这些风险。</string>
+    <string name="customization_risk_accept">同意并发送请求</string>
     <string name="customization_builds">你的构建</string>
     <string name="customization_no_builds">暂无构建。</string>
     <string name="customization_cancel_build">取消</string>

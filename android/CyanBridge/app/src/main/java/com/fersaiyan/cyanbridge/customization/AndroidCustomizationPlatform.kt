@@ -3,6 +3,7 @@ package com.fersaiyan.cyanbridge.customization
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.fersaiyan.cyanbridge.ota.FirmwareUpdateService
 import com.fersaiyan.cyanbridge.ota.customFirmwareHost
 import com.fersaiyan.cyanbridge.ota.allowsDebugLocalHttp
 import com.fersaiyan.cyanbridge.agent.AndroidProAccountPlatform
@@ -242,8 +243,8 @@ class AndroidCustomizationPlatform(context: Context) : CustomizationPlatform {
                 if (wifi == null) "Installing the Bluetooth part (your Wi-Fi firmware stays as it is). Follow the progress in the Glasses dashboard's firmware section."
                 else "Installing: the Wi-Fi part first, then Bluetooth. Follow the progress in the Glasses dashboard's firmware section."
             }
-            CustomizationFamily.EYEVUE -> installEyevue(bundle, glasses, progress)
-            CustomizationFamily.TUNEBUDS -> {
+            CustomizationFamily.EYEVUE -> FirmwareUpdateService.run(context) { percent -> installEyevue(bundle, glasses, progress, percent) }
+            CustomizationFamily.TUNEBUDS -> FirmwareUpdateService.run(context) { showPercent ->
                 val tuneBudsImage = bundle.requireBle().bytes
                 val md5 = MessageDigest.getInstance("MD5").digest(tuneBudsImage).copyOf(4)
                 val version = TuneBudsFota.versionCode(bundle.firmwareVersion ?: glasses.bleFirmwareVersion)
@@ -252,6 +253,7 @@ class AndroidCustomizationPlatform(context: Context) : CustomizationPlatform {
                     val percent = (sent * 100 / total.coerceAtLeast(1)).toInt()
                     if (percent != lastPercent) {
                         lastPercent = percent
+                        showPercent(percent)
                         progress("Sending the firmware: $percent%")
                     }
                 }
@@ -267,7 +269,7 @@ class AndroidCustomizationPlatform(context: Context) : CustomizationPlatform {
      * EyeVue: the Bluetooth `.ufw` (JieLi RCSP) and/or the camera-chip image, in the bundle's order. Stops at the
      * first part that does not finish and says what was installed and what to do next.
      */
-    private suspend fun installEyevue(bundle: CustomFirmwareBundle, glasses: GlassesFirmwareInfo, progress: (String) -> Unit): String {
+    private suspend fun installEyevue(bundle: CustomFirmwareBundle, glasses: GlassesFirmwareInfo, progress: (String) -> Unit, showPercent: (Int?) -> Unit): String {
         val manager = EyevueManager.getInstance(context)
         val state = manager.state.value
         val glassesModel = listOfNotNull(state.project, state.customer).joinToString("").ifBlank { null }
@@ -297,6 +299,7 @@ class AndroidCustomizationPlatform(context: Context) : CustomizationPlatform {
                         cancelRequested = { false },
                     ) { step ->
                         val percent = step.percent
+                        showPercent(percent)
                         if (step.stage != EyevueCameraStage.SENDING || percent == null || percent >= announced + 25 || percent == 100) {
                             if (percent != null) announced = percent
                             progress(EyevueCameraFirmwareInstaller.describe(step))

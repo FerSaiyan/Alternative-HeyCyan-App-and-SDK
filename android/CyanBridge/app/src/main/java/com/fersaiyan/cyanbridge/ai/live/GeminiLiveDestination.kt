@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.ai.live
 
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesVideoRefusal
 import com.fersaiyan.cyanbridge.ui.nav.NavScreen
 import android.Manifest
 import android.content.Context
@@ -18,6 +19,7 @@ import com.fersaiyan.cyanbridge.R
 import com.fersaiyan.cyanbridge.agent.AndroidProAccountPlatform
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionPreferences
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionPromptResolver
+import com.fersaiyan.cyanbridge.audio.TtsSpeaker
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
 import com.fersaiyan.cyanbridge.shared.billing.hasPaidPlan
 import com.fersaiyan.cyanbridge.shared.live.GeminiLiveSession
@@ -126,9 +128,13 @@ private class AndroidGeminiLiveSession(
     private val scope: CoroutineScope = MainScope()
     private lateinit var viewModel: GeminiLiveViewModel
     private val client = GeminiLiveClient(this.context, this)
-    private val visionController = GeminiLiveVisionController(this.context, client) { message ->
+    private val visionController = GeminiLiveVisionController(this.context, client, ::speakVideoRefusal) { message ->
         onMain { viewModel.onVisionStatus(message) }
     }
+    private val cueSpeaker = TtsSpeaker(this.context, TAG)
+    private val startCue = LiveStartCue(cueSpeaker, client::awaitReplyAudio, client::ownSpeech)
+    private var cueJob: Job? = null
+    @Volatile private var sessionOver = false
     private var imageButtonRegistered = false
     /** Set by Gemini's end_session call; main thread only. */
     private var endRequested = false
@@ -162,6 +168,18 @@ private class AndroidGeminiLiveSession(
         )
         visionController.start()
         client.start(language, defaultImageQuestion)
+        sessionOver = false
+        cueJob?.cancel()
+        cueJob = scope.launch { startCue.speak(language) { !sessionOver } }
+    }
+
+    private fun speakVideoRefusal(reason: GlassesVideoRefusal) {
+        val before = cueJob
+        cueJob = scope.launch {
+            before?.join()
+            val language = AppLanguagePreferences.selected(context).languageTag.ifBlank { Locale.getDefault().toLanguageTag() }
+            startCue.speakNotice(GeminiLiveAnnouncement.of(reason), language) { !sessionOver }
+        }
     }
 
     override fun stop() = client.stop()
@@ -198,10 +216,27 @@ private class AndroidGeminiLiveSession(
     override fun close() {
         visionController.close()
         client.close()
+        cueSpeaker.shutdown()
         scope.cancel()
     }
 
     override fun onStateChanged(state: GeminiLiveState, detail: String) = onMain { viewModel.onStateChanged(state, detail) }
+    override val speaksEndings: Boolean get() = true
+
+    override fun onAnnouncement(kind: GeminiLiveAnnouncement) {
+        if (!kind.endsSession) return
+        sessionOver = true
+        onMain {
+            cueJob?.cancel()
+            cueSpeaker.stop()
+            cueJob = scope.launch {
+                val language = AppLanguagePreferences.selected(context).languageTag.ifBlank { Locale.getDefault().toLanguageTag() }
+                startCue.speakEnding(kind, language)
+                client.releaseReplyRoute()
+            }
+        }
+    }
+
     override fun onInterrupted() = onMain { viewModel.onInterrupted() }
     override fun onNetworkChanged(available: Boolean) = onMain { viewModel.onNetworkChanged(available) }
     override fun onModelOutputStarted() = onMain { viewModel.onActivity() }

@@ -46,8 +46,8 @@ sealed interface GlassesWifiNotify {
             }
     }
 
-    /** 0x04: OTA progress percent and phase (both 0 when absent). */
-    data class OtaProgress(val percent: Int, val phase: Int, val size: Int) : GlassesWifiNotify {
+    /** 0x04: OTA progress: [percent] of the download, a phase (both 0 when absent), and the percent installed. */
+    data class OtaProgress(val percent: Int, val phase: Int, val size: Int, val installPercent: Int? = null) : GlassesWifiNotify {
         override val type: Int get() = TYPE_OTA_PROGRESS
     }
 
@@ -90,6 +90,7 @@ sealed interface GlassesWifiNotify {
                     percent = (load.getOrNull(7) ?: 0).toInt() and 0xFF,
                     phase = (load.getOrNull(8) ?: 0).toInt() and 0xFF,
                     size = load.size,
+                    installPercent = load.getOrNull(9)?.toInt()?.and(0xFF),
                 )
                 TYPE_OTA_RESULT -> OtaResult(load.getOrNull(7)?.let { it.toInt() and 0xFF })
                 else -> Other(type, load.size)

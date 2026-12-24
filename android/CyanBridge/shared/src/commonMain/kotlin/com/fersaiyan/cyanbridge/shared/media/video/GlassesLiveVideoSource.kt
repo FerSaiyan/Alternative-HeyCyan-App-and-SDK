@@ -24,6 +24,12 @@ interface GlassesLiveVideoSource {
      */
     suspend fun close()
 
+    /**
+     * True when these glasses may let the phone choose the video for [user] ([LiveVideoRule]): they are asked before the
+     * stream opens. Only HeyCyan has such a control.
+     */
+    fun asksVideoFor(user: LiveVideoUser): Boolean = false
+
     /** Vendor heartbeat over Bluetooth, called every [LiveVideoEndpoint.heartbeatIntervalMs] while the video runs. */
     suspend fun heartbeat() = Unit
 
@@ -39,6 +45,7 @@ class LiveVideoException(
     message: String,
     val detail: String? = null,
     cause: Throwable? = null,
+    val problem: LiveVideoProblem = LiveVideoProblem.GLASSES,
 ) : Exception(message, cause)
 
 /**

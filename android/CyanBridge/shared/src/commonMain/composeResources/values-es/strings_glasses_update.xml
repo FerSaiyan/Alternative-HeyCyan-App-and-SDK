@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The update cards on the glasses screen (GlassesUpdateCard). -->
+<resources>
+    <string name="glasses_update_title">Actualización de las gafas</string>
+    <string name="glasses_update_ready">Actualización lista para tus gafas</string>
+    <string name="glasses_update_later">Recordármelo más tarde</string>
+    <string name="glasses_update_preparing">Preparando</string>
+    <string name="glasses_update_downloading">Descargando en el teléfono</string>
+    <string name="glasses_update_sending">Enviando a las gafas</string>
+    <string name="glasses_update_installing">Instalando en las gafas</string>
+    <string name="glasses_update_checking">Comprobando la nueva versión</string>
+    <string name="glasses_update_stopping">Deteniendo la actualización</string>
+    <string name="glasses_update_done">Listo</string>
+    <string name="glasses_update_unconfirmed">Aún sin confirmar</string>
+    <string name="glasses_update_failed">Actualización sin terminar</string>
+    <string name="glasses_update_part">Parte %1$d de 2</string>
+    <string name="glasses_update_keep_close">Mantén las gafas encendidas y cerca del teléfono.</string>
+    <string name="glasses_update_installing_minutes">Tarda unos %1$d minutos. Mantenlas encendidas y cerca del teléfono.</string>
+    <string name="glasses_update_done_detail">Tus gafas tienen la nueva versión.</string>
+    <string name="glasses_update_unconfirmed_detail">Tus gafas recibieron la actualización, pero aún no han informado de la nueva versión. Mantenlas encendidas y vuelve a conectarlas para comprobarlo.</string>
+    <string name="glasses_update_battery_low">Carga primero las gafas al menos hasta el %1$s (ahora %2$s).</string>
+    <string name="glasses_update_battery_unknown">CyanBridge no pudo leer la batería de las gafas. La actualización necesita al menos el %1$s.</string>
+    <string name="glasses_update_failed_download">No se pudo descargar la actualización. Comprueba tu conexión a internet y vuelve a conectar las gafas para intentarlo de nuevo.</string>
+    <string name="glasses_update_failed_wifi_off">El Wi-Fi está desactivado. Actívalo y vuelve a conectar las gafas para intentarlo de nuevo.</string>
+    <string name="glasses_update_failed_wifi">El teléfono no pudo llegar a las gafas por Wi-Fi. Mantenlas cerca y vuelve a conectarlas para intentarlo de nuevo.</string>
+    <string name="glasses_update_failed_bluetooth">Se perdió la conexión Bluetooth. Vuelve a conectar las gafas para intentarlo de nuevo.</string>
+    <string name="glasses_update_failed_other">Mantén las gafas cargadas y cerca del teléfono y vuelve a conectarlas para intentarlo de nuevo.</string>
+</resources>

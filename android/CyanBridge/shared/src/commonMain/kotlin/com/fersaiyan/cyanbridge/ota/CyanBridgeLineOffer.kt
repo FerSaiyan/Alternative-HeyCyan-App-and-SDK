@@ -12,9 +12,37 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 
 /*
- * CyanBridge's own Bluetooth firmware for HeyCyan glasses. The server decides which units qualify
+ * CyanBridge's own firmware for the two chips of HeyCyan glasses. The server decides which units qualify
  * (`GET /api/firmware/cyanbridge-line`). The reply's checks are shared by Android and the iPhone.
  */
+
+/** The chip an offer is for: its fields in the request and the reply, its image, and how long "later" lasts. */
+enum class CyanBridgeLineChip(
+    val hardwareParameter: String,
+    val firmwareParameter: String,
+    internal val hardwareField: String,
+    internal val baseField: String,
+    internal val targetField: String,
+    internal val extension: String,
+    val maxImageBytes: Long,
+    val snoozeMs: Long,
+) {
+    BLUETOOTH(
+        "bleHardwareVersion", "bleFirmwareVersion",
+        "ble_hardware_version", "base_ble_firmware_version", "target_ble_firmware_version",
+        ".bin", maxImageBytes = 8L * 1024L * 1024L, snoozeMs = 3L * 24L * 60L * 60L * 1000L,
+    ),
+
+    /** The camera (Wi-Fi) chip. The glasses fetch this image from the phone by its name, so the name must fit a URL. */
+    CAMERA(
+        "wifiHardwareVersion", "wifiFirmwareVersion",
+        "wifi_hardware_version", "base_wifi_firmware_version", "target_wifi_firmware_version",
+        ".swu", maxImageBytes = 32L * 1024L * 1024L, snoozeMs = 24L * 60L * 60L * 1000L,
+    );
+
+    internal fun acceptsFilename(filename: String): Boolean = isSafeFirmwareFilename(filename) &&
+        (this != CAMERA || filename.matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")))
+}
 
 /** A server artifact is valid only when it was built from the exact reported base. */
 fun isExactFirmwareBaseMatch(baseFirmwareVersion: String, currentFirmwareVersion: String): Boolean =
@@ -27,8 +55,8 @@ fun isSha256Hex(value: String): Boolean = value.matches(Regex("[a-fA-F0-9]{64}")
 fun isSafeFirmwareFilename(filename: String): Boolean =
     filename.isNotBlank() && !filename.contains('/') && !filename.contains('\\')
 
-/** The Bluetooth identity the glasses report, from one device-info read. */
-data class BleFirmwareIdentity(val hardwareVersion: String, val firmwareVersion: String) {
+/** What the glasses report for one chip, from one device-info read. */
+data class FirmwareIdentity(val hardwareVersion: String, val firmwareVersion: String) {
     fun isComplete(): Boolean = hardwareVersion.isNotBlank() && firmwareVersion.isNotBlank()
 }
 
@@ -60,18 +88,18 @@ sealed interface CyanBridgeLineLookup {
     }
 }
 
-const val MAX_CYANBRIDGE_LINE_IMAGE_BYTES = 8L * 1024L * 1024L
-
 /**
  * Parses the server reply for [installed]. An offer is accepted only when it names this exact
- * hardware and installed build, a safe `.bin` file name, a SHA-256 and a plausible size, and (when
- * [requireDownloadUrl]) a download URL that [isAllowedDownloadUrl] accepts.
+ * hardware and installed build, a safe file name of [chip]'s kind, a SHA-256 and a plausible size, and (when
+ * [requireDownloadUrl]) a download URL that [isAllowedDownloadUrl] accepts. The target only has to be another build:
+ * version numbers are never compared, the server may offer a lower one.
  */
 fun parseCyanBridgeLineReply(
     statusCode: Int,
     body: String,
-    installed: BleFirmwareIdentity,
+    installed: FirmwareIdentity,
     requireDownloadUrl: Boolean,
+    chip: CyanBridgeLineChip = CyanBridgeLineChip.BLUETOOTH,
     isAllowedDownloadUrl: (String) -> Boolean,
 ): CyanBridgeLineLookup {
     if (statusCode == 429) return CyanBridgeLineLookup.RateLimited
@@ -83,9 +111,9 @@ fun parseCyanBridgeLineReply(
     if (value("available")?.booleanOrNull != true) return CyanBridgeLineLookup.NotAvailable
 
     val offer = CyanBridgeLineOffer(
-        hardwareVersion = text("ble_hardware_version"),
-        baseFirmwareVersion = text("base_ble_firmware_version"),
-        targetFirmwareVersion = text("target_ble_firmware_version"),
+        hardwareVersion = text(chip.hardwareField),
+        baseFirmwareVersion = text(chip.baseField),
+        targetFirmwareVersion = text(chip.targetField),
         filename = text("filename"),
         sha256 = text("sha256").lowercase(),
         sizeBytes = value("size_bytes")?.longOrNull ?: -1L,
@@ -96,10 +124,10 @@ fun parseCyanBridgeLineReply(
         !isExactFirmwareBaseMatch(offer.baseFirmwareVersion, installed.firmwareVersion) -> "different installed build"
         offer.targetFirmwareVersion.isBlank() -> "no target build"
         offer.targetFirmwareVersion.equals(offer.baseFirmwareVersion, ignoreCase = true) -> "already installed"
-        !isSafeFirmwareFilename(offer.filename) -> "unsafe file name"
-        !offer.filename.endsWith(".bin", ignoreCase = true) -> "not a .bin file"
+        !chip.acceptsFilename(offer.filename) -> "unsafe file name"
+        !offer.filename.endsWith(chip.extension, ignoreCase = true) -> "not a ${chip.extension} file"
         !isSha256Hex(offer.sha256) -> "bad sha256"
-        offer.sizeBytes !in 1L..MAX_CYANBRIDGE_LINE_IMAGE_BYTES -> "bad size"
+        offer.sizeBytes !in 1L..chip.maxImageBytes -> "bad size"
         requireDownloadUrl && offer.downloadUrl?.let(isAllowedDownloadUrl) != true -> "bad download URL"
         else -> null
     }
@@ -108,8 +136,6 @@ fun parseCyanBridgeLineReply(
 
 /** When the update may be offered: connection, authorization and the per-unit "Not now" choice. */
 object CyanBridgeLinePolicy {
-    const val SNOOZE_MS = 3L * 24L * 60L * 60L * 1000L
-
     /**
      * Connect-time HeyCyan authorization outcomes after which an install may run. Anything else
      * (bound to another account, a missed button press, no reply) waits for a later connection.
@@ -122,13 +148,20 @@ object CyanBridgeLinePolicy {
 
     fun authorizationAllowsOffer(result: OfflineUnlockResult): Boolean = result in READY_RESULTS
 
-    /** A snooze further away than [SNOOZE_MS] (clock moved back) counts as expired. */
-    fun isSnoozed(snoozedUntilMs: Long, nowMs: Long): Boolean =
-        snoozedUntilMs > nowMs && snoozedUntilMs - nowMs <= SNOOZE_MS
+    /**
+     * The Bluetooth offer goes first. The camera's is made on a connection where there is none: [bluetooth] is this
+     * connection's answer, or null when the user put that offer off. Without an answer the next connection decides.
+     */
+    fun allowsCameraOffer(bluetooth: CyanBridgeLineLookup?): Boolean =
+        bluetooth == null || bluetooth == CyanBridgeLineLookup.NotAvailable
 
-    fun snoozeUntil(nowMs: Long): Long = nowMs + SNOOZE_MS
+    /** A snooze further away than the chip's own (clock moved back) counts as expired. */
+    fun isSnoozed(snoozedUntilMs: Long, nowMs: Long, chip: CyanBridgeLineChip = CyanBridgeLineChip.BLUETOOTH): Boolean =
+        snoozedUntilMs > nowMs && snoozedUntilMs - nowMs <= chip.snoozeMs
 
-    /** Preference key part for one unit and installed build. */
+    fun snoozeUntil(nowMs: Long, chip: CyanBridgeLineChip = CyanBridgeLineChip.BLUETOOTH): Long = nowMs + chip.snoozeMs
+
+    /** Preference key part for one unit and installed build (either chip's: their version names differ). */
     fun snoozeKey(mac: String, firmwareVersion: String): String =
         (mac.uppercase().replace(':', '_') + "_" + firmwareVersion.trim())
             .replace(Regex("[^A-Za-z0-9._-]"), "_")

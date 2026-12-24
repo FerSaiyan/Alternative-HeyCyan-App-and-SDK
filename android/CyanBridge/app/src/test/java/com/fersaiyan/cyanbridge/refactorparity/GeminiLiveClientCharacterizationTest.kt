@@ -414,15 +414,16 @@ class GeminiLiveClientCharacterizationTest {
     }
 
     @Test
-    fun `server quota error stops the session without an announcement`() {
+    fun `server quota error stops the session and says why`() {
         LiveInternals.makeLive(client, socket, config())
 
         LiveInternals.handleServerMessage(client, """{"error":{"message":"live_quota_exhausted"}}""")
 
         assertEquals(
             listOf(
+                "announcement:QUOTA_EXHAUSTED",
                 "state:STOPPED:Stopped",
-                "state:ERROR:Live quota exhausted. Please wait for quota reset or upgrade.",
+                "state:ERROR:Your cloud models usage quota has run out. Please consider upgrading.",
             ),
             listener.events,
         )

@@ -19,6 +19,7 @@ import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueFrame
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueProtocol
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.RcspOtaSender
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.RcspTargetInfo
+import com.fersaiyan.cyanbridge.shared.devices.firmware.FirmwareBatteryRule
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -93,6 +94,7 @@ class EyevueManager private constructor(context: Context) {
         private const val RCSP_IDLE_TIMEOUT_MS = 20_000L
         private const val RCSP_INFO_TIMEOUT_MS = 6_000L
         private const val RCSP_RESTART_WAIT_MS = 4_000L
+        private const val BATTERY_ASK_MS = 5_000L
         private const val RCSP_RECONNECT_ATTEMPTS = 20
         private const val RCSP_RECONNECT_DELAY_MS = 3_000L
         private const val RCSP_CANCEL_POLL_MS = 500L
@@ -698,31 +700,51 @@ class EyevueManager private constructor(context: Context) {
 
     // ── Glasses microphone (customization wake samples) ──
 
-    /** Opens the glasses-mic Opus stream; [listener] gets every 0x46 payload (N x 40-byte packets). */
-    suspend fun startMicStream(listener: (ByteArray) -> Unit): Boolean {
+    private val micListeners = EyevueMicListeners()
+
+    private suspend fun sendMicStart(what: String): Boolean {
+        micListeners.onStartSent()
+        return sendNow(EyevueProtocol.buildStartVoiceStreamPacket(), what)
+    }
+
+    private fun removeMicListener(listener: (ByteArray) -> Unit) {
+        micListeners.remove(listener)
+        if (micListeners.isEmpty) client.voiceListener = null
+    }
+
+    /**
+     * Opens the glasses-mic Opus stream; [listener] gets every 0x46 payload (N x 40-byte packets). [background]: a
+     * recording during which the wake word still works.
+     */
+    suspend fun startMicStream(background: Boolean = false, listener: (ByteArray) -> Unit): Boolean {
         // A wake word's 0x56 written after this 0x57 would end the new stream.
         voiceRecognitionStop?.join()
         return micMutex.withLock {
-            client.voiceListener = listener
-            val sent = sendNow(EyevueProtocol.buildStartVoiceStreamPacket(), "start the glasses microphone")
-            if (!sent && client.voiceListener === listener) client.voiceListener = null
+            micListeners.add(listener, background)
+            client.voiceListener = micListeners::receive
+            val sent = sendMicStart("start the glasses microphone")
+            if (!sent) removeMicListener(listener)
             sent
         }
     }
 
     /** Sends 0x57 again for a stream [listener] still owns (the glasses stopped streaming on their own). */
     suspend fun restartMicStream(listener: (ByteArray) -> Unit): Boolean = micMutex.withLock {
-        client.voiceListener === listener &&
-            sendNow(EyevueProtocol.buildStartVoiceStreamPacket(), "restart the glasses microphone")
+        listener in micListeners && sendMicStart("restart the glasses microphone")
     }
 
-    /** Closes the stream; with [listener], only while that listener still owns it (no newer stream). */
+    /** Ends [listener]'s part (null: everyone's); the stream itself closes with the last one. */
     suspend fun stopMicStream(listener: ((ByteArray) -> Unit)? = null) {
         micMutex.withLock {
-            if (listener != null && client.voiceListener !== listener) return@withLock
+            if (listener != null) {
+                if (listener !in micListeners) return@withLock
+                removeMicListener(listener)
+                if (!micListeners.isEmpty) return@withLock
+            }
             try {
                 sendNow(EyevueProtocol.buildStopVoiceRecognitionPacket(), "stop the glasses microphone")
             } finally {
+                micListeners.clear()
                 client.voiceListener = null
             }
         }
@@ -767,6 +789,9 @@ class EyevueManager private constructor(context: Context) {
     ): String = rcspMutex.withLock {
         val address = _state.value.deviceAddress ?: return@withLock "error: no EyeVue address"
         if (!client.isConnected()) return@withLock "error: EyeVue is not connected"
+        // Every way to this update passes here: nothing is sent below the minimum or with an unknown level.
+        FirmwareBatteryRule.check(awaitBatteryPercent(BATTERY_ASK_MS) ?: awaitBatteryPercent(BATTERY_ASK_MS))
+            ?.let { return@withLock "error: $it" }
         val sender = RcspOtaSender(ufw)
         updateInProgress.value = true
         val result = try {
@@ -985,7 +1010,7 @@ class EyevueManager private constructor(context: Context) {
         if (cameraUpdateResult.onFrame(frame)) Log.i(TAG, "Eyevue camera update notification: ${frame.payload.firstOrNull()}")
 
         when (frame.commandId) {
-            EyevueProtocol.CMD_RECEIVE_VOICE_DATA_START -> if (client.voiceListener == null) {
+            EyevueProtocol.CMD_RECEIVE_VOICE_DATA_START -> if (micListeners.isWakeWord()) {
                 Log.i(TAG, "Eyevue AI wake word started a voice stream")
                 _wakeWordEvents.tryEmit(Unit)
                 // Without the main screen (its collector is gone): the background question path; no-op otherwise.

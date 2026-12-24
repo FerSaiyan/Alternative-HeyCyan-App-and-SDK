@@ -144,6 +144,7 @@
             android:exported="false"
             android:process=":benchmark_mtp_on" />
         <!-- While glasses are connected (Settings > Keep AI ready): keeps the process and the local model alive. -->
+        <service android:name=".ota.FirmwareUpdateService" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <service android:name=".glasses.GlassesConnectionService" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <service android:name=".ai.AiQuestionForegroundService" android:exported="false" android:foregroundServiceType="connectedDevice|dataSync|microphone" />
         <service android:name=".ai.live.GeminiLiveForegroundService" android:exported="false" android:foregroundServiceType="microphone|connectedDevice|mediaPlayback|dataSync" />

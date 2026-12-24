@@ -48,6 +48,9 @@ sealed interface PluginCommand {
             """\b(stop|off|end|finish|pause|parar|pare|desligar|desliga|detener|deten|apagar|beenden|stopp|aus|arr[eê]te|fermer|ferma|spegni|basta)\b""",
             RegexOption.IGNORE_CASE,
         )
+        /** "stopTranslation stopped.": the command word and the sentence after it sometimes come without a space. */
+        private val GLUED = Regex("""(\p{Ll})(\p{Lu})""")
+        private val STARTS_WITH_START = Regex("""^\W*start\b""", RegexOption.IGNORE_CASE)
         private val BARE_START_STOP = Regex("""^\s*(start|stop)\s*\.?\s*$""", RegexOption.IGNORE_CASE)
         private val SUMMARY = Regex("""\b(summar\w*|resum\w*|zusammenfass\w*|riassun\w*|r[ée]sum\w*)""", RegexOption.IGNORE_CASE)
 
@@ -60,8 +63,14 @@ sealed interface PluginCommand {
             // A bare "start" / "stop" is no task (Remind Me has nothing to start).
             route == SpokenRoute.REMIND && BARE_START_STOP.matches(payload) -> null
             route == SpokenRoute.REMIND -> payload.trim().trimEnd('.').takeIf { it.isNotBlank() }?.let(::Task)
-            route == SpokenRoute.NOTES && SUMMARY.containsMatchIn(payload) -> Summary
-            STOP.containsMatchIn(payload) -> Stop
+            else -> startOrStop(route, payload.replace(GLUED, "$1 $2"))
+        }
+
+        /** A leading "start" counts, whatever the sentence after it says ("start. Say stop to end it."). */
+        private fun startOrStop(route: SpokenRoute, words: String): PluginCommand = when {
+            STARTS_WITH_START.containsMatchIn(words) -> Start
+            route == SpokenRoute.NOTES && SUMMARY.containsMatchIn(words) -> Summary
+            STOP.containsMatchIn(words) -> Stop
             else -> Start
         }
     }

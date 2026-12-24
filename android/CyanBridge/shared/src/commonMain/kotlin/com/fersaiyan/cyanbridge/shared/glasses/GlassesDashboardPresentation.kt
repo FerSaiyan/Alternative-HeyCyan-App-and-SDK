@@ -5,6 +5,7 @@ import com.fersaiyan.cyanbridge.bridge.core.GlassesCapability
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfile
 import com.fersaiyan.cyanbridge.shared.devices.GlassesManagerGating
 import com.fersaiyan.cyanbridge.shared.devices.GlassesManagerGating.Action
+import com.fersaiyan.cyanbridge.shared.media.rtsp.LiveVideoProfile
 import com.fersaiyan.cyanbridge.shared.navigation.AppDestination
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginShortcutAction
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginShortcutUiState
@@ -339,6 +340,9 @@ enum class OtaFirmwareSource(
     }
 }
 
+/** Which chips an update from the user's own files writes; each one needs its own file. */
+enum class OtaChips { CAMERA, BLUETOOTH, BOTH }
+
 /** Exact target-chip details collected when the relay has no approved patch. */
 data class FirmwarePatchRequestUiState(
     val source: OtaFirmwareSource,
@@ -372,6 +376,23 @@ data class LivePreviewUiState(
     val broadcastLabel: String? = null,
     /** Video the family renders itself while playing, for hosts whose video slot does not cover it. */
     val inlineVideo: InlineLiveVideo? = null,
+    /** Stream quality controls; null hides them (everything but debug builds with HeyCyan glasses). */
+    val quality: LiveQualityUiState? = null,
+)
+
+/** Whether the connected glasses let the phone choose the live stream quality; known once a stream opened. */
+enum class LiveQualitySupport { UNKNOWN, SUPPORTED, UNSUPPORTED }
+
+data class LiveQualityUiState(
+    /** The user's choice; null keeps the glasses' own quality. */
+    val selected: LiveVideoProfile? = null,
+    val support: LiveQualitySupport = LiveQualitySupport.UNKNOWN,
+    /** What the glasses say they stream now. */
+    val active: LiveVideoProfile? = null,
+    /** Video data actually arriving, measured by the phone. */
+    val measuredKbps: Int? = null,
+    /** The glasses kept [active] instead of [selected]. */
+    val refused: Boolean = false,
 )
 
 /** Live video a glasses family draws inside the live preview section (Mentra Live on Android). */
@@ -510,7 +531,7 @@ sealed interface GlassesDashboardAction {
     data object StartClassicBluetoothScan : GlassesDashboardAction
     data object DumpOtaInfo : GlassesDashboardAction
     data object TestPullOta : GlassesDashboardAction
-    data class RequestOtaFirmware(val source: OtaFirmwareSource) : GlassesDashboardAction
+    data class RequestOtaFirmware(val source: OtaFirmwareSource, val chips: OtaChips = OtaChips.BOTH) : GlassesDashboardAction
     data class SubmitFirmwarePatchRequest(val contactEmail: String) : GlassesDashboardAction
     data object DismissFirmwarePatchRequest : GlassesDashboardAction
     data object CancelOta : GlassesDashboardAction
@@ -519,6 +540,9 @@ sealed interface GlassesDashboardAction {
     data class FamilyFirmware(val command: FamilyFirmwareCommand) : GlassesDashboardAction
     data object StartLivePreview : GlassesDashboardAction
     data object StopLivePreview : GlassesDashboardAction
+
+    /** Null keeps the glasses' own quality ([LiveQualityUiState]). */
+    data class SetLiveVideoQuality(val profile: LiveVideoProfile?) : GlassesDashboardAction
     data object OpenLiveBroadcast : GlassesDashboardAction
     data object RequestStartWifiAdbDebug : GlassesDashboardAction
     data object StopWifiAdbDebug : GlassesDashboardAction

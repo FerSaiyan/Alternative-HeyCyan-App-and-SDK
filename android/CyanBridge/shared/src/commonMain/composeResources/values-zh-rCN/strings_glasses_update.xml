@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The update cards on the glasses screen (GlassesUpdateCard). -->
+<resources>
+    <string name="glasses_update_title">眼镜更新</string>
+    <string name="glasses_update_ready">眼镜更新已就绪</string>
+    <string name="glasses_update_later">稍后提醒我</string>
+    <string name="glasses_update_preparing">正在准备</string>
+    <string name="glasses_update_downloading">正在下载到手机</string>
+    <string name="glasses_update_sending">正在发送到眼镜</string>
+    <string name="glasses_update_installing">正在眼镜上安装</string>
+    <string name="glasses_update_checking">正在检查新版本</string>
+    <string name="glasses_update_stopping">正在停止更新</string>
+    <string name="glasses_update_done">完成</string>
+    <string name="glasses_update_unconfirmed">尚未确认</string>
+    <string name="glasses_update_failed">更新未完成</string>
+    <string name="glasses_update_part">第 %1$d 部分，共 2 部分</string>
+    <string name="glasses_update_keep_close">请让眼镜保持开机并靠近手机。</string>
+    <string name="glasses_update_installing_minutes">大约需要 %1$d 分钟。请让眼镜保持开机并靠近手机。</string>
+    <string name="glasses_update_done_detail">您的眼镜已是新版本。</string>
+    <string name="glasses_update_unconfirmed_detail">眼镜已收到更新，但尚未报告新版本。请保持开机并重新连接以检查。</string>
+    <string name="glasses_update_battery_low">请先将眼镜充电至至少 %1$s（当前 %2$s）。</string>
+    <string name="glasses_update_battery_unknown">CyanBridge 无法读取眼镜电量。更新需要至少 %1$s 的电量。</string>
+    <string name="glasses_update_failed_download">无法下载更新。请检查网络连接，然后重新连接眼镜再试。</string>
+    <string name="glasses_update_failed_wifi_off">Wi-Fi 已关闭。请打开 Wi-Fi，然后重新连接眼镜再试。</string>
+    <string name="glasses_update_failed_wifi">手机无法通过 Wi-Fi 连接到眼镜。请让眼镜靠近手机，然后重新连接再试。</string>
+    <string name="glasses_update_failed_bluetooth">蓝牙连接已断开。请重新连接眼镜再试。</string>
+    <string name="glasses_update_failed_other">请给眼镜充好电并靠近手机，然后重新连接再试。</string>
+</resources>

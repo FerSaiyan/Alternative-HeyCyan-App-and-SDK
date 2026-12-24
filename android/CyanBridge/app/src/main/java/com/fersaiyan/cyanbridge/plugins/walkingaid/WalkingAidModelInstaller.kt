@@ -138,9 +138,9 @@ object WalkingAidModelInstaller {
     fun hasNpuBuild(context: Context, entry: WalkingAidModelCatalogEntry): Boolean =
         runCatching { npuArtifact(context, entry) != null }.getOrDefault(false)
 
-    /** The installed GPU build of the detector file [detector], if any (the YOLOX file is its own GPU build). */
+    /** The installed GPU build of the detector file [detector], if any (the YOLOX files are their own GPU build). */
     fun gpuCompanionFile(context: Context, detector: File): File? =
-        if (WalkingAidYoloxModels.isDetectorFile(detector.name)) detector.takeIf { it.isFile && it.length() >= 1024L }
+        if (WalkingAidYoloxModels.isDetectorFile(detector.name) || detector.name == WalkingAidYoloxModels.ORIGINAL_TEST_FILE) detector.takeIf { it.isFile && it.length() >= 1024L }
         else WalkingAidModelCatalog.entries.firstOrNull { installedFile(context, it).name == detector.name }
             ?.let { WalkingAidModelCatalog.gpuCompanions[it.id] }
             ?.takeIf { isInstalled(context, it) }

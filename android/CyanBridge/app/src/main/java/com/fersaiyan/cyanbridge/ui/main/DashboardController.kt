@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.ui.main
 
+import com.fersaiyan.cyanbridge.media.rtsp.LiveVideoQuality
+import com.fersaiyan.cyanbridge.shared.media.rtsp.LiveVideoProfile
 import com.fersaiyan.cyanbridge.ui.nav.AppRoute
 import android.widget.Toast
 import com.fersaiyan.cyanbridge.BuildConfig
@@ -19,6 +21,7 @@ import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardHost
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardUiState
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDevice
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesSession
+import com.fersaiyan.cyanbridge.shared.glasses.OtaChips
 import com.fersaiyan.cyanbridge.shared.glasses.OtaFirmwareSource
 import com.fersaiyan.cyanbridge.shared.navigation.AppDestination
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginShortcutAction
@@ -40,7 +43,7 @@ internal interface DashboardActionHost {
     fun stopEyevueMediaSync()
     fun stopTuneBudsMediaSync()
     fun stopMoyoungW620MediaSync()
-    fun requestOtaFirmware(source: OtaFirmwareSource)
+    fun requestOtaFirmware(source: OtaFirmwareSource, chips: OtaChips)
     fun submitFirmwarePatchRequest(request: FirmwarePatchRequestUiState, contactEmail: String)
     fun cancelOta()
     fun familyFirmware(command: FamilyFirmwareCommand)
@@ -136,6 +139,9 @@ internal class DashboardController(
     override fun saveGeminiLiveImageDelay(seconds: Int): Int =
         GeminiLiveVisionPreferences.setImageDelaySeconds(activity, seconds)
 
+    /** The live preview observer mirrors the choice into the dashboard. */
+    override fun setLiveVideoQuality(profile: LiveVideoProfile?) = LiveVideoQuality.select(activity, profile)
+
     override fun askVoiceQuestion() {
         binding.btnTestHijackVoice.performClick()
     }
@@ -180,7 +186,7 @@ internal class DashboardController(
         binding.btnPullOtaTest.performClick()
     }
 
-    override fun requestOtaFirmware(source: OtaFirmwareSource) = actions.requestOtaFirmware(source)
+    override fun requestOtaFirmware(source: OtaFirmwareSource, chips: OtaChips) = actions.requestOtaFirmware(source, chips)
 
     override fun submitFirmwarePatchRequest(request: FirmwarePatchRequestUiState, contactEmail: String) =
         actions.submitFirmwarePatchRequest(request, contactEmail)

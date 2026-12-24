@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_say_hint">Pide a tus gafas: “%1$s”</string>
+    <string name="plugin_say_walk">Inicia el Asistente de Caminata.</string>
+    <string name="plugin_say_captions">Activa los subtítulos.</string>
+    <string name="plugin_say_translate">Activa el traductor.</string>
+    <string name="plugin_say_notes">Toma notas de esta reunión.</string>
+    <string name="plugin_say_remind">Recuérdame en una hora llamar a Ana.</string>
+</resources>

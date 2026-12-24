@@ -9,7 +9,10 @@ import org.json.JSONObject
 internal object GeminiLiveSocketFailurePolicy {
     sealed interface Outcome {
         /** Free tier spent its daily Live minutes (HTTP 429 `live_free_daily_limit`). */
-        data class FreeDailyLimit(val detail: String) : Outcome
+        data object FreeDailyLimit : Outcome
+
+        /** Economy proxy: the plan's quota is used up (HTTP 402). */
+        data object QuotaExhausted : Outcome
 
         /** Economy proxy rejected the session with a 4xx. */
         data class EconomyRejected(val detail: String) : Outcome
@@ -32,16 +35,12 @@ internal object GeminiLiveSocketFailurePolicy {
         // Only the old proxy answers the handshake itself; a direct Google handshake falls through.
         if (!config.viaProxy) return Outcome.Retryable
         if (httpCode == 429 && config.freeTier && responseBody.contains("live_free_daily_limit")) {
-            val detail = runCatching {
-                JSONObject(responseBody.ifBlank { "{}" }).optString("message", "")
-                    .takeIf { it.isNotBlank() }
-            }.getOrNull() ?: "You've used your 25 free Live minutes for today. Come back tomorrow, or use Pro quota for more access."
-            return Outcome.FreeDailyLimit(detail)
+            return Outcome.FreeDailyLimit
         }
+        if (config.economy && httpCode == 402) return Outcome.QuotaExhausted
         if (config.economy && httpCode != null && httpCode in 400..499) {
             return Outcome.EconomyRejected(
                 when (httpCode) {
-                    402 -> "Live quota exhausted. Please wait for quota reset or upgrade."
                     429 -> "Live is busy or another session is active. Please try again shortly."
                     else -> "Unable to start Economy Live. Check your Pro subscription and try again."
                 },

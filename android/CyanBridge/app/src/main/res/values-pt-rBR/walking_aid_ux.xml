@@ -18,4 +18,5 @@
     <string name="walking_aid_processor_title">Processador</string>
     <string name="walking_aid_processor_auto">Automático (o mais rápido)</string>
     <string name="walking_aid_processor_note">O modo automático usa o processador mais rápido que funciona neste celular. Se o escolhido não funcionar aqui, o Walking Aid passa para o próximo. As mudanças valem na próxima vez que o Walking Aid iniciar.</string>
+    <string name="walking_aid_next_start_note">O Walking Aid está em uso. Um novo modo ou fonte de vídeo vale a partir do próximo início.</string>
 </resources>

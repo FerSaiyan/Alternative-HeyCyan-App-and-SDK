@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.devices.tunebuds
 
 import android.content.Context
+import com.fersaiyan.cyanbridge.shared.devices.firmware.FirmwareBatteryRule
 import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
 import android.os.SystemClock
 import android.util.Log
@@ -470,6 +471,9 @@ class TuneBudsManager private constructor(context: Context) {
         onProgress: (Long, Long) -> Unit,
     ): TuneBudsFota.Outcome = operationMutex.withLock {
         if (!client.isConnected) return@withLock TuneBudsFota.Outcome.Failed("TuneBuds Bluetooth is not connected")
+        // Every way to this update passes here: nothing is sent below the minimum or with an unknown level.
+        val battery = if (runCatching { session.requestBattery() }.isSuccess) session.state.value.batteryPercent else null
+        FirmwareBatteryRule.check(battery)?.let { return@withLock TuneBudsFota.Outcome.Failed(it) }
         TuneBudsFota(session).push(image, md5Prefix, version, onProgress)
     }
 

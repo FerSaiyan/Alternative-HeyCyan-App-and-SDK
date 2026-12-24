@@ -16,6 +16,7 @@
     <string name="walking_aid_ride_access_off">No permitido: no puedo buscar el coche de tu viaje.</string>
     <!-- Said when Walking Aid cannot see, start or go on. -->
     <string name="walking_aid_said_camera_lost">Ahora no puedo ver por tus gafas, así que no puedo avisarte.</string>
+    <string name="walking_aid_said_connecting">Conectando con la cámara.</string>
     <string name="walking_aid_said_camera_back">Ya puedo ver otra vez.</string>
     <string name="walking_aid_said_photos_instead">El vídeo no funciona. Usaré fotos, así que los avisos tardarán más.</string>
     <string name="walking_aid_said_not_connected">Walking Aid está apagado: tus gafas no están conectadas.</string>

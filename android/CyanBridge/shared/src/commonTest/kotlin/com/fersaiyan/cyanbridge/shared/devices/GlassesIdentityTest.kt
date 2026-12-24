@@ -117,6 +117,7 @@ class GlassesIdentityTest {
         disableLedFlash = false,
         muteShutter = false,
         consentVersion = "2026-11-17",
+        acceptedRiskText = "Experimental firmware",
     )
 
     @Test

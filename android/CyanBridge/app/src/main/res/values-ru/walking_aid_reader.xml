@@ -16,6 +16,7 @@
     <string name="walking_aid_ride_access_off">Не разрешено: я не могу искать вашу машину.</string>
     <!-- Said when Walking Aid cannot see, start or go on. -->
     <string name="walking_aid_said_camera_lost">Сейчас я ничего не вижу через ваши очки и не могу предупреждать.</string>
+    <string name="walking_aid_said_connecting">Подключаюсь к камере.</string>
     <string name="walking_aid_said_camera_back">Я снова вижу.</string>
     <string name="walking_aid_said_photos_instead">Видео не работает. Я использую фото, поэтому предупреждения будут позже.</string>
     <string name="walking_aid_said_not_connected">Walking Aid выключен: очки не подключены.</string>

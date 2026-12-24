@@ -52,6 +52,22 @@ Checked end to end on the emulator with `WalkingAidSessionE2eTest` (docs/WALKING
   53 with a stream like HeyCyan's stock one (1440x1080, 30 fps, 1.5 Mbit/s). 960x720 at 10 fps and 1 Mbit/s gives 67,
   within noise of 640x480 at 800 kbit/s. Encoded with x264, not by glasses. Frames are scaled to 640x480 before
   detection; without that limit a 960x720 stream finds somewhat more at mid distance.
+- **HeyCyan glasses with CyanBridge's camera firmware** (`cb-livectl`): Walking Aid asks for its own video
+  (`LiveVideoProfile.WALKING_AID`, 640x480 at 10 fps and 800 kbit/s) before the stream opens, whatever is chosen for
+  Gemini Live. No picture with it: the same start goes on with the glasses' own setting. Glasses whose camera version is
+  known not to be CyanBridge's are not asked anything in release builds (`LiveVideoRule`). Not yet run on glasses with these numbers: check the bitrate that
+  arrives, and how clear speech stays over Bluetooth compared with 500 and 300 kbit/s.
+- **Walking mode describes as fully as Explore** (owner, 2026-12-23, after a test in a room), whether the wearer walks or
+  stands still: also small and far things at the sides, with the same pauses. After 20 s without news, what is still in
+  view is described again (`WalkingAidExploreEngine.repeatAfterMs`). Warnings still come first. This replaces the short
+  street profile of 2026-12-11.
+- **The walking detector has no cat.** It calls most cats dogs (109 of 149 COCO photos; the original YOLOX-S names 132
+  right), and it knows no windows, desks or computers. For tests, debug builds use the original YOLOX-S (80 COCO classes) while
+  `yolox_s_coco_416_fp32.tflite` is in the app's external files folder. That one has no stairs, doors, poles or crosswalks.
+- **"Connecting to the camera"** is said at the start: the glasses' video took 10 s to its first picture (about 5 s until the
+  glasses show up on Wi-Fi Direct, 3 s to join, 2 s for the stream).
+- **Field log** (debug builds, logcat `WalkingAidLog`): once a second what was seen, picture and detector pace, repeated
+  pictures; every sentence, warning, held message and sign read.
 - **Nothing fails silently.** With no picture for 5 s of video (25 s at the start; three intervals of photos) the wearer hears
   that Walking Aid cannot see and cannot warn, and hears when it can again. Every start that is refused and every stop
   that was not asked for is said too (`PluginSpeech`, as the service is gone by then).

@@ -221,11 +221,10 @@ internal class DeviceConnectionCoordinator(
     }
 
     private var wifiChipLinkUp = false
-    private var wifiChipReadJob: kotlinx.coroutines.Job? = null
 
     /**
-     * One background device-info read per HeyCyan connection, so support reports name the Wi-Fi chip's hardware and
-     * firmware ([com.fersaiyan.cyanbridge.glasses.GlassesWifiChipInfo]). Glasses without the HeyCyan service drop it.
+     * What a HeyCyan connection starts and its end clears. The camera chip's version is read apart from the screen
+     * ([com.fersaiyan.cyanbridge.glasses.HeyCyanCameraVersions]).
      */
     private fun trackWifiChipInfo(connected: Boolean, heyCyan: Boolean) {
         if (!connected) {
@@ -239,7 +238,6 @@ internal class DeviceConnectionCoordinator(
                 com.fersaiyan.cyanbridge.ui.AutoPairManager.onHeyCyanDisconnected()
             }
             wifiChipLinkUp = false
-            wifiChipReadJob?.cancel()
             return
         }
         if (wifiChipLinkUp || !heyCyan) return
@@ -253,6 +251,7 @@ internal class DeviceConnectionCoordinator(
             activity,
             activity.lifecycleScope,
         ) { result ->
+            com.fersaiyan.cyanbridge.ota.HeyCyanLive.onGlassesReady()
             com.fersaiyan.cyanbridge.ota.customFirmwareHost?.get()?.onHeyCyanAuthorizationSettled(result)
             com.fersaiyan.cyanbridge.glasses.guide.GlassesControlsGuideService.onConnected(activity)
         }
@@ -261,15 +260,6 @@ internal class DeviceConnectionCoordinator(
             activity,
             runCatching { com.oudmon.ble.base.bluetooth.DeviceManager.getInstance().deviceAddress }.getOrNull(),
         )
-        wifiChipReadJob = activity.lifecycleScope.launch {
-            kotlinx.coroutines.delay(WIFI_CHIP_READ_DELAY_MS)  // let the connect-time reads finish first
-            val info = com.fersaiyan.cyanbridge.glasses.GlassesDeviceInfoReader.readGlassesDeviceInfo()
-            Log.i(
-                "DeviceInfo",
-                if (info == null) "Wi-Fi chip info: no device-info reply"
-                else "Wi-Fi chip info: hw=${info.wifiHardwareVersion} fw=${info.wifiFirmwareVersion}",
-            )
-        }
     }
 
     /** Refuses a HeyCyan SDK-only [feature] when the selected family cannot serve it. */
@@ -414,9 +404,5 @@ internal class DeviceConnectionCoordinator(
                 pendingBatteryToast = false
             }
         }
-    }
-
-    private companion object {
-        const val WIFI_CHIP_READ_DELAY_MS = 4_000L
     }
 }

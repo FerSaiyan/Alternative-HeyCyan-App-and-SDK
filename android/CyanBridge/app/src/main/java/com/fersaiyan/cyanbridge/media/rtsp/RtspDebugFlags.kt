@@ -24,6 +24,15 @@ internal object RtspDebugFlags {
     /** `debug.cyanbridge.tunebuds_quality` = 0..100: TuneBuds livestream quality preset; unset = the default. */
     fun tuneBudsQuality(): Int? = systemProperty("debug.cyanbridge.tunebuds_quality").toIntOrNull()?.coerceIn(0, 100)
 
+    /** Radio bench (debug builds): per-second arrival stats and small socket buffers. */
+    @Volatile var bench = false
+
+    /**
+     * Radio bench: read the glasses' TCP stream at most this fast (0 = no limit). TCP then makes the glasses transmit
+     * less, so the Bluetooth voice link can be measured against Wi-Fi load on firmware with a fixed bitrate.
+     */
+    @Volatile var benchThrottleKbps = 0
+
     private fun systemProperty(name: String): String = runCatching {
         val process = ProcessBuilder("getprop", name).redirectErrorStream(true).start()
         process.inputStream.bufferedReader().use { it.readText().trim() }.also { process.waitFor() }

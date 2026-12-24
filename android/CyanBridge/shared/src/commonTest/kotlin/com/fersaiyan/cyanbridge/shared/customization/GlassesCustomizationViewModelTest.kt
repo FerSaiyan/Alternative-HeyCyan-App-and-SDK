@@ -171,6 +171,7 @@ class GlassesCustomizationViewModelTest {
         vm.setAttestedCountry("Brazil")
         vm.setConsent(true)
         vm.submit()
+        vm.acceptRisk("Experimental firmware\nYou agree.")
 
         val created = Json.parseToJsonElement(platform.bodies.getValue("POST /api/customization/jobs")).jsonObject
         assertEquals("heycyan", created["device_family"]!!.jsonPrimitive.content)
@@ -180,6 +181,11 @@ class GlassesCustomizationViewModelTest {
         assertEquals("8", created["wake_sample_count"]!!.jsonPrimitive.content)
         assertEquals("true", created["options"]!!.jsonObject["disable_led_flash"]!!.jsonPrimitive.content)
         assertEquals("2026-11-17", created["consent"]!!.jsonObject["version"]!!.jsonPrimitive.content)
+        // Exactly what the popup showed goes with the request, as proof of what the user accepted.
+        val risk = created["experimental_firmware"]!!.jsonObject
+        assertEquals("true", risk["accepted"]!!.jsonPrimitive.content)
+        assertEquals(CustomizationJson.RISK_VERSION, risk["version"]!!.jsonPrimitive.content)
+        assertEquals("Experimental firmware\nYou agree.", risk["text"]!!.jsonPrimitive.content)
         val accessibility = created["accessibility"]!!.jsonObject
         assertEquals("true", accessibility["attestation"]!!.jsonPrimitive.content)
         assertEquals("Brazil", accessibility["attested_country"]!!.jsonPrimitive.content)
@@ -218,6 +224,7 @@ class GlassesCustomizationViewModelTest {
         vm.onTonePicked("power_on", "content://tone")
         vm.setConsent(true)
         vm.submit()
+        vm.acceptRisk("Experimental firmware\nYou agree.")
         val created = Json.parseToJsonElement(platform.bodies.getValue("POST /api/customization/jobs")).jsonObject
         assertEquals("S3CY02", created["device_model_code"]!!.jsonPrimitive.content)
         assertEquals("1.3.6", created["camera_version"]!!.jsonPrimitive.content)
@@ -241,6 +248,7 @@ class GlassesCustomizationViewModelTest {
         vm.setAccessibilityAttested(true)
         vm.setAttestedCountry("Brazil")
         vm.submit()
+        vm.acceptRisk("Experimental firmware\nYou agree.")
         val after = vm.state.value
         assertFalse(after.accessibilityAttested, "the declaration is per request")
         val job = after.jobs.single()
@@ -299,6 +307,40 @@ class GlassesCustomizationViewModelTest {
         assertTrue(platform.calls.none { it.startsWith("POST ") }, "no job may be created: ${platform.calls}")
         assertEquals(GlassesCustomizationViewModel.UNIT_MAC_MISSING, vm.state.value.progress)
         assertFalse(vm.state.value.busy)
+        assertFalse(vm.state.value.riskNotice, "a request that cannot be sent does not ask for the risks")
+    }
+
+    @Test
+    fun nothingIsSentBeforeTheExperimentalFirmwareRisksAreAccepted() = runTest(dispatcher) {
+        val platform = FakePlatform().apply { glasses = this@GlassesCustomizationViewModelTest.glasses }
+        val vm = GlassesCustomizationViewModel(platform, dispatcher)
+        fun sent() = platform.calls.filter { it.startsWith("POST ") || it.startsWith("PUT ") } + platform.puts.map { it.path }
+        vm.toggleExpanded()
+
+        vm.setConsent(true)
+        vm.onTonePicked("power_on", "content://tone")
+        vm.acceptRisk("Experimental firmware\nYou agree.")
+        assertEquals(emptyList(), sent(), "accepting counts only while the popup is open")
+
+        vm.submit()
+        assertTrue(vm.state.value.riskNotice)
+        assertEquals(emptyList(), sent())
+
+        vm.dismissRisk()
+        assertFalse(vm.state.value.riskNotice)
+        assertEquals(emptyList(), sent())
+        assertTrue(vm.state.value.canSubmit, "the request is kept, ready to send")
+
+        vm.submit()
+        vm.acceptRisk("Experimental firmware\nYou agree.")
+        assertFalse(vm.state.value.riskNotice)
+        assertTrue("POST /api/customization/jobs/job123456789/submit" in platform.calls)
+
+        // Asked again for the next request.
+        vm.onTonePicked("power_on", "content://tone")
+        vm.setConsent(true)
+        vm.submit()
+        assertTrue(vm.state.value.riskNotice)
     }
 
     @Test
@@ -316,6 +358,7 @@ class GlassesCustomizationViewModelTest {
         vm.setAttestedCountry("Brazil")
         vm.setConsent(true)
         vm.submit()
+        vm.acceptRisk("Experimental firmware\nYou agree.")
 
         assertEquals(GlassesCustomizationViewModel.UNIT_MAC_MISSING, vm.state.value.progress)
     }
@@ -335,6 +378,7 @@ class GlassesCustomizationViewModelTest {
         vm.setAttestedCountry("Brazil")
         vm.setConsent(true)
         vm.submit()
+        vm.acceptRisk("Experimental firmware\nYou agree.")
 
         assertEquals(CustomizationPhase.LOCKED, vm.state.value.phase)
         val dialog = effects.filterIsInstance<ScreenDialog>().single()
@@ -373,6 +417,7 @@ class GlassesCustomizationViewModelTest {
         vm.setAttestedCountry("Brazil")
         vm.setConsent(true)
         vm.submit()
+        vm.acceptRisk("Experimental firmware\nYou agree.")
         val after = vm.state.value
         assertTrue(after.progress!!.contains("we will review it and email you"), after.progress)
         assertEquals("Waiting for firmware version review", after.jobs.single().statusLabel)

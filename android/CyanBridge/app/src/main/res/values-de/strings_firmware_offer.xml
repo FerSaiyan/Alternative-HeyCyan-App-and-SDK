@@ -17,4 +17,20 @@
     <string name="fw_offer_battery_title">Lade zuerst deine Brille</string>
     <string name="fw_offer_battery_body">Deine Brille hat %1$d%%. Das Update braucht mindestens %2$d%%. CyanBridge bietet es wieder an, sobald der Akku bereit ist.</string>
     <string name="fw_offer_battery_unknown_body">CyanBridge konnte den Akku deiner Brille nicht lesen. Das Update braucht mindestens %1$d%%. CyanBridge bietet es wieder an, sobald der Akku bereit ist.</string>
+    <!-- The camera chip's offer; the results are the same. -->
+    <string name="fw_camera_offer_title">Deine Brille aktualisieren?</string>
+    <string name="fw_camera_offer_body">Mit dieser CyanBridge-Firmware läuft der Livestream stabiler, während du sprichst. Das dauert einige Minuten. Lass die Brille in der Nähe. Du kannst währenddessen andere Apps benutzen.</string>
+    <string name="fw_camera_offer_yes">Ja</string>
+    <string name="fw_camera_offer_later">Später erinnern</string>
+    <string name="fw_camera_offer_wifi_off">Schalte für dieses Update das WLAN ein.</string>
+    <!-- FirmwareUpdateService -->
+    <string name="fw_update_channel">Brillen-Updates</string>
+    <string name="fw_update_running_title">Deine Brille wird aktualisiert</string>
+    <string name="fw_update_running_text">Lass die Brille eingeschaltet und in der Nähe des Handys.</string>
+    <string name="fw_update_step_preparing">Wird vorbereitet</string>
+    <string name="fw_update_step_downloading">Wird auf dein Handy geladen</string>
+    <string name="fw_update_step_sending">Wird an die Brille gesendet</string>
+    <string name="fw_update_step_installing">Wird auf der Brille installiert</string>
+    <string name="fw_update_step_checking">Neue Version wird geprüft</string>
+    <string name="fw_update_step_stopping">Update wird gestoppt</string>
 </resources>

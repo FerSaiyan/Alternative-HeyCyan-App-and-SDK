@@ -23,7 +23,6 @@
     <string name="mentra_ota_before_title">Перед обновлением</string>
     <string name="mentra_ota_battery_ok">Батарея: %1$d%</string>
     <string name="mentra_ota_battery_low">Батарея: %1$d%. Зарядите очки хотя бы до %2$d% перед обновлением.</string>
-    <string name="mentra_ota_battery_unknown">Очки ещё не сообщили уровень заряда.</string>
     <string name="mentra_ota_charging">Очки заряжаются.</string>
     <string name="mentra_ota_charging_recommended">Рекомендуется держать очки на зарядке во время обновления.</string>
     <string name="mentra_ota_wifi_connected">Wi-Fi очков: %1$s</string>

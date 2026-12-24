@@ -10,11 +10,17 @@ import android.os.Build
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.fersaiyan.cyanbridge.media.sync.HeyCyanHotspotSync
 import com.fersaiyan.cyanbridge.network.GlassesNetworkSessionCoordinator
 import com.fersaiyan.cyanbridge.network.HeyCyanP2pLink
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
+import com.fersaiyan.cyanbridge.shared.glasses.AqcHotspotProtocol
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesUpdateHub
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesUpdateProblem
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesUpdateStep
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesUpdateUiState
 import com.fersaiyan.cyanbridge.shared.network.GlassesNetworkAddressing
 import com.fersaiyan.cyanbridge.shared.network.GlassesWifiNotify
 import com.fersaiyan.cyanbridge.shared.network.HeyCyanP2pPeerMatching
@@ -72,8 +78,8 @@ enum class OtaReadinessStage {
 }
 
 /**
- * Where an OTA that ended in [OtaState.FAILED] stopped. [CONFIRM]: the BLE transfer finished but the glasses did not
- * reconnect and report their versions in time, so the update may well be installed (2026-12-06 field case).
+ * Where an OTA that ended in [OtaState.FAILED] stopped. [CONFIRM]: the transfer finished but the glasses did not
+ * reconnect and report their (new) version in time, so the update may well be installed (2026-12-06 field case).
  */
 enum class OtaFailureStage {
     /** Refused before anything was sent: not enough glasses battery (FirmwareBatteryRule). */
@@ -101,7 +107,53 @@ data class OtaUiState(
     val detail: String = "",
     val progress: Int? = null,
     val error: String? = null,
-)
+    /** Percent of the image that is going to the glasses now. */
+    val sent: Int? = null,
+    /** The glasses have the camera image and write it. */
+    val installing: Boolean = false,
+    /** 1 or 2 when both chips are updated. */
+    val part: Int? = null,
+    /** With [OtaState.FAILED]: what the user can do about it. */
+    val problem: GlassesUpdateProblem = GlassesUpdateProblem.OTHER,
+    val failureStage: OtaFailureStage? = null,
+) {
+    /**
+     * Stopping now keeps the firmware the glasses have. The camera chip installs by itself once it has the image; the
+     * Bluetooth chip keeps running the old firmware until it verified the whole new one.
+     */
+    val canCancel: Boolean
+        get() = when (state) {
+            OtaState.CHECKING_CONNECTION, OtaState.ENTERING_OTA_MODE, OtaState.STARTING_P2P, OtaState.WAITING_BLE_IP,
+            OtaState.STARTING_HTTP_SERVER, OtaState.SENDING_URL, OtaState.DOWNLOADING, OtaState.PREPARING_BLE_DFU -> !installing
+            OtaState.BLE_DFU_TRANSFERRING -> sent != 100
+            else -> false
+        }
+}
+
+/** The glasses screen's card for this state; [batteryPercent] explains a refusal for too little battery. */
+internal fun OtaUiState.updateCard(batteryPercent: Int? = null): GlassesUpdateUiState? {
+    fun card(step: GlassesUpdateStep, percent: Int? = null) = GlassesUpdateUiState(step, percent, part = part, canCancel = canCancel)
+    return when (state) {
+        OtaState.IDLE -> null
+        OtaState.CHECKING_CONNECTION, OtaState.ENTERING_OTA_MODE, OtaState.STARTING_P2P, OtaState.WAITING_BLE_IP,
+        OtaState.STARTING_HTTP_SERVER, OtaState.SENDING_URL, OtaState.PREPARING_BLE_DFU -> card(GlassesUpdateStep.PREPARING)
+        OtaState.DOWNLOADING ->
+            if (installing) card(GlassesUpdateStep.INSTALLING).copy(installMinutes = CAMERA_INSTALL_MINUTES) else card(GlassesUpdateStep.SENDING, sent)
+        OtaState.BLE_DFU_TRANSFERRING -> card(GlassesUpdateStep.SENDING, sent)
+        OtaState.TEARING_DOWN_P2P, OtaState.WAITING_FOR_FRESH_BLE, OtaState.VERIFYING_FIRMWARE -> card(GlassesUpdateStep.CHECKING)
+        OtaState.CANCELLING -> card(GlassesUpdateStep.STOPPING)
+        OtaState.COMPLETE -> GlassesUpdateUiState(GlassesUpdateStep.DONE)
+        OtaState.FAILED -> when (failureStage) {
+            OtaFailureStage.CONFIRM -> GlassesUpdateUiState(GlassesUpdateStep.UNCONFIRMED)
+            OtaFailureStage.BATTERY ->
+                GlassesUpdateUiState(GlassesUpdateStep.FAILED, problem = GlassesUpdateProblem.BATTERY, batteryPercent = batteryPercent)
+            else -> GlassesUpdateUiState(GlassesUpdateStep.FAILED, problem = problem)
+        }
+    }
+}
+
+/** What writing the camera image took on real glasses. */
+private const val CAMERA_INSTALL_MINUTES = 3
 
 /**
  * Orchestrates OTA firmware updates to the glasses.
@@ -112,8 +164,10 @@ data class OtaUiState(
  * 3. Tear down P2P and restore the phone's default route while retaining the lease
  * 4. Re-read BLE/device info, then run the verified JieLi DFU sequence
  * 5. Clear stale BLE firmware state, reconnect, and require a fresh final read
+ *
+ * One per process ([shared]): an update outlives the screen that started it, and the next screen shows it.
  */
-class OtaManager(
+class OtaManager private constructor(
     private val context: Context,
 ) {
     private val _uiState = MutableStateFlow(OtaUiState())
@@ -158,6 +212,17 @@ class OtaManager(
     var failureStage: OtaFailureStage? = null
         private set
 
+    /** 1 or 2 while both chips are updated. */
+    private var part: Int? = null
+
+    /** Percent of the camera image the glasses report as received; null outside of that transfer. */
+    @Volatile
+    private var cameraImageSent: Int? = null
+
+    /** The glasses have the whole camera image: they install it whatever the phone does. Stays until the next part. */
+    @Volatile
+    private var installing = false
+
     /** Includes the cleanup/recovery window after the coroutine's transport work ends. */
     val isActive: Boolean get() = otaJob?.isActive == true || !sessionFinishNotified
 
@@ -166,10 +231,11 @@ class OtaManager(
     /**
      * Start the official combined order: Wi-Fi SWU, then BLE/JieLi BIN. With no [wifiFirmwareFile] (a custom build that
      * changes nothing on the Wi-Fi chip) only the BLE stage runs and the glasses keep their installed Wi-Fi firmware.
+     * With no [bleFirmwareFile] only the Wi-Fi stage runs and the Bluetooth chip is not written.
      */
     fun startCombinedOta(
         wifiFirmwareFile: File?,
-        bleFirmwareFile: File,
+        bleFirmwareFile: File?,
         awaitFreshBleReadiness: suspend (OtaReadinessStage) -> Boolean,
         /** Why the glasses battery does not allow an update (FirmwareBatteryRule); null when it does. */
         batteryRefusal: suspend () -> String? = { null },
@@ -181,12 +247,19 @@ class OtaManager(
         }
         sessionFinishNotified = false
         failureStage = null
+        part = if (wifiFirmwareFile != null && bleFirmwareFile != null) 1 else null
+        cameraImageSent = null
+        installing = false
         cleanupInProgress = false
         cleanupCompletion = null
         retainSessionAfterCleanup = false
         resetUiAfterCleanup = false
         this.onSessionFinished = onSessionFinished
-        val invalidPairMessage = if (wifiFirmwareFile == null) validateBleOnly(bleFirmwareFile) else validateFirmwarePair(wifiFirmwareFile, bleFirmwareFile)
+        val invalidPairMessage = when {
+            bleFirmwareFile == null -> validateWifiOnly(wifiFirmwareFile)
+            wifiFirmwareFile == null -> validateBleOnly(bleFirmwareFile)
+            else -> validateFirmwarePair(wifiFirmwareFile, bleFirmwareFile)
+        }
         if (invalidPairMessage != null) {
             Log.e(TAG, invalidPairMessage)
             updateState(OtaState.FAILED, error = invalidPairMessage)
@@ -194,6 +267,9 @@ class OtaManager(
             return
         }
         acquireOtaWakeLock()
+        FirmwareUpdateService.begin(context, this)
+        // Asking for the battery comes first and has no state of its own.
+        GlassesUpdateHub.publish(GlassesUpdateUiState(GlassesUpdateStep.PREPARING, part = part, canCancel = true))
         otaJob = scope.launch {
             try {
                 // Before anything is sent: HeyCyan firmware does not refuse a low-battery update itself.
@@ -203,14 +279,18 @@ class OtaManager(
                     return@launch
                 }
                 if (wifiFirmwareFile != null) {
+                    com.fersaiyan.cyanbridge.glasses.HeyCyanCameraVersions.forget(context)
                     val wifiSucceeded = runWifiOta(wifiFirmwareFile)
-                    if (!wifiSucceeded) return@launch
+                    if (!wifiSucceeded) {
+                        if (failureStage == null) failureStage = OtaFailureStage.TRANSFER
+                        return@launch
+                    }
 
                     // Do not let a BLE reconnect or another command race the P2P teardown.
                     updateState(
                         OtaState.TEARING_DOWN_P2P,
-                        "Stage 1/2 complete. Tearing down Wi-Fi Direct before BLE DFU...",
-                        progress = 50,
+                        if (bleFirmwareFile == null) "Camera chip updated. Closing the Wi-Fi link..." else "Stage 1/2 complete. Tearing down Wi-Fi Direct before BLE DFU...",
+                        progress = if (bleFirmwareFile == null) 100 else 50,
                     )
                     awaitingFreshBleReadiness = true
                     cleanupWifiTransportForNextStage()
@@ -218,10 +298,11 @@ class OtaManager(
 
                     updateState(
                         OtaState.WAITING_FOR_FRESH_BLE,
-                        "Stage 1/2 complete. Waiting for a fresh BLE/device-info read...",
-                        progress = 50,
+                        if (bleFirmwareFile == null) "Camera chip updated. Reading its new version..." else "Stage 1/2 complete. Waiting for a fresh BLE/device-info read...",
+                        progress = if (bleFirmwareFile == null) 100 else 50,
                     )
                     if (!awaitFreshBleReadiness(OtaReadinessStage.AFTER_WIFI)) {
+                        failureStage = if (bleFirmwareFile == null) OtaFailureStage.CONFIRM else OtaFailureStage.TRANSFER
                         updateState(
                             OtaState.FAILED,
                             error = "Could not establish a fresh BLE/device-info session after Wi-Fi OTA",
@@ -230,7 +311,13 @@ class OtaManager(
                     }
                     awaitingFreshBleReadiness = false
                 }
+                if (bleFirmwareFile == null) {
+                    updateState(OtaState.COMPLETE, "Camera chip update complete. The Bluetooth firmware was not changed.", progress = 100)
+                    return@launch
+                }
 
+                if (part != null) part = 2
+                installing = false
                 updateState(
                     OtaState.PREPARING_BLE_DFU,
                     if (wifiFirmwareFile != null) "Stage 2/2: preparing the BLE/JieLi firmware transfer..."
@@ -280,7 +367,16 @@ class OtaManager(
         }
     }
 
-    fun cancel() {
+    /**
+     * Stops the update; false when it is too late for that ([OtaUiState.canCancel]). The app can only leave: nothing
+     * tells the glasses to stop, so they would go on installing while the app says that nothing runs.
+     */
+    fun cancel(): Boolean {
+        val ui = _uiState.value
+        if (isActive && ui.state !in ENDED && !ui.canCancel) {
+            Log.i(TAG, "Not cancelled: too late in ${ui.state}")
+            return false
+        }
         Log.i(TAG, "OTA cancelled by user")
         awaitingFreshBleReadiness = false
         resetUiAfterCleanup = true
@@ -289,6 +385,7 @@ class OtaManager(
         bleDfuManager?.cancel()
         bleDfuManager = null
         cleanup()
+        return true
     }
 
     fun onBluetoothDisconnected() {
@@ -298,8 +395,8 @@ class OtaManager(
         }
         val wasActive = isActive
         if (wasActive && _uiState.value.state != OtaState.CANCELLING) {
-            failureStage = OtaFailureStage.TRANSFER
-            updateState(OtaState.FAILED, error = "Bluetooth disconnected during OTA")
+            failureStage = if (installsAlone()) OtaFailureStage.CONFIRM else OtaFailureStage.TRANSFER
+            updateState(OtaState.FAILED, error = "Bluetooth disconnected during OTA", problem = GlassesUpdateProblem.BLUETOOTH)
         }
         Log.i(TAG, "Bluetooth disconnected; abandoning OTA resources")
         otaJob?.cancel()
@@ -313,6 +410,9 @@ class OtaManager(
             cleanup()
         }
     }
+
+    /** The camera chip has all it needs and there is no second part: the update may well succeed without the app. */
+    private fun installsAlone() = installing && !otaFailed && part == null
 
     /** Retry a quarantined P2P teardown after the BLE link becomes usable again. */
     fun onBluetoothConnected() {
@@ -407,6 +507,7 @@ class OtaManager(
         if (resetUiAfterCleanup) {
             resetUiAfterCleanup = false
             _uiState.value = OtaUiState()
+            GlassesUpdateHub.publish(null)
         }
         completion?.complete(Unit)
     }
@@ -452,6 +553,16 @@ class OtaManager(
     private fun notifySessionFinished() {
         if (sessionFinishNotified) return
         sessionFinishNotified = true
+        FirmwareUpdateService.end(
+            context,
+            this,
+            when {
+                _uiState.value.state == OtaState.COMPLETE -> FirmwareUpdateResult.INSTALLED
+                _uiState.value.state != OtaState.FAILED -> FirmwareUpdateResult.CANCELLED
+                failureStage == OtaFailureStage.CONFIRM -> FirmwareUpdateResult.SENT_UNCONFIRMED
+                else -> FirmwareUpdateResult.FAILED
+            },
+        )
         onSessionFinished()
     }
 
@@ -474,7 +585,7 @@ class OtaManager(
             updateState(OtaState.CHECKING_CONNECTION, "Checking BLE connection...")
             if (!BleOperateManager.getInstance().isConnected) {
                 Log.e(TAG, "[Step 1/7] FAIL: BLE not connected")
-                updateState(OtaState.FAILED, error = "Bluetooth not connected to glasses")
+                updateState(OtaState.FAILED, error = "Bluetooth not connected to glasses", problem = GlassesUpdateProblem.BLUETOOTH)
                 return false
             }
 
@@ -492,13 +603,13 @@ class OtaManager(
 
             if (!hasWifiP2pPermission()) {
                 Log.e(TAG, "[Step 1/7] FAIL: Required Wi-Fi Direct permission is missing")
-                updateState(OtaState.FAILED, error = "Grant Nearby devices or Location permission before Wi-Fi OTA")
+                updateState(OtaState.FAILED, error = "Grant Nearby devices or Location permission before Wi-Fi OTA", problem = GlassesUpdateProblem.WIFI)
                 return false
             }
             val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
             if (wifiManager?.isWifiEnabled != true) {
                 Log.e(TAG, "[Step 1/7] FAIL: Wi-Fi is disabled")
-                updateState(OtaState.FAILED, error = "Enable Wi-Fi before Wi-Fi OTA")
+                updateState(OtaState.FAILED, error = "Enable Wi-Fi before Wi-Fi OTA", problem = GlassesUpdateProblem.WIFI_OFF)
                 return false
             }
 
@@ -526,7 +637,7 @@ class OtaManager(
             Log.i(TAG, "[Step 3/7] Starting P2P discovery...")
             updateState(OtaState.STARTING_P2P, "Starting P2P connection...")
             if (!startP2p()) {
-                updateState(OtaState.FAILED, error = "Could not start Wi-Fi Direct discovery")
+                updateState(OtaState.FAILED, error = "Could not start Wi-Fi Direct discovery", problem = GlassesUpdateProblem.WIFI)
                 return false
             }
             Log.i(TAG, "[Step 3/7] P2P discovery initiated")
@@ -540,7 +651,7 @@ class OtaManager(
             if (glassesIp == null) {
                 Log.e(TAG, "[Step 4/7] FAIL: Timed out waiting for BLE IP (${bleIpElapsed}ms)")
                 Log.e(TAG, "  bleIpReceived=$bleIpReceived, p2pConnected=$p2pConnected")
-                updateState(OtaState.FAILED, error = "Timed out waiting for glasses IP (BLE 0x08)")
+                updateState(OtaState.FAILED, error = "Timed out waiting for glasses IP (BLE 0x08)", problem = GlassesUpdateProblem.WIFI)
                 return false
             }
             Log.i(TAG, "[Step 4/7] OK: Glasses IP=$glassesIp (${bleIpElapsed}ms)")
@@ -548,7 +659,7 @@ class OtaManager(
             Log.i(TAG, "[Step 4/7] Waiting for the Android P2P group before selecting the phone address...")
             if (!waitForP2pConnection(P2P_CONNECT_TIMEOUT_MS)) {
                 Log.e(TAG, "[Step 4/7] FAIL: BLE reported $glassesIp but the P2P group did not connect")
-                updateState(OtaState.FAILED, error = "Glasses reported an IP, but Wi-Fi Direct did not connect")
+                updateState(OtaState.FAILED, error = "Glasses reported an IP, but Wi-Fi Direct did not connect", problem = GlassesUpdateProblem.WIFI)
                 return false
             }
 
@@ -556,12 +667,12 @@ class OtaManager(
             val localIp = waitForLocalP2pIp(glassesIp, LOCAL_P2P_IP_TIMEOUT_MS)
             if (localIp == null) {
                 Log.e(TAG, "[Step 5/7] FAIL: Could not identify the phone's local P2P address for glasses IP $glassesIp")
-                updateState(OtaState.FAILED, error = "Could not identify the phone's Wi-Fi Direct address")
+                updateState(OtaState.FAILED, error = "Could not identify the phone's Wi-Fi Direct address", problem = GlassesUpdateProblem.WIFI)
                 return false
             }
             Log.i(TAG, "[Step 5/7] Starting HTTP server on $localIp:$HTTP_PORT...")
             updateState(OtaState.STARTING_HTTP_SERVER, "Starting HTTP server on $localIp:$HTTP_PORT...")
-            httpServer = OtaHttpServer(HTTP_PORT)
+            httpServer = OtaHttpServer(HTTP_PORT, onServed = ::onCameraImageServed)
             withContext(Dispatchers.IO) {
                 httpServer!!.start(swuFile, localIp)
             }
@@ -592,6 +703,7 @@ class OtaManager(
                 Log.e(TAG, "[Step 7/7] FAIL: OTA failed or timed out (${downloadElapsed}ms)")
                 Log.e(TAG, "  otaComplete=$otaComplete, otaFailed=$otaFailed")
                 Log.e(TAG, "========== OTA FLOW FAILED ==========")
+                if (installsAlone()) failureStage = OtaFailureStage.CONFIRM
                 updateState(OtaState.FAILED, error = "Wi-Fi OTA failed or timed out during download/flash")
                 return false
             }
@@ -623,7 +735,7 @@ class OtaManager(
             if (!BleOperateManager.getInstance().isConnected) {
                 Log.e(TAG, "[Step 1/2] FAIL: BLE not connected")
                 failureStage = OtaFailureStage.TRANSFER
-                updateState(OtaState.FAILED, error = "Bluetooth not connected to glasses")
+                updateState(OtaState.FAILED, error = "Bluetooth not connected to glasses", problem = GlassesUpdateProblem.BLUETOOTH)
                 return false
             }
 
@@ -650,6 +762,7 @@ class OtaManager(
                             OtaState.BLE_DFU_TRANSFERRING,
                             "Stage 2/2: BLE transfer: $percent%",
                             progress = 50 + (percent.coerceIn(0, 100) / 2),
+                            sent = percent.coerceIn(0, 100),
                         )
                     },
                     onComplete = {
@@ -694,9 +807,13 @@ class OtaManager(
      */
     private suspend fun enterOtaMode(): Boolean = withContext(Dispatchers.IO) {
         suspendCancellableCoroutine { cont ->
-            LargeDataHandler.getInstance().glassesControl(
+            // After a hotspot transfer the glasses would open their hotspot again for the short command.
+            val command = if (HeyCyanHotspotSync.hotspotModeRequested) {
+                AqcHotspotProtocol.UPDATE_MODE_WIFI_DIRECT
+            } else {
                 byteArrayOf(0x02, 0x01, 0x05)
-            ) { _, response ->
+            }
+            LargeDataHandler.getInstance().glassesControl(command) { _, response ->
                 if (cont.isActive) {
                     val ready = isWifiOtaModeReady(
                         dataType = response.dataType,
@@ -879,6 +996,7 @@ class OtaManager(
                         // OTA progress
                         if (notify.size >= 10) {
                             Log.i(TAG, "[BLE] OTA progress: ${notify.percent}% (phase=${notify.phase})")
+                            onCameraProgress(notify.percent)
                         }
                     }
                     is GlassesWifiNotify.OtaResult -> {
@@ -908,6 +1026,29 @@ class OtaManager(
             false
         }
     }
+
+    /** The glasses count the bytes they received up to 100 and then write the image for minutes without a count. */
+    private fun onCameraProgress(percent: Int) {
+        if (_uiState.value.state != OtaState.DOWNLOADING || installing) return
+        val sent = percent.coerceIn(0, 100)
+        if (sent == cameraImageSent) return
+        cameraImageSent = sent
+        installing = sent == 100
+        showCameraProgress()
+    }
+
+    /** For glasses that report no progress: they took the whole file. */
+    private fun onCameraImageServed() {
+        if (_uiState.value.state != OtaState.DOWNLOADING || installing) return
+        installing = true
+        showCameraProgress()
+    }
+
+    private fun showCameraProgress() = updateState(
+        OtaState.DOWNLOADING,
+        if (installing) "Glasses installing the camera firmware..." else "Glasses downloading the camera firmware...",
+        sent = cameraImageSent.takeUnless { installing },
+    )
 
     /** Wait for the already-registered glasses P2P IP notification (type 0x08). */
     private suspend fun waitForBleIp(timeoutMs: Long): String? {
@@ -991,6 +1132,14 @@ class OtaManager(
         return null
     }
 
+    private fun validateWifiOnly(wifiFile: File?): String? {
+        if (wifiFile == null || !wifiFile.isFile || !wifiFile.canRead() || wifiFile.length() <= 0L) {
+            return "Wi-Fi OTA requires a readable, non-empty .swu file"
+        }
+        if (!OtaTarget.V821_WIFI.isExpectedFirmwareFilename(wifiFile.name)) return "A camera chip update requires one .swu Wi-Fi image"
+        return null
+    }
+
     private fun validateBleOnly(bleFile: File): String? {
         if (!bleFile.isFile || !bleFile.canRead() || bleFile.length() <= 0L) {
             return "BLE OTA requires a readable, non-empty .bin file"
@@ -1017,6 +1166,8 @@ class OtaManager(
         detail: String = "",
         error: String? = null,
         progress: Int? = null,
+        sent: Int? = null,
+        problem: GlassesUpdateProblem = GlassesUpdateProblem.OTHER,
     ) {
         val previous = _uiState.value.state
         if (state != previous || error != null) {
@@ -1039,17 +1190,33 @@ class OtaManager(
                 OtaState.FAILED, OtaState.CANCELLING -> null
                 else -> _uiState.value.progress.takeIf { state == OtaState.BLE_DFU_TRANSFERRING }
             },
+            sent = sent,
+            installing = installing,
+            part = part,
+            problem = problem,
+            failureStage = failureStage.takeIf { state == OtaState.FAILED },
         )
         Log.i(TAG, "State: $state — $detail")
+        val card = _uiState.value.updateCard(HeyCyanFirmwareBattery.reported()?.percent)
+        GlassesUpdateHub.publish(card)
+        FirmwareUpdateService.progress(context, this, card?.percent, card?.step)
     }
 
     companion object {
         private const val TAG = "OtaManager"
+        private val ENDED = setOf(OtaState.IDLE, OtaState.COMPLETE, OtaState.FAILED)
         private const val HTTP_PORT = 8080
         private const val P2P_CONNECT_TIMEOUT_MS = 40_000L
         private const val LOCAL_P2P_IP_TIMEOUT_MS = 5_000L
         private const val P2P_TEARDOWN_TIMEOUT_MS = 25_000L
         // The official OTAActivity uses listener slot 1; slot 2 is used by media/P2P flows.
+        @android.annotation.SuppressLint("StaticFieldLeak") // the application context
+        @Volatile private var instance: OtaManager? = null
+
+        fun shared(context: Context): OtaManager = instance ?: synchronized(this) {
+            instance ?: OtaManager(context.applicationContext).also { instance = it }
+        }
+
         private const val OTA_NOTIFY_CMD_TYPE = 1
         private const val OTA_WAKE_LOCK_TIMEOUT_MS = 10 * 60_000L
     }

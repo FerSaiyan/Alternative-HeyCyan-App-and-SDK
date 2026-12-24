@@ -29,17 +29,24 @@ import java.io.IOException
  * as 40-byte raw Opus packets (16 kHz mono) after a 6-byte header, decoded here to PCM16LE. No HFP
  * call link is opened. When no audio arrives within [FIRST_AUDIO_TIMEOUT_MS], [open] throws and the
  * question falls back to the headset (SCO) route.
+ *
+ * The glasses' button and wake word open the same stream by themselves. A question they started goes on with it
+ * ([onGlassesOpened]) instead of closing and opening it, which would play their sound a second time.
  */
 internal class HeyCyanBleMicrophone : VendorPcmMicrophone {
     override val sampleRateHz: Int = MemoMindOpusDecoder.SAMPLE_RATE
     override val opensAfterCue: Boolean = true
-    // HeyCyan plays its own "listening" sound when the AI microphone starts.
-    override val startDiscardMs: Long = 500L
+    // The start of HeyCyan's own "listening" sound, or the end of the cue on a microphone the glasses had opened.
+    override val startDiscardMs: Long = com.fersaiyan.cyanbridge.shared.glasses.HeyCyanQuestionTiming.CUE_TAIL_MS
+    // That sound lasts about 0.9 s and may start 0.3 s late (the guard lets it end): taken as speech, it answered itself
+    // without end.
+    override val followUpGuardMs: Long = 1_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var decoderJob: Job? = null
     private var heartbeat: Job? = null
     @Volatile private var owner: String? = null
+    @Volatile private var reused = false
 
     override suspend fun open(owner: String, onPcm: (ByteArray) -> Unit) {
         if (!BleOperateManager.getInstance().isConnected) throw IOException("HeyCyan is not connected")
@@ -69,9 +76,14 @@ internal class HeyCyanBleMicrophone : VendorPcmMicrophone {
             }
         }
         val sentAt = SystemClock.elapsedRealtime()
-        sdk.glassesControl(START) { _, _ -> }
+        val openedAt = glassesOpenedAt.getAndSet(NOT_OPENED)
+        reused = openedAt != NOT_OPENED && sentAt - openedAt < REUSE_LIMIT_MS &&
+            withTimeoutOrNull(REUSED_AUDIO_TIMEOUT_MS) { firstAudio.await() } != null
+        if (!reused) sdk.glassesControl(START) { _, _ -> }
         heartbeat = scope.launch {
-            var sessionStarted = SystemClock.elapsedRealtime()
+            var sessionStarted = if (reused) openedAt else SystemClock.elapsedRealtime()
+            // The glasses' own watchdog runs since their button was pressed.
+            if (reused) runCatching { LargeDataHandler.getInstance().syncHeartBeat(7) }
             while (true) {
                 delay(HEARTBEAT_MS)
                 // The glasses end every mic session after 60 s (the heartbeat does not extend it):
@@ -93,7 +105,7 @@ internal class HeyCyanBleMicrophone : VendorPcmMicrophone {
             close(owner)
             throw IOException("HeyCyan sent no microphone audio within $FIRST_AUDIO_TIMEOUT_MS ms")
         }
-        Log.i(TAG, "HeyCyan BLE Opus microphone streaming: first 0x59 frame ${first - sentAt} ms after 02 01 07")
+        Log.i(TAG, "HeyCyan BLE Opus microphone streaming: first 0x59 frame ${first - sentAt} ms after ${if (reused) "taking over the glasses' own session" else "02 01 07"}")
     }
 
     override fun close(owner: String) {
@@ -114,14 +126,27 @@ internal class HeyCyanBleMicrophone : VendorPcmMicrophone {
         Log.i(TAG, "HeyCyan BLE microphone closed")
     }
 
-    private companion object {
-        const val TAG = "HeyCyanBleMic"
-        const val CMD_AI_AUDIO = 0x59
-        const val HEARTBEAT_MS = 3_000L
-        const val SESSION_RESTART_MS = 54_000L
-        const val FIRST_AUDIO_TIMEOUT_MS = 3_500L
-        const val LATE_EVENT_GUARD_MS = 600L
-        val START = byteArrayOf(0x02, 0x01, 0x07)
-        val STOP = byteArrayOf(0x02, 0x01, 0x0B)
+    companion object {
+        /** The glasses' button or wake word just opened their microphone stream, and nobody closes it before the question. */
+        fun onGlassesOpened() {
+            glassesOpenedAt.set(SystemClock.elapsedRealtime())
+        }
+
+        private val glassesOpenedAt = java.util.concurrent.atomic.AtomicLong(NOT_OPENED)
+        private const val NOT_OPENED = Long.MIN_VALUE
+
+        /** The glasses close a stream without a heartbeat after 10 s. */
+        private const val REUSE_LIMIT_MS = 8_000L
+
+        /** A stream that is open sends a frame every 20 ms. */
+        private const val REUSED_AUDIO_TIMEOUT_MS = 400L
+        private const val TAG = "HeyCyanBleMic"
+        private const val CMD_AI_AUDIO = 0x59
+        private const val HEARTBEAT_MS = 3_000L
+        private const val SESSION_RESTART_MS = 54_000L
+        private const val FIRST_AUDIO_TIMEOUT_MS = 3_500L
+        private const val LATE_EVENT_GUARD_MS = 600L
+        private val START = byteArrayOf(0x02, 0x01, 0x07)
+        private val STOP = byteArrayOf(0x02, 0x01, 0x0B)
     }
 }

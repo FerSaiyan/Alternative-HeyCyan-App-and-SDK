@@ -15,4 +15,6 @@
     <string name="fw_offer_sent_body">Vos lunettes ont reçu la mise à jour et redémarrent. CyanBridge confirmera la nouvelle version à leur reconnexion.</string>
     <string name="ios_fw_offer_accept">Accepter le risque et mettre à jour</string>
     <string name="ios_fw_offer_keep_open">Gardez CyanBridge ouverte à l’écran jusqu’à la fin.</string>
+    <string name="ios_fw_update_running">Mise à jour de vos lunettes</string>
+    <string name="ios_fw_update_reopen">Rouvrez CyanBridge et gardez-la à l’écran jusqu’à la fin de la mise à jour.</string>
 </resources>

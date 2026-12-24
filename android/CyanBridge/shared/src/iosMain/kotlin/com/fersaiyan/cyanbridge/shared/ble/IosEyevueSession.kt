@@ -135,7 +135,7 @@ class IosEyevueSession(
     suspend fun endWifi(packet: ByteArray): Boolean = session.endWifi(packet)
 
     /** The camera chip's firmware update; only IosEyevueCameraUpdate uses it. */
-    suspend fun startCameraUpdateHotspot(timeoutMs: Long): String? = session.startCameraUpdateHotspot(timeoutMs)
+    suspend fun startCameraUpdateHotspot(timeoutMs: Long): EyevueWifiStart = session.startCameraUpdateHotspot(timeoutMs)
 
     fun armCameraUpdateResult() = session.armCameraUpdateResult()
 

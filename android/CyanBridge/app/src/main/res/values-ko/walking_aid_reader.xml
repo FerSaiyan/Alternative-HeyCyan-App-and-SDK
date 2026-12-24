@@ -16,6 +16,7 @@
     <string name="walking_aid_ride_access_off">허용 안 됨: 호출한 차를 찾을 수 없어요.</string>
     <!-- Said when Walking Aid cannot see, start or go on. -->
     <string name="walking_aid_said_camera_lost">지금은 안경으로 볼 수 없어서 위험을 알려 드릴 수 없어요.</string>
+    <string name="walking_aid_said_connecting">카메라에 연결하고 있어요.</string>
     <string name="walking_aid_said_camera_back">다시 볼 수 있어요.</string>
     <string name="walking_aid_said_photos_instead">영상이 작동하지 않아요. 대신 사진을 사용하므로 알림이 늦어질 수 있어요.</string>
     <string name="walking_aid_said_not_connected">Walking Aid가 꺼져 있어요. 안경이 연결되어 있지 않아요.</string>

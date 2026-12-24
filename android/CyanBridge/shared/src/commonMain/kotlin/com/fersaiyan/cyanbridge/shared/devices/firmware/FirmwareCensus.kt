@@ -3,8 +3,8 @@ package com.fersaiyan.cyanbridge.shared.devices.firmware
 /**
  * Pure helpers for the anonymous firmware-update census (see docs/GLASSES_CENSUS.md on the website).
  *
- * The app counts two phases of the Bluetooth-only HeyCyan firmware update, keyed only by
- * non-identifying version strings:
+ * The app counts two phases of an offered HeyCyan firmware update, Bluetooth or camera chip, keyed only by
+ * non-identifying version strings (which also tell the chip: camera versions start with `WIFI`):
  *  - [PHASE_UPDATE]: did the OTA finish ([OUTCOME_SUCCESS]), and if not, where it stopped ([OUTCOME_FAILURE_DOWNLOAD],
  *    [OUTCOME_FAILURE_TRANSFER], or [OUTCOME_UNCONFIRMED] when the transfer finished but the glasses did not come back
  *    in time; app 2.6.0 sent a stage-less [OUTCOME_FAILURE]).
@@ -35,6 +35,7 @@ object FirmwareCensus {
     private const val KEY_SEP = "|"
     private const val RECORD_SEP = "\u0001"
     private const val UNKNOWN = "unknown"
+    private const val CAMERA_RECORD = "camera"
 
     private fun keyField(value: String): String =
         value.trim().replace(KEY_SEP, "/").ifEmpty { UNKNOWN }
@@ -88,29 +89,33 @@ object FirmwareCensus {
         val target: String,
         val startedAtMs: Long,
         val unconfirmed: Boolean = false,
+        /** The camera chip was updated; else the Bluetooth chip. */
+        val camera: Boolean = false,
     )
 
     private fun recordField(value: String): String = value.replace(RECORD_SEP, "")
 
     fun encodeAwaiting(record: AwaitingReconnect): String =
-        listOf(
+        listOfNotNull(
             recordField(record.mac),
             recordField(record.base),
             recordField(record.target),
             record.startedAtMs.toString(),
             if (record.unconfirmed) "1" else "0",
+            CAMERA_RECORD.takeIf { record.camera },
         ).joinToString(RECORD_SEP)
 
     fun decodeAwaiting(raw: String): AwaitingReconnect? {
         if (raw.isBlank()) return null
         val parts = raw.split(RECORD_SEP)
         // 4 fields: written by 2.6.0 (no unconfirmed flag).
-        if (parts.size != 4 && parts.size != 5) return null
+        if (parts.size !in 4..6) return null
         val startedAtMs = parts[3].toLongOrNull() ?: return null
         if (parts[0].isBlank() || parts[2].isBlank()) return null
         return AwaitingReconnect(
             mac = parts[0], base = parts[1], target = parts[2], startedAtMs = startedAtMs,
             unconfirmed = parts.getOrNull(4) == "1",
+            camera = parts.getOrNull(5) == CAMERA_RECORD,
         )
     }
 

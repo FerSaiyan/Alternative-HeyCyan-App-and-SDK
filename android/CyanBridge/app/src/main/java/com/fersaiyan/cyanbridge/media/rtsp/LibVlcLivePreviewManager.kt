@@ -15,6 +15,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -34,6 +35,9 @@ internal interface GlassesLiveConnection {
     suspend fun open(onStatus: (String, String) -> Unit): String
     suspend fun close()
     suspend fun awaitFailure(): Throwable = awaitCancellation()
+
+    /** The local relay in front of the glasses' RTSP stream, once open; null for other transports. */
+    val rtspRelay: GlassesRtspRelay? get() = null
 }
 
 /** Keeps each glasses family's orientation in its view, outside the player. */
@@ -67,6 +71,7 @@ open class LibVlcLivePreviewManager internal constructor(
     private var viewAttached: CompletableDeferred<Unit>? = null
     private var frameOutput: EyevueVideoFrameOutput? = null
     private var frameConsumer: ((Bitmap) -> Unit)? = null
+    private var quietVideo: QuietVideo? = null
     private var audioMuted = false
     /** Fires when the session stream address is known (stable for the session). */
     var onRelayUrlChanged: ((String?) -> Unit)? = null
@@ -87,9 +92,10 @@ open class LibVlcLivePreviewManager internal constructor(
     }
 
     /** Headless video; caller owns delivered bitmaps. Audio is muted for spoken warnings. */
-    fun startFrames(onFrame: (Bitmap) -> Unit, onSessionFinished: () -> Unit) {
+    internal fun startFrames(onFrame: (Bitmap) -> Unit, quietVideo: QuietVideo? = null, onSessionFinished: () -> Unit) {
         check(!isActive) { "$deviceName stream is already active" }
         frameConsumer = onFrame
+        this.quietVideo = quietVideo
         setAudioMuted(true)
         start(onSessionFinished)
     }
@@ -166,7 +172,19 @@ open class LibVlcLivePreviewManager internal constructor(
                             canStart = false,
                             canStop = true,
                         )
-                        throw streamFailure.await()
+                        val quiet = quietVideo?.takeUnless { it.gaveUp }
+                        val relay = connection.rtspRelay
+                        val following = if (quiet == null || relay == null) null else launch {
+                            try { quiet.follow(relay) } catch (error: IOException) { streamFailure.complete(error) }
+                        }
+                        val failure = streamFailure.await()
+                        if (following != null) {
+                            if (relay?.videoClosed == true) quiet?.onFailure("the player did not wait: ${failure.message}")
+                            following.cancelAndJoin()
+                            // One more handshake here; after that the caller starts the glasses' live mode again.
+                            if (quiet?.isBroken == true) attempt = 2
+                        }
+                        throw failure
                     } catch (reconnect: Throwable) {
                         if (reconnect is CancellationException) throw reconnect
                         lastError = reconnect
@@ -195,6 +213,7 @@ open class LibVlcLivePreviewManager internal constructor(
                 } finally {
                     releasePlayer()
                     frameConsumer = null
+                    quietVideo = null
                     if (!failed) resetState()
                     job = null
                     notifyFinished()
@@ -227,6 +246,7 @@ open class LibVlcLivePreviewManager internal constructor(
             media.addOption(":drop-late-frames=true")
             media.addOption(":skip-frames=true")
             if (lowLatency) lowLatencyLiveOptions.forEach(media::addOption)
+            if (quietVideo != null) media.addOption(QuietVideo.PLAYER_OPTION)
             vlcPlayer.media = media
             media.release()
             vlcPlayer.setVolume(if (audioMuted) 0 else 100)

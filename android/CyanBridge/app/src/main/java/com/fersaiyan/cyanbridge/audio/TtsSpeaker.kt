@@ -252,6 +252,11 @@ class TtsSpeaker(
     }
 
     companion object {
+        /** Speech at the media volume, as music and videos. */
+        val MEDIA_SPEECH: AudioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
         val VOICE_COMMUNICATION_SPEECH: AudioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)

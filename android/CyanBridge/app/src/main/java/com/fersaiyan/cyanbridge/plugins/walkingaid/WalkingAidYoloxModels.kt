@@ -135,4 +135,11 @@ internal object WalkingAidYoloxModels {
 
     /** Whether [fileName] is this detector's CPU / GPU file. */
     fun isDetectorFile(fileName: String): Boolean = fileName == CPU_GPU.localName
+
+    /**
+     * Debug builds: the original YOLOX-S with its 80 COCO classes (knows cats and household things; no stairs, doors,
+     * poles or crosswalks), same input and outputs. Used instead of the walking detector while this file is in the app's
+     * external files folder; made with the research script export_yolox_tflite.py from Megvii's yolox_s.pth.
+     */
+    const val ORIGINAL_TEST_FILE = "yolox_s_coco_416_fp32.tflite"
 }

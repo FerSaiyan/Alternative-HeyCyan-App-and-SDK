@@ -51,6 +51,7 @@ class PrefsInventoryTest {
         cyanbridge_prefs/free_cloud_offer_pending STRING ""
         cyanbridge_prefs/free_cloud_limit_day STRING ""
         cyanbridge_prefs/media_sync_flow STRING null
+        cyanbridge_prefs/heycyan_live_quality STRING null
         cyanbridge_onboarding/welcome_done BOOLEAN false
         appearance_settings/theme_mode STRING "SYSTEM" ios=cyanbridge_appearance/theme_mode
         appearance_settings/accent_profile STRING "cyan" ios=cyanbridge_appearance/accent_profile
@@ -94,6 +95,7 @@ class PrefsInventoryTest {
         device_profile/hotspot_preferred_* BOOLEAN false
         device_profile/hotspot_join_approved_* BOOLEAN false
         device_profile/fw_offer_snooze_* LONG 0
+        device_profile/camera_fw_* STRING ""
         device_profile/controls_guide_offered_* BOOLEAN false
         device_profile/fw_update_awaiting_reconnect STRING ""
         version_check/last_version_check_time LONG 0

@@ -2,11 +2,17 @@ package com.fersaiyan.cyanbridge.ai.live
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.SystemClock
 import android.util.Log
+import com.fersaiyan.cyanbridge.media.rtsp.QuietVideo
+import com.fersaiyan.cyanbridge.plugins.walkingaid.GlassesVideoRefusedException
 import com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidLiveVideoCapture
 import com.fersaiyan.cyanbridge.plugins.walkingaid.WalkingAidVideoMode
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.VisionFrame
+import com.fersaiyan.cyanbridge.shared.glasses.GlassesVideoRefusal
+import com.fersaiyan.cyanbridge.shared.live.LiveVideoPause
 import com.fersaiyan.cyanbridge.shared.live.LiveSceneSignature
+import com.fersaiyan.cyanbridge.shared.media.video.LiveVideoUser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import java.util.concurrent.atomic.AtomicReference
@@ -25,6 +31,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Feeds visual context only while Gemini Live itself is active.
@@ -36,6 +43,8 @@ import kotlinx.coroutines.withContext
 class GeminiLiveVisionController(
     context: Context,
     private val client: GeminiLiveClient,
+    /** The glasses give no live video until the user does something: told aloud. */
+    private val onVideoRefused: (GlassesVideoRefusal) -> Unit,
     private val onStatus: (String) -> Unit,
 ) {
     private val appContext = context.applicationContext
@@ -61,6 +70,19 @@ class GeminiLiveVisionController(
     private val latestStreamFrame = AtomicReference<VisionFrame?>(null)
     private var streamJob: Job? = null
     @Volatile private var streamFailed = false
+
+    /** Closes the glasses' live video while Gemini speaks; null when this session keeps it open. */
+    @Volatile private var quietVideo: QuietVideo? = null
+    /** When that is; main thread. */
+    private val videoPause = LiveVideoPause(SystemClock::elapsedRealtime)
+    private var videoPauseJob: Job? = null
+    /** The user's turn or the photo button waits for the first picture after quiet video. */
+    @Volatile private var frameWanted: FrameUse? = null
+
+    /** The open stream has delivered pictures: the next one is not far. */
+    @Volatile private var streamSeen = false
+
+    private enum class FrameUse { TURN, BUTTON }
 
     /** Shared with the physical photo button so two captures never run on the glasses at once. */
     val captureLock = Mutex()
@@ -116,6 +138,8 @@ class GeminiLiveVisionController(
         streamJob?.cancel()
         streamJob = null
         streamFailed = false
+        frameWanted = null
+        videoPauseJob?.cancel()
         latestStreamFrame.getAndSet(null)?.bitmap?.recycle()
         lastSentSignature = null
         captureInProgress.set(false)
@@ -142,6 +166,8 @@ class GeminiLiveVisionController(
             val changedToSpeaking = speaking && !userSpeaking
             val changedToSilent = !speaking && userSpeaking
             userSpeaking = speaking
+            videoPause.onSpeech(speaking)
+            updateVideoPause()
             if (photoAtSpeechEnd()) {
                 // HeyCyan over its own mic: the glasses drop mic audio while a photo transfers, so the
                 // still is taken once the user stops talking. The turn is held from the end of speech;
@@ -235,29 +261,143 @@ class GeminiLiveVisionController(
     /** Keeps the glasses' video open for the session; only the newest frame is kept. */
     private fun startGlassesStream(mode: WalkingAidVideoMode) {
         streamFailed = false
+        quietVideo = null
+        streamSeen = false
+        videoPause.onSpeech(false)
+        videoPause.onReply(false)
+        videoPause.onPictureDone()
         onStatus("Glasses vision: starting live video; the newest frame goes to Gemini when you speak")
         streamJob = scope.launch {
-            try {
+            val quiet = withContext(Dispatchers.IO) { newQuietVideo(mode) }.also { quietVideo = it }
+            var lastRestart = false
+            while (true) try {
                 if (mode == WalkingAidVideoMode.TUNEBUDS_VIDEO) {
                     val micFirst = client.awaitGlassesMicBeforeVideo(TUNEBUDS_MIC_BEFORE_VIDEO_MS)
                     Log.i(TAG, "TuneBuds video starts after the glasses mic check (glasses mic streaming=$micFirst)")
                 }
-                WalkingAidLiveVideoCapture(appContext, featureName = "Gemini Live").collect(mode) { frame ->
+                val capture = WalkingAidLiveVideoCapture(
+                    appContext, LiveVideoUser.GEMINI_LIVE, quietVideo = quiet?.takeUnless { it.gaveUp },
+                )
+                capture.collect(mode) { frame ->
                     if (!active) {
                         frame.bitmap.recycle()
                         return@collect
                     }
                     latestStreamFrame.getAndSet(frame)?.bitmap?.recycle()
+                    streamSeen = true
+                    if (frameWanted != null) scope.launch { sendWantedFrame() }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                streamSeen = false
+                val byQuietVideo = quiet != null && error !is GlassesVideoRefusedException &&
+                    (quiet.isBroken || quiet.sinceQuietMs?.let { it < QUIET_VIDEO_BLAME_MS } == true)
+                if (active && quiet != null && byQuietVideo && !lastRestart) {
+                    // Glasses that leave live mode without a viewer: start it again. The last time, the video stays open.
+                    quiet.onFailure("the video stopped: ${error.message}")
+                    lastRestart = quiet.gaveUp
+                    Log.w(TAG, "Starting the live video again after quiet video", error)
+                    delay(STREAM_RESTART_DELAY_MS)
+                    continue
+                }
                 streamFailed = true
                 latestStreamFrame.getAndSet(null)?.bitmap?.recycle()
+                pictureDone()
                 Log.w(TAG, "Live video unavailable; using photos on speech instead", error)
+                if (active && error is GlassesVideoRefusedException) onVideoRefused(error.reason)
                 if (active) onStatus("Glasses vision: live video unavailable (${error.message}); photos on speech instead")
+                return@launch
             }
         }
+    }
+
+    /** Gemini's voice starts or stops playing. */
+    fun onReplyPlayback(playing: Boolean) {
+        scope.launch {
+            if (!active) return@launch
+            videoPause.onReply(playing)
+            if (playing && frameWanted == FrameUse.TURN) pictureDone()
+            updateVideoPause()
+        }
+    }
+
+    /** Closes or reopens the glasses' video as [videoPause] says, now and when its waits are over. */
+    private fun updateVideoPause() {
+        val quiet = quietVideo ?: return
+        videoPauseJob?.cancel()
+        val pause = active && videoPause.pausesVideo
+        // The next turn needs a picture of its own, not the last one before the pause.
+        if (pause && !quiet.isQuiet) latestStreamFrame.getAndSet(null)?.bitmap?.recycle()
+        quiet.set(pause)
+        val recheckMs = videoPause.recheckMs ?: return
+        videoPauseJob = scope.launch {
+            delay(recheckMs)
+            updateVideoPause()
+        }
+    }
+
+    /** Waits for the first picture after quiet video. The user's turn does not end before it is in. */
+    private fun awaitPicture(use: FrameUse) {
+        frameWanted = use
+        videoPause.onPictureWanted(forButton = use == FrameUse.BUTTON)
+        if (use == FrameUse.TURN) client.deferAudioForVisualContext(PICTURE_WAIT_AFTER_SPEECH_MS)
+        updateVideoPause()
+    }
+
+    /** The picture went out, or cannot. */
+    private fun pictureDone() {
+        val waited = frameWanted
+        frameWanted = null
+        videoPause.onPictureDone()
+        if (waited == FrameUse.TURN) client.releaseAudioAfterVisualContext()
+        updateVideoPause()
+    }
+
+    /**
+     * Debug builds: `debug.cyanbridge.live_quiet_video` = 0 keeps the video open while Gemini speaks; a list such as
+     * `heycyan,eyevue` closes it only on those glasses.
+     */
+    private fun newQuietVideo(mode: WalkingAidVideoMode): QuietVideo? {
+        val family = when (mode) {
+            WalkingAidVideoMode.HEYCYAN_VIDEO -> "heycyan"
+            WalkingAidVideoMode.EYEVUE_VIDEO -> "eyevue"
+            WalkingAidVideoMode.TUNEBUDS_VIDEO -> "tunebuds"
+            else -> return null
+        }
+        val switch = if (!com.fersaiyan.cyanbridge.BuildConfig.DEBUG) "" else runCatching {
+            Runtime.getRuntime().exec(arrayOf("getprop", "debug.cyanbridge.live_quiet_video"))
+                .inputStream.bufferedReader().use { it.readText() }
+        }.getOrDefault("")
+        return if (QuietVideo.enabledFor(family, switch)) QuietVideo(family) else null
+    }
+
+    private fun sendWantedFrame() {
+        when (frameWanted) {
+            FrameUse.TURN -> sendLatestStreamFrame()
+            FrameUse.BUTTON -> if (!sendNewestFrameForButton()) pictureDone()
+            null -> Unit
+        }
+    }
+
+    /**
+     * A JPEG of what the glasses see, for Gemini's greeting: waits up to [maxMs] for the first live frame. Null
+     * without live video, or when none came. Photo modes take no photo for it.
+     */
+    suspend fun awaitOpeningFrame(maxMs: Long): ByteArray? = withContext(Dispatchers.Main.immediate) {
+        if (streamJob == null && metaManager == null) return@withContext null
+        withTimeoutOrNull(maxMs) {
+            while (active && !streamFailed) {
+                // Meta's stream keeps its newest frame; the others hand theirs over.
+                val streamed = if (streamJob != null) latestStreamFrame.getAndSet(null)?.bitmap else null
+                (streamed ?: latestMetaFrame)?.let { bitmap ->
+                    return@withTimeoutOrNull withContext(Dispatchers.Default) { bitmap.toGeminiLiveJpeg() }
+                        .also { streamed?.recycle() }
+                }
+                delay(OPENING_FRAME_POLL_MS)
+            }
+            null
+        }?.takeIf { it.isNotEmpty() }
     }
 
     private fun sendLatestStreamFrame() {
@@ -266,21 +406,33 @@ class GeminiLiveVisionController(
         if (frame == null || now - frame.timestampMs > STREAM_FRAME_MAX_AGE_MS) {
             Log.i(TAG, "Speech turn: no fresh stream frame (newest age=${frame?.let { now - it.timestampMs }} ms)")
             frame?.bitmap?.recycle()
+            if (quietVideo?.isBroken == false && streamSeen && automaticImageAllowed()) {
+                awaitPicture(FrameUse.TURN)
+                return
+            }
+            pictureDone()
             // The video holds the glasses (no stills while it runs); it is still starting or stalled.
             onStatus("Glasses vision: live video not delivering frames yet")
             return
         }
-        if (!automaticImageAllowed() || encodingInProgress.get()) {
+        if (encodingInProgress.get()) {
             frame.bitmap.recycle()
+            return
+        }
+        if (!automaticImageAllowed()) {
+            frame.bitmap.recycle()
+            pictureDone()
             return
         }
         val signature = frame.bitmap.signature()
         if (!sceneChanged(signature)) {
             frame.bitmap.recycle()
+            pictureDone()
             onStatus("Glasses vision: same view as the last image; not resent")
             return
         }
         encodingInProgress.set(true)
+        videoPause.onPictureWanted(forButton = false)
         frameJob = scope.launch {
             try {
                 val jpeg = withContext(Dispatchers.Default) { frame.bitmap.toGeminiLiveJpeg() }
@@ -293,6 +445,7 @@ class GeminiLiveVisionController(
             } finally {
                 frame.bitmap.recycle()
                 encodingInProgress.set(false)
+                pictureDone()
             }
         }
     }
@@ -303,6 +456,11 @@ class GeminiLiveVisionController(
      */
     fun sendNewestFrameForButton(): Boolean {
         if (!active || streamJob == null || streamFailed) return false
+        if (quietVideo?.isPaused == true) {
+            // Pressed while Gemini speaks: the video comes back now, and its first picture goes out.
+            scope.launch { awaitPicture(FrameUse.BUTTON) }
+            return true
+        }
         val frame = latestStreamFrame.getAndSet(null) ?: return false
         if (System.currentTimeMillis() - frame.timestampMs > STREAM_FRAME_MAX_AGE_MS || client.remainingVisualInputs() <= 0) {
             frame.bitmap.recycle()
@@ -319,6 +477,7 @@ class GeminiLiveVisionController(
                 }
             } finally {
                 frame.bitmap.recycle()
+                pictureDone()
             }
         }
         return true
@@ -517,6 +676,12 @@ class GeminiLiveVisionController(
         const val JPEG_QUALITY = 72
         /** A live frame older than this is stale (stream stalled); a still is taken instead. */
         const val STREAM_FRAME_MAX_AGE_MS = 3_000L
+        /** A turn whose picture is late (the video just reopened) waits this long after the user's last word. */
+        const val PICTURE_WAIT_AFTER_SPEECH_MS = 6_500L
+        /** A stream that fails this soon after quiet video failed because of it. */
+        const val QUIET_VIDEO_BLAME_MS = 30_000L
+        const val STREAM_RESTART_DELAY_MS = 1_000L
+        const val OPENING_FRAME_POLL_MS = 100L
         const val RESERVED_FOR_MANUAL = 2
         /** Longest a per-turn photo waits for the reply audio to finish. */
         const val REPLY_DRAIN_WAIT_MS = 1_500L

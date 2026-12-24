@@ -1,6 +1,9 @@
 package com.fersaiyan.cyanbridge.ota
 
 import java.io.File
+import com.fersaiyan.cyanbridge.shared.glasses.HeyCyanCommands
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,8 +15,13 @@ class LivePreviewSourceSafetyTest {
             "src/main/java/com/fersaiyan/cyanbridge/ota/LivePreviewManager.kt",
         ).readText()
 
-        assertTrue(source.contains("START_LIVE_COMMAND = byteArrayOf(0x02, 0x01, 0x14, 0x01)"))
-        assertTrue(source.contains("STOP_LIVE_COMMAND = byteArrayOf(0x02, 0x01, 0x15, 0x01)"))
+        // Start and stop only go through HeyCyanLive, which keeps their order (HeyCyanLiveMode).
+        assertArrayEquals(byteArrayOf(0x02, 0x01, 0x14, 0x01), HeyCyanCommands.LIVE_START_WIFI_DIRECT)
+        assertArrayEquals(byteArrayOf(0x02, 0x01, 0x15, 0x01), HeyCyanCommands.LIVE_STOP)
+        val senders = File("src/main/java").walkTopDown().filter { it.extension == "kt" }.filter { file ->
+            file.readText().let { "LIVE_START_WIFI_DIRECT" in it || "HeyCyanCommands.LIVE_STOP" in it || "0x02, 0x01, 0x14" in it || "0x02, 0x01, 0x15" in it }
+        }.map { it.name }.toList()
+        assertEquals(listOf("HeyCyanLive.kt"), senders)
         assertTrue(source.contains("RTSP_PORTS = intArrayOf(8554, 554)"))
         assertTrue(source.contains("\"ch0\","))
         assertTrue(source.contains("\"testH264VideoStreamer\","))

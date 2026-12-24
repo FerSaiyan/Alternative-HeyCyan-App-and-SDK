@@ -198,9 +198,14 @@ class AssistantSpeaker(context: Context) {
         PluginQuestionPause.release(QuestionPluginPause.speechKey(utteranceId))
     }
 
-    fun configureForVoiceCommunication(reason: String) {
-        val result = tts?.useVoiceCommunicationAudio()
-        Log.i("ImageQuestionAudio", "Configured TTS voice-communication audio reason=$reason result=$result")
+    /**
+     * How a question's cues and its answer sound: as a call while the headset (call) route is open, else as media. Without
+     * that route Android plays call audio on the glasses' music link at the call volume, which can be at its lowest there
+     * and which nobody finds.
+     */
+    fun configureForQuestion(callRoute: Boolean) {
+        val result = tts?.setAudioAttributes(if (callRoute) TtsSpeaker.VOICE_COMMUNICATION_SPEECH else TtsSpeaker.MEDIA_SPEECH)
+        Log.i("ImageQuestionAudio", "TTS audio for the question: ${if (callRoute) "call" else "media"} result=$result")
     }
 
     private companion object {

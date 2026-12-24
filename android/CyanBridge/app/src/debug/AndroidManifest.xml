@@ -19,6 +19,16 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:label="CyanBridge ASCII Showcase" />
+        <!-- Debug-only: Wi-Fi video and Bluetooth voice measurements at a position, driven by a PC script over adb. -->
+        <activity
+            android:name=".bench.RadioBenchActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:label="CyanBridge Radio Bench" />
+        <receiver
+            android:name=".bench.RadioBenchReceiver"
+            android:exported="true" />
         <!-- Debug-only: arm/disarm the glasses BLE->TCP sim bridge over adb. -->
         <receiver
             android:name=".glassessim.GlassesSimBridgeReceiver"
