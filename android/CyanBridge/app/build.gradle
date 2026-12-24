@@ -405,6 +405,11 @@ dependencies {
     // The SDK's own lc3Lib 3.2.0-dev.227 ships a 4 KB-aligned liblc3.so, which Google Play rejects
     // (16 KB page sizes). 3.5.0-dev.1493 is 16 KB-aligned, with the same classes and JNI exports.
     implementation "com.mentraglass:lc3Lib:3.5.0-dev.1493"
+    constraints {
+        implementation("org.apache.commons:commons-compress:1.28.0") {
+            because("Resolve CVE-2024-26308 and CVE-2024-25710 in transitive Mentra Bluetooth SDK dependency")
+        }
+    }
     implementation files("libs/glasses_sdk_20250723_v01.aar")
     implementation files("libs/moyoung_glasses_sdk_0.0.7_20260624.aar")
     implementation "com.google.protobuf:protobuf-java:4.29.3"
@@ -535,7 +540,7 @@ dependencies {
     implementation "androidx.room:room-ktx:$room_version"
 
     testImplementation 'junit:junit:4.13.2'
-    testImplementation 'org.robolectric:robolectric:4.12.2'
+    testImplementation 'org.robolectric:robolectric:4.18.1'
     testImplementation 'androidx.test:core:1.7.0'
     testImplementation "androidx.room:room-testing:$room_version"
 
