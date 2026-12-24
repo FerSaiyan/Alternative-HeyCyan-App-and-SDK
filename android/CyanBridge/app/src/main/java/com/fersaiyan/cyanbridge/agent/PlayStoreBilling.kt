@@ -118,7 +118,7 @@ class PlayStoreBilling(context: Context) : ProStoreBilling {
 
     private fun toStorePurchase(purchase: Purchase) = ProStorePurchase(
         purchased = purchase.purchaseState == Purchase.PurchaseState.PURCHASED,
-        plan = purchase.products.firstNotNullOfOrNull { PlaySubscriptionCatalog.planForProductId(it).ifBlank { null } }.orEmpty(),
+        plan = purchase.productsList.firstNotNullOfOrNull { PlaySubscriptionCatalog.planForProductId(it.productId).ifBlank { null } }.orEmpty(),
         purchaseToken = purchase.purchaseToken,
         handle = purchase,
     )
