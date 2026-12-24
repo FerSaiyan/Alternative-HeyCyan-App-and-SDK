@@ -154,7 +154,7 @@ fun AccessibleSettingsScreen(
             SectionHeading(stringResource(Res.string.a11y_settings_live))
             var liveImages by rememberSaveable { mutableStateOf(LiveVisionChoice.stored()) }
             Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Android 2.6.0 Live images: a still each turn (HeyCyan default) or video (a photo every 30 s on iOS).
+                // Android 2.6.0 Live images: a still each turn, or video (the default).
                 listOf(
                     LiveVisionChoice.EVERY_TURN to Res.string.a11y_live_every_turn,
                     LiveVisionChoice.VIDEO to

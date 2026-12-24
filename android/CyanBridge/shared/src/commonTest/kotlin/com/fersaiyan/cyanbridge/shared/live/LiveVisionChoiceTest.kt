@@ -18,17 +18,22 @@ class LiveVisionChoiceTest {
     }
 
     @Test
-    fun theDefaultFollowsTheGlassesUntilTheUserChooses() {
-        // GeminiLiveInputRouteTest: "EyeVue defaults to live video only until the user chooses".
-        assertEquals(LiveVisionChoice.VIDEO, LiveVisionChoice.resolve(null, DeviceClass.EYEVUE))
-        assertEquals(LiveVisionChoice.EVERY_TURN, LiveVisionChoice.resolve(null, DeviceClass.HEY_CYAN))
-        assertEquals(LiveVisionChoice.VIDEO, LiveVisionChoice.resolve(0, DeviceClass.EYEVUE))
-        assertEquals(LiveVisionChoice.EVERY_TURN, LiveVisionChoice.resolve(0, DeviceClass.HEY_CYAN))
-        assertEquals(LiveVisionChoice.EVERY_TURN, LiveVisionChoice.resolve(10, DeviceClass.EYEVUE))
-        assertEquals(LiveVisionChoice.VIDEO, LiveVisionChoice.resolve(3, DeviceClass.HEY_CYAN))
-        assertEquals(LiveVisionChoice.VIDEO, LiveVisionChoice.resolve(42, DeviceClass.TUNEBUDS))
-        assertEquals(LiveVisionChoice.EVERY_TURN, LiveVisionChoice.defaultMode(DeviceClass.HEY_CYAN))
-        assertEquals(LiveVisionChoice.VIDEO, LiveVisionChoice.defaultMode(DeviceClass.MEMOMIND))
+    fun liveVideoIsTheDefaultUntilTheUserChooses() {
+        listOf(null, 0, 3, 42).forEach { assertEquals(LiveVisionChoice.VIDEO, LiveVisionChoice.resolve(it)) }
+        listOf(2, 10).forEach { assertEquals(LiveVisionChoice.EVERY_TURN, LiveVisionChoice.resolve(it)) }
+    }
+
+    @Test
+    fun theIphoneOpensVideoByDefaultForHeyCyanAndEyevueOnly() {
+        listOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE).forEach { glasses ->
+            assertEquals(true, LiveVisionChoice.opensVideo(null, glasses))
+            assertEquals(false, LiveVisionChoice.opensVideo(LiveVisionChoice.EVERY_TURN, glasses))
+            // No video (screen off, no mobile data, no Wi-Fi): a photo each turn, as on Android.
+            assertEquals(LiveVisionMode.EVERY_TURN, LiveVisionChoice.photoSettings(LiveVisionChoice.VIDEO, glasses).mode)
+        }
+        assertEquals(false, LiveVisionChoice.opensVideo(null, DeviceClass.TUNEBUDS))
+        assertEquals(true, LiveVisionChoice.opensVideo(LiveVisionChoice.VIDEO, DeviceClass.TUNEBUDS))
+        assertEquals(LiveVisionMode.INTERVAL, LiveVisionChoice.photoSettings(LiveVisionChoice.VIDEO, DeviceClass.TUNEBUDS).mode)
     }
 
     @Test

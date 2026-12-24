@@ -183,8 +183,8 @@ class LiveVisualAudioHold(private val ingestMarginMs: Long = IMAGE_INGEST_MARGIN
  * the glasses' shutter sound and takes about 4 s, so there is no continuous video on iOS.
  *
  * Android 2.6.0 equivalents (GeminiLiveVisionPreferences.imageDelaySeconds, see [LiveVisionChoice]):
- * 2 = a fresh still on every significant speech turn ([EVERY_TURN], HeyCyan's default), 3 = live
- * video (the glasses' Wi-Fi Direct stream; everyone else's default). "Only the first image" (0) is
+ * 2 = a fresh still on every significant speech turn ([EVERY_TURN]), 3 = live
+ * video (the glasses' Wi-Fi Direct stream; the default). "Only the first image" (0) is
  * no longer offered. iOS has no glasses video stream, so live video becomes [INTERVAL]: one photo
  * every [LiveVisionSettings.intervalMs] (at least [LiveVisionSettings.MIN_INTERVAL_MS]) while the
  * session listens. [OFF] and [OPENING] remain for the engine's own use and tests.

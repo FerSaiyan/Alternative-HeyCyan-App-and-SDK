@@ -1435,14 +1435,6 @@ internal class IosAppController {
         if (otherGlasses.usesSdk || deviceClass in NO_LINK_CLASSES) bleManager.stopReconnecting()
         memoMindGlasses.select(deviceClass == DeviceClass.MEMOMIND)
         updateState { it.copy(deviceClassLabel = deviceClass.displayName()) }
-        // Android 2.6.0: the Live images default depends on the glasses (HeyCyan a still every turn, others video).
-        _dashboardState.update {
-            it.copy(
-                geminiLiveImageDelaySeconds = com.fersaiyan.cyanbridge.shared.live.LiveVisionChoice.stored(
-                    deviceClass.takeIf { c -> c != DeviceClass.UNKNOWN } ?: DeviceClass.HEY_CYAN,
-                ),
-            )
-        }
         updateConnectionCapabilities()
     }
 

@@ -20,11 +20,11 @@ class GeminiLiveInputRouteTest {
     }
 
     @Test
-    fun `EyeVue defaults to live video only until the user chooses`() {
-        assertEquals(3, GeminiLiveVisionPreferences.resolve(null, DeviceClass.EYEVUE))
-        assertEquals(2, GeminiLiveVisionPreferences.resolve(null, DeviceClass.HEY_CYAN))
-        assertEquals(3, GeminiLiveVisionPreferences.resolve(0, DeviceClass.EYEVUE))
-        assertEquals(2, GeminiLiveVisionPreferences.resolve(10, DeviceClass.EYEVUE))
+    fun `live video is the default only until the user chooses`() {
+        assertEquals(3, GeminiLiveVisionPreferences.resolve(null))
+        assertEquals(3, GeminiLiveVisionPreferences.resolve(0))
+        assertEquals(2, GeminiLiveVisionPreferences.resolve(2))
+        assertEquals(2, GeminiLiveVisionPreferences.resolve(10))
     }
 
     @Test

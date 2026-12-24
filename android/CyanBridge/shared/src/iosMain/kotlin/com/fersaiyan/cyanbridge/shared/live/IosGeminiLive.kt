@@ -60,8 +60,8 @@ import org.jetbrains.compose.resources.getString
 data class IosLiveOptions(
     /**
      * Photos Live takes by itself; see [LiveVisionMode]. [IosGeminiLive.start] replaces it with the stored
-     * "Live images" choice ([LiveVisionChoice]: HeyCyan a still every turn, other glasses live video, or a photo every
-     * 30 s without it).
+     * "Live images" choice ([LiveVisionChoice.photoSettings]); live video, when it opens, sends its newest picture
+     * each turn instead.
      */
     val vision: LiveVisionSettings = LiveVisionSettings(),
     /**
@@ -221,7 +221,7 @@ object IosGeminiLive {
         mainScope.launch { stoppedDetail = getString(Res.string.i18n_ios_live_stopped) }
         val glasses = deviceClass ?: DeviceClass.HEY_CYAN
         // The Live images choice (Glasses ▸ Live images, or accessible Settings ▸ Live mode), as on Android 2.6.0.
-        val current = options.copy(vision = LiveVisionChoice.settings(LiveVisionChoice.stored(glasses)))
+        val current = options.copy(vision = LiveVisionChoice.photoSettings(glasses))
         PlatformLogger.i(
             TAG,
             "Gemini Live start app=${appStateName()} signedIn=${IosProAccountPlatform.apiToken().isNotBlank()} " +
@@ -237,7 +237,7 @@ object IosGeminiLive {
         stillsEnded = onStillsEnded
         val begin = { video: Boolean -> beginSession(current, glasses, openingPrompt, openingImage, handed, video) }
         // The decoder needs the app on the screen; behind the lock screen Live takes photos.
-        if (liveVideo == null || !LiveVisionChoice.videoPicked() || IosBackgroundExecution.isInBackground) {
+        if (liveVideo == null || !LiveVisionChoice.opensVideo(glasses) || IosBackgroundExecution.isInBackground) {
             begin(false)
             return true
         }

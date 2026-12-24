@@ -125,11 +125,13 @@ if (!IosProAccountPlatform.isSignedInAndActive) return false
 
 ## Options (`IosGeminiLive.options`, read at each start)
 
-- `vision` (from the shared Live images choice, `LiveVisionChoice.settings(LiveVisionChoice.stored(deviceClass))`):
-  - `EVERY_TURN` (HeyCyan default, Android value 2): a still each time the wearer starts speaking.
+- `vision` (from the shared Live images choice, `LiveVisionChoice.photoSettings(deviceClass)`):
+  - Live video (Android value 3) is the default. HeyCyan and EyeVue open it without being asked; other glasses only when
+    the user picked it. The modes below are the photos Live takes without video.
+  - `EVERY_TURN` (Android value 2, and HeyCyan and EyeVue without video): a still each time the wearer starts speaking.
     On direct sessions it goes in as a labelled part of the user's turn; the end of the turn is held
     until Gemini had it for 800 ms (at most 3 s, HeyCyan 6.5 s, after speech ends).
-  - `INTERVAL` (default for other glasses, Android value 3 "live video"): one photo every 30 s. The
+  - `INTERVAL` (other glasses without video): one photo every 30 s. The
     minimum is 20 s, because each HeyCyan AI photo plays the shutter sound and takes about 4 s.
   - `OPENING`: one photo when Live starts (Android's "only the first image" is retired).
   - `OFF`: no photos.

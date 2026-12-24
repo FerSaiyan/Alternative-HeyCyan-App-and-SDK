@@ -12,6 +12,11 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
+import com.fersaiyan.cyanbridge.plugins.NativePluginPermissions
+import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.live.GeminiLiveRoute
 
 /**
@@ -35,6 +40,10 @@ class GeminiLivePermissionGateActivity : AppCompatActivity() {
         add(Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        // Optional: without it Live takes photos instead of video.
+        if (intent.getBooleanExtra(EXTRA_ASK_FOR_VIDEO, false)) {
+            addAll(NativePluginPermissions.androidPermissions(NativePluginPermissions.Need.NEARBY_WIFI))
         }
     }
 
@@ -75,6 +84,7 @@ class GeminiLivePermissionGateActivity : AppCompatActivity() {
         private const val EXTRA_INITIAL_IMAGE = "live_initial_image"
         private const val EXTRA_INITIAL_PROMPT = "live_initial_prompt"
         private const val EXTRA_USE_RELAY = "live_use_relay"
+        private const val EXTRA_ASK_FOR_VIDEO = "live_ask_for_video"
 
         /** [context] is the calling screen, or the application when a glasses question started without one. */
         fun launch(
@@ -87,6 +97,7 @@ class GeminiLivePermissionGateActivity : AppCompatActivity() {
         ) {
             context.startActivity(Intent(context, GeminiLivePermissionGateActivity::class.java).apply {
                 if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                putExtra(EXTRA_ASK_FOR_VIDEO, asksForVideo(context))
                 putExtra(EXTRA_LANGUAGE, language)
                 putExtra(EXTRA_IMAGE_PROMPT, imagePrompt)
                 initialImagePath?.let { putExtra(EXTRA_INITIAL_IMAGE, it) }
@@ -94,5 +105,14 @@ class GeminiLivePermissionGateActivity : AppCompatActivity() {
                 putExtra(EXTRA_USE_RELAY, useRelay)
             })
         }
+
+        /**
+         * The glasses' video needs nearby Wi-Fi. Asked only from a screen in use: a start from the glasses, with the
+         * phone in a pocket, must not wait for an answer.
+         */
+        private fun asksForVideo(context: Context): Boolean =
+            (context as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true &&
+                GeminiLiveVisionPreferences.liveVideoEnabled(context) &&
+                DeviceProfileStore.selectedClass(context) in setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.TUNEBUDS)
     }
 }
