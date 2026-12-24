@@ -437,7 +437,7 @@ dependencies {
     implementation("com.github.ForgetAll:LoadingDialog:v1.1.2")
     implementation("androidx.localbroadcastmanager:localbroadcastmanager:1.1.0")
     implementation("com.github.CymChad:BaseRecyclerViewAdapterHelper:3.0.4")
-    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'com.squareup.okhttp3:okhttp:5.5.1'
     // Vendor-matched live engine for EyeVue (official app uses LibVLC direct).
     // LibVLC 3.7.7 trimmed to the RTSP/MPEG-TS, H.264/H.265/AAC live preview path:
     // arm64 download 68.5 -> 49.1 MB. 16 KB aligned. Rebuilt from VideoLAN's sources by
