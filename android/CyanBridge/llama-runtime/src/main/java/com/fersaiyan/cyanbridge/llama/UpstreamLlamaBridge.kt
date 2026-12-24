@@ -2,7 +2,7 @@ package com.fersaiyan.cyanbridge.llama
 
 /** Small JNI surface backed by official llama.cpp/libmtmd, rather than the old RN wrapper. */
 object UpstreamLlamaBridge {
-    const val REVISION = "b1b770d90d94cad9e9ea5b993bdbc383a522fb28" // v1.0.0
+    const val REVISION = "1579b02545274244eb159d204218d8dfab37baf0" // v1.1.1
     const val VISION = 1
     const val AUDIO = 2
     init { System.loadLibrary("cyan_llama") }
