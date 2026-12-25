@@ -430,13 +430,11 @@ dependencies {
     // MemoMind Web plugins: origin-scoped message listener, document-start script, binary message ports.
     implementation "androidx.webkit:webkit:1.14.0"
     // Mentra miniapps: the background layer runs in QuickJS (Apache-2.0, QuickJS MIT), as in
-    // Mentra's own Android host. 1.0.3 is the last release built with Kotlin 2.3 / coroutines 1.10.
-    implementation "io.github.dokar3:quickjs-kt-android:1.0.3"
+    // Mentra's own Android host. 1.1.3 matches Kotlin 2.4.21 / coroutines 1.11.0.
+    implementation "io.github.dokar3:quickjs-kt-android:1.1.3"
     implementation("com.github.getActivity:XXPermissions:20.0")
-    implementation("org.greenrobot:eventbus:3.2.0")
-    implementation("com.github.ForgetAll:LoadingDialog:v1.1.2")
+    implementation("org.greenrobot:eventbus:3.3.1")
     implementation("androidx.localbroadcastmanager:localbroadcastmanager:1.1.0")
-    implementation("com.github.CymChad:BaseRecyclerViewAdapterHelper:3.0.4")
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     // Vendor-matched live engine for EyeVue (official app uses LibVLC direct).
     // LibVLC 3.7.7 trimmed to the RTSP/MPEG-TS, H.264/H.265/AAC live preview path:
@@ -444,7 +442,7 @@ dependencies {
     // third_party/libvlc-trim/build.sh; same Java API as libvlc-all 3.7.7, whose
     // transitive androidx deps (annotation, collection, core, lifecycle) the app already has.
     implementation files('libs/libvlc-cyan-3.7.7.aar')
-    implementation "androidx.security:security-crypto:1.1.0-alpha06"
+    implementation "androidx.security:security-crypto:1.1.0"
     implementation 'com.android.billingclient:billing-ktx:8.1.0'
     // In-App Review: Google's rating card before the Play Store opens for an update (ui/RatePrompt).
     implementation(libs.play.review)
@@ -474,16 +472,16 @@ dependencies {
         implementation files(aar)
         // Local AARs have no Maven transitive dependency metadata (versions from the stock POM).
         if (liteRtLmVersion in ["0.18.0", "0.19.1", "0.20.0"]) {
-            implementation "com.google.code.gson:gson:2.14.0"
-            implementation "org.jetbrains.kotlin:kotlin-reflect:2.4.0"
+            implementation "com.google.code.gson:gson:2.15.0"
+            implementation "org.jetbrains.kotlin:kotlin-reflect:2.4.21"
         } else {
             implementation "com.google.code.gson:gson:2.13.2"
         }
     } else if (pinnedPatchedLiteRtLm) {
         // The pinned CyanBridge-patched release (see downloadPatchedLiteRtLm); same transitive deps as the stock POM.
         implementation files(patchedLiteRtLmFile).builtBy(downloadPatchedLiteRtLm)
-        implementation "com.google.code.gson:gson:2.14.0"
-        implementation "org.jetbrains.kotlin:kotlin-reflect:2.4.0"
+        implementation "com.google.code.gson:gson:2.15.0"
+        implementation "org.jetbrains.kotlin:kotlin-reflect:2.4.21"
     } else {
         implementation("com.google.ai.edge.litertlm:litertlm-android:$liteRtLmVersion")
     }

@@ -226,7 +226,7 @@ The `:shared` module uses JetBrains Compose Multiplatform so both Android and iO
 
 ### Key Facts
 
-- **CMP Version**: 1.13.0-rc01 with Material 3 1.5 (Expressive), Kotlin 2.4.21, AGP 9.3.3, compileSdk 37.1 (since 2.5.0; bump to the stable 1.13.0 / material3 1.5.0 when published).
+- **CMP Version**: 1.13.0 with Material 3 1.5 (Expressive), Kotlin 2.4.21, AGP 9.3.3, compileSdk 37.1 (since 2.5.0; stable 1.13.0 / Material 3 1.5.0).
 - **Material 3**: Uses `org.jetbrains.compose.material3` as Maven coordinate but `import androidx.compose.*` in Kotlin sources (same API surface as Jetpack Compose). All migrated screen files keep `import androidx.compose.*` — do NOT use `import org.jetbrains.compose.*`.
 - **iOS Framework**: All iOS targets use a dynamic framework (`isStatic = false`). A static device framework gets embedded in `Frameworks/` by `embedAndSignAppleFrameworkForXcode` and the iPhone rejects the install.
 - **Skiko**: CMP's rendering layer (Skia). Ships as `.dylib` for simulators, `.a` for device. The JetBrains Compose Maven repository hosts Skiko native binaries.

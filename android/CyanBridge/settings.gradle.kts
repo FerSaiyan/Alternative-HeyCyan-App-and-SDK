@@ -13,16 +13,6 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven { url = uri("https://jitpack.io") }
-        // JetBrains Compose Multiplatform (including Skiko native binaries for iOS).
-        // Restrict this repository so unrelated dependencies do not query it.
-        maven {
-            url = uri("https://maven.pkg.jetbrains.space/public/p/compose/dev")
-            content {
-                includeGroupByRegex("org\\.jetbrains\\.compose.*")
-                includeGroupByRegex("org\\.jetbrains\\.skiko.*")
-            }
-        }
-
     }
 }
 rootProject.name = "CyanBridgeManagerApp"
