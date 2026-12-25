@@ -13,6 +13,7 @@ import com.fersaiyan.cyanbridge.shared.prefs.get
 import com.fersaiyan.cyanbridge.ui.AutoPairManager
 import com.fersaiyan.cyanbridge.ui.hasBluetooth
 import com.fersaiyan.cyanbridge.ui.main.glasses.AndroidGlassesDevices
+import com.fersaiyan.cyanbridge.ui.main.glasses.HeyCyanVolumeController
 import com.fersaiyan.cyanbridge.ui.requestBluetoothPermission
 import com.fersaiyan.cyanbridge.ui.setOnClickListener
 import com.hjq.permissions.OnPermissionCallback
@@ -56,6 +57,8 @@ internal class LegacyGlassesControlsBinder(
     private val transportPermissions: GlassesTransportPermissions,
     private val meetingCaptureUi: MeetingCaptureUiController,
 ) : MainScreenController(host) {
+    private val heyCyanVolumeController by lazy { HeyCyanVolumeController(activity, glasses, sessionGuard) }
+
     fun bind() {
         bindConnectionButtons()
         bindDeviceCommandButtons()
@@ -153,6 +156,7 @@ internal class LegacyGlassesControlsBinder(
         val shouldStopGlassesAudio = view != binding.btnScan &&
             view != binding.btnConnect &&
             view != binding.btnTransferStop &&
+            !(view == binding.btnVolume && glasses.selectedProfile().deviceClass == DeviceClass.HEY_CYAN) &&
             !actionSendsGlassesControl &&
             heyCyanSdkFamily
         if (shouldStopGlassesAudio) {
@@ -270,28 +274,32 @@ internal class LegacyGlassesControlsBinder(
                 binding.btnBattery -> {
                     connection.requestBatteryStatus(showToast = true)
                 }
-                binding.btnVolume ->{
-                    Toast.makeText(activity, "Requesting volume info…", Toast.LENGTH_SHORT).show()
-                    //Read volume control and show values
-                    LargeDataHandler.getInstance().getVolumeControl { _, response ->
-                        if (response != null) {
-                            val msg = """
-                                Music: ${response.currVolumeMusic}/${response.maxVolumeMusic}
-                                Call: ${response.currVolumeCall}/${response.maxVolumeCall}
-                                System: ${response.currVolumeSystem}/${response.maxVolumeSystem}
-                                Mode: ${response.currVolumeType}
-                            """.trimIndent()
-                            Log.i("VolumeControl", msg.replace('\n', ' '))
-                            activity.runOnUiThread {
-                                Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
-                            }
-                        } else {
-                            activity.runOnUiThread {
-                                Toast.makeText(
-                                    activity,
-                                    "Failed to read volume info",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                binding.btnVolume -> {
+                    if (glasses.selectedProfile().deviceClass == DeviceClass.HEY_CYAN) {
+                        heyCyanVolumeController.open()
+                    } else {
+                        Toast.makeText(activity, "Requesting volume info…", Toast.LENGTH_SHORT).show()
+                        //Read volume control and show values
+                        LargeDataHandler.getInstance().getVolumeControl { _, response ->
+                            if (response != null) {
+                                val msg = """
+                                    Music: ${response.currVolumeMusic}/${response.maxVolumeMusic}
+                                    Call: ${response.currVolumeCall}/${response.maxVolumeCall}
+                                    System: ${response.currVolumeSystem}/${response.maxVolumeSystem}
+                                    Mode: ${response.currVolumeType}
+                                """.trimIndent()
+                                Log.i("VolumeControl", msg.replace('\n', ' '))
+                                activity.runOnUiThread {
+                                    Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
+                                }
+                            } else {
+                                activity.runOnUiThread {
+                                    Toast.makeText(
+                                        activity,
+                                        "Failed to read volume info",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
                             }
                         }
                     }

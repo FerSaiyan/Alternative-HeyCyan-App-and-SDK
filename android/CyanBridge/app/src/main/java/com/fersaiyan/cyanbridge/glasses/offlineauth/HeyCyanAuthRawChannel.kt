@@ -47,8 +47,8 @@ object HeyCyanAuthRawChannel {
     private val RCSP_B1 = 0xDC
     private val RCSP_B2 = 0xBA
 
-    /** Gated BigData commands whose 1-byte `03` reply is the pre-auth/pre-bind NAK. */
-    private val GATED_NAK_CMDS = intArrayOf(0x41, 0x45)
+    /** Gated BigData commands whose 1-byte `03` reply is the pre-auth/pre-bind NAK (including 0x51 volume, 0x52 prompt sound). */
+    private val GATED_NAK_CMDS = intArrayOf(0x41, 0x45, 0x51, 0x52)
     private const val NAK_BYTE = 0x03
 
     private val lock = Any()
@@ -169,7 +169,7 @@ object HeyCyanAuthRawChannel {
     }
 
     /** Returns the gated cmd id when [data] is a 1-byte `03` NAK for a gated command, else null. */
-    private fun detectNak(data: ByteArray): Int? {
+    internal fun detectNak(data: ByteArray): Int? {
         val parsed = HeyCyanAuthProtocol.parseBcFrame(data) ?: return null
         if (parsed.payload.size == 1 && (parsed.payload[0].toInt() and 0xFF) == NAK_BYTE &&
             parsed.opcode in GATED_NAK_CMDS.toList()

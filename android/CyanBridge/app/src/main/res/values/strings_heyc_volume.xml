@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="heyc_volume_title">Glasses voice prompt volume</string>
+    <string name="heyc_volume_info">Music: %1$d/%2$d\nCall: %3$d/%4$d\nSystem: %5$d/%6$d\nMode: %7$d</string>
+    <string name="heyc_volume_system">System volume: %1$d/%2$d</string>
+    <string name="heyc_volume_apply">Apply</string>
+    <string name="heyc_volume_close">Close</string>
+    <string name="heyc_volume_busy">Another glasses operation is in progress.</string>
+    <string name="heyc_volume_disconnected">Glasses connection changed. Reconnect and try again.</string>
+    <string name="heyc_volume_read_failed">Could not read volume from the glasses. Reconnect them before trying again.</string>
+    <string name="heyc_volume_range_changed">The volume range changed. Open Volume and try again.</string>
+    <string name="heyc_volume_readback_failed">Volume was sent. Reconnect the glasses and read the setting again.</string>
+    <string name="heyc_volume_reported">Requested system volume: %1$d. Glasses reported: %2$d/%3$d</string>
+    <string name="heyc_volume_adjusted_phone">Glasses ignored the system-volume write, so the phone Bluetooth media volume for the glasses was set to %1$d/%2$d.</string>
+    <string name="heyc_volume_ignored">Glasses ignored the system-volume write (still %1$d/%2$d). Media audio is not routed to the glasses, so phone or earbuds volume was not changed.</string>
+    <string name="heyc_volume_prompt_toggle">Voice prompts: on/off</string>
+    <string name="heyc_volume_prompt_on">Voice prompts turned on</string>
+    <string name="heyc_volume_prompt_off">Voice prompts turned off</string>
+    <string name="heyc_volume_unchanged">The glasses already report that volume.</string>
+    <string name="heyc_volume_reading">Reading glasses volume…</string>
+    <string name="heyc_volume_fixed">These glasses do not report an adjustable system volume.</string>
+    <string name="heyc_volume_call">Call volume: %1$d/%2$d</string>
+    <string name="heyc_volume_call_fixed">Call volume is fixed on these glasses.</string>
+    <string name="heyc_volume_call_ok">Glasses reported call volume %1$d/%2$d.</string>
+    <string name="heyc_volume_call_ignored">Glasses ignored the call-volume write (still %1$d/%2$d).</string>
+    <string name="heyc_volume_no_read">Could not read the volume setting. Voice prompts can still be changed.</string>
+</resources>

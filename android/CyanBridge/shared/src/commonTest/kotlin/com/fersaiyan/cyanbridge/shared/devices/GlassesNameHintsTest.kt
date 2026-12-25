@@ -16,6 +16,9 @@ class GlassesNameHintsTest {
         assertEquals(DeviceClass.EYEVUE, GlassesNameHints.hintedFamily("S3CY02"))
         assertEquals(DeviceClass.EYEVUE, GlassesNameHints.hintedFamily("E900-301E"))
         assertEquals(DeviceClass.HEY_CYAN, GlassesNameHints.hintedFamily("M02S_CA12"))
+        assertEquals(DeviceClass.HEY_CYAN, GlassesNameHints.hintedFamily("SKY A1"))
+        assertEquals(DeviceClass.HEY_CYAN, GlassesNameHints.hintedFamily("SKY AI Glasses A1"))
+        assertEquals(DeviceClass.HEY_CYAN, GlassesNameHints.hintedFamily("AG-A1"))
         assertNull(GlassesNameHints.hintedFamily("Totally Unknown Buds"))
     }
 

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="heyc_volume_title">Volume avvisi vocali degli occhiali</string>
+    <string name="heyc_volume_info">Musica: %1$d/%2$d\nChiamata: %3$d/%4$d\nSistema: %5$d/%6$d\nModalità: %7$d</string>
+    <string name="heyc_volume_system">Volume di sistema: %1$d/%2$d</string>
+    <string name="heyc_volume_apply">Applica</string>
+    <string name="heyc_volume_close">Chiudi</string>
+    <string name="heyc_volume_busy">Un’altra operazione con gli occhiali è in corso.</string>
+    <string name="heyc_volume_disconnected">La connessione degli occhiali è cambiata. Riconnettili e riprova.</string>
+    <string name="heyc_volume_read_failed">Impossibile leggere il volume dagli occhiali. Riconnettili prima di riprovare.</string>
+    <string name="heyc_volume_range_changed">L’intervallo del volume è cambiato. Apri Volume e riprova.</string>
+    <string name="heyc_volume_readback_failed">Il volume è stato inviato. Riconnetti gli occhiali e rileggi l’impostazione.</string>
+    <string name="heyc_volume_reported">Volume di sistema richiesto: %1$d. Valore riportato dagli occhiali: %2$d/%3$d</string>
+    <string name="heyc_volume_adjusted_phone">Gli occhiali hanno ignorato la scrittura del volume di sistema, quindi il volume multimediale Bluetooth del telefono per gli occhiali è stato impostato su %1$d/%2$d.</string>
+    <string name="heyc_volume_ignored">Gli occhiali hanno ignorato la scrittura del volume di sistema (ancora %1$d/%2$d). L’audio multimediale non è indirizzato agli occhiali, quindi il volume del telefono o degli auricolari non è stato modificato.</string>
+    <string name="heyc_volume_prompt_toggle">Avvisi vocali: attiva/disattiva</string>
+    <string name="heyc_volume_prompt_on">Avvisi vocali attivati</string>
+    <string name="heyc_volume_prompt_off">Avvisi vocali disattivati</string>
+    <string name="heyc_volume_unchanged">Gli occhiali segnalano già questo volume.</string>
+    <string name="heyc_volume_reading">Lettura del volume degli occhiali…</string>
+    <string name="heyc_volume_fixed">Questi occhiali non segnalano un volume di sistema regolabile.</string>
+    <string name="heyc_volume_call">Volume chiamate: %1$d/%2$d</string>
+    <string name="heyc_volume_call_fixed">Il volume delle chiamate è fisso su questi occhiali.</string>
+    <string name="heyc_volume_call_ok">Gli occhiali segnalano un volume chiamate di %1$d/%2$d.</string>
+    <string name="heyc_volume_call_ignored">Gli occhiali hanno ignorato la scrittura del volume chiamate (ancora %1$d/%2$d).</string>
+    <string name="heyc_volume_no_read">Impossibile leggere il volume. Gli avvisi vocali possono ancora essere modificati.</string>
+</resources>
