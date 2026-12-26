@@ -74,7 +74,7 @@ CyanBridge for iPhone is fully working, with on-phone AI, Gemini Live and your g
 
 ## CyanBridge Pro
 
-On-phone AI stays free. Pro adds cloud AI for your questions, custom glasses sounds and wake words, accessibility options and priority support. New subscribers get the first month free, and you can cancel anytime. See [plans and prices](https://cyanbridgelabs.com/pricing).
+The app is open source and free, and every feature works with on-phone AI, including Accessible mode, TalkBack and VoiceOver support and Walking Aid. Pro is optional: it adds cloud AI for your questions, custom glasses sounds and wake words, and priority support. New subscribers get the first month free, and you can cancel anytime. See [plans and prices](https://cyanbridgelabs.com/pricing).
 
 ## For developers
 
