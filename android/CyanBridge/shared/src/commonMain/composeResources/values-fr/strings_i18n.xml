@@ -780,4 +780,27 @@
     <string name="i18n_meta_switch_confirm">Configurer Meta Ray-Ban</string>
     <string name="i18n_meta_switch_keep">Garder %1$s</string>
     <string name="i18n_pairing_checking">Vérification des lunettes…</string>
+    <string name="i18n_meta_title_registration_cancelled">Enregistrement annulé</string>
+    <string name="i18n_meta_msg_registration_cancelled">Meta AI s’est fermé avant l’approbation de CyanBridge. Touchez « Enregistrer à nouveau » et approuvez CyanBridge dans Meta AI.</string>
+    <string name="i18n_meta_title_registration_timed_out">Meta AI a mis trop de temps</string>
+    <string name="i18n_meta_msg_registration_timed_out">Meta AI n’a pas terminé l’enregistrement de CyanBridge à temps. Ouvrez Meta AI, attendez que les lunettes y soient connectées, puis touchez « Enregistrer à nouveau ».</string>
+    <string name="i18n_meta_title_no_internet">Pas de connexion Internet</string>
+    <string name="i18n_meta_msg_no_internet">Meta AI a besoin d’Internet pour enregistrer CyanBridge. Connectez le téléphone au Wi-Fi ou aux données mobiles, puis touchez « Enregistrer à nouveau ».</string>
+    <string name="i18n_meta_title_registration_failed">Meta AI n’a pas enregistré CyanBridge</string>
+    <string name="i18n_meta_msg_registration_failed">Meta AI n’a pas donné de raison. Mettez Meta AI à jour, vérifiez que les lunettes y sont connectées, puis touchez « Enregistrer à nouveau ». Si l’échec persiste, envoyez les journaux.</string>
+    <string name="i18n_meta_title_registration_lost">Enregistrez à nouveau CyanBridge</string>
+    <string name="i18n_meta_msg_registration_lost">CyanBridge ne figure plus dans Meta AI ; les lunettes refusent donc la caméra. Cela arrive quand le mode développeur est désactivé ou que CyanBridge est déconnecté dans Meta AI. Touchez « Enregistrer à nouveau ».</string>
+    <string name="i18n_meta_title_not_worn">Mettez vos lunettes</string>
+    <string name="i18n_meta_msg_not_worn">Vos lunettes Meta ne démarrent leur caméra que lorsque vous les portez. Dépliez-les, mettez-les, puis réessayez.</string>
+    <string name="i18n_meta_glasses_app_title">App sur les lunettes</string>
+    <string name="i18n_meta_glasses_app_text">CyanBridge communique avec une petite app Meta sur vos lunettes. Si la caméra ne démarre pas, installez ou mettez à jour cette app dans Meta AI. Gardez les lunettes connectées jusqu’à la fin.</string>
+    <string name="i18n_meta_glasses_app_button">Installer ou mettre à jour l’app des lunettes</string>
+    <string name="i18n_meta_glasses_app_checking">Vérification de l’app des lunettes…</string>
+    <string name="i18n_meta_glasses_app_works">L’app des lunettes fonctionne.</string>
+    <string name="i18n_meta_waiting_for_meta_ai">En attente de Meta AI…</string>
+    <string name="i18n_meta_none_paired_title">S’agit-il de lunettes Meta ?</string>
+    <string name="i18n_meta_none_paired_text">Aucune paire de lunettes Ray-Ban Meta ou Oakley Meta n’est associée à ce téléphone. Les autres marques ne fonctionnent pas avec Meta AI. CyanBridge peut identifier vos lunettes, ou vous pouvez continuer si ce sont des lunettes Meta.</string>
+    <string name="i18n_meta_none_paired_identify">Identifier mes lunettes</string>
+    <string name="i18n_meta_none_paired_continue">Ce sont des Meta</string>
+    <string name="i18n_meta_none_paired_pick">Allumez vos lunettes et touchez-les dans la liste.</string>
 </resources>

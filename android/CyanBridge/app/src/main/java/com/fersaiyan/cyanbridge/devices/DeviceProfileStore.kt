@@ -19,6 +19,9 @@ import com.fersaiyan.cyanbridge.shared.prefs.store
  */
 object DeviceProfileStore {
     fun saveLastSelected(context: Context, profile: DeviceProfile) {
+        if (profile.selectedClass != DeviceClass.META_RAYBAN) {
+            com.fersaiyan.cyanbridge.devices.metarayban.MetaSelection.onOtherGlassesSelected()
+        }
         Profile.edit(context) {
             this[Profile.lastMac] = profile.macAddress
             this[Profile.lastName] = profile.advertisedName

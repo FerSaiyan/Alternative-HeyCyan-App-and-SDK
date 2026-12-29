@@ -52,7 +52,8 @@ internal class MetaRaybanGlasses(context: GlassesDeviceContext) :
             if (!manager.awaitCameraReady()) {
                 Toast.makeText(
                     activity,
-                    "Register and connect a Meta camera before starting this plugin.",
+                    manager.lastError.value?.takeIf { it.contains("DEVICE_NOT_WORN") }?.let { "Put your Meta glasses on, then start this plugin again." }
+                        ?: "Register and connect a Meta camera before starting this plugin.",
                     Toast.LENGTH_LONG,
                 ).show()
                 return@launch
@@ -69,6 +70,9 @@ internal class MetaRaybanGlasses(context: GlassesDeviceContext) :
                 activity.startActivity(AppRoute.META_PAIRING.intent(activity))
             GlassesDashboardAction.MetaOpenMetaAi -> context.metaRaybanUi.openMetaAiAppOrStore()
             GlassesDashboardAction.MetaUnregister -> binding.btnMetaUnregister.performClick()
+            GlassesDashboardAction.MetaUpdateGlassesApp -> context.managers.getOrCreateMetaRaybanManager()
+                .openGlassesUpdate(activity, MetaRaybanManager.GlassesUpdate.GLASSES_APP)
+                ?.let { context.metaRaybanUi.showMetaError("Glasses app", it) }
             GlassesDashboardAction.MetaStartSession -> binding.btnMetaSessionStart.performClick()
             GlassesDashboardAction.MetaStopSession -> binding.btnMetaSessionStop.performClick()
             GlassesDashboardAction.MetaStartStream -> binding.btnMetaStreamStart.performClick()

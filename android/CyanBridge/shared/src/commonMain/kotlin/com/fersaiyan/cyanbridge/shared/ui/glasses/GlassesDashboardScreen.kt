@@ -116,6 +116,7 @@ import com.fersaiyan.cyanbridge.shared.localmodels.ModelSetupStripUiState
 import com.fersaiyan.cyanbridge.shared.glasses.FirmwarePatchRequestUiState
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginShortcutAction
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginShortcutUiState
+import com.fersaiyan.cyanbridge.shared.glasses.MetaIssueDialogGate
 import com.fersaiyan.cyanbridge.shared.glasses.MetaRaybanUiState
 import com.fersaiyan.cyanbridge.shared.glasses.META_BETA_ACCESS_URL
 import androidx.compose.ui.platform.LocalUriHandler
@@ -1361,12 +1362,15 @@ private fun MetaRaybanControls(
         // Android reports registration through canUnregister; iOS through registrationPhase.
         registered = state.registrationPhase == MetaRegistrationPhase.REGISTERED || state.canUnregister,
     )
-    var showPairingIssue by remember(state.lastError) { mutableStateOf(pairingIssue != null) }
+    var showPairingIssue by remember(state.lastError) {
+        mutableStateOf(pairingIssue != null && MetaIssueDialogGate.dashboard.allows(pairingIssue.kind))
+    }
     val uriHandler = LocalUriHandler.current
     if (pairingIssue != null && showPairingIssue) {
         MetaPairingIssueDialog(
             issue = pairingIssue,
             onAction = { action ->
+                MetaIssueDialogGate.dashboard.actedOn()
                 when (action) {
                     MetaPairingIssueAction.INSTALL_META_AI,
                     MetaPairingIssueAction.OPEN_META_AI -> onAction(GlassesDashboardAction.MetaOpenMetaAi)
@@ -1378,7 +1382,10 @@ private fun MetaRaybanControls(
                 }
             },
             onSendLogs = { onAction(GlassesDashboardAction.MetaSendDiagnostics) },
-            onDismiss = { showPairingIssue = false },
+            onDismiss = {
+                showPairingIssue = false
+                MetaIssueDialogGate.dashboard.closed(pairingIssue.kind)
+            },
         )
     }
 
@@ -1431,6 +1438,10 @@ private fun MetaRaybanControls(
                 onClick = { onAction(GlassesDashboardAction.MetaCapturePhoto) },
                 modifier = Modifier.fillMaxWidth().testTag("meta_photo_to_gallery"),
             )
+        }
+        // iOS: Android offers it on the Meta setup screen.
+        if (state.showSetupChoice && state.registrationPhase == MetaRegistrationPhase.REGISTERED) {
+            MetaGlassesAppSection(onUpdate = { onAction(GlassesDashboardAction.MetaUpdateGlassesApp) })
         }
         Text(
             text = stringResource(Res.string.dashboard_meta_hint),

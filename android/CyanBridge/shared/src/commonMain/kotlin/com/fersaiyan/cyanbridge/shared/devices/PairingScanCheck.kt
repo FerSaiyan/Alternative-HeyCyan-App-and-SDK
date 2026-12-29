@@ -81,8 +81,15 @@ object PairingScanCheck {
         val proof = evidence.strength == ScanEvidenceStrength.ADVERT || evidence.strength == ScanEvidenceStrength.MODEL_NAME
         return when {
             family == chosen && proof -> ScanCheck(ScanCheckAction.CONNECT)
-            // Meta, MYVU and MemoMind have no GATT check of ours: a scan row that looks like other camera glasses warns.
-            chosen == DeviceClass.META_RAYBAN || chosen == DeviceClass.MEIZU_MYVU || chosen == DeviceClass.MEMOMIND ->
+            // Meta's own services are not ours to know, but another family's are: other brands chosen as Meta (13 support
+            // reports) fail later in Meta AI without a hint. Only a Meta name skips the check.
+            chosen == DeviceClass.META_RAYBAN -> when (family) {
+                DeviceClass.META_RAYBAN -> ScanCheck(ScanCheckAction.CONNECT)
+                in CAMERA_FAMILIES -> ScanCheck(ScanCheckAction.WARN, family)
+                else -> ScanCheck(ScanCheckAction.PROBE)
+            }
+            // MYVU and MemoMind have no GATT check of ours: a scan row that looks like other camera glasses warns.
+            chosen == DeviceClass.MEIZU_MYVU || chosen == DeviceClass.MEMOMIND ->
                 if (family != null && family != chosen && family in CAMERA_FAMILIES) {
                     ScanCheck(ScanCheckAction.WARN, family)
                 } else {

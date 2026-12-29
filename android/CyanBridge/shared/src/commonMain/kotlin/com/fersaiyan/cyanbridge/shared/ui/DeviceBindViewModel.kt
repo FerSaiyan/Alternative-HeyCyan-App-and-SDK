@@ -31,6 +31,9 @@ class DeviceBindViewModel : ViewModel() {
     var selectedClass by mutableStateOf(DeviceClass.HEY_CYAN)
         private set
 
+    /** "Identify my glasses": the next device picked is checked instead of asking the user for its type. */
+    var identifyNext by mutableStateOf(false)
+
     fun onScanStarted() {
         devices = emptyList()
     }

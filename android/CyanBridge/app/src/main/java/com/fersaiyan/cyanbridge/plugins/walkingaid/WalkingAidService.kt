@@ -562,7 +562,7 @@ class WalkingAidService : Service() {
             var captureIndex = 0
             if (isMetaRayban) {
                 val metaManager = MetaRaybanManager.getInstance(this@WalkingAidService)
-                if (!metaManager.awaitCameraReady()) {
+                if (!awaitMetaGlasses(metaManager)) {
                     val detail = metaManager.lastError.value ?: "Register and connect a Meta camera before using Walking Aid"
                     Log.e(TAG, "Meta Walking Aid cannot start: $detail\n${metaManager.diagnosticsSnapshot()}")
                     WalkingAidNotificationHelper.updateNotification(this@WalkingAidService, "Meta camera unavailable: ${detail.take(120)}", 0)
@@ -585,6 +585,15 @@ class WalkingAidService : Service() {
                     )
                     delay(5_000)
                     continue
+                }
+                if (isMetaRayban) {
+                    val metaManager = MetaRaybanManager.getInstance(this@WalkingAidService)
+                    if (!metaManager.isCameraReady() && !awaitMetaGlasses(metaManager)) {
+                        Log.w(TAG, "Meta registration ended during the loop")
+                        sayAfterStop(R.string.walking_aid_said_not_connected)
+                        stopLoop(reason = "meta_not_registered")
+                        return@launch
+                    }
                 }
 
                 lastCaptureStartAtMs.set(captureStartMs)
@@ -629,6 +638,8 @@ class WalkingAidService : Service() {
     private suspend fun captureVideo(mode: WalkingAidVideoMode): String? {
         var failures = 0
         while (true) {
+            // Not registered: collect() says so.
+            if (isMetaRaybanSelected() && !WalkingAidTestHooks.videoActive) awaitMetaGlasses(MetaRaybanManager.getInstance(this))
             val startedAt = android.os.SystemClock.elapsedRealtime()
             var frames = 0
             try {
@@ -947,6 +958,21 @@ class WalkingAidService : Service() {
                 WalkingAidPreferences.getCaptureIntervalSeconds(this),
             )
         }.getOrNull()
+    }
+
+    /**
+     * Waits for registered Meta glasses that are folded away or out of reach, as the loop does for other glasses;
+     * [watchCamera] tells the wearer that nothing is seen meanwhile. False: CyanBridge is not registered in Meta AI.
+     */
+    private suspend fun awaitMetaGlasses(manager: MetaRaybanManager): Boolean {
+        // DAT needs a moment after a start to report the registration and the glasses.
+        if (manager.awaitCameraReady(report = false)) return true
+        if (!manager.isRegistered()) return manager.awaitCameraReady(timeoutMs = 1L)
+        Log.w(TAG, "Meta glasses are registered but not connected; waiting\n${manager.diagnosticsSnapshot()}")
+        WalkingAidNotificationHelper.updateNotification(
+            this, "Waiting for glasses connection...", WalkingAidPreferences.getCaptureIntervalSeconds(this),
+        )
+        return manager.awaitGlassesWhileRegistered()
     }
 
     private fun isMetaRaybanSelected(): Boolean = DeviceProfileStore.isMetaSelected(this)

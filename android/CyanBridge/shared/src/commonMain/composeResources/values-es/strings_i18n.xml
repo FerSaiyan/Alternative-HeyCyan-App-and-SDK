@@ -780,4 +780,27 @@
     <string name="i18n_meta_switch_confirm">Configurar Meta Ray-Ban</string>
     <string name="i18n_meta_switch_keep">Mantener %1$s</string>
     <string name="i18n_pairing_checking">Comprobando las gafas…</string>
+    <string name="i18n_meta_title_registration_cancelled">Registro cancelado</string>
+    <string name="i18n_meta_msg_registration_cancelled">Meta AI se cerró antes de aprobar CyanBridge. Toca «Registrar de nuevo» y aprueba CyanBridge en Meta AI.</string>
+    <string name="i18n_meta_title_registration_timed_out">Meta AI tardó demasiado</string>
+    <string name="i18n_meta_msg_registration_timed_out">Meta AI no terminó de registrar CyanBridge a tiempo. Abre Meta AI, espera a que las gafas aparezcan conectadas y luego toca «Registrar de nuevo».</string>
+    <string name="i18n_meta_title_no_internet">Sin conexión a internet</string>
+    <string name="i18n_meta_msg_no_internet">Meta AI necesita internet para registrar CyanBridge. Conecta el teléfono a una red Wi-Fi o a los datos móviles y luego toca «Registrar de nuevo».</string>
+    <string name="i18n_meta_title_registration_failed">Meta AI no registró CyanBridge</string>
+    <string name="i18n_meta_msg_registration_failed">Meta AI no indicó el motivo. Actualiza Meta AI, comprueba que las gafas estén conectadas allí y luego toca «Registrar de nuevo». Si sigue fallando, envía los registros.</string>
+    <string name="i18n_meta_title_registration_lost">Registra CyanBridge de nuevo</string>
+    <string name="i18n_meta_msg_registration_lost">CyanBridge ya no aparece en Meta AI, así que las gafas rechazan la cámara. Esto ocurre cuando se desactiva el modo de desarrollador o se desconecta CyanBridge en Meta AI. Toca «Registrar de nuevo».</string>
+    <string name="i18n_meta_title_not_worn">Ponte las gafas</string>
+    <string name="i18n_meta_msg_not_worn">Tus gafas Meta solo encienden la cámara mientras las llevas puestas. Despliégalas, póntelas e inténtalo de nuevo.</string>
+    <string name="i18n_meta_glasses_app_title">App de las gafas</string>
+    <string name="i18n_meta_glasses_app_text">CyanBridge se comunica con una pequeña app de Meta en tus gafas. Si la cámara no se inicia, instala o actualiza esa app en Meta AI. Mantén las gafas conectadas hasta que termine.</string>
+    <string name="i18n_meta_glasses_app_button">Instalar o actualizar la app de las gafas</string>
+    <string name="i18n_meta_glasses_app_checking">Comprobando la app de las gafas…</string>
+    <string name="i18n_meta_glasses_app_works">La app de las gafas funciona.</string>
+    <string name="i18n_meta_waiting_for_meta_ai">Esperando a Meta AI…</string>
+    <string name="i18n_meta_none_paired_title">¿Son gafas Meta?</string>
+    <string name="i18n_meta_none_paired_text">No hay gafas Ray-Ban Meta ni Oakley Meta emparejadas con este teléfono. Las de otras marcas no funcionan a través de Meta AI. CyanBridge puede identificar tus gafas, o puedes continuar si son de Meta.</string>
+    <string name="i18n_meta_none_paired_identify">Identificar mis gafas</string>
+    <string name="i18n_meta_none_paired_continue">Son de Meta</string>
+    <string name="i18n_meta_none_paired_pick">Enciende tus gafas y tócalas en la lista.</string>
 </resources>

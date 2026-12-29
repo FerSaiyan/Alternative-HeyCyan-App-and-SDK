@@ -1134,7 +1134,7 @@ class MainActivity : AppCompatActivity() {
         if (enabledMetaCameraCheckActive) return
 
         enabledMetaCameraCheckActive = true
-        ensureMetaCameraReady {
+        metaRaybanUi.ensureCameraForEnabledFeature {
             enabledMetaCameraCheckActive = false
             if (WalkingAidPreferences.isEnabled(this)) WalkingAidService.start(this)
             if (VisualDiaryPreferences.isEnabled(this)) VisualDiaryService.startIfEnabled(this)
@@ -1271,10 +1271,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun getOrCreateEyevueLivePreviewManager(): EyevueLivePreviewManager =
         deviceManagers.getOrCreateEyevueLivePreviewManager()
-
-    private fun ensureMetaCameraReady(action: () -> Unit) {
-        metaRaybanUi.ensureMetaCameraReady(action)
-    }
 
     inner class BluetoothPermissionCallback : OnPermissionCallback {
         override fun onGranted(permissions: MutableList<String>, all: Boolean) {

@@ -62,6 +62,7 @@ class DashboardSessionPolicyTest {
         GlassesDashboardAction.MetaOpenPairing,
         GlassesDashboardAction.MetaOpenMetaAi,
         GlassesDashboardAction.MetaUnregister,
+        GlassesDashboardAction.MetaUpdateGlassesApp,
         GlassesDashboardAction.MetaStartSession,
         GlassesDashboardAction.MetaStopSession,
         GlassesDashboardAction.MetaStartStream,
@@ -180,6 +181,7 @@ class DashboardSessionPolicyTest {
         GlassesDashboardAction.MetaOpenPairing,
         GlassesDashboardAction.MetaOpenMetaAi,
         GlassesDashboardAction.MetaUnregister,
+        GlassesDashboardAction.MetaUpdateGlassesApp,
         GlassesDashboardAction.MetaStartSession,
         GlassesDashboardAction.MetaStopSession,
         GlassesDashboardAction.MetaStartStream,
@@ -205,7 +207,7 @@ class DashboardSessionPolicyTest {
     @Test
     fun everyDashboardActionIsListedOnce() {
         allActions.forEach(::requireListed)
-        assertEquals(75, allActions.size)
+        assertEquals(76, allActions.size)
         assertEquals(allActions.size, allActions.map { it.name() }.toSet().size)
     }
 

@@ -9,6 +9,12 @@ enum class MetaPairingIssueAction {
     UPDATE_GLASSES,
 }
 
+/** The error text of a session on glasses that are not on the wearer's head (DAT 1.2.0 DEVICE_NOT_WORN). */
+const val META_NOT_WORN_ERROR = "Put the glasses on, then try again (DEVICE_NOT_WORN)"
+
+/** The error text of a session that failed because Meta AI no longer lists CyanBridge. */
+const val META_REGISTRATION_LOST_ERROR = "CyanBridge is no longer registered in Meta AI (NOT_REGISTERED)"
+
 /**
  * The email-invite path (CyanBridge's Meta release channel): chosen on the setup screen, recorded by Meta on an
  * earlier registration, or asked for by Meta AI ([needsInvite]).
@@ -52,6 +58,15 @@ enum class MetaPairingIssueKind {
     GLASSES_UPDATE,
     GLASSES_APP_UPDATE,
     REGISTRATION_UNFINISHED,
+    /** The user closed Meta AI's approval screen. */
+    REGISTRATION_CANCELLED,
+    REGISTRATION_TIMED_OUT,
+    NO_INTERNET,
+    /** Meta gave no reason, or refused a Developer Mode registration. */
+    REGISTRATION_FAILED,
+    /** CyanBridge was registered and Meta AI no longer lists it. */
+    REGISTRATION_LOST,
+    GLASSES_NOT_WORN,
     DAT_UPDATE,
     ACCESS_NOT_ENABLED,
     WEARABLES_UNAVAILABLE,
@@ -149,6 +164,51 @@ private fun baseMetaPairingIssue(
             kind = MetaPairingIssueKind.REGISTRATION_UNFINISHED,
             builtInMessage = setupGuidance == null,
         )
+        "device_not_worn" in normalized || "put the glasses on" in normalized -> MetaPairingIssue(
+            title = "Put your glasses on",
+            message = "Your Meta glasses only start their camera while you wear them. Unfold them, put them on, then try again.",
+            primaryLabel = "Try again",
+            action = MetaPairingIssueAction.OPEN_PAIRING,
+            kind = MetaPairingIssueKind.GLASSES_NOT_WORN,
+        )
+        "registration_cancelled" in normalized -> MetaPairingIssue(
+            title = "Registration cancelled",
+            message = "Meta AI closed before CyanBridge was approved. Tap Register again and approve CyanBridge in Meta AI.",
+            primaryLabel = "Register again",
+            action = MetaPairingIssueAction.OPEN_PAIRING,
+            kind = MetaPairingIssueKind.REGISTRATION_CANCELLED,
+        )
+        "registration_timed_out" in normalized -> MetaPairingIssue(
+            title = "Meta AI took too long",
+            message = "Meta AI did not finish registering CyanBridge in time. Open Meta AI, wait until your glasses show as connected, then tap Register again.",
+            primaryLabel = "Register again",
+            action = MetaPairingIssueAction.OPEN_PAIRING,
+            kind = MetaPairingIssueKind.REGISTRATION_TIMED_OUT,
+        )
+        "(no_internet)" in normalized -> MetaPairingIssue(
+            title = "No internet connection",
+            message = "Meta AI needs the internet to register CyanBridge. Connect the phone to Wi-Fi or mobile data, then tap Register again.",
+            primaryLabel = "Register again",
+            action = MetaPairingIssueAction.OPEN_PAIRING,
+            kind = MetaPairingIssueKind.NO_INTERNET,
+        )
+        // A refusal without setup guidance (iOS) is about access, see "release channel" below.
+        "(failed_to_register)" in normalized || ("(unauthorized)" in normalized && setupGuidance != null) -> MetaPairingIssue(
+            title = "Meta AI didn't register CyanBridge",
+            message = setupGuidance
+                ?: "Meta AI gave no reason. Update Meta AI, check that your glasses are connected there, then tap Register again. If it keeps failing, send logs.",
+            primaryLabel = "Register again",
+            action = MetaPairingIssueAction.OPEN_PAIRING,
+            kind = MetaPairingIssueKind.REGISTRATION_FAILED,
+            builtInMessage = setupGuidance == null,
+        )
+        "(not_registered)" in normalized -> MetaPairingIssue(
+            title = "Register CyanBridge again",
+            message = "Meta AI no longer lists CyanBridge, so the glasses refuse the camera. This happens when Developer Mode is turned off or CyanBridge is disconnected in Meta AI. Tap Register again.",
+            primaryLabel = "Register again",
+            action = MetaPairingIssueAction.OPEN_PAIRING,
+            kind = MetaPairingIssueKind.REGISTRATION_LOST,
+        )
         "sdk update" in normalized || "sdk_update_required" in normalized -> MetaPairingIssue(
             title = "Meta DAT update required",
             message = "The installed glasses firmware requires a newer Meta DAT SDK than this CyanBridge build provides. Update CyanBridge when a newer build is available; you can also send logs so the exact versions are recorded.",
@@ -156,7 +216,7 @@ private fun baseMetaPairingIssue(
             action = MetaPairingIssueAction.OPEN_PAIRING,
             kind = MetaPairingIssueKind.DAT_UPDATE,
         )
-        "release channel" in normalized ||
+        "release channel" in normalized || "(unauthorized)" in normalized ||
             "registeredsnapps" in normalized || "issessionverified" in normalized -> MetaPairingIssue(
             title = "Meta access required",
             message = "Your Meta account is not currently enabled for CyanBridge Meta access. Request access at:\n\nhttps://cyanbridgelabs.com/beta",

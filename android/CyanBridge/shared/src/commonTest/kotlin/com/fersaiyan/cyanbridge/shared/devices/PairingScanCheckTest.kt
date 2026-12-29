@@ -13,7 +13,7 @@ class PairingScanCheckTest {
 
     @Test
     fun decisions() {
-        listOf(
+        listOf<Triple<DeviceClass, String?, ScanCheck>>(
             // HeyCyan model names are proof enough: no probe (AQC is read from the firmware after connecting).
             Triple(DeviceClass.HEY_CYAN, "M02S_CA12", ScanCheck(ScanCheckAction.CONNECT)),
             Triple(DeviceClass.HEY_CYAN, "CY 01_84CA", ScanCheck(ScanCheckAction.CONNECT)),
@@ -25,7 +25,10 @@ class PairingScanCheckTest {
             Triple(DeviceClass.MEIZU_MYVU, "M02S_CA12", ScanCheck(ScanCheckAction.WARN, DeviceClass.HEY_CYAN)),
             Triple(DeviceClass.MEIZU_MYVU, "xk one Pro", ScanCheck(ScanCheckAction.WARN, DeviceClass.TUNEBUDS)),
             Triple(DeviceClass.META_RAYBAN, "Ray-Ban Meta 1A2B", ScanCheck(ScanCheckAction.CONNECT)),
-            Triple(DeviceClass.META_RAYBAN, "Galaxy Buds3", ScanCheck(ScanCheckAction.CONNECT)),
+            // 13 support reports: other brands chosen as Meta. Nothing in the row says so, so their services are checked.
+            Triple(DeviceClass.META_RAYBAN, "Galaxy Buds3", ScanCheck(ScanCheckAction.PROBE)),
+            Triple(DeviceClass.META_RAYBAN, "Some new glasses", ScanCheck(ScanCheckAction.PROBE)),
+            Triple(DeviceClass.META_RAYBAN, null, ScanCheck(ScanCheckAction.PROBE)),
             Triple(DeviceClass.MEIZU_MYVU, "MYVU 0436", ScanCheck(ScanCheckAction.CONNECT)),
         ).forEach { (chosen, name, expected) -> assertEquals(expected, check(chosen, name), "$chosen / $name") }
 

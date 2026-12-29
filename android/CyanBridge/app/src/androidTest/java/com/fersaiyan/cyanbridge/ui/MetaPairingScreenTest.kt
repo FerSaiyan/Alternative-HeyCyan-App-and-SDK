@@ -130,6 +130,30 @@ class MetaPairingScreenTest {
         composeRule.runOnIdle { assertTrue(clicked) }
     }
 
+    /** The glasses app's update page is always reachable for registered users, and Register waits while Meta AI settles. */
+    @Test
+    fun registeredUsersCanUpdateTheGlassesAppAndASettlingRegistrationWaits() {
+        val state = mutableStateOf(MetaPairingScreenState(androidCameraGranted = true, nearbyDevicesGranted = true, initialized = true,
+            ageConfirmed = true, registrationState = MetaRaybanManager.RegistrationState.AVAILABLE, registrationSettling = true))
+        var updates = 0
+        composeRule.setContent {
+            CyanBridgeTheme {
+                MetaPairingScreen(state.value, {}, {}, {}, {}, {}, onUpdateGlassesApp = { updates++ })
+            }
+        }
+        composeRule.onNodeWithText("Continue").performClick()
+        composeRule.onNodeWithTag("meta_pairing_screen").performScrollToNode(hasTestTag("meta_pairing_primary_action"))
+        composeRule.onNodeWithTag("meta_pairing_primary_action").assert(androidx.compose.ui.test.isNotEnabled())
+        composeRule.onNodeWithTag("meta_update_glasses_app").assertDoesNotExist()
+        composeRule.runOnIdle {
+            state.value = state.value.copy(registrationSettling = false, registrationState = MetaRaybanManager.RegistrationState.REGISTERED,
+                availableDeviceCount = 1, glassesCameraGranted = true)
+        }
+        composeRule.onNodeWithTag("meta_pairing_screen").performScrollToNode(hasTestTag("meta_update_glasses_app"))
+        composeRule.onNodeWithTag("meta_update_glasses_app").performClick()
+        composeRule.runOnIdle { assertEquals(1, updates) }
+    }
+
     /** Each kind of failure opens its dialog, and the dialog's button reaches the matching screen action. */
     @Test
     fun issueDialogsLeadToTheirActions() {

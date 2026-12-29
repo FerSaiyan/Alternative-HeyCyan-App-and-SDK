@@ -550,6 +550,9 @@ sealed interface GlassesDashboardAction {
     data object MetaOpenPairing : GlassesDashboardAction
     data object MetaOpenMetaAi : GlassesDashboardAction
     data object MetaUnregister : GlassesDashboardAction
+
+    /** Meta AI's page for the small app on the glasses that DAT talks to. */
+    data object MetaUpdateGlassesApp : GlassesDashboardAction
     data object MetaStartSession : GlassesDashboardAction
     data object MetaStopSession : GlassesDashboardAction
     data object MetaStartStream : GlassesDashboardAction

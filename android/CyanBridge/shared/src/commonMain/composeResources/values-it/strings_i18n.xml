@@ -780,4 +780,27 @@
     <string name="i18n_meta_switch_confirm">Configura Meta Ray-Ban</string>
     <string name="i18n_meta_switch_keep">Mantieni %1$s</string>
     <string name="i18n_pairing_checking">Controllo degli occhiali…</string>
+    <string name="i18n_meta_title_registration_cancelled">Registrazione annullata</string>
+    <string name="i18n_meta_msg_registration_cancelled">Meta AI si è chiusa prima dell’approvazione di CyanBridge. Tocca «Registra di nuovo» e approva CyanBridge in Meta AI.</string>
+    <string name="i18n_meta_title_registration_timed_out">Meta AI ha impiegato troppo tempo</string>
+    <string name="i18n_meta_msg_registration_timed_out">Meta AI non ha completato in tempo la registrazione di CyanBridge. Apri Meta AI, attendi che gli occhiali risultino collegati, poi tocca «Registra di nuovo».</string>
+    <string name="i18n_meta_title_no_internet">Nessuna connessione a Internet</string>
+    <string name="i18n_meta_msg_no_internet">Meta AI ha bisogno di Internet per registrare CyanBridge. Collega il telefono al Wi-Fi o ai dati mobili, poi tocca «Registra di nuovo».</string>
+    <string name="i18n_meta_title_registration_failed">Meta AI non ha registrato CyanBridge</string>
+    <string name="i18n_meta_msg_registration_failed">Meta AI non ha indicato il motivo. Aggiorna Meta AI, controlla che gli occhiali siano collegati lì, poi tocca «Registra di nuovo». Se continua a non riuscire, invia i log.</string>
+    <string name="i18n_meta_title_registration_lost">Registra di nuovo CyanBridge</string>
+    <string name="i18n_meta_msg_registration_lost">CyanBridge non risulta più in Meta AI, quindi gli occhiali rifiutano la fotocamera. Succede quando la modalità sviluppatore viene disattivata o CyanBridge viene scollegato in Meta AI. Tocca «Registra di nuovo».</string>
+    <string name="i18n_meta_title_not_worn">Indossa gli occhiali</string>
+    <string name="i18n_meta_msg_not_worn">I tuoi occhiali Meta avviano la fotocamera solo mentre li indossi. Aprili, indossali e riprova.</string>
+    <string name="i18n_meta_glasses_app_title">App sugli occhiali</string>
+    <string name="i18n_meta_glasses_app_text">CyanBridge comunica con una piccola app di Meta sui tuoi occhiali. Se la fotocamera non si avvia, installa o aggiorna quell’app in Meta AI. Tieni gli occhiali collegati fino al termine.</string>
+    <string name="i18n_meta_glasses_app_button">Installa o aggiorna l’app degli occhiali</string>
+    <string name="i18n_meta_glasses_app_checking">Controllo dell’app degli occhiali…</string>
+    <string name="i18n_meta_glasses_app_works">L’app degli occhiali funziona.</string>
+    <string name="i18n_meta_waiting_for_meta_ai">In attesa di Meta AI…</string>
+    <string name="i18n_meta_none_paired_title">Sono occhiali Meta?</string>
+    <string name="i18n_meta_none_paired_text">Nessun paio di occhiali Ray-Ban Meta o Oakley Meta è associato a questo telefono. Le altre marche non funzionano tramite Meta AI. CyanBridge può identificare i tuoi occhiali, oppure puoi continuare se sono di Meta.</string>
+    <string name="i18n_meta_none_paired_identify">Identifica i miei occhiali</string>
+    <string name="i18n_meta_none_paired_continue">Sono di Meta</string>
+    <string name="i18n_meta_none_paired_pick">Accendi gli occhiali e toccali nell’elenco.</string>
 </resources>

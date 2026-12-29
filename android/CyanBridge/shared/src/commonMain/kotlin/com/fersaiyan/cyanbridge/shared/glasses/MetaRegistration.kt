@@ -61,6 +61,11 @@ class PrefsMetaRegistrationStore : MetaRegistrationStore {
         get() = prefs[AppPrefs.MetaRegistration.ageConfirmed]
         set(value) { prefs[AppPrefs.MetaRegistration.ageConfirmed] = value }
 
+    /** Other glasses are saved; Meta replaces them only once registered (AppPrefs.MetaRegistration.selectWhenRegistered). */
+    var selectWhenRegistered: Boolean
+        get() = prefs[AppPrefs.MetaRegistration.selectWhenRegistered]
+        set(value) { prefs[AppPrefs.MetaRegistration.selectWhenRegistered] = value }
+
     private inline fun <reified E : Enum<E>> enumOr(name: String, fallback: E): E =
         enumValues<E>().firstOrNull { it.name == name } ?: fallback
 }

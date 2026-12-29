@@ -4,6 +4,10 @@ import com.fersaiyan.cyanbridge.shared.devices.GlassesProtocolDetector
 import com.fersaiyan.cyanbridge.shared.devices.PairingAction
 import com.fersaiyan.cyanbridge.shared.devices.PairingScanCheck
 import com.fersaiyan.cyanbridge.shared.devices.ScanCheckAction
+import com.fersaiyan.cyanbridge.shared.devices.ScanEvidenceStrength
+import com.fersaiyan.cyanbridge.shared.ui.glasses.MetaPairingTexts
+import com.fersaiyan.cyanbridge.devices.metarayban.MetaRaybanManager
+import com.fersaiyan.cyanbridge.devices.metarayban.MetaSelection
 import androidx.activity.result.contract.ActivityResultContracts
 import com.fersaiyan.cyanbridge.ui.nav.AppRoute
 import com.fersaiyan.cyanbridge.ui.nav.NavScreen
@@ -130,7 +134,7 @@ class DeviceBindDestination : NavScreen() {
                 selectedClass = viewModel.selectedClass,
                 onScan = ::startScan,
                 onPairMetaGlasses = ::pairMetaGlassesFromButton,
-                onSelectDevice = { sharedDevice -> scannedDevice(sharedDevice)?.let { viewModel.selectDevice(it.toShared()) } },
+                onSelectDevice = ::selectDevice,
                 onSelectedClassChange = viewModel::selectDeviceClass,
                 onConfirmConnection = { viewModel.confirmConnection(::canConnect)?.let(::connect) },
                 onConfirmManualProtocol = { viewModel.confirmManualProtocol(it, ::canConnect)?.let(::connect) },
@@ -171,10 +175,99 @@ class DeviceBindDestination : NavScreen() {
         return true
     }
 
-    /** The "Pair Meta glasses" button: other glasses already set up get a warning before they are replaced. */
+    /** A tapped row: the type dialog, or the check after "Identify my glasses". */
+    private fun selectDevice(row: SharedScannedDevice) {
+        val device = scannedDevice(row) ?: return
+        if (!viewModel.identifyNext) {
+            viewModel.selectDevice(device.toShared())
+        } else if (canConnect()) {
+            viewModel.identifyNext = false
+            stopScan()
+            lifecycleScope.launch { identify(device) }
+        }
+    }
+
+    /** Finds the family of glasses the user does not know: the scan row first, then their Bluetooth services. */
+    private suspend fun identify(device: ScannedDevice) {
+        val evidence = scanEvidence(device)
+        val certain = evidence.family?.takeIf { evidence.strength != ScanEvidenceStrength.NAME_HINT || it == DeviceClass.META_RAYBAN }
+        val detection = if (certain == null && !isClassicOnly(device) && !protocolCheckRunning) {
+            protocolCheckRunning = true
+            try {
+                com.fersaiyan.cyanbridge.devices.GattServiceProbe.probe(this, device.macAddress)?.detection
+            } finally {
+                protocolCheckRunning = false
+            }
+        } else {
+            null
+        }
+        if (isFinishing || isDestroyed) return
+        val family = certain ?: detection?.family ?: evidence.family
+        com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.info(
+            com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.BLE,
+            "identify glasses",
+            mapOf(
+                "scan" to "${evidence.family?.name ?: "none"}/${evidence.strength.name}",
+                "detected" to (detection?.family?.name ?: "none"),
+                "result" to (family?.name ?: "unknown"),
+            ),
+        )
+        // Nothing recognised: the user picks the type, as without the check.
+        if (family == null) {
+            viewModel.selectDevice(device.toShared())
+            return
+        }
+        val aqc = detection?.aqc == true
+        val label = if (aqc) "AQC" else if (family == DeviceClass.HEY_CYAN) "HeyCyan / AQC" else family.displayName()
+        val texts = MetaPairingTexts.identified(device.advertisedName?.takeIf { it.isNotBlank() }, label)
+        ExpressiveDialogs.alert(
+            activity = activity,
+            title = texts.title,
+            message = texts.message,
+            confirm = ExpressiveDialogs.Action(texts.connect) {
+                if (family == DeviceClass.HEY_CYAN) DeviceProfileStore.setAqcMode(this, device.macAddress, aqc)
+                connectNow(DeviceBindConnection(device.toShared(), family, aqcMode = aqc))
+            },
+            dismiss = ExpressiveDialogs.Action(texts.cancel),
+        )
+    }
+
+    /**
+     * The "Pair Meta glasses" button. Without Meta glasses paired with the phone it first offers to identify the
+     * glasses: other brands end up here too, and Meta AI only answers them with an unspecified error.
+     */
     private fun pairMetaGlassesFromButton() {
+        val manager = MetaRaybanManager.getInstance(this)
+        if (manager.isRegistered() || manager.metaGlassesBondedToPhone() != false) {
+            warnThenOpenMetaPairing()
+            return
+        }
+        Log.i(TAG, "Meta setup asked without Meta glasses paired with the phone; offering to identify the glasses")
+        com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.info(
+            com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.BLE, "meta setup without meta glasses", emptyMap(),
+        )
+        lifecycleScope.launch {
+            val texts = MetaPairingTexts.nonePaired()
+            val pick = MetaPairingTexts.pickGlasses()
+            ExpressiveDialogs.alert(
+                activity = activity,
+                title = texts.title,
+                message = texts.message,
+                confirm = ExpressiveDialogs.Action(texts.identify) {
+                    viewModel.identifyNext = true
+                    startScan()
+                    Toast.makeText(this@DeviceBindDestination, pick, Toast.LENGTH_LONG).show()
+                },
+                neutral = ExpressiveDialogs.Action(texts.proceed) { warnThenOpenMetaPairing() },
+                dismiss = ExpressiveDialogs.Action(texts.cancel),
+            )
+        }
+    }
+
+    /** Other glasses already set up get a warning before they are replaced. */
+    private fun warnThenOpenMetaPairing() {
         val saved = DeviceProfileStore.loadLastSelected(this)
-        val family = PairingScanCheck.savedGlassesBeforeMetaSetup(saved, META_DAT_PROFILE_ID)
+        val family = PairingScanCheck.savedGlassesBeforeMetaSetup(saved, MetaSelection.PROFILE_ID)
         if (family == null) {
             openMetaPairing()
             return
@@ -209,16 +302,7 @@ class DeviceBindDestination : NavScreen() {
     /** Meta wearables are registered through DAT, never through the Oudmon Bluetooth connector. */
     private fun openMetaPairing() {
         stopScan()
-        DeviceProfileStore.saveLastSelected(
-            this,
-            DeviceProfile(
-                macAddress = META_DAT_PROFILE_ID,
-                advertisedName = "Meta glasses",
-                detectedClass = DeviceClass.META_RAYBAN,
-                selectedClass = DeviceClass.META_RAYBAN,
-                userOverridden = false,
-            ),
-        )
+        MetaSelection.onSetupOpened(this, registered = MetaRaybanManager.getInstance(this).isRegistered())
         startActivity(AppRoute.META_PAIRING.intent(this))
     }
 
@@ -311,13 +395,7 @@ class DeviceBindDestination : NavScreen() {
             DeviceProfileStore.setAqcMode(this, device.macAddress, connection.aqcMode)
         }
         stopScan()
-        val evidence = PairingScanCheck.evidence(
-            name = device.advertisedName,
-            serviceUuids = device.serviceUuids.map { it.uuid.toString() },
-            manufacturerCompanyIds = device.manufacturerCompanyIds,
-            manufacturerData = device.manufacturerData,
-            address = device.connectionAddress,
-        )
+        val evidence = scanEvidence(device)
         val check = PairingScanCheck.decide(connection.deviceClass, evidence)
         com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.info(
             com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem.BLE,
@@ -335,6 +413,14 @@ class DeviceBindDestination : NavScreen() {
                 if (isClassicOnly(device) || protocolCheckRunning) connectNow(connection) else checkProtocolThenConnect(connection, device)
         }
     }
+
+    private fun scanEvidence(device: ScannedDevice) = PairingScanCheck.evidence(
+        name = device.advertisedName,
+        serviceUuids = device.serviceUuids.map { it.uuid.toString() },
+        manufacturerCompanyIds = device.manufacturerCompanyIds,
+        manufacturerData = device.manufacturerData,
+        address = device.connectionAddress,
+    )
 
     /** Classic-only rows have no LE link the GATT check could open. */
     @android.annotation.SuppressLint("MissingPermission")
@@ -458,6 +544,11 @@ class DeviceBindDestination : NavScreen() {
         val device = scannedDevice(connection.device) ?: return
         AutoPairManager.setAutoReconnectSuppressed(false, reason = "user_manual_pair")
         val deviceClass = connection.deviceClass
+        // DAT pairs through Meta AI; the other glasses' links and profile stay until it has registered (MetaSelection).
+        if (deviceClass == DeviceClass.META_RAYBAN) {
+            openMetaPairing()
+            return
+        }
         if (!MentraSdkModel.usesMentraSdk(deviceClass)) MentraLiveManager.releaseIfStarted("selected $deviceClass")
         // Other glasses chosen: close the EyeVue GATT link (nothing else would, and it keeps the glasses busy).
         if (deviceClass != DeviceClass.EYEVUE) EyevueManager.instanceOrNull()?.takeIf { it.state.value.deviceAddress != null }?.disconnect()
@@ -500,9 +591,6 @@ class DeviceBindDestination : NavScreen() {
                 finish()
             }
 
-            // Selecting Meta in the normal scan flow routes directly into DAT pairing.
-            DeviceClass.META_RAYBAN -> openMetaPairing()
-
             // The Mentra SDK bonds, connects and saves the glasses as its default device.
             DeviceClass.MENTRA_LIVE -> {
                 saveSelectedProfile(device, DeviceClass.MENTRA_LIVE, userOverridden = true)
@@ -544,7 +632,7 @@ class DeviceBindDestination : NavScreen() {
                 finish()
             }
 
-            // Should not happen; the pairing choices only expose the classes above.
+            // Should not happen; Meta returned above, and the pairing choices only expose the classes above.
             else -> Toast.makeText(this, "Unknown device type.", Toast.LENGTH_SHORT).show()
         }
     }
@@ -935,7 +1023,6 @@ class DeviceBindDestination : NavScreen() {
 
     private companion object {
         const val TAG = "DeviceBindActivity"
-        const val META_DAT_PROFILE_ID = "META_DAT"
         const val DEVICE_LIST_PUBLISH_INTERVAL_MS = 1_000L
         const val SWITCH_SETTLE_MS = 1_500L
         const val HEY_CYAN_MAX_VIDEO_SECONDS = 720

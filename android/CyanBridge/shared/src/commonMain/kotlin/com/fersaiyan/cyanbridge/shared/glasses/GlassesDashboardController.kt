@@ -218,6 +218,7 @@ class GlassesDashboardController(
             GlassesDashboardAction.MetaOpenPairing,
             GlassesDashboardAction.MetaOpenMetaAi,
             GlassesDashboardAction.MetaUnregister,
+            GlassesDashboardAction.MetaUpdateGlassesApp,
             GlassesDashboardAction.MetaStartSession,
             GlassesDashboardAction.MetaStopSession,
             GlassesDashboardAction.MetaStartStream,

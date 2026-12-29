@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.devices.metarayban
 
 import com.fersaiyan.cyanbridge.shared.glasses.META_BETA_ACCESS_URL
+import com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationFailure
 import com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationPhase
 
 internal data class MetaDatReadiness(
@@ -36,16 +37,16 @@ enum class MetaAccessState {
 /**
  * Before registration DAT 0.8 reports UNAVAILABLE or AVAILABLE from Bluetooth alone: AVAILABLE when
  * a bonded device advertises the Meta glasses service UUID ([MetaDatReadiness.bondedMetaDeviceCount]).
- * UNAVAILABLE says nothing about invites. Meta AI decides access only after Register, and DAT then
- * reports a registration error ([registrationRejected]). Camera, session and stream errors after
- * registration are not access failures.
+ * UNAVAILABLE says nothing about invites. Meta AI decides access only after Register; of the failures DAT reports
+ * then, only [MetaRegistrationFailure.REFUSED] is about access: the "unspecified" one also covers cancels, timeouts
+ * and Meta's own faults. Camera, session and stream errors after registration are not access failures.
  */
 internal fun resolveMetaAccessState(
     initialized: Boolean,
     registrationState: MetaRaybanManager.RegistrationState,
     readiness: MetaDatReadiness,
     lastError: String?,
-    registrationRejected: Boolean = false,
+    registrationFailure: MetaRegistrationFailure? = null,
     /** Meta AI returned but DAT stayed REGISTERING (see MetaRaybanManager.REGISTRATION_STALL_MS). */
     registrationStalled: Boolean = false,
 ): MetaAccessState = when {
@@ -54,7 +55,7 @@ internal fun resolveMetaAccessState(
     registrationState == MetaRaybanManager.RegistrationState.REGISTERED ||
         registrationState == MetaRaybanManager.RegistrationState.REGISTERING ||
         registrationState == MetaRaybanManager.RegistrationState.UNREGISTERING -> MetaAccessState.READY
-    registrationRejected && !readiness.developerPath -> MetaAccessState.NEEDS_META_INVITE
+    registrationFailure == MetaRegistrationFailure.REFUSED && !readiness.developerPath -> MetaAccessState.NEEDS_META_INVITE
     !lastError.isNullOrBlank() -> MetaAccessState.FAILED
     registrationState == MetaRaybanManager.RegistrationState.AVAILABLE -> MetaAccessState.READY
     else -> MetaAccessState.NEEDS_SETUP
@@ -64,7 +65,7 @@ internal fun metaDatSetupGuidance(
     registrationState: MetaRaybanManager.RegistrationState,
     availableDeviceCount: Int,
     readiness: MetaDatReadiness,
-    registrationRejected: Boolean = false,
+    registrationFailure: MetaRegistrationFailure? = null,
     registrationStalled: Boolean = false,
 ): String? = when {
     registrationStalled ->
@@ -73,10 +74,18 @@ internal fun metaDatSetupGuidance(
         null
     registrationState == MetaRaybanManager.RegistrationState.REGISTERED && availableDeviceCount == 0 ->
         "You're registered for Meta access, but no Ray-Ban is paired in Meta AI. Pair your glasses in Meta AI first, keep them powered, unfolded, and connected there, then tap Refresh."
-    registrationRejected && readiness.developerPath ->
+    registrationFailure == MetaRegistrationFailure.CANCELLED ->
+        "Meta AI closed before CyanBridge was approved. Tap Register again and approve CyanBridge in Meta AI."
+    registrationFailure == MetaRegistrationFailure.TIMED_OUT ->
+        "Meta AI did not finish registering CyanBridge in time. Open Meta AI, wait until the glasses show as connected, then tap Register again."
+    registrationFailure == MetaRegistrationFailure.NO_INTERNET ->
+        "Meta AI needs the internet to register CyanBridge. Connect the phone to Wi-Fi or mobile data, then tap Register again."
+    registrationFailure != null && readiness.developerPath ->
         "Meta AI did not register CyanBridge. Check that Developer Mode is on in Meta AI (Settings, App info, tap the app version 5 times), keep the glasses connected there, then tap Register again."
-    registrationRejected ->
+    registrationFailure == MetaRegistrationFailure.REFUSED ->
         "Meta AI did not register CyanBridge. If your Meta account is not invited yet, request access at $META_BETA_ACCESS_URL and accept Meta's invite email. If you use Developer Mode instead, choose \"I use Developer Mode\". Then tap Register again."
+    registrationFailure != null ->
+        "Meta AI did not register CyanBridge and gave no reason. Update Meta AI, keep the glasses connected there, then tap Register again. If your Meta account is not invited yet, request access at $META_BETA_ACCESS_URL. If you use Developer Mode, choose \"I use Developer Mode\"."
     registrationState == MetaRaybanManager.RegistrationState.AVAILABLE ->
         "Meta glasses detected. Tap Register to authorize CyanBridge in Meta AI."
     !readiness.metaAiInstalled ->

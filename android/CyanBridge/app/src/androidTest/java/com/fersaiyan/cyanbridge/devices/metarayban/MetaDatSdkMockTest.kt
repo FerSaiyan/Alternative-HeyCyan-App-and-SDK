@@ -91,12 +91,12 @@ class MetaDatSdkMockTest {
     }
 
     /**
-     * Each setup choice against Meta AI's answers, which MockDeviceKit 1.1.0 can play: Meta AI refuses Register (no
-     * invite / Developer Mode off), then a retry registers; and the path Meta AI reports (isDevMode) is recorded.
+     * Each setup choice against Meta AI's answers, which MockDeviceKit can play: Register fails without a reason (so no
+     * claim about an invite, only the offer to request one), then a retry registers; and the path Meta AI reports (isDevMode) is recorded.
      */
     @Test fun setupChoicesRecoverFromARefusedRegistrationAndRecordMetaAisPath() {
         listOf(
-            SetupRow(MetaSetupChoice.EMAIL_INVITE, devMode = false, MetaAccessState.NEEDS_META_INVITE, MetaPairingIssueAction.REQUEST_ACCESS,
+            SetupRow(MetaSetupChoice.EMAIL_INVITE, devMode = false, MetaAccessState.FAILED, MetaPairingIssueAction.OPEN_PAIRING,
                 "cyanbridgelabs.com/beta", MetaRegistrationPath.RELEASE_CHANNEL),
             SetupRow(MetaSetupChoice.DEVELOPER_MODE, devMode = true, MetaAccessState.FAILED, MetaPairingIssueAction.OPEN_PAIRING,
                 "Developer Mode is on", MetaRegistrationPath.DEVELOPER_MODE),
@@ -270,9 +270,34 @@ class MetaDatSdkMockTest {
         Log.i(TAG, "[$update] session error: ${failure.await()}")
         manager.deviceSessionState.first { it == MetaRaybanManager.DeviceSessionState.IDLE }
         withContext(Dispatchers.Main) { } // let the session's last callbacks run
+        // DAT stops the session before it says why: the reason must win over "the session stopped".
+        assertTrue(manager.lastError.value, manager.lastError.value.orEmpty().contains("UPDATE_REQUIRED"))
         assertEquals(update, manager.pendingGlassesUpdate)
         val issue = resolveMetaPairingIssue(true, manager.lastError.value, null, registered = true)!!
         assertEquals(manager.lastError.value, MetaPairingIssueAction.UPDATE_GLASSES, issue.action)
+    }
+
+    /** A temporary error ends the session: a new one opens by itself, and the caller only hears about the success. */
+    @Test fun aTemporarySessionErrorIsRetriedWithANewSession() = scenario("retry") {
+        withContext(Dispatchers.Main) {
+            kit.enable(MockDeviceKitConfig(initiallyRegistered = true, initialPermissionsGranted = true))
+            pairReadyGlasses()
+            manager.initialize()
+        }
+        assertTrue("DAT link should connect", manager.awaitCameraReady())
+        val answers = mutableListOf<String>()
+        val started = CompletableDeferred<Unit>()
+        withContext(Dispatchers.Main) {
+            manager.startSession({ answers += "started"; started.complete(Unit) }, { answers += it })
+            // The session is opening: it fails before it starts.
+            val opening = currentSession()
+            emitError(opening, DeviceSessionError.UNEXPECTED_ERROR)
+            opening.stop()
+        }
+        started.await()
+        assertEquals(listOf("started"), answers)
+        assertEquals(MetaRaybanManager.DeviceSessionState.STARTED, manager.deviceSessionState.value)
+        assertNull(manager.lastError.value)
     }
 
     /** Pairs Ray-Ban Meta glasses that are powered on, unfolded and worn; [beforePowerOn] configures them first. */
@@ -287,12 +312,18 @@ class MetaDatSdkMockTest {
         return glasses
     }
 
-    /** DeviceSession is final, so a warning is emitted into the live session's own error flow. */
-    private suspend fun emitSessionError(error: DeviceSessionError) {
-        val session = MetaRaybanManager::class.java.getDeclaredField("session").apply { isAccessible = true }.get(manager) as DeviceSession
+    private fun currentSession(): DeviceSession =
+        MetaRaybanManager::class.java.getDeclaredField("session").apply { isAccessible = true }.get(manager) as DeviceSession
+
+    private suspend fun emitError(session: DeviceSession, error: DeviceSessionError) {
         @Suppress("UNCHECKED_CAST")
         val errors = DeviceSession::class.java.getDeclaredField("_errors").apply { isAccessible = true }.get(session) as MutableSharedFlow<DeviceSessionError>
         errors.emit(error)
+    }
+
+    /** DeviceSession is final, so a warning is emitted into the live session's own error flow. */
+    private suspend fun emitSessionError(error: DeviceSessionError) {
+        emitError(currentSession(), error)
         withContext(Dispatchers.Main) { }
         assertEquals(MetaRaybanManager.DeviceSessionState.STARTED, manager.deviceSessionState.value)
         assertEquals(MetaRaybanManager.StreamState.STREAMING, manager.streamState.value)

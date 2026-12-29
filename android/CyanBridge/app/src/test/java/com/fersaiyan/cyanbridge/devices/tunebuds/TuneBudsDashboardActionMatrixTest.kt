@@ -71,6 +71,7 @@ class TuneBudsDashboardActionMatrixTest {
         GlassesDashboardAction.MetaOpenPairing,
         GlassesDashboardAction.MetaOpenMetaAi,
         GlassesDashboardAction.MetaUnregister,
+        GlassesDashboardAction.MetaUpdateGlassesApp,
         GlassesDashboardAction.MetaStartSession,
         GlassesDashboardAction.MetaStopSession,
         GlassesDashboardAction.MetaStartStream,
@@ -92,7 +93,7 @@ class TuneBudsDashboardActionMatrixTest {
     @Test
     fun everyDashboardActionTypeIsCovered() {
         val covered = (allowed + rejected).map { it::class }.toSet()
-        assertEquals(68, covered.size)
+        assertEquals(69, covered.size)
     }
 
     @Test

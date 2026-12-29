@@ -780,4 +780,27 @@
     <string name="i18n_meta_switch_confirm">Meta Ray-Ban einrichten</string>
     <string name="i18n_meta_switch_keep">%1$s behalten</string>
     <string name="i18n_pairing_checking">Brille wird geprüft…</string>
+    <string name="i18n_meta_title_registration_cancelled">Registrierung abgebrochen</string>
+    <string name="i18n_meta_msg_registration_cancelled">Meta AI wurde geschlossen, bevor CyanBridge genehmigt war. Tippen Sie auf „Erneut registrieren“ und genehmigen Sie CyanBridge in Meta AI.</string>
+    <string name="i18n_meta_title_registration_timed_out">Meta AI hat zu lange gebraucht</string>
+    <string name="i18n_meta_msg_registration_timed_out">Meta AI hat CyanBridge nicht rechtzeitig registriert. Öffnen Sie Meta AI, warten Sie, bis die Brille dort als verbunden angezeigt wird, und tippen Sie dann auf „Erneut registrieren“.</string>
+    <string name="i18n_meta_title_no_internet">Keine Internetverbindung</string>
+    <string name="i18n_meta_msg_no_internet">Meta AI braucht das Internet, um CyanBridge zu registrieren. Verbinden Sie das Smartphone mit WLAN oder mobilen Daten und tippen Sie dann auf „Erneut registrieren“.</string>
+    <string name="i18n_meta_title_registration_failed">Meta AI hat CyanBridge nicht registriert</string>
+    <string name="i18n_meta_msg_registration_failed">Meta AI hat keinen Grund genannt. Aktualisieren Sie Meta AI, prüfen Sie, ob die Brille dort verbunden ist, und tippen Sie dann auf „Erneut registrieren“. Wenn es weiterhin fehlschlägt, senden Sie Protokolle.</string>
+    <string name="i18n_meta_title_registration_lost">CyanBridge erneut registrieren</string>
+    <string name="i18n_meta_msg_registration_lost">CyanBridge ist in Meta AI nicht mehr eingetragen, deshalb verweigert die Brille die Kamera. Das passiert, wenn der Entwicklermodus ausgeschaltet oder CyanBridge in Meta AI getrennt wird. Tippen Sie auf „Erneut registrieren“.</string>
+    <string name="i18n_meta_title_not_worn">Setzen Sie die Brille auf</string>
+    <string name="i18n_meta_msg_not_worn">Ihre Meta-Brille startet die Kamera nur, während Sie sie tragen. Klappen Sie sie auf, setzen Sie sie auf und versuchen Sie es erneut.</string>
+    <string name="i18n_meta_glasses_app_title">App auf der Brille</string>
+    <string name="i18n_meta_glasses_app_text">CyanBridge kommuniziert mit einer kleinen Meta-App auf Ihrer Brille. Wenn die Kamera nicht startet, installieren oder aktualisieren Sie diese App in Meta AI. Lassen Sie die Brille verbunden, bis der Vorgang abgeschlossen ist.</string>
+    <string name="i18n_meta_glasses_app_button">Brillen-App installieren oder aktualisieren</string>
+    <string name="i18n_meta_glasses_app_checking">Die App auf der Brille wird geprüft…</string>
+    <string name="i18n_meta_glasses_app_works">Die App auf der Brille funktioniert.</string>
+    <string name="i18n_meta_waiting_for_meta_ai">Warten auf Meta AI…</string>
+    <string name="i18n_meta_none_paired_title">Ist das eine Meta-Brille?</string>
+    <string name="i18n_meta_none_paired_text">Mit diesem Smartphone ist keine Ray-Ban-Meta- oder Oakley-Meta-Brille gekoppelt. Andere Marken funktionieren nicht über Meta AI. CyanBridge kann Ihre Brille erkennen, oder Sie fahren fort, wenn sie von Meta ist.</string>
+    <string name="i18n_meta_none_paired_identify">Meine Brille erkennen</string>
+    <string name="i18n_meta_none_paired_continue">Sie ist von Meta</string>
+    <string name="i18n_meta_none_paired_pick">Schalten Sie Ihre Brille ein und tippen Sie sie in der Liste an.</string>
 </resources>

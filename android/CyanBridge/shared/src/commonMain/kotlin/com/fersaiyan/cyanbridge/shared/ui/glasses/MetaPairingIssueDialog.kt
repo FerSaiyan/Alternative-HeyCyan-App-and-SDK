@@ -70,10 +70,19 @@ private fun MetaPairingIssueAction.labelResource(): StringResource = when (this)
     MetaPairingIssueAction.UPDATE_GLASSES -> Res.string.i18n_meta_action_update_in_meta_ai
 }
 
+private val REGISTER_AGAIN_KINDS = setOf(
+    MetaPairingIssueKind.REGISTRATION_UNFINISHED,
+    MetaPairingIssueKind.REGISTRATION_CANCELLED,
+    MetaPairingIssueKind.REGISTRATION_TIMED_OUT,
+    MetaPairingIssueKind.NO_INTERNET,
+    MetaPairingIssueKind.REGISTRATION_FAILED,
+    MetaPairingIssueKind.REGISTRATION_LOST,
+)
+
 /** The issue's main button: its action's label, or "Register again" after an unfinished registration. */
 @Composable
 private fun localizedPrimaryLabel(issue: MetaPairingIssue): String = when {
-    issue.kind == MetaPairingIssueKind.REGISTRATION_UNFINISHED -> stringResource(Res.string.meta_setup_register_again)
+    issue.kind in REGISTER_AGAIN_KINDS -> stringResource(Res.string.meta_setup_register_again)
     issue.kind != null && issue.primaryLabel == issue.action.label() -> stringResource(issue.action.labelResource())
     else -> issue.primaryLabel
 }
@@ -84,6 +93,12 @@ private fun MetaPairingIssueKind.titleResource(): StringResource = when (this) {
     MetaPairingIssueKind.GLASSES_UPDATE -> Res.string.i18n_meta_title_glasses_update
     MetaPairingIssueKind.GLASSES_APP_UPDATE -> Res.string.i18n_meta_title_glasses_app_update
     MetaPairingIssueKind.REGISTRATION_UNFINISHED -> Res.string.i18n_meta_title_registration_unfinished
+    MetaPairingIssueKind.REGISTRATION_CANCELLED -> Res.string.i18n_meta_title_registration_cancelled
+    MetaPairingIssueKind.REGISTRATION_TIMED_OUT -> Res.string.i18n_meta_title_registration_timed_out
+    MetaPairingIssueKind.NO_INTERNET -> Res.string.i18n_meta_title_no_internet
+    MetaPairingIssueKind.REGISTRATION_FAILED -> Res.string.i18n_meta_title_registration_failed
+    MetaPairingIssueKind.REGISTRATION_LOST -> Res.string.i18n_meta_title_registration_lost
+    MetaPairingIssueKind.GLASSES_NOT_WORN -> Res.string.i18n_meta_title_not_worn
     MetaPairingIssueKind.DAT_UPDATE -> Res.string.i18n_meta_title_dat_update
     MetaPairingIssueKind.WEARABLES_UNAVAILABLE -> Res.string.i18n_meta_title_wearables_unavailable
     MetaPairingIssueKind.PAIR_IN_META_AI -> Res.string.i18n_meta_title_pair_in_meta_ai
@@ -107,6 +122,12 @@ private fun localizedIssueMessage(issue: MetaPairingIssue): String {
         MetaPairingIssueKind.GLASSES_UPDATE -> stringResource(Res.string.i18n_meta_msg_glasses_update)
         MetaPairingIssueKind.GLASSES_APP_UPDATE -> stringResource(Res.string.i18n_meta_msg_glasses_app_update)
         MetaPairingIssueKind.REGISTRATION_UNFINISHED -> stringResource(Res.string.i18n_meta_msg_registration_unfinished)
+        MetaPairingIssueKind.REGISTRATION_CANCELLED -> stringResource(Res.string.i18n_meta_msg_registration_cancelled)
+        MetaPairingIssueKind.REGISTRATION_TIMED_OUT -> stringResource(Res.string.i18n_meta_msg_registration_timed_out)
+        MetaPairingIssueKind.NO_INTERNET -> stringResource(Res.string.i18n_meta_msg_no_internet)
+        MetaPairingIssueKind.REGISTRATION_FAILED -> stringResource(Res.string.i18n_meta_msg_registration_failed)
+        MetaPairingIssueKind.REGISTRATION_LOST -> stringResource(Res.string.i18n_meta_msg_registration_lost)
+        MetaPairingIssueKind.GLASSES_NOT_WORN -> stringResource(Res.string.i18n_meta_msg_not_worn)
         MetaPairingIssueKind.DAT_UPDATE -> stringResource(Res.string.i18n_meta_msg_dat_update)
         MetaPairingIssueKind.ACCESS_NOT_ENABLED -> stringResource(Res.string.i18n_meta_msg_access_not_enabled, META_BETA_ACCESS_URL)
         MetaPairingIssueKind.WEARABLES_UNAVAILABLE -> stringResource(Res.string.i18n_meta_msg_wearables_unavailable, META_BETA_ACCESS_URL)

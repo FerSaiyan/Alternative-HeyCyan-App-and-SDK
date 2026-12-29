@@ -65,6 +65,8 @@ import com.fersaiyan.cyanbridge.devices.metarayban.MetaRegistrationNotices
 import com.fersaiyan.cyanbridge.devices.metarayban.toMetaRegistrationPhase
 import com.fersaiyan.cyanbridge.shared.glasses.META_BETA_ACCESS_URL
 import com.fersaiyan.cyanbridge.shared.glasses.MetaSetupChoice
+import com.fersaiyan.cyanbridge.shared.ui.glasses.MetaGlassesAppSection
+import com.fersaiyan.cyanbridge.shared.ui.glasses.MetaPairingTexts
 import com.fersaiyan.cyanbridge.shared.ui.glasses.MetaSetupChoiceSection
 import com.fersaiyan.cyanbridge.shared.glasses.MetaPairingIssueAction
 import com.fersaiyan.cyanbridge.shared.glasses.resolveMetaPairingIssue
@@ -103,6 +105,8 @@ data class MetaPairingScreenState(
         com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationPath.UNKNOWN,
     /** "I'm at least 18 years old" is ticked (Terms of Use); registering waits for it. */
     val ageConfirmed: Boolean = false,
+    /** Meta AI reported a failure that may still turn into a registration; no error is shown yet. */
+    val registrationSettling: Boolean = false,
 ) {
     val androidPermissionsGranted: Boolean
         get() = androidCameraGranted && nearbyDevicesGranted
@@ -146,7 +150,7 @@ internal const val META_AGE_CONFIRM_LABEL = "Confirm you're 18 or older above"
 internal data class MetaSetupPrompt(val title: String, val message: String)
 
 internal fun nextMetaSetupPrompt(state: MetaPairingScreenState): MetaSetupPrompt? = when {
-    state.debugMockEnabled -> null
+    state.debugMockEnabled || state.registrationSettling -> null
     state.androidPermissionPermanentlyDenied -> MetaSetupPrompt(
         "Allow permissions in Android settings",
         "Android can no longer show the permission request. Open CyanBridge's app settings, select Permissions, and allow Camera and Nearby devices (Location on Android 10–11). Return here to continue.",
@@ -259,7 +263,8 @@ class MetaPairingDestination : NavScreen() {
                 onToggleMock = { enabled -> manager.setDebugMockEnabled(enabled); refreshState() },
                 onRegister = ::registerFromSetupChoice,
                 onSetupChoiceChanged = { manager.onSetupChoiceChanged(); refreshState() },
-                onUpdateGlasses = ::openGlassesUpdate,
+                onUpdateGlasses = { openGlassesUpdate() },
+                onUpdateGlassesApp = { openGlassesUpdate(MetaRaybanManager.GlassesUpdate.GLASSES_APP) },
                 onAgeConfirmedChanged = { refreshState(checkGlassesCamera = false) },
             )
         }
@@ -287,6 +292,22 @@ class MetaPairingDestination : NavScreen() {
             registerAgainRequested = false
             registerFromSetupChoice()
         }
+        if (manager.consumeGlassesUpdateOpened()) checkGlassesUpdate()
+    }
+
+    /** Back from Meta AI's update page: tries the glasses, so that the user need not guess whether it worked. */
+    private fun checkGlassesUpdate() {
+        lifecycleScope.launch {
+            val checking = MetaPairingTexts.checkingGlassesApp()
+            val works = MetaPairingTexts.glassesAppWorks()
+            Toast.makeText(this@MetaPairingDestination, checking, Toast.LENGTH_SHORT).show()
+            manager.checkAfterGlassesUpdate { ready ->
+                if (isFinishing || isDestroyed) return@checkAfterGlassesUpdate
+                // A failure shows through lastError, with its own next step.
+                if (ready) Toast.makeText(this@MetaPairingDestination, works, Toast.LENGTH_LONG).show()
+                refreshState(checkGlassesCamera = false)
+            }
+        }
     }
 
     private fun observeManager() {
@@ -301,6 +322,7 @@ class MetaPairingDestination : NavScreen() {
                 launch { manager.cameraPermissionGranted.collect { refreshState(checkGlassesCamera = false) } }
                 launch { manager.lastError.collect { refreshState(checkGlassesCamera = false) } }
                 launch { manager.debugMockEnabled.collect { refreshState(checkGlassesCamera = false) } }
+                launch { manager.registrationSettling.collect { refreshState(checkGlassesCamera = false) } }
                 launch { manager.registrationStalled.collect { refreshState(checkGlassesCamera = false) } }
                 launch { manager.registrationPath.collect { refreshState(checkGlassesCamera = false) } }
             }
@@ -340,6 +362,7 @@ class MetaPairingDestination : NavScreen() {
             appIdConfigured = manager.appIdConfigured,
             noMetaGlassesBonded = manager.metaGlassesBondedToPhone() == false,
             registrationStalled = manager.registrationStalled.value,
+            registrationSettling = manager.registrationSettling.value,
             registrationPath = manager.registrationPath.value,
             ageConfirmed = com.fersaiyan.cyanbridge.shared.glasses.PrefsMetaRegistrationStore().ageConfirmed,
         )
@@ -459,8 +482,10 @@ class MetaPairingDestination : NavScreen() {
         Toast.makeText(this, "Refreshed Meta registration — ${screenState.registrationState.name}", Toast.LENGTH_SHORT).show()
     }
 
-    private fun openGlassesUpdate() {
-        manager.openGlassesUpdate(activity)?.let { refreshState(checkGlassesCamera = false) }
+    /** [update] null: the one the glasses asked for. */
+    private fun openGlassesUpdate(update: MetaRaybanManager.GlassesUpdate? = null) {
+        val failure = if (update == null) manager.openGlassesUpdate(activity) else manager.openGlassesUpdate(activity, update)
+        failure?.let { refreshState(checkGlassesCamera = false) }
     }
 
     private fun handleRegistrationCallback(callbackIntent: Intent) {
@@ -547,6 +572,7 @@ fun MetaPairingScreen(
     onRegister: () -> Unit = onPrimaryAction,
     onSetupChoiceChanged: (MetaSetupChoice) -> Unit = {},
     onUpdateGlasses: () -> Unit = onRetryPairing,
+    onUpdateGlassesApp: () -> Unit = onUpdateGlasses,
     onAgeConfirmedChanged: (Boolean) -> Unit = {},
 ) {
     var showInitialPairingNotice by androidx.compose.runtime.remember {
@@ -733,13 +759,13 @@ fun MetaPairingScreen(
                 Spacer(Modifier.height(4.dp))
                 Button(
                     onClick = onPrimaryAction,
-                    enabled = !state.checkingCameraPermission && (state.registrationStalled || state.registrationState !in setOf(
+                    enabled = !state.checkingCameraPermission && !state.registrationSettling && (state.registrationStalled || state.registrationState !in setOf(
                         MetaRaybanManager.RegistrationState.REGISTERING, MetaRaybanManager.RegistrationState.UNREGISTERING,
                     )),
                     modifier = Modifier.fillMaxWidth().testTag("meta_pairing_primary_action"),
                     shapes = ButtonDefaults.shapes(),
                 ) {
-                    Text(state.primaryLabel)
+                    Text(if (state.registrationSettling) MetaPairingTexts.waitingForMetaAi() else state.primaryLabel)
                 }
                 if (state.isRegistered && state.availableDeviceCount == 0 && !state.debugMockEnabled) {
                     OutlinedButton(
@@ -756,6 +782,17 @@ fun MetaPairingScreen(
                     shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Send Meta diagnostics")
+                }
+            }
+            if (state.isRegistered) {
+                item {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        MetaGlassesAppSection(
+                            onUpdate = onUpdateGlassesApp,
+                            modifier = Modifier.padding(16.dp),
+                            showTitle = true,
+                        )
+                    }
                 }
             }
             if (BuildConfig.DEBUG) {

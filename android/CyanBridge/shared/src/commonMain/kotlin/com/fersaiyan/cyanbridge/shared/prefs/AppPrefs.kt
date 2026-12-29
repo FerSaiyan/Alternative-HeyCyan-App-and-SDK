@@ -281,6 +281,12 @@ object AppPrefs {
 
         /** The user confirmed on the Meta setup that they are at least 18 (Terms of Use); required to register. */
         val ageConfirmed = boolean("age_confirmed", false)
+
+        /**
+         * Meta setup was opened while other glasses are saved: they stay the selected glasses until Meta AI has
+         * registered CyanBridge, so an unfinished setup does not cost a working connection.
+         */
+        val selectWhenRegistered = boolean("select_when_registered", false)
     }
 
     /** Expanded sections of Settings (reader: ui/SettingsDestination); `*` is the section key. */

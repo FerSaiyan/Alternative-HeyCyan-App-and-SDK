@@ -780,4 +780,27 @@
     <string name="i18n_meta_switch_confirm">Meta Ray-Ban 설정</string>
     <string name="i18n_meta_switch_keep">%1$s 유지</string>
     <string name="i18n_pairing_checking">안경 확인 중…</string>
+    <string name="i18n_meta_title_registration_cancelled">등록이 취소되었습니다</string>
+    <string name="i18n_meta_msg_registration_cancelled">CyanBridge가 승인되기 전에 Meta AI가 닫혔습니다. ‘다시 등록’을 탭하고 Meta AI에서 CyanBridge를 승인하세요.</string>
+    <string name="i18n_meta_title_registration_timed_out">Meta AI의 응답이 너무 늦습니다</string>
+    <string name="i18n_meta_msg_registration_timed_out">Meta AI가 제시간에 CyanBridge 등록을 완료하지 못했습니다. Meta AI를 열어 안경이 연결된 것으로 표시될 때까지 기다린 후 ‘다시 등록’을 탭하세요.</string>
+    <string name="i18n_meta_title_no_internet">인터넷에 연결되어 있지 않습니다</string>
+    <string name="i18n_meta_msg_no_internet">Meta AI가 CyanBridge를 등록하려면 인터넷이 필요합니다. 휴대전화를 Wi-Fi 또는 모바일 데이터에 연결한 후 ‘다시 등록’을 탭하세요.</string>
+    <string name="i18n_meta_title_registration_failed">Meta AI가 CyanBridge를 등록하지 않았습니다</string>
+    <string name="i18n_meta_msg_registration_failed">Meta AI가 이유를 알려 주지 않았습니다. Meta AI를 업데이트하고 안경이 연결되어 있는지 확인한 후 ‘다시 등록’을 탭하세요. 계속 실패하면 로그를 보내 주세요.</string>
+    <string name="i18n_meta_title_registration_lost">CyanBridge를 다시 등록하세요</string>
+    <string name="i18n_meta_msg_registration_lost">Meta AI에 CyanBridge가 더 이상 등록되어 있지 않아 안경이 카메라를 거부합니다. 개발자 모드를 끄거나 Meta AI에서 CyanBridge 연결을 해제하면 이렇게 됩니다. ‘다시 등록’을 탭하세요.</string>
+    <string name="i18n_meta_title_not_worn">안경을 착용하세요</string>
+    <string name="i18n_meta_msg_not_worn">Meta 안경은 착용하고 있을 때만 카메라를 시작합니다. 안경을 펼쳐 착용한 후 다시 시도하세요.</string>
+    <string name="i18n_meta_glasses_app_title">안경에 설치된 앱</string>
+    <string name="i18n_meta_glasses_app_text">CyanBridge는 안경에 있는 작은 Meta 앱과 통신합니다. 카메라가 시작되지 않으면 Meta AI에서 이 앱을 설치하거나 업데이트하세요. 완료될 때까지 안경을 연결된 상태로 두세요.</string>
+    <string name="i18n_meta_glasses_app_button">안경 앱 설치 또는 업데이트</string>
+    <string name="i18n_meta_glasses_app_checking">안경의 앱 확인 중…</string>
+    <string name="i18n_meta_glasses_app_works">안경의 앱이 작동합니다.</string>
+    <string name="i18n_meta_waiting_for_meta_ai">Meta AI 응답 대기 중…</string>
+    <string name="i18n_meta_none_paired_title">Meta 안경인가요?</string>
+    <string name="i18n_meta_none_paired_text">이 휴대전화에 페어링된 Ray-Ban Meta 또는 Oakley Meta 안경이 없습니다. 다른 브랜드는 Meta AI로 작동하지 않습니다. CyanBridge가 안경을 식별할 수 있으며, Meta 안경이라면 계속 진행할 수 있습니다.</string>
+    <string name="i18n_meta_none_paired_identify">내 안경 식별</string>
+    <string name="i18n_meta_none_paired_continue">Meta 안경입니다</string>
+    <string name="i18n_meta_none_paired_pick">안경의 전원을 켜고 목록에서 안경을 탭하세요.</string>
 </resources>

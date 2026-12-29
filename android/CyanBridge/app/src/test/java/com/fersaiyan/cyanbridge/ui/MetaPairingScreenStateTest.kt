@@ -72,6 +72,14 @@ class MetaPairingScreenStateTest {
         assertEquals(null, nextMetaSetupPrompt(camera.copy(checkingCameraPermission = true)))
     }
 
+    /** Meta AI's error may still turn into a registration: no "Authorize CyanBridge" popup on top of the wait. */
+    @Test fun aSettlingRegistrationAsksForNothing() {
+        val available = base.copy(registrationState = RegistrationState.AVAILABLE)
+        assertEquals("Authorize CyanBridge in Meta AI", nextMetaSetupPrompt(available)?.title)
+        assertEquals(null, nextMetaSetupPrompt(available.copy(registrationSettling = true)))
+        assertEquals(null, inferredMetaPairingError(available.copy(registrationSettling = true)))
+    }
+
     @Test fun discoveredButDisconnectedGlassesCannotBeMarkedReadyEvenWithOldAuthorization() {
         val state = registered.copy(glassesCameraGranted = true, deviceConnected = false)
         assertFalse(state.isReadyForImageQuestion)

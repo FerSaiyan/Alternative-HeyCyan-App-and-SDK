@@ -83,6 +83,13 @@ class MetaPairingIssueNextStepsTest {
             Row("session: The glasses app needs an update in Meta AI (DAT_APP_ON_THE_GLASSES_UPDATE_REQUIRED)", "Glasses app update required", "Update in Meta AI", update),
             Row("createSession: The installed glasses firmware requires a newer Meta DAT SDK (sdk update, INSUFFICIENT_SDK_VERSION)", "Meta DAT update required", "Try again", retry),
             Row("registration: Meta AI returned without finishing registration (still REGISTERING after 20 s)", "Meta AI didn't finish registering CyanBridge", "Register again", retry),
+            Row("startSession: $META_NOT_WORN_ERROR", "Put your glasses on", "Try again", retry),
+            Row("startSession: $META_REGISTRATION_LOST_ERROR", "Register CyanBridge again", "Register again", retry),
+            Row("registration: ${MetaRegistrationFailure.CANCELLED.text}", "Registration cancelled", "Register again", retry),
+            Row("registration: ${MetaRegistrationFailure.TIMED_OUT.text}", "Meta AI took too long", "Register again", retry),
+            Row("registration: ${MetaRegistrationFailure.NO_INTERNET.text}", "No internet connection", "Register again", retry),
+            Row("registration: ${MetaRegistrationFailure.UNSPECIFIED.text}", "Meta AI didn't register CyanBridge", "Register again", retry),
+            Row("registration: ${MetaRegistrationFailure.REFUSED.text}", "Meta access required", "Request access", MetaPairingIssueAction.REQUEST_ACCESS),
             Row("Android permission denied: CAMERA", "Permission needed", "Try again", retry),
             Row("cameraPermission: Meta glasses camera permission was denied. Approve camera access in Meta AI and try again.", "Glasses camera not allowed", "Try again", retry),
         ).forEach { row ->
@@ -92,6 +99,9 @@ class MetaPairingIssueNextStepsTest {
         // A denied Android permission names it, never the unrelated setup guidance (emulator E2E run 2026-12-02).
         val denied = resolveMetaPairingIssue(true, "Android permission denied: CAMERA", "Meta DAT does not see the paired glasses yet.")!!
         assertTrue("CAMERA" in denied.message && "does not see" !in denied.message, denied.message)
+        // With setup guidance (Android) a refusal shows it: on the Developer Mode path it is not about an invite.
+        val refused = resolveMetaPairingIssue(true, "registration: ${MetaRegistrationFailure.REFUSED.text}", "Check that Developer Mode is on")!!
+        assertEquals("Check that Developer Mode is on" to retry, refused.message to refused.action)
         // An update is followed by Try again once the glasses are updated.
         assertEquals(listOf(retry), issue(error = "startSession: The Meta wearable requires a firmware update", registered = true).secondaryActions)
     }

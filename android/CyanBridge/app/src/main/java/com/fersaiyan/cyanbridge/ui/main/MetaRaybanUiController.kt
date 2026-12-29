@@ -9,7 +9,12 @@ import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.lifecycle.lifecycleScope
 import com.fersaiyan.cyanbridge.R
+import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
 import com.fersaiyan.cyanbridge.devices.metarayban.MetaDatPermissions
+import com.fersaiyan.cyanbridge.shared.glasses.META_NOT_WORN_ERROR
+import com.fersaiyan.cyanbridge.shared.glasses.MetaIssueDialogGate
+import com.fersaiyan.cyanbridge.shared.glasses.MetaPairingIssueKind
+import com.fersaiyan.cyanbridge.shared.glasses.resolveMetaPairingIssue
 import com.fersaiyan.cyanbridge.shared.glasses.MetaRaybanUiState
 import com.fersaiyan.cyanbridge.ui.debug.DebugLogSupport
 import com.fersaiyan.cyanbridge.ui.dialog.ExpressiveDialogs
@@ -18,6 +23,7 @@ import com.meta.wearable.dat.core.types.Permission
 import com.meta.wearable.dat.core.types.PermissionError
 import com.meta.wearable.dat.core.types.PermissionStatus
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -108,6 +114,38 @@ internal class MetaRaybanUiController(
         }
     }
 
+    private var enabledFeatureWait: Job? = null
+    /** What the last automatic check told the user; the same again is only logged. */
+    private var automaticIssueShown: MetaPairingIssueKind? = null
+
+    /**
+     * The check for features left switched on (Walking Aid, Visual Diary), run whenever the app comes to the front.
+     * Registered glasses that are only away get no error: [action] runs as soon as they are back.
+     */
+    fun ensureCameraForEnabledFeature(action: () -> Unit) {
+        val manager = devices.getOrCreateMetaRaybanManager()
+        if (metaAndroidPermissionsMissing().isNotEmpty() || manager.isDebugMockEnabled()) {
+            ensureMetaCameraReady(action)
+            return
+        }
+        manager.initialize()
+        enabledFeatureWait?.cancel()
+        enabledFeatureWait = activity.lifecycleScope.launch {
+            val ready = manager.awaitCameraReady(report = false) || manager.isRegistered() && manager.awaitGlassesWhileRegistered()
+            // Other glasses were chosen while these were away.
+            if (!DeviceProfileStore.isMetaSelected(activity)) {
+                enabledMetaCameraCheckActive = false
+                return@launch
+            }
+            if (ready) {
+                automaticIssueShown = null
+                ensureMetaCameraReady(action)
+            } else {
+                showMetaError("Glasses connection", "Meta AI registration is required", automatic = true)
+            }
+        }
+    }
+
     fun ensureMetaCameraReady(action: () -> Unit) {
         if (metaCameraReadinessInProgress) return
         metaCameraReadinessInProgress = true
@@ -120,7 +158,11 @@ internal class MetaRaybanUiController(
             }
             activity.lifecycleScope.launch {
                 if (!manager.awaitCameraReady()) {
-                    showMetaError("Glasses connection", "Reconnect your glasses in Meta AI, then return to CyanBridge.")
+                    val notWorn = manager.lastError.value?.contains("DEVICE_NOT_WORN") == true
+                    showMetaError(
+                        "Glasses connection",
+                        if (notWorn) META_NOT_WORN_ERROR else "Reconnect your glasses in Meta AI, then return to CyanBridge.",
+                    )
                     return@launch
                 }
                 manager.checkCameraPermission(
@@ -328,7 +370,8 @@ internal class MetaRaybanUiController(
         }
     }
 
-    fun showMetaError(operation: String, message: String) {
+    /** [automatic]: nobody asked for the action now, so the same issue is shown only once. */
+    fun showMetaError(operation: String, message: String, automatic: Boolean = false) {
         enabledMetaCameraCheckActive = false
         metaCameraReadinessInProgress = false
         val manager = devices.getOrCreateMetaRaybanManager()
@@ -337,7 +380,14 @@ internal class MetaRaybanUiController(
             "MainActivity",
             "$operation failed: $detail\n${manager.diagnosticsSnapshot()}",
         )
+        val kind = resolveMetaPairingIssue(manager.isMetaAiInstalled(), detail, null)?.kind
+        // This window tells it; the dashboard must not open a second one for the same error.
+        MetaIssueDialogGate.dashboard.closed(kind)
         updateMetaRaybanUiState()
+        if (automatic) {
+            if (automaticIssueShown == kind) return
+            automaticIssueShown = kind
+        }
         if (!activity.isFinishing && !activity.isDestroyed) {
             ExpressiveDialogs.alert(
                 activity = activity,
