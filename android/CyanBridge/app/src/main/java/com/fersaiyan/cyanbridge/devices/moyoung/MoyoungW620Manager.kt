@@ -1,7 +1,10 @@
 package com.fersaiyan.cyanbridge.devices.moyoung
 
+import android.os.SystemClock
 import android.content.Context
 import android.util.Log
+import com.fersaiyan.cyanbridge.ai.questions.GlassesButtonQuestions
+import com.fersaiyan.cyanbridge.ai.questions.MoyoungQuestionPhoto
 import com.fersaiyan.cyanbridge.glasses.GlassesPhotoCapture
 import com.fersaiyan.cyanbridge.glasses.GlassesPhotoValidation
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
@@ -19,8 +22,10 @@ import com.moyoung.glasses.CRPBleClient
 import com.moyoung.glasses.conn.CRPBleConnection
 import com.moyoung.glasses.conn.CRPBleDevice
 import com.moyoung.glasses.conn.callback.CRPCommandCallback
+import com.moyoung.glasses.conn.listener.CRPAiDialogueListener
 import com.moyoung.glasses.conn.listener.CRPBleConnectionStateListener
 import com.moyoung.glasses.conn.listener.CRPWifiChangeListener
+import com.moyoung.glasses.conn.protos.FlowStatus
 import com.moyoung.glasses.conn.protos.TakePhoto
 import com.moyoung.glasses.conn.protos.VersionInfo
 import com.moyoung.glasses.conn.type.CRPWifiType
@@ -32,7 +37,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -84,6 +91,7 @@ class MoyoungNothingNewException : IOException("Nothing new on the glasses")
 class MoyoungW620Manager private constructor(context: Context) {
     companion object {
         private const val TAG = "MoyoungW620"
+        private const val HEARD_WITHIN_MS = 5_000L
         private const val WIFI_READY_TIMEOUT_MS = 30_000L
         private const val WIFI_CONNECTION_TIMEOUT_MS = 45_000L
         private const val COUNT_TIMEOUT_MS = 5_000L
@@ -125,6 +133,27 @@ class MoyoungW620Manager private constructor(context: Context) {
     private val http by lazy {
         OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
     }
+
+    private val _voiceWakes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** The wearer said the wake word: the glasses now send their microphone. */
+    val voiceWakes: SharedFlow<Unit> = _voiceWakes.asSharedFlow()
+
+    @Volatile
+    private var dialogueOpen = false
+
+    /** When the wake word or the last audio block arrived. */
+    @Volatile
+    private var heardAt = 0L
+
+    /**
+     * True while the glasses send their microphone. They stop 10 s after the wake word unless told to start, but
+     * close the dialogue only 30 s after it, so silence ends it here: longer than the pause while a photo transfers.
+     */
+    val isHearing: Boolean get() = dialogueOpen && SystemClock.elapsedRealtime() - heardAt < HEARD_WITHIN_MS
+
+    @Volatile
+    private var voiceListener: ((ByteArray) -> Unit)? = null
 
     private var device: CRPBleDevice? = null
     private var connection: CRPBleConnection? = null
@@ -170,6 +199,7 @@ class MoyoungW620Manager private constructor(context: Context) {
         runCatching { device?.disconnect() }
         device = null
         connection = null
+        dialogueOpen = false
         _state.value = MoyoungW620State()
     }
 
@@ -183,6 +213,22 @@ class MoyoungW620Manager private constructor(context: Context) {
         } == true
         if (!identified) disconnect()
         return identified
+    }
+
+    /** The Opus blocks of the dialogue the wake word opened, on the Bluetooth thread. */
+    fun listenToVoice(listener: (ByteArray) -> Unit) {
+        voiceListener = listener
+        // The official app's "start": the glasses then send 10 s more from now.
+        connectedOrNull()?.sendAIDialogueState(FlowStatus.FlowStatusType.FlowStatusStart)
+    }
+
+    /** Stops the glasses' microphone. */
+    fun endVoice() {
+        voiceListener = null
+        if (!dialogueOpen) return
+        dialogueOpen = false
+        // The glasses reply by closing the dialogue.
+        connectedOrNull()?.sendAIDialogueState(FlowStatus.FlowStatusType.FlowStatusComplete)
     }
 
     fun requestBattery() {
@@ -342,6 +388,7 @@ class MoyoungW620Manager private constructor(context: Context) {
                     )
                 }
                 else -> {
+                    dialogueOpen = false
                     GlassesPhotoCapture.invalidate(DeviceClass.MOYOUNG_W620)
                     _state.value = _state.value.copy(
                         connectionLabel = "MoYoung / W620 disconnected",
@@ -372,8 +419,31 @@ class MoyoungW620Manager private constructor(context: Context) {
         activeConnection.setFeatureActiveStateListener { status ->
             _state.value = _state.value.copy(isVideoRecording = status.videoRecording)
         }
-        // Not setAiDialogueListener: it needs JieLi's audio decoder, which the app does not have, and would crash.
-        com.moyoung.g.b.a().a { photo: File -> onAiPhoto(photo) }
+        // The SDK passes the voice to com.jieli.jl_audio_decode.opus.OpusManager, CyanBridge's stand-in.
+        activeConnection.setAiDialogueListener(object : CRPAiDialogueListener {
+            override fun onDialogueStart() {
+                Log.i(TAG, "Wake word: the glasses send their microphone")
+                dialogueOpen = true
+                heardAt = SystemClock.elapsedRealtime()
+                _voiceWakes.tryEmit(Unit)
+                // Without the main screen (its collector is gone): the background question path; no-op otherwise.
+                GlassesButtonQuestions.onWake(appContext, DeviceClass.MOYOUNG_W620, "moyoung") {
+                    MoyoungQuestionPhoto { this@MoyoungW620Manager }
+                }
+            }
+
+            override fun onDialogueAudioChange(data: ByteArray) {
+                heardAt = SystemClock.elapsedRealtime()
+                voiceListener?.invoke(data)
+            }
+
+            override fun onDialogueImageChange(file: File) = onAiPhoto(file)
+
+            override fun onDialogueStop(cancelled: Boolean) {
+                Log.i(TAG, "The glasses ended their microphone (cancelled=$cancelled)")
+                dialogueOpen = false
+            }
+        })
         activeConnection.setWifiListener(object : CRPWifiChangeListener {
             override fun onWifiStateChange(type: CRPWifiType, state: Int) {
                 Log.i(TAG, "Wi-Fi state type=$type state=$state")

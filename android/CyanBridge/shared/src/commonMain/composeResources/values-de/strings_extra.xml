@@ -407,7 +407,7 @@
     <string name="dashboard_quality_detailed_warning_cancel">Cancel</string>
     <string name="dashboard_test_image">KI-Bildbeschreibung testen</string>
     <string name="dashboard_ai_wake_word_route">Aktion des Aktivierungsworts</string>
-    <string name="dashboard_ai_wake_word_route_description">Bei HeyCyan- und Eyevue-Brillen startet die KI-Aktivierung durch das Aktivierungswort:</string>
+    <string name="dashboard_ai_wake_word_route_description">Die KI-Aktivierung durch das Aktivierungswort startet:</string>
     <string name="dashboard_ai_wake_word_voice">Sprachfrage</string>
     <string name="dashboard_ai_wake_word_image">Bildfrage</string>
     <string name="dashboard_ai_wake_word_image_warning_title">Bildfragen für HeyCyan verwenden?</string>

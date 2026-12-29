@@ -186,7 +186,7 @@ class GlassesDashboardGatingTest {
             assertEquals(Action.TUNEBUDS_CONTROLS in visible, state.showTuneBudsControls, "TuneBuds panel for $deviceClass")
             assertEquals(Action.META_RAYBAN_CONTROLS in visible, state.showMetaRaybanControls, "Meta panel for $deviceClass")
             assertEquals(deviceClass == DeviceClass.MEMOMIND, state.showMemoMindControls, "MemoMind panel for $deviceClass")
-            assertEquals(Action.AI_WAKE_WORD_ROUTING in visible, state.showAiWakeWordRouting, "wake action for $deviceClass")
+            assertEquals(Action.AI_WAKE_WORD_ROUTING in visible && deviceClass != DeviceClass.MOYOUNG_W620, state.showAiWakeWordRouting, "wake action for $deviceClass")
             assertEquals(Action.ADVANCED_DEVICE_INFO in visible, state.showAdvancedDeviceInfo, "device info for $deviceClass")
             assertEquals(sample.deviceInfoLabel, state.deviceInfoLabel)
             assertEquals(LivePreviewUiState(), state.livePreview)
@@ -273,11 +273,12 @@ class GlassesDashboardGatingTest {
             listOf(moyoung.showSdkCameraControls, moyoung.showMediaSync, moyoung.showAdvancedControls, moyoung.showAdvancedDeviceInfo),
         )
         assertEquals("Firmware: 1", moyoung.deviceInfoLabel)
+        assertEquals(true, moyoung.showAiWakeWordRouting)
         assertEquals(
-            listOf(false, false, false, false, false, false),
+            listOf(false, false, false, false, false),
             listOf(
                 moyoung.livePreview.isAvailable, moyoung.showAdvancedOta, moyoung.showAdvancedDeviceVolume,
-                moyoung.showAdvancedImageQuality, moyoung.showAiWakeWordRouting, moyoung.showCaptureSettings,
+                moyoung.showAdvancedImageQuality, moyoung.showCaptureSettings,
             ),
         )
         DeviceClass.entries.filter { it != DeviceClass.MOYOUNG_W620 }.forEach {

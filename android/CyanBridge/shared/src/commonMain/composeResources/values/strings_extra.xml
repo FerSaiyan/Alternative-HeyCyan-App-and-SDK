@@ -456,7 +456,7 @@
     <string name="dashboard_transport_permission_feature_default">This feature</string>
     <string name="dashboard_transport_permission_confirm">Grant permission</string>
     <string name="dashboard_ai_wake_word_route">Wake-word action</string>
-    <string name="dashboard_ai_wake_word_route_description">For HeyCyan and Eyevue glasses, the AI wake-word activation starts:</string>
+    <string name="dashboard_ai_wake_word_route_description">The AI wake word starts:</string>
     <string name="dashboard_ai_wake_word_voice">Voice question</string>
     <string name="dashboard_ai_wake_word_image">Image question</string>
     <string name="dashboard_ai_wake_word_image_warning_title">Use image questions for HeyCyan?</string>

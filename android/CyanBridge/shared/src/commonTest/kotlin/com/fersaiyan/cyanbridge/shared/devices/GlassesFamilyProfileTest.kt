@@ -62,7 +62,7 @@ class GlassesFamilyProfileTest {
             ),
             classesWith(GlassesCapability.AI_PHOTO_CAPTURE),
         )
-        assertEquals(setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE), classesWith(GlassesCapability.WAKE_WORD))
+        assertEquals(setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.MOYOUNG_W620), classesWith(GlassesCapability.WAKE_WORD))
         assertEquals(
             setOf(DeviceClass.HEY_CYAN, DeviceClass.TUNEBUDS),
             classesWith(GlassesCapability.IMAGE_QUALITY_SELECTION),

@@ -27,11 +27,14 @@ internal object QuestionPhotoTransfers {
         return { if (ended.compareAndSet(false, true)) active.update { (it - 1).coerceAtLeast(0) } }
     }
 
+    /** Waits until no photo is transferring; false when one still is after [capMs]. */
+    suspend fun awaitIdle(capMs: Long): Boolean = withTimeoutOrNull(capMs) { active.first { it == 0 } } != null
+
     /** Waits (capped) until no photo is transferring. */
     suspend fun awaitIdleBeforeHeadsetRoute() {
         if (active.value == 0 || !enabled()) return
         val begin = SystemClock.elapsedRealtime()
-        val done = withTimeoutOrNull(WAIT_CAP_MS) { active.first { it == 0 } } != null
+        val done = awaitIdle(WAIT_CAP_MS)
         Log.i(TAG, "Headset route held ${SystemClock.elapsedRealtime() - begin} ms for the photo transfer (finished=$done)")
     }
 
