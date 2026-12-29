@@ -30,13 +30,13 @@ concurrency:
 jobs:
   build-simulator-host:
     name: Build KMP framework and iOS simulator host
-    # GitHub retired every macOS 14 image on 2026-11-02 ("macos-14-arm64-us-default is not supported").
-    # macos-15 (arm64) defaults to Xcode 16.4, whose simulator runtime is iOS 18.5; the image no longer
-    # installs an iOS 18.2 simulator runtime, so the destination below follows the selected Xcode.
-    runs-on: macos-15
-    timeout-minutes: 45
+    # Kotlin 2.4.21's Apple bindings come from Xcode 26.4 and link iOS 26 frameworks (_LocationEssentials), so an
+    # older Xcode cannot link the shared framework. Meta's DAT SDK 1.1+ also needs the Swift compiler of Xcode 26.4 or
+    # newer, which only the macos-26 image has. When GitHub has no free Mac, the job is cancelled after about 15 minutes.
+    runs-on: macos-26
+    timeout-minutes: 180
     env:
-      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - name: Check out source
@@ -67,14 +67,73 @@ jobs:
 
       - name: Restore llama.xcframework
         id: llama-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
-          path: ios/LocalModels/Frameworks
+          path: ios/LocalModels/Frameworks/llama.xcframework
           key: llama-xcframework-${{ hashFiles('ios/scripts/build_llama_xcframework.sh') }}
 
       - name: Build llama.xcframework for on-device models
         if: steps.llama-cache.outputs.cache-hit != 'true'
         run: ios/scripts/build_llama_xcframework.sh
+
+      - name: Save llama.xcframework
+        if: steps.llama-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ios/LocalModels/Frameworks/llama.xcframework
+          key: ${{ steps.llama-cache.outputs.cache-primary-key }}
+
+      - name: Fetch Google's LiteRT-LM
+        # The app ships our own patched build (build_litertlm_xcframework.sh, about an hour of Bazel). The wrapper also
+        # links Google's prebuilt one, only without the system-prompt cache, which is enough to build and start the app.
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/litertlm.zip" https://github.com/google-ai-edge/LiteRT-LM/releases/download/v0.20.0/CLiteRTLM.xcframework.zip
+          echo "ae6b2b2ea3e46964152110ad5bd64b754f39273add2eb4cc417bbbbd72c5e6e7  $RUNNER_TEMP/litertlm.zip" | shasum -a 256 -c -
+          ditto -x -k "$RUNNER_TEMP/litertlm.zip" ios/LocalModels/Frameworks
+
+      - name: Build the unsigned SwiftUI simulator host
+        run: >-
+          xcodebuild
+          -project ios/QCSDKDemo.xcodeproj
+          -scheme CyanBridgeKMPHost
+          -configuration Debug
+          -sdk iphonesimulator
+          -destination 'generic/platform=iOS Simulator'
+          ARCHS=arm64
+          -derivedDataPath "$RUNNER_TEMP/CyanBridgeDerivedData"
+          CODE_SIGNING_ALLOWED=NO
+          ENABLE_USER_SCRIPT_SANDBOXING=NO
+          build
+
+      - name: Install and launch the app in a simulator
+        run: |
+          set -euo pipefail
+          APP=$(find "$RUNNER_TEMP/CyanBridgeDerivedData/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' | head -1)
+          BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
+          mkdir -p "$RUNNER_TEMP/smoke"
+          ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/smoke/CyanBridge-simulator-arm64.app.zip"
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')))")
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl launch "$UDID" "$BUNDLE"
+          sleep 25
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/smoke/launch.png"
+          xcrun simctl spawn "$UDID" launchctl list | grep -F "$BUNDLE"
+
+      - name: Build the unsigned iPhone app
+        # Has the glasses SDKs that exist for iPhones only. Not installable on a phone without signing.
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          xcodebuild -project ios/QCSDKDemo.xcodeproj -scheme CyanBridgeKMPHost -configuration Debug -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/CyanBridgeDerivedData" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" ENABLE_USER_SCRIPT_SANDBOXING=NO build
+          APP=$(find "$RUNNER_TEMP/CyanBridgeDerivedData/Build/Products/Debug-iphoneos" -maxdepth 1 -name '*.app' | head -1)
+          mkdir -p "$RUNNER_TEMP/smoke" "$RUNNER_TEMP/ipa/Payload"
+          ditto "$APP" "$RUNNER_TEMP/ipa/Payload/$(basename "$APP")"
+          (cd "$RUNNER_TEMP/ipa" && ditto -c -k --keepParent Payload "$RUNNER_TEMP/smoke/CyanBridge-iphone-unsigned.ipa")
 
       - name: Build the device-only QCSDK demo
         run: >-
@@ -91,18 +150,14 @@ jobs:
           ENABLE_USER_SCRIPT_SANDBOXING=NO
           build
 
-      - name: Build the unsigned SwiftUI simulator host
-        run: >-
-          xcodebuild
-          -project ios/QCSDKDemo.xcodeproj
-          -scheme CyanBridgeKMPHost
-          -configuration Debug
-          -sdk iphonesimulator
-          -destination 'platform=iOS Simulator,name=iPhone 16,OS=18.5'
-          -derivedDataPath "$RUNNER_TEMP/CyanBridgeDerivedData"
-          CODE_SIGNING_ALLOWED=NO
-          ENABLE_USER_SCRIPT_SANDBOXING=NO
-          build
+      - name: Upload the simulator app and launch screenshot
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cyanbridge-ios-simulator
+          path: ${{ runner.temp }}/smoke
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Upload Xcode build logs
         if: ${{ always() }}
