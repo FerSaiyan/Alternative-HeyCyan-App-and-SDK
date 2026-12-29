@@ -440,6 +440,7 @@ class MoyoungW620Manager private constructor(context: Context) {
             override fun onDialogueImageChange(file: File) = onAiPhoto(file)
 
             override fun onDialogueStop(cancelled: Boolean) {
+                Log.i(TAG, "The glasses ended their microphone (cancelled=$cancelled)")
                 dialogueOpen = false
             }
         })

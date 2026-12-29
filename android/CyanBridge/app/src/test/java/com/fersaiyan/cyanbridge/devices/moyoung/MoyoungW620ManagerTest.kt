@@ -5,7 +5,9 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungMediaTransfer
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungSyncFolders
+import com.moyoung.glasses.conn.listener.CRPAiDialogueListener
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -13,6 +15,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.File
 import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -35,13 +38,31 @@ class MoyoungW620ManagerTest {
     @Test
     fun `no frame of the glasses reaches a class the app does not have`() {
         MoyoungW620Manager.getInstance(ApplicationProvider.getApplicationContext())
-        // Translated speech (3, 6) needs a decoder the app does not have; the glasses only send it after startTranslation.
-        val translatedSpeech = 3 to 6
-        val missing = (1..4).flatMap { group -> (0..20).map { group to it } }.filter { it != translatedSpeech }.filter { (group, command) ->
+        val missing = (1..4).flatMap { group -> (0..20).map { group to it } }.filter { (group, command) ->
             linkageErrorFor(COMMAND_UUID, byteArrayOf('M'.code.toByte(), 'Y'.code.toByte(), 0, 0, group.toByte(), command.toByte()))
         }
         assertEquals(emptyList<Pair<Int, Int>>(), missing)
         assertFalse(linkageErrorFor(LICENCE_UUID, byteArrayOf(1, 2, 3)))
+    }
+
+    /** The SDK hands the glasses' audio to the app's stand-in for JieLi's decoder, which passes each block through. */
+    @Test
+    fun `the SDK delivers the glasses' audio blocks`() {
+        MoyoungW620Manager.getInstance(ApplicationProvider.getApplicationContext())
+        val heard = mutableListOf<ByteArray>()
+        com.moyoung.g.a.a().a(object : CRPAiDialogueListener {
+            override fun onDialogueStart() = Unit
+            override fun onDialogueAudioChange(data: ByteArray) { heard += data }
+            override fun onDialogueImageChange(file: File) = Unit
+            override fun onDialogueStop(cancelled: Boolean) = Unit
+        })
+        val block = ByteArray(160) { it.toByte() }
+        // An AudioFrame: frame index 1 and the 160 bytes, 165 bytes of protobuf.
+        val header = byteArrayOf('M'.code.toByte(), 'Y'.code.toByte(), 165.toByte(), 0, 3, 1, 0x08, 1, 0x12, 0xA0.toByte(), 1)
+
+        assertFalse(linkageErrorFor(COMMAND_UUID, header + block))
+
+        assertArrayEquals(block, heard.single())
     }
 
     /** A meeting reopens its stream after silence: that must fail, so that it moves to the phone's microphone. */

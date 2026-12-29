@@ -129,8 +129,9 @@ internal object GlassesControlsGuideService {
         builtIn(context, mac)?.let { return@withLock it }
         val repository = GlassesGuideRepository(context)
         if (!isConnected(context)) return@withLock repository.load(mac)?.withWakePhrase()
-        val eyevue = DeviceProfileStore.selectedClass(context) == DeviceClass.EYEVUE
-        val versions = when (DeviceProfileStore.selectedClass(context)) {
+        val selected = DeviceProfileStore.selectedClass(context)
+        val eyevue = selected == DeviceClass.EYEVUE
+        val versions = when (selected) {
             DeviceClass.EYEVUE -> awaitEyevueVersions()
             // No guide for these yet: asked without versions, the server answers with its basics.
             DeviceClass.MOYOUNG_W620 -> "" to ""
@@ -141,7 +142,7 @@ internal object GlassesControlsGuideService {
         }
         val request = GuideRequestKey.of(
             layoutId = HeyCyanGateState.layoutId.takeUnless {
-                eyevue || DeviceProfileStore.selectedClass(context) == DeviceClass.MOYOUNG_W620
+                eyevue || selected == DeviceClass.MOYOUNG_W620
             },
             hardware = versions.first,
             firmware = versions.second,
