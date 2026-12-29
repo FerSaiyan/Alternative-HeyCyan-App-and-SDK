@@ -51,6 +51,7 @@ internal class DeviceManagerRegistry(
         fun onTuneBudsStateChanged(tuneBuds: TuneBudsState)
         fun onTuneBudsWakeWord()
         fun onMoyoungW620StateChanged(moyoung: MoyoungW620State)
+        fun onMoyoungW620WakeWord()
         fun onEyevueLivePreviewStateChanged(manager: EyevueLivePreviewManager, lp: LivePreviewState)
         fun onTuneBudsLivePreviewStateChanged(manager: TuneBudsLivePreviewManager, lp: LivePreviewState)
     }
@@ -229,6 +230,11 @@ internal class DeviceManagerRegistry(
                 moyoungW620UiJob = activity.lifecycleScope.launch {
                     manager.state.collect { moyoung ->
                         if (isSelected(DeviceClass.MOYOUNG_W620)) listener().onMoyoungW620StateChanged(moyoung)
+                    }
+                }
+                activity.lifecycleScope.launch {
+                    manager.voiceWakes.collect {
+                        if (isSelected(DeviceClass.MOYOUNG_W620)) listener().onMoyoungW620WakeWord()
                     }
                 }
             }

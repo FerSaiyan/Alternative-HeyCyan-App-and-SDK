@@ -214,9 +214,15 @@ object GlassesFamilyProfiles {
             GlassesCapability.DEVICE_INFO,
             GlassesCapability.TIME_SYNC,
         ),
-        // Only what the real firmware was seen doing. Audio files, live video, the recording limit, the wake word, the
-        // volume and the glasses' buttons and microphone wait for a test on real glasses.
+        // Only what the real firmware was seen doing. Audio files, live video, the recording limit, the volume and
+        // the glasses' buttons wait for a test on real glasses.
         controlPanel = GlassesControlPanel.MOYOUNG,
+        // After the wake word a question records from the glasses' own microphone, which they send over Bluetooth LE.
+        audio = GlassesAudioProfile(
+            GlassesAudioInput.NONE,
+            GlassesAudioOutput.NONE,
+            questionInput = GlassesAudioInput.VENDOR_PCM_STREAM,
+        ),
         heyCyanSdkControlsRejection = HeyCyanSdkControlsRejection(
             familyName = "MoYoung / W620",
             hint = "Use the dashboard controls instead.",

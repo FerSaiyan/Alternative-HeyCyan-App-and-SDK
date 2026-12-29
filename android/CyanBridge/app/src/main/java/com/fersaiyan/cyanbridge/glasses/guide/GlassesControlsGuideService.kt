@@ -13,6 +13,7 @@ import com.fersaiyan.cyanbridge.glasses.offlineauth.HeyCyanGateTrigger
 import com.fersaiyan.cyanbridge.ota.customFirmwareHost
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueManager
+import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620Manager
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.glasses.guide.GuideCacheMeta
@@ -90,6 +91,7 @@ internal object GlassesControlsGuideService {
         when (DeviceProfileStore.selectedClass(context)) {
             DeviceClass.EYEVUE -> EyevueManager.instanceOrNull()?.state?.value?.deviceAddress
             DeviceClass.TUNEBUDS -> TuneBudsManager.getInstance(context).state.value.deviceAddress
+            DeviceClass.MOYOUNG_W620 -> MoyoungW620Manager.getInstance(context).state.value.deviceAddress
             else -> runCatching { DeviceManager.getInstance().deviceAddress }.getOrNull()
         }?.trim()?.takeIf { it.isNotEmpty() }
             ?: AppPrefs.DeviceProfile.lastMac[context]?.trim()?.takeIf { it.isNotEmpty() }
@@ -97,6 +99,7 @@ internal object GlassesControlsGuideService {
     fun isConnected(context: Context): Boolean = when (DeviceProfileStore.selectedClass(context)) {
         DeviceClass.EYEVUE -> EyevueManager.instanceOrNull()?.isConnected() == true
         DeviceClass.TUNEBUDS -> TuneBudsManager.getInstance(context).isConnected()
+        DeviceClass.MOYOUNG_W620 -> MoyoungW620Manager.getInstance(context).isConnected()
         else -> runCatching { BleOperateManager.getInstance().isConnected }.getOrDefault(false)
     }
 
@@ -127,12 +130,19 @@ internal object GlassesControlsGuideService {
         val repository = GlassesGuideRepository(context)
         if (!isConnected(context)) return@withLock repository.load(mac)?.withWakePhrase()
         val eyevue = DeviceProfileStore.selectedClass(context) == DeviceClass.EYEVUE
-        val versions = (if (eyevue) awaitEyevueVersions() else awaitBleVersions()) ?: run {
+        val versions = when (DeviceProfileStore.selectedClass(context)) {
+            DeviceClass.EYEVUE -> awaitEyevueVersions()
+            // No guide for these yet: asked without versions, the server answers with its basics.
+            DeviceClass.MOYOUNG_W620 -> "" to ""
+            else -> awaitBleVersions()
+        } ?: run {
             Log.i(TAG, "no device info; showing the cached guide")
             return@withLock repository.load(mac)?.withWakePhrase()
         }
         val request = GuideRequestKey.of(
-            layoutId = HeyCyanGateState.layoutId.takeUnless { eyevue },
+            layoutId = HeyCyanGateState.layoutId.takeUnless {
+                eyevue || DeviceProfileStore.selectedClass(context) == DeviceClass.MOYOUNG_W620
+            },
             hardware = versions.first,
             firmware = versions.second,
             locale = context.getString(R.string.controls_guide_locale),

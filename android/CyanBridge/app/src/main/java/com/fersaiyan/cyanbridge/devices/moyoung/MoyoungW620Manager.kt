@@ -2,6 +2,8 @@ package com.fersaiyan.cyanbridge.devices.moyoung
 
 import android.content.Context
 import android.util.Log
+import com.fersaiyan.cyanbridge.ai.questions.GlassesButtonQuestions
+import com.fersaiyan.cyanbridge.ai.questions.MoyoungQuestionPhoto
 import com.fersaiyan.cyanbridge.glasses.GlassesPhotoCapture
 import com.fersaiyan.cyanbridge.glasses.GlassesPhotoValidation
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
@@ -19,8 +21,10 @@ import com.moyoung.glasses.CRPBleClient
 import com.moyoung.glasses.conn.CRPBleConnection
 import com.moyoung.glasses.conn.CRPBleDevice
 import com.moyoung.glasses.conn.callback.CRPCommandCallback
+import com.moyoung.glasses.conn.listener.CRPAiDialogueListener
 import com.moyoung.glasses.conn.listener.CRPBleConnectionStateListener
 import com.moyoung.glasses.conn.listener.CRPWifiChangeListener
+import com.moyoung.glasses.conn.protos.FlowStatus
 import com.moyoung.glasses.conn.protos.TakePhoto
 import com.moyoung.glasses.conn.protos.VersionInfo
 import com.moyoung.glasses.conn.type.CRPWifiType
@@ -32,7 +36,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -126,6 +132,19 @@ class MoyoungW620Manager private constructor(context: Context) {
         OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
     }
 
+    private val _voiceWakes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** The wearer said the wake word: the glasses now send their microphone. */
+    val voiceWakes: SharedFlow<Unit> = _voiceWakes.asSharedFlow()
+
+    /** True from the wake word until the dialogue ends. */
+    @Volatile
+    var isHearing = false
+        private set
+
+    @Volatile
+    private var voiceListener: ((ByteArray) -> Unit)? = null
+
     private var device: CRPBleDevice? = null
     private var connection: CRPBleConnection? = null
 
@@ -170,6 +189,7 @@ class MoyoungW620Manager private constructor(context: Context) {
         runCatching { device?.disconnect() }
         device = null
         connection = null
+        isHearing = false
         _state.value = MoyoungW620State()
     }
 
@@ -183,6 +203,23 @@ class MoyoungW620Manager private constructor(context: Context) {
         } == true
         if (!identified) disconnect()
         return identified
+    }
+
+    /** The Opus blocks of the dialogue the wake word opened, on the Bluetooth thread. */
+    fun listenToVoice(listener: (ByteArray) -> Unit) {
+        voiceListener = listener
+    }
+
+    /** Stops the glasses' microphone; without this they keep sending for 30 s. */
+    fun endVoice() {
+        voiceListener = null
+        if (!isHearing) return
+        isHearing = false
+        // What the official app sends around its answer; the glasses reply by closing the dialogue.
+        connectedOrNull()?.run {
+            sendAIDialogueState(FlowStatus.FlowStatusType.FlowStatusStart)
+            sendAIDialogueState(FlowStatus.FlowStatusType.FlowStatusComplete)
+        }
     }
 
     fun requestBattery() {
@@ -342,6 +379,7 @@ class MoyoungW620Manager private constructor(context: Context) {
                     )
                 }
                 else -> {
+                    isHearing = false
                     GlassesPhotoCapture.invalidate(DeviceClass.MOYOUNG_W620)
                     _state.value = _state.value.copy(
                         connectionLabel = "MoYoung / W620 disconnected",
@@ -372,8 +410,28 @@ class MoyoungW620Manager private constructor(context: Context) {
         activeConnection.setFeatureActiveStateListener { status ->
             _state.value = _state.value.copy(isVideoRecording = status.videoRecording)
         }
-        // Not setAiDialogueListener: it needs JieLi's audio decoder, which the app does not have, and would crash.
-        com.moyoung.g.b.a().a { photo: File -> onAiPhoto(photo) }
+        // The SDK passes the voice to com.jieli.jl_audio_decode.opus.OpusManager, CyanBridge's stand-in.
+        activeConnection.setAiDialogueListener(object : CRPAiDialogueListener {
+            override fun onDialogueStart() {
+                Log.i(TAG, "Wake word: the glasses send their microphone")
+                isHearing = true
+                _voiceWakes.tryEmit(Unit)
+                // Without the main screen (its collector is gone): the background question path; no-op otherwise.
+                GlassesButtonQuestions.onWake(appContext, DeviceClass.MOYOUNG_W620, "moyoung") {
+                    MoyoungQuestionPhoto { this@MoyoungW620Manager }
+                }
+            }
+
+            override fun onDialogueAudioChange(data: ByteArray) {
+                voiceListener?.invoke(data)
+            }
+
+            override fun onDialogueImageChange(file: File) = onAiPhoto(file)
+
+            override fun onDialogueStop(cancelled: Boolean) {
+                isHearing = false
+            }
+        })
         activeConnection.setWifiListener(object : CRPWifiChangeListener {
             override fun onWifiStateChange(type: CRPWifiType, state: Int) {
                 Log.i(TAG, "Wi-Fi state type=$type state=$state")
