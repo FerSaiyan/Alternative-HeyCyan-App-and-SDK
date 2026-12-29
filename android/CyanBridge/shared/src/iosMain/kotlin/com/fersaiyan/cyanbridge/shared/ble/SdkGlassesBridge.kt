@@ -97,8 +97,13 @@ object SdkGlassesActions {
     const val META_LIVE_VIDEO_START = "meta_live_video_start"
     const val META_LIVE_VIDEO_STOP = "meta_live_video_stop"
 
-    /** Meta: Meta AI's firmware or glasses-app update page, whichever the glasses asked for (Android openGlassesUpdate). */
+    /**
+     * Meta: Meta AI's firmware or glasses-app update page, whichever the glasses asked for (Android openGlassesUpdate);
+     * with [META_UPDATE_GLASSES_APP] as the argument always the glasses app's. Without a wanted update it tries the
+     * glasses again.
+     */
     const val META_OPEN_UPDATE = "meta_open_update"
+    const val META_UPDATE_GLASSES_APP = "glasses_app"
 
     /** Mentra display glasses: show the argument (one wrapped screen) / clear the display. */
     const val DISPLAY_TEXT = "display_text"

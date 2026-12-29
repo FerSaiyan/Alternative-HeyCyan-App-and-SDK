@@ -54,6 +54,7 @@ import com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationTracker
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungControlTexts
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungPhotoCheck
 import com.fersaiyan.cyanbridge.shared.glasses.PrefsMetaRegistrationStore
+import com.fersaiyan.cyanbridge.shared.glasses.metaInviteMode
 import com.fersaiyan.cyanbridge.shared.generated.resources.Res
 import com.fersaiyan.cyanbridge.shared.generated.resources.action_copy
 import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_eyevue_command_failed
@@ -96,6 +97,9 @@ internal interface IosGlassesHost {
      * (Android GlassesQuestions.handleAiWakeWordActivation); [release] ends what the glasses started.
      */
     fun onGlassesWake(source: String, release: suspend () -> Unit)
+
+    /** Meta AI has registered CyanBridge (also reported when the Meta panel opens later). */
+    fun onMetaRegistered()
 
     /** An SDK-driven connection (MoYoung, Meta, Mentra) came up or went down. */
     fun onSdkConnectionChanged(connected: Boolean)
@@ -162,6 +166,7 @@ internal class IosOtherGlasses(
 
     private fun onMetaRegistration(label: String) {
         val event = metaTracker.onPhase(metaPhase(label)) { null }
+        if (metaPhase(label) == MetaRegistrationPhase.REGISTERED) host.onMetaRegistered()
         PlatformLogger.i(TAG, "Meta registration=$label path=${metaTracker.recordedPath} event=$event")
         if (event == MetaRegistrationEvent.DeveloperModeLost) {
             scope.launch { IosAssistantVoice.say(getString(Res.string.meta_setup_dev_mode_lost)) }
@@ -239,6 +244,8 @@ internal class IosOtherGlasses(
                                 canRegister = value != "Registered",
                                 canUnregister = value == "Registered",
                                 registrationPath = metaTracker.recordedPath,
+                                // Failures then also offer Request access, as on Android.
+                                inviteMode = metaInviteMode(PrefsMetaRegistrationStore().choice, metaTracker.recordedPath, needsInvite = false),
                                 showSetupChoice = true,
                                 registrationPhase = metaPhase(value),
                                 appIdConfigured = metaAppIdConfigured,
@@ -401,9 +408,9 @@ internal class IosOtherGlasses(
         }
 
         /** Runs an SDK action and shows its answer. */
-        private fun perform(action: GlassesDashboardAction, name: String) = withBridge { bridge ->
+        private fun perform(action: GlassesDashboardAction, name: String, argument: String = "") = withBridge { bridge ->
             scope.launch {
-                bridge.awaitPerform(name, "")
+                bridge.awaitPerform(name, argument)
                     .onSuccess { value ->
                         if (value.isBlank()) return@onSuccess
                         if (action == GlassesDashboardAction.RequestVersion) {
@@ -640,11 +647,15 @@ internal class IosOtherGlasses(
                 photoToGallery()
                 return true
             }
+            if (action == GlassesDashboardAction.MetaUpdateGlassesApp) {
+                perform(action, SdkGlassesActions.META_OPEN_UPDATE, SdkGlassesActions.META_UPDATE_GLASSES_APP)
+                return true
+            }
             if (action == GlassesDashboardAction.MetaRegister || action == GlassesDashboardAction.MetaOpenPairing) {
                 // Never register while registered or between states (it resets Meta's dev-mode value).
                 val phase = host.dashboard.metaRayban.registrationPhase
                 // Registered: the pairing issue's "Update in Meta AI" (Android's pairing screen opens Meta AI's update
-                // page). The bridge opens the update the glasses asked for, and does nothing without one.
+                // page) or "Try again". The bridge opens the update the glasses asked for, or a new session.
                 if (action == GlassesDashboardAction.MetaOpenPairing && phase == MetaRegistrationPhase.REGISTERED) {
                     perform(action, SdkGlassesActions.META_OPEN_UPDATE)
                     return true

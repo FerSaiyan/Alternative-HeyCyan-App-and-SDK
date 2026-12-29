@@ -25,6 +25,19 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
     private var pendingPhoto: SdkPhotoCallback?
     private var lastError = ""
 
+    /// How the current session failed (the shared MetaSessionRecovery name and the text for the user).
+    private var sessionFailure: (name: String, text: String)?
+    private var sessionGeneration = 0
+    /// The session reported .stopped; its reason may still arrive (MetaSessionRecovery.STOP_REASON_WAIT_MS).
+    private var sessionEnding = false
+    private var stopRequested = false
+    private var sessionStartedAt: Date?
+    private var retriesDone = 0
+    private var retryTask: Task<Void, Never>?
+    /// The glasses went away while CyanBridge used them: a new session opens when their link is back.
+    private var waitingForGlasses = false
+    private let deviceTokens = ListenerTokenBag()
+
     /// Gemini Live's camera video (Android GeminiLiveVisionController.startMetaLiveFrames): while it is open,
     /// captureAiPhoto answers with its latest frame instead of taking a photo.
     private var liveCamera: MWDATCamera.Camera?
@@ -35,7 +48,10 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
 
     /// The update Meta asked for (firmware or the glasses app), opened by META_OPEN_UPDATE.
     private enum GlassesUpdate { case firmware, glassesApp }
+    /// Kept until the glasses work again: opening Meta AI's page does not mean the update was installed.
     private var pendingUpdate: GlassesUpdate?
+    /// Meta AI's update page was opened; the glasses are tried again when the user is back.
+    private var updateOpened = false
 
     private override init() {
         super.init()
@@ -60,7 +76,7 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
             do {
                 _ = try await Wearables.shared.handleUrl(url)
             } catch {
-                shared.report(error: error.localizedDescription)
+                await shared.registrationFailed(error)
             }
         }
     }
@@ -95,6 +111,14 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
     }
 
     func disconnect() {
+        stopRequested = true
+        waitingForGlasses = false
+        if let retry = retryTask {
+            retry.cancel()
+            retryTask = nil
+            listener?.onConnectionChanged(state: SdkConnectionState.shared.DISCONNECTED, label: "Meta glasses disconnected")
+            finishConnect(success: false, message: "The Meta glasses were disconnected")
+        }
         closeLiveVideo()
         camera?.stop()
         camera = nil
@@ -154,7 +178,7 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
             closeLiveVideo()
             completion.onResult(success: true, value: "")
         case SdkGlassesActions.shared.META_OPEN_UPDATE:
-            openGlassesUpdate(completion: completion)
+            openGlassesUpdate(argument: argument, completion: completion)
         default:
             completion.onResult(success: false, value: "Meta glasses do not support \(action) on iOS")
         }
@@ -165,6 +189,14 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
     private func startObserving() {
         guard !observing else { return }
         observing = true
+        // Back from Meta AI's update page: DAT has no "update finished" signal, so a new session tells.
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.updateOpened else { return }
+                self.updateOpened = false
+                if self.listener != nil, Wearables.shared.registrationState == .registered { self.startSession() }
+            }
+        }
         Task { @MainActor in
             for await state in Wearables.shared.registrationStateStream() {
                 self.onRegistration(state)
@@ -191,19 +223,42 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
         Task { @MainActor in
             do {
                 try await Wearables.shared.startRegistration()
-            } catch let error as RegistrationError {
-                if case .metaAINotInstalled = error {
-                    self.listener?.onStatus(key: SdkGlassesStatus.shared.META_AI_INSTALLED, value: "false")
-                }
-                // DAT 1.1: refused without opening Meta AI (no Meta access yet, Developer Mode off).
-                if case .unauthorized = error {
-                    return self.report(error: "Meta AI did not allow CyanBridge yet: turn on Developer Mode in Meta AI, or request Meta access")
-                }
-                self.report(error: error.localizedDescription)
             } catch {
-                self.report(error: error.localizedDescription)
+                await self.registrationFailed(error)
             }
         }
+    }
+
+    /// The reason in the words the shared pairing issue knows. Except for a refusal, DAT may still report .registered
+    /// after an error, so the error waits a moment (MetaRegistrationFailure.SETTLE_MS, as on Android).
+    @MainActor
+    private func registrationFailed(_ error: Error) async {
+        guard let reason = error as? RegistrationError else { return report(error: error.localizedDescription) }
+        let failure: MetaRegistrationFailure
+        switch reason {
+        case .alreadyRegistered:
+            return
+        case .metaAINotInstalled:
+            listener?.onStatus(key: SdkGlassesStatus.shared.META_AI_INSTALLED, value: "false")
+            return report(error: reason.localizedDescription)
+        case .networkUnavailable:
+            failure = .noInternet
+        case .unauthorized:
+            // DAT 1.1: refused without opening Meta AI (no Meta access yet, Developer Mode off).
+            failure = .refused
+        case .unknown:
+            failure = .unspecified
+        default:
+            return report(error: reason.localizedDescription)
+        }
+        if failure.maySettle {
+            for _ in 0..<20 {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                if Wearables.shared.registrationState == .registered { return }
+            }
+        }
+        guard Wearables.shared.registrationState != .registered else { return }
+        report(error: failure.text)
     }
 
     private func onRegistration(_ state: RegistrationState) {
@@ -226,7 +281,16 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
     }
 
     private func onDevices(_ devices: [DeviceIdentifier]) {
-        let name = devices.lazy.compactMap { Wearables.shared.deviceForIdentifier($0)?.nameOrId() }.first ?? ""
+        let known = devices.compactMap { Wearables.shared.deviceForIdentifier($0) }
+        let name = (known.first { $0.linkState == .connected } ?? known.first)?.nameOrId() ?? ""
+        deviceTokens.clear()
+        for device in known {
+            device.addLinkStateListener { [weak self] state in
+                guard state == .connected else { return }
+                Task { @MainActor in self?.onGlassesBack() }
+            }.store(in: deviceTokens)
+        }
+        if known.contains(where: { $0.linkState == .connected }) { onGlassesBack() }
         listener?.onStatus(key: SdkGlassesStatus.shared.META_DEVICE_COUNT, value: String(devices.count))
         listener?.onStatus(key: SdkGlassesStatus.shared.META_DEVICE_NAME, value: name)
         // Firmware too old for the toolkit: the shared pairing issue offers "Update in Meta AI" (Android openGlassesUpdate).
@@ -241,56 +305,159 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
         }
     }
 
+    /// The link of glasses that went away is up again.
+    private func onGlassesBack() {
+        guard waitingForGlasses, listener != nil, Wearables.shared.registrationState == .registered else { return }
+        startSession()
+    }
+
     // MARK: - Device session
 
-    private func startSession() {
-        guard session == nil else { return }
+    /// Of several pairs, the one being worn; otherwise DAT picks the first connected one.
+    private func newDeviceSession() throws -> DeviceSession {
+        let identifiers = Wearables.shared.devices
+        let worn = identifiers.first { identifier in
+            guard let device = Wearables.shared.deviceForIdentifier(identifier) else { return false }
+            return device.linkState == .connected && device.donState == .donned
+        }
+        if identifiers.count > 1, let worn {
+            return try Wearables.shared.createSession(deviceSelector: SpecificDeviceSelector(device: worn))
+        }
+        return try Wearables.shared.createSession(deviceSelector: AutoDeviceSelector(wearables: Wearables.shared))
+    }
+
+    /// Glasses are linked, but folded or not on the wearer's head: their camera does not start.
+    private var glassesNotWorn: Bool {
+        let connected = Wearables.shared.devices
+            .compactMap { Wearables.shared.deviceForIdentifier($0) }
+            .filter { $0.linkState == .connected }
+        return !connected.isEmpty && connected.allSatisfy { $0.donState == .doffed || $0.hingeState == .closed }
+    }
+
+    private func startSession(isRetry: Bool = false) {
+        guard session == nil, retryTask == nil else { return }
+        if !isRetry {
+            retriesDone = 0
+            if !lastError.isEmpty { report(error: "") }
+        }
+        waitingForGlasses = false
+        stopRequested = false
+        sessionFailure = nil
+        sessionStartedAt = nil
+        sessionGeneration += 1
+        let generation = sessionGeneration
         do {
-            let newSession = try Wearables.shared.createSession(
-                deviceSelector: AutoDeviceSelector(wearables: Wearables.shared)
-            )
+            let newSession = try newDeviceSession()
             session = newSession
             newSession.statePublisher.listen { [weak self] state in
-                Task { @MainActor in self?.onSessionState(state) }
+                Task { @MainActor in
+                    guard let self, self.sessionGeneration == generation else { return }
+                    self.onSessionState(state)
+                }
             }.store(in: sessionTokens)
             newSession.errorPublisher.listen { [weak self] error in
-                Task { @MainActor in self?.onSessionError(error) }
+                Task { @MainActor in
+                    guard let self, self.sessionGeneration == generation else { return }
+                    self.onSessionError(error)
+                }
             }.store(in: sessionTokens)
             listener?.onConnectionChanged(state: SdkConnectionState.shared.CONNECTING, label: "Connecting to Meta glasses")
             try newSession.start()
         } catch {
-            session = nil
-            sessionTokens.clear()
-            finishConnect(success: false, message: error.localizedDescription)
+            if let reason = error as? DeviceSessionError {
+                onSessionError(reason)
+            } else {
+                sessionFailure = ("", error.localizedDescription)
+            }
+            sessionEnded()
         }
     }
 
     private func onSessionState(_ state: DeviceSessionState) {
         switch state {
         case .started:
+            sessionStartedAt = Date()
+            pendingUpdate = nil
+            if !lastError.isEmpty { report(error: "") }
             listener?.onConnectionChanged(state: SdkConnectionState.shared.CONNECTED, label: "Meta glasses connected")
             finishConnect(success: true, message: deviceClassName)
         case .stopped:
+            guard session != nil, !sessionEnding else { return }
             closeLiveVideo()
-            sessionTokens.clear()
-            session = nil
             camera = nil
-            listener?.onConnectionChanged(state: SdkConnectionState.shared.DISCONNECTED, label: "Meta glasses disconnected")
-            finishConnect(success: false, message: lastError.isEmpty ? "The Meta glasses session stopped" : lastError)
+            if stopRequested || sessionFailure != nil { return sessionEnded() }
+            // DAT reports .stopped just before the error that explains it.
+            sessionEnding = true
+            let generation = sessionGeneration
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(MetaSessionRecovery.shared.STOP_REASON_WAIT_MS) * 1_000_000)
+                if self.sessionGeneration == generation, self.sessionEnding { self.sessionEnded() }
+            }
         default:
             break
         }
+    }
+
+    /// The session is over: a new one after a failure that can pass by itself, otherwise the reason is shown.
+    private func sessionEnded() {
+        sessionEnding = false
+        sessionTokens.clear()
+        session = nil
+        camera = nil
+        let failure = sessionFailure
+        // A session that ran for a while starts counting its retries again.
+        if let startedAt = sessionStartedAt, Date().timeIntervalSince(startedAt) > 30 { retriesDone = 0 }
+        let registered = Wearables.shared.registrationState == .registered
+        if !stopRequested, registered, let failure,
+           let delay = MetaSessionRecovery.shared.retryDelayMs(errorName: failure.name, retriesDone: Int32(retriesDone)) {
+            retriesDone += 1
+            NSLog("[CyanBridge] Meta session failed (\(failure.name)); retry \(retriesDone) with a new session")
+            listener?.onConnectionChanged(state: SdkConnectionState.shared.CONNECTING, label: "Reconnecting to Meta glasses")
+            retryTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(delay.int64Value) * 1_000_000)
+                let deadline = Date().addingTimeInterval(Double(MetaSessionRecovery.shared.LINK_WAIT_MS) / 1000)
+                while !Task.isCancelled, Date() < deadline, !self.glassesConnected {
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                }
+                // disconnect() already answered the caller.
+                guard !Task.isCancelled else { return }
+                self.retryTask = nil
+                // Other glasses were chosen meanwhile.
+                guard self.listener != nil else { return self.finishConnect(success: false, message: "Other glasses were chosen") }
+                self.startSession(isRetry: true)
+            }
+            return
+        }
+        waitingForGlasses = !stopRequested && registered && !glassesConnected
+        let message = failure?.text ?? (glassesNotWorn ? MetaPairingIssueKt.META_NOT_WORN_ERROR : "The Meta glasses session stopped")
+        // Other failures were reported when they arrived.
+        if !stopRequested, let failure, MetaSessionRecovery.shared.isTemporary(errorName: failure.name) {
+            report(error: failure.text)
+        }
+        listener?.onConnectionChanged(state: SdkConnectionState.shared.DISCONNECTED, label: "Meta glasses disconnected")
+        finishConnect(success: false, message: message)
+    }
+
+    private var glassesConnected: Bool {
+        Wearables.shared.devices.contains { Wearables.shared.deviceForIdentifier($0)?.linkState == .connected }
     }
 
     private func ensureStartedSession() async throws {
         guard Wearables.shared.registrationState == .registered else {
             throw BridgeError("Register CyanBridge in the Meta panel first")
         }
+        while sessionEnding { try await Task.sleep(nanoseconds: 100_000_000) }
         if session == nil { startSession() }
-        for _ in 0..<60 where session?.state != .started {
+        let deadline = Date().addingTimeInterval(20)
+        while Date() < deadline {
+            if session?.state == .started { return }
+            // Ended with no retry planned: say why now instead of waiting for the deadline.
+            if session == nil, retryTask == nil { break }
             try await Task.sleep(nanoseconds: 250_000_000)
         }
-        guard session?.state == .started else { throw BridgeError("The Meta glasses are not connected") }
+        throw BridgeError(
+            sessionFailure?.text ?? (glassesNotWorn ? MetaPairingIssueKt.META_NOT_WORN_ERROR : "The Meta glasses are not connected")
+        )
     }
 
     // MARK: - Photo
@@ -439,28 +606,56 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
     // MARK: - Updates
 
     private func onSessionError(_ error: DeviceSessionError) {
-        if case .datAppOnTheGlassesUpdateRequired = error {
+        switch error {
+        case .datAppOnTheGlassesUpdateRequired:
             pendingUpdate = .glassesApp
-            return report(error: "dat_app_on_the_glasses_update_required: the glasses app needs an update in Meta AI")
+            sessionFailed("DAT_APP_ON_THE_GLASSES_UPDATE_REQUIRED", "dat_app_on_the_glasses_update_required: the glasses app needs an update in Meta AI")
+        case .deviceNotWorn:
+            sessionFailed("DEVICE_NOT_WORN", MetaPairingIssueKt.META_NOT_WORN_ERROR)
+        case .notRegistered:
+            sessionFailed("NOT_REGISTERED", MetaPairingIssueKt.META_REGISTRATION_LOST_ERROR)
+        case .noEligibleDevice where glassesNotWorn:
+            sessionFailed("DEVICE_NOT_WORN", MetaPairingIssueKt.META_NOT_WORN_ERROR)
+        case .unexpectedError:
+            sessionFailed("UNEXPECTED_ERROR", error.localizedDescription)
+        case .dwaUnavailable:
+            sessionFailed("DWA_UNAVAILABLE", error.localizedDescription)
+        case .dwaOutOfStuRange:
+            // Only advice to update the app; the session goes on.
+            NSLog("[CyanBridge] Meta session: \(error.localizedDescription)")
+        default:
+            sessionFailed("", error.localizedDescription)
         }
-        if case .deviceNotWorn = error {
-            return report(error: "Put the glasses on, then try again.")
-        }
-        report(error: error.localizedDescription)
     }
 
-    /// Meta AI's update page for what the glasses asked for; nothing when no update is pending.
-    private func openGlassesUpdate(completion: SdkTextCallback) {
-        guard let update = pendingUpdate else { return completion.onResult(success: true, value: "") }
+    private func sessionFailed(_ name: String, _ text: String) {
+        sessionFailure = (name, text)
+        // Failures that are retried are shown only once the retries are used up.
+        if !MetaSessionRecovery.shared.isTemporary(errorName: name) { report(error: text) }
+    }
+
+    /// Meta AI's update page: the glasses' app on request, otherwise what the glasses asked for. Without either, "Try
+    /// again" opens a new session.
+    private func openGlassesUpdate(argument: String, completion: SdkTextCallback) {
+        let update: GlassesUpdate
+        if argument == SdkGlassesActions.shared.META_UPDATE_GLASSES_APP {
+            update = .glassesApp
+        } else if let pendingUpdate, lastError.contains("update_required") {
+            update = pendingUpdate
+        } else {
+            startSession()
+            return completion.onResult(success: true, value: "")
+        }
         Task { @MainActor in
             do {
+                self.updateOpened = true
                 switch update {
                 case .firmware: try await Wearables.shared.openFirmwareUpdate()
                 case .glassesApp: try await Wearables.shared.openDATGlassesAppUpdate()
                 }
-                self.pendingUpdate = nil
                 completion.onResult(success: true, value: "")
             } catch {
+                self.updateOpened = false
                 completion.onResult(success: false, value: error.localizedDescription)
             }
         }
@@ -478,11 +673,15 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
     }
 
     private func diagnostics() -> String {
-        let devices = Wearables.shared.devices.compactMap { Wearables.shared.deviceForIdentifier($0)?.nameOrId() }
+        let devices = Wearables.shared.devices.compactMap { Wearables.shared.deviceForIdentifier($0) }.map { device in
+            "\(device.nameOrId()) (link \(device.linkState), worn \(device.donState), hinge \(device.hingeState), " +
+                "battery \(device.batteryLevel.map { "\($0)%" } ?? "unknown"), \(device.compatibility()))"
+        }
         return [
             "Registration: \(Wearables.shared.registrationState)",
             "Devices: \(devices.isEmpty ? "none" : devices.joined(separator: ", "))",
             "Session: \(session.map { "\($0.state)" } ?? "none")",
+            "Session retries: \(retriesDone), waiting for glasses: \(waitingForGlasses)",
             "Live video: \(liveCamera == nil ? "off" : "on")",
             "Pending update: \(pendingUpdate.map { "\($0)" } ?? "none")",
             "Last error: \(lastError.isEmpty ? "none" : lastError)",

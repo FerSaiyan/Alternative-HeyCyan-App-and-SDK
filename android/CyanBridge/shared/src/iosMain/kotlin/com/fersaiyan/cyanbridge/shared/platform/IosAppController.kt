@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
 import com.fersaiyan.cyanbridge.glasses.offlineauth.OfflineUnlockResult
+import com.fersaiyan.cyanbridge.shared.glasses.PrefsMetaRegistrationStore
 import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
 import com.fersaiyan.cyanbridge.shared.ble.advertisedServiceUuids
 import com.fersaiyan.cyanbridge.shared.ble.manufacturerData
@@ -248,6 +249,13 @@ internal class IosAppController {
 
         override fun onGlassesWake(source: String, release: suspend () -> Unit) {
             scope.launch { onFamilyWake(source, release) }
+        }
+
+        override fun onMetaRegistered() {
+            val store = PrefsMetaRegistrationStore()
+            if (!store.selectWhenRegistered) return
+            store.selectWhenRegistered = false
+            scope.launch { saveProfile(DeviceClass.META_RAYBAN.name, "Meta glasses", DeviceClass.META_RAYBAN) }
         }
 
         override fun onSdkConnectionChanged(connected: Boolean) {
@@ -919,7 +927,7 @@ internal class IosAppController {
 
     /**
      * The instant scan-row check: glasses that look like another family warn first; families with a protocol check get
-     * it before they connect. Meta, MYVU and MemoMind only get the scan-row warning, as on Android.
+     * it before they connect, and so does Meta. MYVU and MemoMind only get the scan-row warning, as on Android.
      */
     private fun checkThenConnect(connection: DeviceBindConnection) {
         if (protocolCheckRunning) return
@@ -1036,6 +1044,8 @@ internal class IosAppController {
                 }
             }
             PairingAction.ASK_UNKNOWN -> {
+                // Meta's own services are none we know: that is what real Meta glasses look like.
+                if (chosen == DeviceClass.META_RAYBAN) return connect(connection)
                 val keep = AppDialogs.confirm(
                     title = getString(Res.string.i18n_pairing_unknown_title),
                     message = getString(Res.string.i18n_pairing_unknown_message, chosen.displayName()),
@@ -1116,6 +1126,8 @@ internal class IosAppController {
                 }
                 PlatformLogger.i(ASSISTANT_TAG, "Switching from $family glasses to Meta setup")
             }
+            // The glasses set up before stay the saved ones until Meta AI has registered CyanBridge.
+            PrefsMetaRegistrationStore().selectWhenRegistered = family != null
             pairSdkGlasses(DeviceClass.META_RAYBAN, "Meta glasses")
         }
     }
@@ -1132,7 +1144,9 @@ internal class IosAppController {
         updateState { it.copy(agentLastError = "Connecting to $name…") }
         scope.launch {
             // Meta finishes pairing in the Meta AI app, so keep the choice even if that is still pending.
-            if (deviceClass == DeviceClass.META_RAYBAN) saveProfile(deviceClass.name, name, deviceClass)
+            if (deviceClass == DeviceClass.META_RAYBAN && !PrefsMetaRegistrationStore().selectWhenRegistered) {
+                saveProfile(deviceClass.name, name, deviceClass)
+            }
             connectSdk(identifier, name).onSuccess { connected ->
                 lastDiscoveredIdentifier = connected
                 saveProfile(connected.ifBlank { deviceClass.name }, name, deviceClass)
@@ -1143,6 +1157,8 @@ internal class IosAppController {
 
     private suspend fun saveProfile(identifier: String, name: String?, deviceClass: DeviceClass) {
         selectedName = name
+        // Other glasses were chosen instead of the pending Meta setup.
+        if (deviceClass != DeviceClass.META_RAYBAN) PrefsMetaRegistrationStore().selectWhenRegistered = false
         deviceProfileRepository.upsert(
             DeviceProfileEntity(
                 macAddress = identifier,
