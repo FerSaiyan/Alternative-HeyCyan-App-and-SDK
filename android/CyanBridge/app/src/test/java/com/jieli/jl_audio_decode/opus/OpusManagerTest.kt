@@ -29,6 +29,14 @@ class OpusManagerTest {
         manager.stopDecodeStream()
         assertFalse(manager.isDecodeStream())
 
+        // A long dialogue stays one dialogue while blocks arrive.
+        manager.startDecodeStream(callback)
+        repeat(2) {
+            time += 4_000
+            manager.writeAudioStream(byteArrayOf(2))
+        }
+        assertTrue(manager.isDecodeStream())
+
         // A dropped link never stops the stream: silence does.
         manager.startDecodeStream(callback)
         time += 10_000

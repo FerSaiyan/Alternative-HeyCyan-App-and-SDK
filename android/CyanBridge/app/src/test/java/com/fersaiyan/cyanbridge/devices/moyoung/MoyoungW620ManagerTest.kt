@@ -9,9 +9,11 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.UUID
@@ -40,6 +42,14 @@ class MoyoungW620ManagerTest {
         }
         assertEquals(emptyList<Pair<Int, Int>>(), missing)
         assertFalse(linkageErrorFor(LICENCE_UUID, byteArrayOf(1, 2, 3)))
+    }
+
+    /** A meeting reopens its stream after silence: that must fail, so that it moves to the phone's microphone. */
+    @Test
+    fun `the glasses microphone opens only while they send it`() {
+        val manager = MoyoungW620Manager.getInstance(ApplicationProvider.getApplicationContext())
+        val refused = assertThrows(IOException::class.java) { runBlocking { MoyoungMicrophone(manager).open("test") {} } }
+        assertEquals("The glasses are not sending their microphone", refused.message)
     }
 
     /** The manager's own files and downloads: what glasses A owe must survive a sync of glasses B. */

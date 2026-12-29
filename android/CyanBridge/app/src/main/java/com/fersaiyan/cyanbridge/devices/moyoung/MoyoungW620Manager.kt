@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.devices.moyoung
 
+import android.os.SystemClock
 import android.content.Context
 import android.util.Log
 import com.fersaiyan.cyanbridge.ai.questions.GlassesButtonQuestions
@@ -90,6 +91,7 @@ class MoyoungNothingNewException : IOException("Nothing new on the glasses")
 class MoyoungW620Manager private constructor(context: Context) {
     companion object {
         private const val TAG = "MoyoungW620"
+        private const val HEARD_WITHIN_MS = 5_000L
         private const val WIFI_READY_TIMEOUT_MS = 30_000L
         private const val WIFI_CONNECTION_TIMEOUT_MS = 45_000L
         private const val COUNT_TIMEOUT_MS = 5_000L
@@ -137,10 +139,18 @@ class MoyoungW620Manager private constructor(context: Context) {
     /** The wearer said the wake word: the glasses now send their microphone. */
     val voiceWakes: SharedFlow<Unit> = _voiceWakes.asSharedFlow()
 
-    /** True from the wake word until the dialogue ends. */
     @Volatile
-    var isHearing = false
-        private set
+    private var dialogueOpen = false
+
+    /** When the wake word or the last audio block arrived. */
+    @Volatile
+    private var heardAt = 0L
+
+    /**
+     * True while the glasses send their microphone. They stop 10 s after the wake word unless told to start, but
+     * close the dialogue only 30 s after it, so silence ends it here: longer than the pause while a photo transfers.
+     */
+    val isHearing: Boolean get() = dialogueOpen && SystemClock.elapsedRealtime() - heardAt < HEARD_WITHIN_MS
 
     @Volatile
     private var voiceListener: ((ByteArray) -> Unit)? = null
@@ -189,7 +199,7 @@ class MoyoungW620Manager private constructor(context: Context) {
         runCatching { device?.disconnect() }
         device = null
         connection = null
-        isHearing = false
+        dialogueOpen = false
         _state.value = MoyoungW620State()
     }
 
@@ -208,18 +218,17 @@ class MoyoungW620Manager private constructor(context: Context) {
     /** The Opus blocks of the dialogue the wake word opened, on the Bluetooth thread. */
     fun listenToVoice(listener: (ByteArray) -> Unit) {
         voiceListener = listener
+        // The official app's "start": the glasses then send 10 s more from now.
+        connectedOrNull()?.sendAIDialogueState(FlowStatus.FlowStatusType.FlowStatusStart)
     }
 
-    /** Stops the glasses' microphone; without this they keep sending for 30 s. */
+    /** Stops the glasses' microphone. */
     fun endVoice() {
         voiceListener = null
-        if (!isHearing) return
-        isHearing = false
-        // What the official app sends around its answer; the glasses reply by closing the dialogue.
-        connectedOrNull()?.run {
-            sendAIDialogueState(FlowStatus.FlowStatusType.FlowStatusStart)
-            sendAIDialogueState(FlowStatus.FlowStatusType.FlowStatusComplete)
-        }
+        if (!dialogueOpen) return
+        dialogueOpen = false
+        // The glasses reply by closing the dialogue.
+        connectedOrNull()?.sendAIDialogueState(FlowStatus.FlowStatusType.FlowStatusComplete)
     }
 
     fun requestBattery() {
@@ -379,7 +388,7 @@ class MoyoungW620Manager private constructor(context: Context) {
                     )
                 }
                 else -> {
-                    isHearing = false
+                    dialogueOpen = false
                     GlassesPhotoCapture.invalidate(DeviceClass.MOYOUNG_W620)
                     _state.value = _state.value.copy(
                         connectionLabel = "MoYoung / W620 disconnected",
@@ -414,7 +423,8 @@ class MoyoungW620Manager private constructor(context: Context) {
         activeConnection.setAiDialogueListener(object : CRPAiDialogueListener {
             override fun onDialogueStart() {
                 Log.i(TAG, "Wake word: the glasses send their microphone")
-                isHearing = true
+                dialogueOpen = true
+                heardAt = SystemClock.elapsedRealtime()
                 _voiceWakes.tryEmit(Unit)
                 // Without the main screen (its collector is gone): the background question path; no-op otherwise.
                 GlassesButtonQuestions.onWake(appContext, DeviceClass.MOYOUNG_W620, "moyoung") {
@@ -423,13 +433,14 @@ class MoyoungW620Manager private constructor(context: Context) {
             }
 
             override fun onDialogueAudioChange(data: ByteArray) {
+                heardAt = SystemClock.elapsedRealtime()
                 voiceListener?.invoke(data)
             }
 
             override fun onDialogueImageChange(file: File) = onAiPhoto(file)
 
             override fun onDialogueStop(cancelled: Boolean) {
-                isHearing = false
+                dialogueOpen = false
             }
         })
         activeConnection.setWifiListener(object : CRPWifiChangeListener {
