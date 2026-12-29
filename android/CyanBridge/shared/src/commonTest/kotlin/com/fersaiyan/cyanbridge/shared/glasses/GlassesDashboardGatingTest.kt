@@ -273,11 +273,12 @@ class GlassesDashboardGatingTest {
             listOf(moyoung.showSdkCameraControls, moyoung.showMediaSync, moyoung.showAdvancedControls, moyoung.showAdvancedDeviceInfo),
         )
         assertEquals("Firmware: 1", moyoung.deviceInfoLabel)
+        assertEquals(true, moyoung.showAiWakeWordRouting)
         assertEquals(
-            listOf(false, false, false, false, false, false),
+            listOf(false, false, false, false, false),
             listOf(
                 moyoung.livePreview.isAvailable, moyoung.showAdvancedOta, moyoung.showAdvancedDeviceVolume,
-                moyoung.showAdvancedImageQuality, moyoung.showAiWakeWordRouting, moyoung.showCaptureSettings,
+                moyoung.showAdvancedImageQuality, moyoung.showCaptureSettings,
             ),
         )
         DeviceClass.entries.filter { it != DeviceClass.MOYOUNG_W620 }.forEach {

@@ -213,6 +213,7 @@ object GlassesFamilyProfiles {
             GlassesCapability.STORAGE_STATUS,
             GlassesCapability.DEVICE_INFO,
             GlassesCapability.TIME_SYNC,
+            GlassesCapability.WAKE_WORD,
         ),
         // Only what the real firmware was seen doing. Audio files, live video, the recording limit, the volume and
         // the glasses' buttons wait for a test on real glasses.

@@ -380,7 +380,7 @@
     <string name="dashboard_quality_detailed_warning_cancel">Cancel</string>
     <string name="dashboard_test_image">Prova descrizione immagine IA</string>
     <string name="dashboard_ai_wake_word_route">Azione della parola di attivazione</string>
-    <string name="dashboard_ai_wake_word_route_description">Sugli occhiali HeyCyan ed Eyevue, l attivazione tramite parola di attivazione avvia:</string>
+    <string name="dashboard_ai_wake_word_route_description">L attivazione tramite parola di attivazione avvia:</string>
     <string name="dashboard_ai_wake_word_voice">Domanda vocale</string>
     <string name="dashboard_ai_wake_word_image">Domanda sull immagine</string>
     <string name="dashboard_ai_wake_word_image_warning_title">Usare domande con immagini per HeyCyan?</string>

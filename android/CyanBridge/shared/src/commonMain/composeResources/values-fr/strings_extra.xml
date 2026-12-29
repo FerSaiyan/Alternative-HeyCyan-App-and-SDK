@@ -380,7 +380,7 @@
     <string name="dashboard_quality_detailed_warning_cancel">Cancel</string>
     <string name="dashboard_test_image">Tester la description d image IA</string>
     <string name="dashboard_ai_wake_word_route">Action du mot d activation</string>
-    <string name="dashboard_ai_wake_word_route_description">Sur les lunettes HeyCyan et Eyevue, l activation par mot-cle demarre :</string>
+    <string name="dashboard_ai_wake_word_route_description">L activation par mot-cle demarre :</string>
     <string name="dashboard_ai_wake_word_voice">Question vocale</string>
     <string name="dashboard_ai_wake_word_image">Question sur l image</string>
     <string name="dashboard_ai_wake_word_image_warning_title">Utiliser les questions sur image pour HeyCyan ?</string>
