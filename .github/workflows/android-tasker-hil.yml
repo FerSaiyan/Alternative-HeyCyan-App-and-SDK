@@ -44,7 +44,7 @@ jobs:
       CYANBRIDGE_HIL_UNINSTALL_ON_SIGNATURE_MISMATCH: 'true'
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         env:
           GIT_LFS_SKIP_SMUDGE: '1'
         with:
@@ -385,7 +385,7 @@ jobs:
 
       - name: Upload HIL test output
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cyanbridge-hil-results-${{ github.sha }}
           path: |
@@ -397,7 +397,7 @@ jobs:
 
       - name: Upload opt-in private visual diagnostics
         if: failure() && vars.CYANBRIDGE_HIL_UPLOAD_VISUAL_DIAGNOSTICS == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cyanbridge-hil-private-visuals-${{ github.sha }}
           path: build/hil/diagnostics-private/**

@@ -31,7 +31,7 @@ jobs:
       CYANBRIDGE_HIL_EMULATOR_PORT: '5584'
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         env:
           # The Android build no longer requires Moonshine/LFS assets. Keep automatic
           # smudging disabled so unrelated LFS content cannot slow persistent runners.
@@ -149,7 +149,7 @@ jobs:
       - name: Upload Walking Aid model diagnostics
         if: always()
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: walking-aid-model-results-${{ github.sha }}
           path: build/hil/results/walking-aid-model-ci/**
@@ -159,7 +159,7 @@ jobs:
       - name: Upload Walking Aid end-to-end results
         if: always()
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: walking-aid-e2e-results-${{ github.sha }}
           path: |
@@ -171,7 +171,7 @@ jobs:
 
       - name: Upload debug APK
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cyanbridge-debug-apk
           path: android/CyanBridge/app/build/outputs/apk/debug/app-debug.apk
