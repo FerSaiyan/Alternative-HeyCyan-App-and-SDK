@@ -1,4 +1,4 @@
-# Android Product Analytics
+# Product Analytics
 
 CyanBridge sends minimal first-party product analytics to the CyanBridge website so usage and product hypotheses can be measured without requiring an email address for normal app use.
 
@@ -12,7 +12,7 @@ The server HMACs the UUID before storing it in the analytics namespace.
 
 `AnalyticsClient.recordDailyHeartbeat()` is invoked from Android activity lifecycle callbacks registered by `MyApplication`. This deliberately counts foreground activity rather than background services.
 
-Before the user saves the analytics choice, `AnalyticsPreferences.isSharingEnabled()` returns false and no heartbeat is sent. The acquisition dialog explains the payload and presents the sharing switch. After the choice is saved, an enabled installation sends at most one successful heartbeat per UTC day.
+Nothing is sent before the person answers the sharing question (`UsageSharingDialog`, below). After a yes, an installation sends at most one successful heartbeat per UTC day.
 
 Payload fields:
 
@@ -22,6 +22,20 @@ Payload fields:
 - distribution (`google_play` or `direct`)
 
 If a CyanBridge Pro relay token already exists, it is sent only in the HTTP Authorization header so the website can associate the installation with the existing relay account. The token is not used as the analytics identifier.
+
+## Setup and feature counts (Android and iPhone)
+
+`UsageRecorder` (shared/analytics) counts which setup screens were shown and which features were started, worked, failed or were stopped, so failures in the field can be found and fixed. `UsageAnalytics.recorder` is the app's instance: `AndroidUsageAnalytics` and `IosProductAnalytics.installUsage` create it. It is not installed on Firebase Test Lab devices.
+
+- The features are the `UsageFeature` list. A step says which setup screen, glasses family or kind of answer; a reason is a short token such as `no_photo`, `not_heard` or `timeout`. `SyncCensus.token` cuts both to `[a-z0-9_]`, 40 characters.
+- One attempt has one result. A question also carries whether the screen was off when it started. iPhone apps cannot see the screen, so there it means that the app was not in front.
+- Pairing fails after 90 seconds without a connection (Meta glasses: 5 minutes without a registration, which happens in the Meta AI app). Audio glasses and, on iPhone, MYVU glasses are only selected, so no pairing is counted for them.
+- Android also counts that the app crashed since the last start (not where).
+- Consent: `UsageSharingDialog` asks when "Start setup" is tapped. People who agreed to the earlier, shorter text see it once on the glasses screen; people who had said no are not asked and nothing is counted. Until the answer the counts stay on the phone; a no deletes them.
+- Uploads go to `POST https://cyanbridgelabs.com/api/analytics/usage` 30 seconds after a count, when the app is left, and when it is opened, without the Pro token. What cannot be sent waits (at most 300 different counts).
+- The answer to the first setup question (whether someone uses the app because of low vision) must never be counted, only that the question was shown.
+
+The website stores them apart from the heartbeat, under a different hash: `docs/APP_USAGE.md` in the website repository. Deploy the website before an app that sends a new feature name.
 
 ## Data not included
 
@@ -35,6 +49,7 @@ The product analytics client does not send:
 - local files
 - local-model input/output
 - smart-glasses media contents
+- the answer to the setup question about low vision
 
 ## Acquisition hypothesis survey
 

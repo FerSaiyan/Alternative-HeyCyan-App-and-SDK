@@ -18,6 +18,7 @@ import com.fersaiyan.cyanbridge.plugins.PluginTurns
 import com.fersaiyan.cyanbridge.plugins.speech.PluginSpeechInterpreter
 import com.fersaiyan.cyanbridge.plugins.speech.PluginSpeechMode
 import com.fersaiyan.cyanbridge.plugins.speech.PluginSpeechSource
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
 import com.fersaiyan.cyanbridge.shared.plugins.PluginTranslation
 import com.fersaiyan.cyanbridge.audio.TtsProgressObserver
@@ -140,6 +141,7 @@ class HandsFreeTranslatorService : Service() {
             )
         ) {
             Log.w(TAG, "Missing microphone or notification permission")
+            UsageAnalytics.pluginFailed(NativePluginIds.HANDS_FREE_TRANSLATOR, "permission")
             stopSelf()
             return
         }

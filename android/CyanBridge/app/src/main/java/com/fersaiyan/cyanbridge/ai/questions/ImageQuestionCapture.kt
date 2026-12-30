@@ -13,6 +13,8 @@ import com.fersaiyan.cyanbridge.ai.image.ImageThumbnailQuality
 import com.fersaiyan.cyanbridge.glasses.BackgroundGlassesCommandPermit
 import com.fersaiyan.cyanbridge.glasses.GlassesSessionCoordinator
 import com.fersaiyan.cyanbridge.glasses.HeyCyanThumbnailReceiver
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
+import com.fersaiyan.cyanbridge.shared.analytics.UsageFeature
 import com.fersaiyan.cyanbridge.ui.main.GlassesSessionGuard
 import com.hjq.permissions.OnPermissionCallback
 import com.hjq.permissions.Permission as HjqPermission
@@ -158,6 +160,11 @@ internal class ImageQuestionCapture(
             Log.i("AIHijack", "[$sourceTag] Image capture already in progress")
             if (sourceTag == ImageQuestionFlow.DECIDE_ONCE_PHOTO_TAG) flow().clearPendingVoiceImageQuestion(sourceTag)
             return
+        }
+        if (sourceTag == ImageQuestionFlow.VOICE_REQUEST_TAG) {
+            UsageAnalytics.recorder?.questionTakesPhoto()
+        } else if (sourceTag != ImageQuestionFlow.DECIDE_ONCE_PHOTO_TAG) {
+            UsageAnalytics.recorder?.started(UsageFeature.IMAGE_QUESTION)
         }
         pendingImageQuestionSource = source
         pendingThumbnailQuality = thumbnailQuality

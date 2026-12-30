@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.media.video
 
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
+import com.fersaiyan.cyanbridge.shared.analytics.UsageFeature
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesSession
@@ -204,6 +206,7 @@ class GlassesLiveVideoController(
 
     private fun launchSession(glasses: GlassesLiveVideoSource) {
         val previous = job
+        UsageAnalytics.recorder?.started(UsageFeature.LIVESTREAM)
         _state.value = LiveVideoState.Starting(LiveVideoStep.STARTING_GLASSES)
         // ATOMIC: a stop in the same turn must still run the ending below.
         @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -221,6 +224,8 @@ class GlassesLiveVideoController(
     }
 
     private fun onSessionEnded(end: LiveVideoState) {
+        if (end is LiveVideoState.Failed) UsageAnalytics.recorder?.failed(UsageFeature.LIVESTREAM, end.problem.name)
+        else UsageAnalytics.recorder?.ended(UsageFeature.LIVESTREAM)
         if (paused && end !is LiveVideoState.Failed && _users.value.isNotEmpty()) {
             _state.value = LiveVideoState.Paused
             return
@@ -488,7 +493,10 @@ class GlassesLiveVideoController(
         attempt.pictures++
         val size = picture.parameterSets.size
         val playing = LiveVideoState.Playing(size?.width ?: 0, size?.height ?: 0, profile)
-        if (_state.value != playing) _state.value = playing
+        if (_state.value != playing) {
+            _state.value = playing
+            UsageAnalytics.recorder?.succeeded(UsageFeature.LIVESTREAM, stays = true)
+        }
         sink.onPicture(picture)
     }
 

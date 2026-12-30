@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
 import com.fersaiyan.cyanbridge.shared.transcription.IosMeetingTranscriber
 import com.fersaiyan.cyanbridge.shared.transcription.IosParakeet
 import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
@@ -504,6 +505,7 @@ class IosPluginsRuntime internal constructor(
         val error = engine.start()
         if (error != null) {
             PlatformLogger.w(TAG, "$pluginId could not start: $error")
+            UsageAnalytics.pluginFailed(pluginId, "speech")
             return false
         }
         session.engine = engine
@@ -513,6 +515,7 @@ class IosPluginsRuntime internal constructor(
         PlatformLogger.i(TAG, "$pluginId listening (labels=${session.labels} twoWay=${session.twoWay} cloud=${session.cloud})")
         session.show(getString(Res.string.i18n_ios_plugins_listening))
         beginSession(pluginId)
+        UsageAnalytics.pluginStarted(pluginId)
         watchQuestions()
         return true
     }
@@ -761,6 +764,7 @@ class IosPluginsRuntime internal constructor(
         if (!walkingAid.start()) return
         PluginPrefs.WalkingAid.enabled.set(true)
         beginSession(NativePluginIds.WALKING_AID)
+        UsageAnalytics.pluginStarted(NativePluginIds.WALKING_AID)
         refreshShortcut()
     }
 

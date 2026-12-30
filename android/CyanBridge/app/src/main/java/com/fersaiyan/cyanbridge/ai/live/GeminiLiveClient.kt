@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import android.util.Log
 import com.fersaiyan.cyanbridge.agent.ProSubscriptionAiPrefs
 import com.fersaiyan.cyanbridge.ai.speaker.LiveSpeakerGate
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -247,6 +248,7 @@ class GeminiLiveClient(
     }
 
     private fun endForUsageLimit(limit: GeminiLiveAnnouncement) {
+        UsageAnalytics.recorder?.liveLimit()
         announceEnd(limit)
         stop()
         setState(GeminiLiveState.ERROR, usageLimitText(limit))
@@ -1494,6 +1496,7 @@ class GeminiLiveClient(
     private fun setState(next: GeminiLiveState, detail: String) {
         session.state = next
         Log.i(TAG, "state=$next detail=$detail")
+        UsageAnalytics.recorder?.liveState(next)
         com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents.record(
             if (next == GeminiLiveState.ERROR) com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticLevel.ERROR
             else com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticLevel.INFO,

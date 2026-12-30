@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.ai.questions
 
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
+import com.fersaiyan.cyanbridge.shared.analytics.UsageFeature
 import com.fersaiyan.cyanbridge.ui.nav.AppRoute
 import android.app.KeyguardManager
 import android.content.ClipData
@@ -161,9 +163,11 @@ internal class ExternalAssistantHandoff(
     }
 
     private suspend fun startTaskerVoice() {
+        UsageAnalytics.recorder?.started(UsageFeature.VOICE_QUESTION, OTHER_APP)
         val capability = ExternalAssistantAutomationInspector.inspect(context)
         val blockingReason = ExternalAssistantAutomationPolicy.voiceBlockingReason(capability)
         if (blockingReason != null) {
+            UsageAnalytics.recorder?.questionFailed("setup_assistant")
             Toast.makeText(context, blockingReason, Toast.LENGTH_LONG).show()
             speaker.speak(blockingReason)
             return
@@ -183,6 +187,7 @@ internal class ExternalAssistantHandoff(
     }
 
     fun launchPhoneAssistant() {
+        UsageAnalytics.recorder?.started(UsageFeature.VOICE_QUESTION, OTHER_APP)
         // Wake up screen if locked. Android's selected assistant remains the authority for
         // whether voice interaction itself is allowed over the keyguard.
         wakeScreen()
@@ -200,7 +205,7 @@ internal class ExternalAssistantHandoff(
         val target = selectedImageAutomationTarget()
         when (result) {
             HeadsetAssistantStart.Result.OPENED -> recordVoiceStart(VoiceStartRoute.DIRECT, opened = true)
-            HeadsetAssistantStart.Result.ALREADY_RUNNING -> Unit
+            HeadsetAssistantStart.Result.ALREADY_RUNNING -> UsageAnalytics.recorder?.questionAnswered() ?: Unit
             HeadsetAssistantStart.Result.BUSY -> env.tellUser(QuestionProblem.ASSISTANT_DID_NOT_OPEN, assistantName(target))
             HeadsetAssistantStart.Result.NO_HEADSET, HeadsetAssistantStart.Result.NOT_OPENED ->
                 if (target == ImageAutomationTarget.GEMINI) {
@@ -245,6 +250,8 @@ internal class ExternalAssistantHandoff(
 
     private fun recordVoiceStart(route: VoiceStartRoute, opened: Boolean) {
         Log.i("AIHijack", "Assistant voice start route=${route.key} opened=$opened")
+        // The other app answers; that it opened is all the app can know.
+        if (opened) UsageAnalytics.recorder?.questionAnswered()
         TaskerImageProfileStore.recordVoiceStart(context, selectedImageAutomationTarget().wireName, route, opened)
     }
 
@@ -381,13 +388,17 @@ internal class ExternalAssistantHandoff(
             return
         }
         val version = TaskerImageProfileStore.version(context, target.wireName)
-        if (!TaskerImageProfileCompatibility.reportsPhotoQuestions(target, version)) return
+        if (!TaskerImageProfileCompatibility.reportsPhotoQuestions(target, version)) {
+            UsageAnalytics.recorder?.questionAnswered(OTHER_APP)
+            return
+        }
         val stage = withTimeoutOrNull(PHOTO_SENT_MS) { awaitPhotoQuestionResult(session) }
         when (stage) {
             ExternalImageAutomationStage.IDLE -> Unit
             null, ExternalImageAutomationStage.FAILED -> photoQuestionFailed(target, QuestionProblem.PHOTO_QUESTION_NOT_SENT)
             else -> {
                 Log.i("ImageQuestion", "Photo question sent in ${target.label}")
+                UsageAnalytics.recorder?.questionAnswered(OTHER_APP)
                 TaskerImageProfileStore.recordPhotoQuestion(context, target.wireName, sent = true)
             }
         }
@@ -456,6 +467,8 @@ internal class ExternalAssistantHandoff(
     }
 
     companion object {
+        /** Usage step of a question another app answers (the phone assistant, Tasker). */
+        const val OTHER_APP = "other_app"
         const val AI_MODE_PHONE_ASSISTANT = "PhoneAssistant"
         const val AI_MODE_TASKER = "Tasker"
         const val AI_MODE_CUSTOM_AI_PROVIDER = "CustomAiProvider"

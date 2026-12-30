@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.fersaiyan.cyanbridge.R
 import com.fersaiyan.cyanbridge.audio.TtsSpeaker
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
 import com.fersaiyan.cyanbridge.shared.prefs.PluginPrefs
 import com.fersaiyan.cyanbridge.shared.prefs.get
 import com.fersaiyan.cyanbridge.shared.prefs.set
@@ -52,8 +53,10 @@ object PluginSessions {
      * A session began (call once the plugin really runs). [stop] stops the plugin when the limit passes; [nameRes] is
      * its spoken name. Returns the session for the notification.
      */
-    fun begin(context: Context, pluginId: String, nameRes: Int, nowMs: Long = System.currentTimeMillis(), stop: (Context) -> Unit): Session =
-        schedule(context.applicationContext, pluginId, nowMs, nameRes, stop)
+    fun begin(context: Context, pluginId: String, nameRes: Int, nowMs: Long = System.currentTimeMillis(), stop: (Context) -> Unit): Session {
+        UsageAnalytics.pluginStarted(pluginId)
+        return schedule(context.applicationContext, pluginId, nowMs, nameRes, stop)
+    }
 
     private fun schedule(app: Context, pluginId: String, startedAtMs: Long, nameRes: Int, stop: (Context) -> Unit): Session {
         timeouts.remove(pluginId)?.let(main::removeCallbacks)

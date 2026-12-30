@@ -8,6 +8,9 @@ import com.fersaiyan.cyanbridge.agent.ProSubscriptionServerPrefs
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
 import com.fersaiyan.cyanbridge.glasses.GlassesWifiChipInfo
 import com.fersaiyan.cyanbridge.shared.analytics.SyncCensus
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
+import com.fersaiyan.cyanbridge.shared.analytics.UsageFeature
+import com.fersaiyan.cyanbridge.shared.analytics.UsageOutcome
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FirmwareCensus
 import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs.GlassesCensus
 import com.fersaiyan.cyanbridge.shared.prefs.edit
@@ -191,6 +194,10 @@ object AnalyticsClient {
         val key = SyncCensus.key(flow, family, success, hotspotFallback, purpose, stage, firmware)
         // Local log only (nothing leaves the phone here): lets support logs and test rigs see each counted attempt.
         Log.i(TAG, "Sync census: $key")
+        // A photo question counts its own result.
+        if (purpose != "image_question") {
+            UsageAnalytics.recorder?.record(UsageFeature.MEDIA_SYNC, if (success) UsageOutcome.SUCCESS else UsageOutcome.FAILURE, family, stage)
+        }
         if (!AnalyticsPreferences.isSharingEnabled(appContext)) return
         synchronized(syncCountsLock) {
             val counts = parseCounts(GlassesCensus.pendingSyncCounts[appContext])
@@ -365,7 +372,7 @@ object AnalyticsClient {
         }
     }
 
-    private fun distribution(context: Context): String {
+    internal fun distribution(context: Context): String {
         val installer = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName

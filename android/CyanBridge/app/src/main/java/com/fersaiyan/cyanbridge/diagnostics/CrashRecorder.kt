@@ -2,6 +2,7 @@ package com.fersaiyan.cyanbridge.diagnostics
 
 import android.content.Context
 import android.os.Process
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvent
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEventLog
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents
@@ -15,7 +16,7 @@ import java.io.File
  * Keeps the Java stack and the recent events of an uncaught crash, so the next support report can
  * say what happened (ApplicationExitInfo has no Java stack). The previous default handler (the
  * platform's, or an SDK's) still runs afterwards, so crash behaviour is unchanged. The single file
- * in no_backup/ is replaced by the next crash; nothing reads it at startup.
+ * in no_backup/ is replaced by the next crash; at startup only its time is read, for the anonymous crash count.
  */
 object CrashRecorder {
     private const val FILE = "diagnostics/last_crash.json"
@@ -101,6 +102,7 @@ object GlassesConnectionDiagnostics {
     @Volatile private var sinceMs: Long = 0L
 
     fun onStatus(family: String, connected: Boolean) {
+        UsageAnalytics.recorder?.glassesLinked(family, connected)
         if (this.connected == connected && this.family == family) return
         val previous = this.connected
         this.connected = connected

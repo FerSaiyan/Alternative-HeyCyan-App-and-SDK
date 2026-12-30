@@ -30,6 +30,8 @@ import com.fersaiyan.cyanbridge.localmodels.remote.RemoteOpenAiPrefs
 import com.fersaiyan.cyanbridge.localmodels.session.DecideOnceUnsupportedException
 import com.fersaiyan.cyanbridge.localmodels.storage.LocalModelStorageRepository
 import com.fersaiyan.cyanbridge.memoryvault.MemoryPolicyService
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
+import com.fersaiyan.cyanbridge.shared.assistant.SpokenQuestionFlow
 import com.fersaiyan.cyanbridge.shared.memorycontext.QuestionMemoryPrompt
 import com.fersaiyan.cyanbridge.shared.ai.RelayStreamException
 import com.fersaiyan.cyanbridge.shared.ai.RelayTurn
@@ -230,6 +232,7 @@ internal class AssistantProviderQueries(
             Log.w("AIHijack", "Relay stream failed after ${partial.length} chars: ${error.message}")
             partial
         } else {
+            UsageAnalytics.recorder?.questionFailed(if (RelayErrorLocalizer.isQuotaError(error)) "limit" else "service_error")
             RelayErrorLocalizer.localizedMessage(ctx, error)
         }
     }
@@ -355,3 +358,6 @@ internal class AssistantProviderQueries(
         )
     }
 }
+
+/** The local provider answers with its error as text ([SpokenQuestionFlow.MODEL_ERROR_PREFIX]). */
+internal fun isLocalModelError(reply: String): Boolean = reply.startsWith(SpokenQuestionFlow.MODEL_ERROR_PREFIX)

@@ -25,6 +25,7 @@ import com.fersaiyan.cyanbridge.ai.vision.ResolvedImageQuestionPrompt
 import com.fersaiyan.cyanbridge.localagent.memory.RagProfile
 import com.fersaiyan.cyanbridge.media.sync.TransferProgressPresenter
 import com.fersaiyan.cyanbridge.shared.ai.GlassesAssistantRoute
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantQuestionRouting
 import com.fersaiyan.cyanbridge.shared.assistant.CapturedQuestion
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenQuestionFlow
@@ -525,6 +526,7 @@ internal class ImageQuestionFlow(
         val externalReason = if (audioPath == null) external.imageAutomationUnsupportedReason() else null
         if (externalReason != null) {
             audioPath?.let { File(it).delete() }
+            UsageAnalytics.recorder?.questionFailed("setup_assistant")
             env.runOnUiThread { Toast.makeText(context, externalReason, Toast.LENGTH_LONG).show() }
             speaker.speak(externalReason)
             imageQueryInProgress.set(false)
@@ -685,6 +687,8 @@ internal class ImageQuestionFlow(
                     }
                 }
 
+                // A relay failure was counted in relayReply; a second result is ignored.
+                UsageAnalytics.recorder?.run { if (isLocalModelError(finalReply)) questionFailed("assistant_error") else questionAnswered() }
                 val replyToSpeak = VisionReplyPolicy.spoken(finalReply)
                 if (providerType == AgentProviderType.LOCAL_AGENT && finalReply.isBlank()) {
                     localSpeechSessionId?.let { sessionId ->
@@ -736,6 +740,7 @@ internal class ImageQuestionFlow(
         }
         val reply: VisionReply = if (result.isFailure) {
             val throwable = result.exceptionOrNull() ?: Exception("unknown error")
+            UsageAnalytics.recorder?.questionFailed(if (RelayErrorLocalizer.isQuotaError(throwable)) "limit" else "service_error")
             Log.e("AIHijack", "Image query failed: ${throwable.message}")
             VisionReplyPolicy.relayFailure(
                 isQuota = RelayErrorLocalizer.isQuotaError(throwable),
@@ -745,6 +750,7 @@ internal class ImageQuestionFlow(
         } else {
             VisionReplyPolicy.relayReply(result.getOrNull(), detectVisionFailure).also {
                 if (it.toast != null) {
+                    UsageAnalytics.recorder?.questionFailed("photo_not_readable")
                     Log.w("AIHijack", "Vision relay couldn't process image. Reply chars=${result.getOrNull()?.trim()?.length ?: 0}")
                 }
             }

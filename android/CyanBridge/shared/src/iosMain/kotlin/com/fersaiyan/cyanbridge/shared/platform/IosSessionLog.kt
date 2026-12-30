@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEventLog
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticLastExit
 import com.fersaiyan.cyanbridge.shared.diagnostics.StoredLogRedactor
@@ -79,6 +80,8 @@ internal object IosSessionLog {
         center.addObserverForName(UIApplicationDidEnterBackgroundNotification, `object` = null, queue = NSOperationQueue.mainQueue) { _ ->
             remember(STATE_BACK)
             PlatformLogger.i("IosSessionLog", "App in the background")
+            // Someone who closes the app in the middle of setup may never open it again.
+            UsageAnalytics.recorder?.flush()
         }
         installCrashHook()
     }

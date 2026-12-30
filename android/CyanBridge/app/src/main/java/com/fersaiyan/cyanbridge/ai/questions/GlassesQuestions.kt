@@ -19,6 +19,8 @@ import com.fersaiyan.cyanbridge.ai.image.ImageThumbnailQuality
 import com.fersaiyan.cyanbridge.ai.router.AssistantTestKind
 import com.fersaiyan.cyanbridge.ai.router.AssistantTestReadiness
 import com.fersaiyan.cyanbridge.ai.router.QuestionRoutingPrefs
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
+import com.fersaiyan.cyanbridge.shared.analytics.UsageFeature
 import com.fersaiyan.cyanbridge.shared.settings.QuestionRoutingMode
 import com.fersaiyan.cyanbridge.ai.router.RelayPrepare
 import com.fersaiyan.cyanbridge.ai.router.FreeCloudOffer
@@ -378,6 +380,17 @@ internal class GlassesQuestions private constructor(context: Context) : Question
     private fun announceSetupIssue(kind: AssistantTestKind, offerPro: Boolean): Boolean {
         val issue = AssistantTestReadiness.blockingIssue(appContext, currentRoute(), kind) ?: return false
         Log.i("AIHijack", "Question blocked (${issue.readiness ?: issue.title}); telling the glasses")
+        UsageAnalytics.recorder?.questionRefused(
+            if (kind == AssistantTestKind.IMAGE) UsageFeature.IMAGE_QUESTION else UsageFeature.VOICE_QUESTION,
+            when (issue.readiness) {
+                is LocalModelReadiness.Downloading -> "setup_model_downloading"
+                LocalModelReadiness.Verifying, LocalModelReadiness.Preparing -> "setup_model_preparing"
+                is LocalModelReadiness.Failed -> "setup_model_failed"
+                LocalModelReadiness.NotSelected -> "setup_no_model"
+                LocalModelReadiness.Unsupported -> "setup_phone_unsupported"
+                LocalModelReadiness.Ready, null -> "setup_assistant"
+            },
+        )
         val language = languageTag()
         issue.spokenCue(language)?.let { cue ->
             Log.i("AIHijack", "Setup cue: $cue")
@@ -522,6 +535,7 @@ internal class GlassesQuestions private constructor(context: Context) : Question
 
     override fun tellUser(problem: QuestionProblem, vararg args: Any, then: () -> Unit) {
         DiagnosticEvents.info(DiagnosticSubsystem.QUESTION, "question ended", mapOf("reason" to problem.name))
+        UsageAnalytics.recorder?.questionFailed(problem.name)
         processScope.launch {
             try {
                 val text = problem.text(*args)

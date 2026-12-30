@@ -18,7 +18,9 @@ import com.fersaiyan.cyanbridge.BuildConfig
 import com.fersaiyan.cyanbridge.glasses.GlassesSession
 import com.fersaiyan.cyanbridge.glasses.GlassesSessionCoordinator
 import com.fersaiyan.cyanbridge.glasses.GlassesSessionLease
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
 import com.fersaiyan.cyanbridge.shared.devices.BleDeviceClassifier
+import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationEvent
 import com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationPath
 import com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationTracker
@@ -320,6 +322,7 @@ class MetaRaybanManager private constructor(context: Context) {
                 _registrationState.value = nextState
                 if (nextState != RegistrationState.REGISTERED) _cameraPermissionGranted.value = false
                 if (nextState == RegistrationState.REGISTERED) registrationRejected = false
+                UsageAnalytics.recorder?.glassesLinked(DeviceClass.META_RAYBAN.name, nextState == RegistrationState.REGISTERED)
                 if (previousState != nextState) {
                     recordInfo("registrationState", "$previousState -> $nextState")
                 }

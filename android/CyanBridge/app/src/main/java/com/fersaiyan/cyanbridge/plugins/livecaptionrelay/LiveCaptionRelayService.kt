@@ -11,6 +11,7 @@ import com.fersaiyan.cyanbridge.plugins.PluginTurns
 import com.fersaiyan.cyanbridge.plugins.speech.PluginSpeechInterpreter
 import com.fersaiyan.cyanbridge.plugins.speech.PluginSpeechMode
 import com.fersaiyan.cyanbridge.plugins.speech.PluginSpeechSource
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
 import com.fersaiyan.cyanbridge.shared.plugins.PluginTranslation
 import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
@@ -96,6 +97,7 @@ class LiveCaptionRelayService : Service() {
             )
         ) {
             Log.w(TAG, "Missing microphone or notification permission")
+            UsageAnalytics.pluginFailed(NativePluginIds.LIVE_CAPTION_RELAY, "permission")
             stopSelf()
             return
         }

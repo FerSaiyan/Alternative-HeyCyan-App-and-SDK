@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.assistant
 
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
+import com.fersaiyan.cyanbridge.shared.analytics.UsageFeature
 import com.fersaiyan.cyanbridge.shared.platform.PlatformLogger
 import com.fersaiyan.cyanbridge.shared.platform.platformElapsedRealtimeMillis
 import com.fersaiyan.cyanbridge.shared.platform.platformLanguageTag
@@ -282,6 +284,7 @@ class GlassesAssistant(
      * [askAboutPhoto]. [requestPhoto] returns false when the glasses rejected the request.
      */
     fun startPhotoQuestion(requestPhoto: suspend () -> Boolean) = startQuestion {
+        UsageAnalytics.recorder?.started(UsageFeature.IMAGE_QUESTION)
         dropPendingImageQuestion()
         output.status("Waiting for the glasses photo… ask about it now")
         val platform = photoQuestions
@@ -295,6 +298,7 @@ class GlassesAssistant(
         if (!requestPhoto()) {
             question.cancel()
             if (pendingImageQuestion === question) pendingImageQuestion = null
+            UsageAnalytics.recorder?.questionFailed("glasses_busy")
             output.status("Image question was rejected by the glasses (they may be busy)")
         }
     }
@@ -303,10 +307,14 @@ class GlassesAssistant(
     fun askAboutPhoto(image: ByteArray) {
         if (smartPhoto?.complete(image) == true) return
         voice.stopSpeaking()
-        startQuestion { answerImageQuestion(image) }
+        startQuestion {
+            UsageAnalytics.recorder?.questionContinues(UsageFeature.IMAGE_QUESTION)
+            answerImageQuestion(image)
+        }
     }
 
     fun askByVoice() = startQuestion {
+        UsageAnalytics.recorder?.started(UsageFeature.VOICE_QUESTION)
         val flow = spokenQuestions()
         if (flow != null) {
             dropPendingImageQuestion()
@@ -324,6 +332,7 @@ class GlassesAssistant(
         dropPendingImageQuestion()
         voice.stopSpeaking()
         val running = questionJob?.takeIf { it.isActive } ?: return
+        UsageAnalytics.recorder?.questionStopped("stopped")
         output.status("Stopped")
         // Undispatched and not cancellable: a question asked right now still waits for all of it.
         questionJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -400,6 +409,7 @@ class GlassesAssistant(
             }
             if (!requestPhoto()) {
                 recording.cancel()
+                UsageAnalytics.recorder?.questionFailed("glasses_busy")
                 output.status("Image question was rejected by the glasses (they may be busy)")
                 platform.runPhotoQuestion(flow, captured = null, photo = photo)
                 return@coroutineScope
@@ -468,7 +478,10 @@ class GlassesAssistant(
         if (heard is HeardQuestion.NotWearer) return notWearer(heard)
         val question = (heard as? HeardQuestion.Text)?.text
         // Live reconfigures the still-active record session: return before releaseAudio and any answer.
-        if (question != null && liveCommand?.invoke(question) == true) return
+        if (question != null && liveCommand?.invoke(question) == true) {
+            UsageAnalytics.recorder?.questionAnswered("live")
+            return
+        }
         if (question.isNullOrBlank()) {
             // Photo with every question: the photo was taken at the wake; silence asks for its description, as the
             // photo question does on Android (the default image question).
@@ -581,12 +594,14 @@ class GlassesAssistant(
      * invent a view ("based on the current image of your glasses, you are researching [subject]", 2026-11-29).
      */
     private suspend fun sayPhotoFailed(hooks: AssistantGlassesHooks) {
+        UsageAnalytics.recorder?.questionFailed("no_photo")
         output.status("No photo from the glasses")
         speakAnswer { hooks.photoProblemCue() ?: voice.photoFailedCue() }
     }
 
     /** Takes one glasses photo and answers [ask] about it; the chat shows "📷 [chatQuestion]". False without a photo. */
     private suspend fun answerWithQuestionPhoto(chatQuestion: String, ask: String, hooks: AssistantGlassesHooks): Boolean {
+        UsageAnalytics.recorder?.questionTakesPhoto()
         output.status("Taking a photo for your question: $ask")
         hooks.photoQuestionIs(ask)
         val photo = hooks.photoForQuestion() ?: return false
@@ -678,7 +693,10 @@ class GlassesAssistant(
                 route("model-live")
                 withContext(NonCancellable) { hooks.afterAnswer() }
                 // Live takes the audio session over: no releaseAudio here.
-                if (startLive?.invoke() == true) return false
+                if (startLive?.invoke() == true) {
+                    UsageAnalytics.recorder?.questionAnswered("live")
+                    return false
+                }
                 smart("Live did not start; answering instead")
                 answerPlainly(question)
             }
@@ -765,6 +783,7 @@ class GlassesAssistant(
      * every path; no tone), then the glasses' AI state and the audio route are left as after any turn.
      */
     private suspend fun sayNotHeard(hooks: AssistantGlassesHooks) {
+        UsageAnalytics.recorder?.questionFailed("not_heard")
         try {
             voice.usePlaybackRoute()
             voice.speakAndWait(voice.notHeardCue())
@@ -783,6 +802,7 @@ class GlassesAssistant(
      * route as after silence. No transcript, model or provider call was made.
      */
     private suspend fun notWearer(heard: HeardQuestion.NotWearer) {
+        UsageAnalytics.recorder?.questionFailed("other_voice")
         output.status("Not answered: \"Answer only my voice\" heard another voice")
         voice.usePlaybackRoute()
         val notice = voice.streamingSpeech(beforeFirstChunk = {})
@@ -844,9 +864,11 @@ class GlassesAssistant(
     /** Shows the reply and keeps it in the "Glasses" chat (it was already spoken). */
     private suspend fun deliverAnswer(question: String, reply: Result<String>, photo: ByteArray? = null) {
         val answer = reply.getOrElse { error ->
+            UsageAnalytics.recorder?.questionFailed("assistant_error")
             output.status("AI request failed: ${error.message ?: "unknown error"}")
             return
         }
+        UsageAnalytics.recorder?.questionAnswered()
         output.status(answer)
         output.saveAnswer(question, answer, photo)
     }

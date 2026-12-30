@@ -1,5 +1,9 @@
 package com.fersaiyan.cyanbridge.ui
 
+import com.fersaiyan.cyanbridge.analytics.AnalyticsClient
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
+import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingFlowViewModel
+import com.fersaiyan.cyanbridge.shared.ui.onboarding.UsageSharingDialog
 import com.fersaiyan.cyanbridge.ui.nav.AppRoute
 import com.fersaiyan.cyanbridge.ui.nav.NavScreen
 import android.content.Context
@@ -44,6 +48,9 @@ class WelcomeDestination : NavScreen() {
         }
 
         var showVisionStep by mutableStateOf(askPurpose)
+        var askSharing by mutableStateOf(false)
+        // The purpose question counts as shown; its answer is never recorded.
+        UsageAnalytics.setupStep(if (askPurpose) OnboardingFlowViewModel.PURPOSE else OnboardingFlowViewModel.WELCOME)
         val storedLanguage = AppLanguagePreferences.selected(this)
         var selectedLanguageId by mutableStateOf(storedLanguage.name)
         var languageSelectionComplete by mutableStateOf(true)
@@ -61,6 +68,7 @@ class WelcomeDestination : NavScreen() {
                     onConfirm = { purpose ->
                         AccessibleMode.choosePurpose(purpose)
                         showVisionStep = false
+                        UsageAnalytics.setupStep(OnboardingFlowViewModel.WELCOME)
                     },
                 )
             } else WelcomeScreen(
@@ -77,11 +85,22 @@ class WelcomeDestination : NavScreen() {
                     if (!AppLanguagePreferences.hasUserSelectedLanguage(this)) {
                         AppLanguagePreferences.select(this, AppLanguage.fromStored(selectedLanguageId))
                     }
-                    startActivity(AppRoute.BATTERY_GUIDE.intent(this))
-                    finish()
+                    if (UsageAnalytics.shouldAsk) askSharing = true else openSetup()
                 },
             )
+            if (askSharing) {
+                UsageSharingDialog {
+                    askSharing = false
+                    AnalyticsClient.recordDailyHeartbeat(this)
+                    openSetup()
+                }
+            }
         }
+    }
+
+    private fun openSetup() {
+        startActivity(AppRoute.BATTERY_GUIDE.intent(this))
+        finish()
     }
 
     /** A screen reader was turned on after setup and the question was never answered: ask it once. */

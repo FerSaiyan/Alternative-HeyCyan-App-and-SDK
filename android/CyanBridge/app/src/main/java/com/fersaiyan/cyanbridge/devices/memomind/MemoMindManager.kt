@@ -7,6 +7,7 @@ import com.fersaiyan.cyanbridge.bridge.core.DeviceInfo
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridgeState
 import com.fersaiyan.cyanbridge.bridge.notifications.NotificationForwarderService
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
 import com.fersaiyan.cyanbridge.shared.devices.memomind.MemoMindAssistantTrigger
 import com.fersaiyan.cyanbridge.shared.devices.memomind.MemoMindDisplayAdapter
 import com.fersaiyan.cyanbridge.shared.devices.memomind.MemoMindEvent
@@ -122,6 +123,7 @@ class MemoMindManager private constructor(context: Context) {
         scope.launch {
             transport.state.collect { link ->
                 _state.update { it.copy(link = link) }
+                UsageAnalytics.recorder?.glassesLinked(DeviceClass.MEMOMIND.name, link == MemoMindLinkState.CONNECTED)
                 if (link != MemoMindLinkState.CONNECTED) _bridgeState.value = GlassesBridgeState.Disconnected
             }
         }

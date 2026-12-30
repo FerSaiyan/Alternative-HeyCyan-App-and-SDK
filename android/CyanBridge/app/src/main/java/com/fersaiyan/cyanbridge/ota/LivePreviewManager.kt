@@ -17,6 +17,8 @@ import com.fersaiyan.cyanbridge.devices.heycyan.HeyCyanVideoFrameOutput
 import com.fersaiyan.cyanbridge.media.rtsp.GlassesRtspRelay
 import com.fersaiyan.cyanbridge.media.rtsp.GlassesVideoControl
 import com.fersaiyan.cyanbridge.media.rtsp.LiveVideoQuality
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
+import com.fersaiyan.cyanbridge.shared.analytics.UsageFeature
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesVideoRefusal
 import com.fersaiyan.cyanbridge.shared.glasses.HeyCyanLiveStart
 import com.fersaiyan.cyanbridge.shared.media.video.LiveVideoUser
@@ -168,6 +170,7 @@ class LivePreviewManager(
         Log.i(TAG, "  BLE connected: ${BleOperateManager.getInstance().isConnected}")
         Log.i(TAG, "  Device: ${try { DeviceManager.getInstance().deviceName } catch (_: Exception) { "?" }}")
         Log.i(TAG, "========================================")
+        UsageAnalytics.recorder?.started(UsageFeature.LIVESTREAM, "hey_cyan")
         mainJob = scope.launch { runLivestream() }
     }
 
@@ -220,6 +223,7 @@ class LivePreviewManager(
 
     fun stop() {
         Log.i(TAG, "[${elapsed()}ms] stop() called")
+        UsageAnalytics.recorder?.ended(UsageFeature.LIVESTREAM)
         mainJob?.cancel()
         mainJob = null
         cleanup()
@@ -435,6 +439,7 @@ class LivePreviewManager(
             }
 
             HeyCyanLive.mode.onPictures()
+            UsageAnalytics.recorder?.succeeded(UsageFeature.LIVESTREAM, stays = true)
             Log.i(TAG, "HEYCYAN LIVESTREAM SUCCESS url=$streamUrl total=${elapsed()}ms")
             _uiState.value = LivePreviewState(
                 stateLabel = "Playing",
@@ -1049,6 +1054,8 @@ class LivePreviewManager(
 
     private fun updateState(label: String, detail: String, scanning: Boolean = false) {
         Log.d(TAG, "[${elapsed()}ms] State: '$label' | detail='$detail' | scanning=$scanning")
+        // Every state that is not a step on the way is a reason the video ended ("P2P unavailable", "No IP").
+        if (!scanning) UsageAnalytics.recorder?.failed(UsageFeature.LIVESTREAM, label.replace(' ', '_'))
         _uiState.value = LivePreviewState(
             stateLabel = label,
             detail = detail,

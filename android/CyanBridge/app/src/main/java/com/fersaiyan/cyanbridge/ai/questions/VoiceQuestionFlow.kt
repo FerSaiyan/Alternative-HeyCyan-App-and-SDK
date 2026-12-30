@@ -20,6 +20,8 @@ import com.fersaiyan.cyanbridge.localagent.LocalAgentController
 import com.fersaiyan.cyanbridge.localagent.memory.RagProfile
 import com.fersaiyan.cyanbridge.shared.ai.AssistantSpeechPolicy
 import com.fersaiyan.cyanbridge.shared.ai.GlassesAssistantRoute
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
+import com.fersaiyan.cyanbridge.shared.analytics.UsageFeature
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantQuestionRouting
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenQuestionFlow
 import com.fersaiyan.cyanbridge.shared.assistant.SpokenQuestionSettings
@@ -136,6 +138,8 @@ internal class VoiceQuestionFlow(
                 })
             return
         }
+        // Before anything lights the screen: the count says whether it was off.
+        if (voiceQueryInProgress.get() == null) UsageAnalytics.recorder?.started(UsageFeature.VOICE_QUESTION)
         foreground.prepareForLockScreen()
         val voiceQueryToken = Any()
         if (!voiceQueryInProgress.compareAndSet(null, voiceQueryToken)) {
@@ -160,6 +164,7 @@ internal class VoiceQuestionFlow(
 
         fun processVoicePrompt(prompt: String) {
             if (prompt.isBlank()) {
+                UsageAnalytics.recorder?.questionFailed("not_heard")
                 finishVoiceQueryWork()
                 return
             }
@@ -232,8 +237,10 @@ internal class VoiceQuestionFlow(
                                         onDelta = onToken,
                                     ).getOrElse { error ->
                                         // Text already spoken from a stream that failed later stays the answer.
-                                        (error as? RelayStreamException)?.partialText?.takeIf { it.isNotBlank() }
-                                            ?: RelayErrorLocalizer.localizedMessage(context, error)
+                                        (error as? RelayStreamException)?.partialText?.takeIf { it.isNotBlank() } ?: run {
+                                            UsageAnalytics.recorder?.questionFailed(if (RelayErrorLocalizer.isQuotaError(error)) "limit" else "service_error")
+                                            RelayErrorLocalizer.localizedMessage(context, error)
+                                        }
                                     }
                                 }
                             }
@@ -253,21 +260,25 @@ internal class VoiceQuestionFlow(
 
                         AssistantIntent.EXECUTE_UI_TASK -> env.runOnUiThread {
                             finishVoiceQueryWork()
+                            UsageAnalytics.recorder?.questionAnswered("phone")
                             startLocalAgentFromVoice(routing.normalizedGoal ?: prompt)
                         }
 
                         AssistantIntent.CLARIFY -> env.runOnUiThread {
                             finishVoiceQueryWork()
+                            UsageAnalytics.recorder?.questionAnswered("clarify")
                             speaker.speak(
                                 AssistantSpeechPolicy.clarification(routing.clarification),
                             )
                         }
                     }
                 } catch (cancelled: CancellationException) {
+                    UsageAnalytics.recorder?.questionStopped("cancelled")
                     finishVoiceQueryWork()
                     throw cancelled
                 } catch (error: Exception) {
                     Log.e("AIHijack", "Voice query processing failed", error)
+                    UsageAnalytics.recorder?.questionFailed("assistant_error")
                     env.runOnUiThread {
                         finishVoiceQueryWork()
                         speaker.speak("I couldn't process that voice question. Please try again.")
@@ -290,8 +301,13 @@ internal class VoiceQuestionFlow(
                 val error = captured.error
                 val transcript = captured.text
                 when {
-                    error != null -> { finishVoiceQueryWork(); speaker.speak(error) }
+                    error != null -> {
+                        UsageAnalytics.recorder?.questionFailed("recording")
+                        finishVoiceQueryWork()
+                        speaker.speak(error)
+                    }
                     !captured.heardSpeech -> {
+                        UsageAnalytics.recorder?.questionFailed("not_heard")
                         finishVoiceQueryWork()
                         speaker.speak(com.fersaiyan.cyanbridge.shared.assistant.SpokenQuestionTexts.notHeard(languageTag()))
                     }
@@ -314,10 +330,12 @@ internal class VoiceQuestionFlow(
                     }
                 }
             } catch (cancelled: CancellationException) {
+                UsageAnalytics.recorder?.questionStopped("cancelled")
                 finishVoiceQueryWork()
                 throw cancelled
             } catch (error: Exception) {
                 Log.e("AIHijack", "Voice audio query failed", error)
+                UsageAnalytics.recorder?.questionFailed("assistant_error")
                 finishVoiceQueryWork()
                 speaker.speak("I couldn't process that voice question. Please try again.")
             } finally {
@@ -340,6 +358,7 @@ internal class VoiceQuestionFlow(
             streamingProvider == AgentProviderType.LOCAL_AGENT
         if (!streams) {
             val reply = query(null)
+            countAnswer(reply)
             withContext(Dispatchers.Main) { speaker.speakVision(reply) { onDone() } }
             return
         }
@@ -362,6 +381,7 @@ internal class VoiceQuestionFlow(
                 streaming.onModelTokenDelta(fragment, sessionId)
             }
         }
+        countAnswer(reply)
         if (!streamed) streaming.onModelTokenDelta(reply, sessionId)
         withContext(Dispatchers.Main) {
             speaker.answerShown(reply)
@@ -369,7 +389,13 @@ internal class VoiceQuestionFlow(
         }
     }
 
+    /** A failed relay call was counted where it failed; a second result is ignored. */
+    private fun countAnswer(reply: String) {
+        UsageAnalytics.recorder?.run { if (isLocalModelError(reply)) questionFailed("assistant_error") else questionAnswered("answer") }
+    }
+
     private fun microphoneRequiredToast(context: Context) {
+        UsageAnalytics.recorder?.questionRefused(UsageFeature.VOICE_QUESTION, "permission")
         Toast.makeText(context, "Microphone permission is required for voice questions", Toast.LENGTH_SHORT).show()
     }
 
@@ -401,6 +427,8 @@ internal class VoiceQuestionFlow(
             Log.i("AIHijack", "Spoken decision question ignored: another question is active")
             return
         }
+        // Before anything lights the screen: the count says whether it was off.
+        UsageAnalytics.recorder?.started(UsageFeature.VOICE_QUESTION)
         foreground.begin("Listening for question")
         val provider = spokenQuestionProvider()
         // Not while free cloud chosen (weak-phone screen or Settings) defers the model's load (FreeCloudLoadDeferral).

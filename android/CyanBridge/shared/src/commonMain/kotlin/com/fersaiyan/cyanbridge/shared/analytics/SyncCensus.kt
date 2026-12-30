@@ -94,7 +94,7 @@ object SyncCensus {
         }
     }
 
-    private fun counts(queue: String): MutableMap<String, Int> = runCatching {
+    internal fun counts(queue: String): MutableMap<String, Int> = runCatching {
         Json.parseToJsonElement(queue).jsonObject.mapValues { it.value.jsonPrimitive.int }.toMutableMap()
     }.getOrDefault(mutableMapOf())
 

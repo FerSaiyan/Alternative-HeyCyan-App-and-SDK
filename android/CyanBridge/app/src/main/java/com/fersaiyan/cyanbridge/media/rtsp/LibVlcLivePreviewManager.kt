@@ -6,6 +6,8 @@ import android.net.Uri
 import android.util.Log
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueVideoFrameOutput
 import com.fersaiyan.cyanbridge.ota.LivePreviewState
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
+import com.fersaiyan.cyanbridge.shared.analytics.UsageFeature
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -87,6 +89,7 @@ open class LibVlcLivePreviewManager internal constructor(
         if (isActive) return
         this.onSessionFinished = onSessionFinished
         finishedNotified = false
+        UsageAnalytics.recorder?.started(UsageFeature.LIVESTREAM, deviceName.replace(' ', '_'))
         // Even Stop in the same UI turn must enter run()'s cleanup/final callback.
         job = scope.launch(start = CoroutineStart.ATOMIC) { run() }
     }
@@ -164,6 +167,7 @@ open class LibVlcLivePreviewManager internal constructor(
                             true
                         } == true
                         if (!ready) throw IOException("Timed out waiting for the $deviceName RTSP stream")
+                        UsageAnalytics.recorder?.succeeded(UsageFeature.LIVESTREAM, stays = true)
                         _uiState.value = LivePreviewState(
                             stateLabel = "Playing",
                             detail = streamUrl,
@@ -202,6 +206,7 @@ open class LibVlcLivePreviewManager internal constructor(
             throw cancelled
         } catch (error: Throwable) {
             failed = true
+            UsageAnalytics.recorder?.failed(UsageFeature.LIVESTREAM, if (error is IOException) "no_video" else "error")
             Log.e(tag, "$deviceName live preview failed", error)
             updateState("Error", error.message ?: "$deviceName live preview failed", scanning = false)
         } finally {
@@ -215,6 +220,7 @@ open class LibVlcLivePreviewManager internal constructor(
                     frameConsumer = null
                     quietVideo = null
                     if (!failed) resetState()
+                    UsageAnalytics.recorder?.ended(UsageFeature.LIVESTREAM)
                     job = null
                     notifyFinished()
                 }

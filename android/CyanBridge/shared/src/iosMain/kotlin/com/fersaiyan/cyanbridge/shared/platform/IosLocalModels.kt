@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
+import com.fersaiyan.cyanbridge.shared.analytics.UsageFeature
 import com.fersaiyan.cyanbridge.shared.transcription.IosParakeet
 import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
 import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogAction
@@ -1519,6 +1521,7 @@ object IosLocalModels {
                 uiState = uiState.copy(download = LocalModelDownloadUiState(isInFlight = true, message = starting, progressPercent = 0))
             }
         }
+        UsageAnalytics.recorder?.started(UsageFeature.MODEL_DOWNLOAD, entry.id)
         downloadingId = entry.id
         downloadEntry = entry
         preferences.putString(KEY_PENDING_DOWNLOAD, entry.id)
@@ -1615,6 +1618,13 @@ object IosLocalModels {
                 // A partial file is never kept (a failed or damaged one starts over).
                 NSFileManager.defaultManager.removeItemAtPath(partial, null)
                 val installed = failure == null
+                UsageAnalytics.recorder?.run {
+                    when {
+                        installed -> succeeded(UsageFeature.MODEL_DOWNLOAD)
+                        transferFailure == TransferFailure.Cancelled -> ended(UsageFeature.MODEL_DOWNLOAD, "cancelled")
+                        else -> failed(UsageFeature.MODEL_DOWNLOAD, if (transferFailure == null) "damaged" else "download_error")
+                    }
+                }
                 val message = failure ?: getString(Res.string.i18n_ios_models_installed_named, entry.displayName)
                 if (downloadingId == entry.id) {
                     downloadTask = null

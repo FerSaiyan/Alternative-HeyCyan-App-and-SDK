@@ -7,6 +7,7 @@ import com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.PixelImage
 import com.fersaiyan.cyanbridge.plugins.walkingaid.ocr.RideDetails
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.DetectedObject
 import com.fersaiyan.cyanbridge.plugins.walkingaid.vision.WalkingAidYolox
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
@@ -16,6 +17,7 @@ import com.fersaiyan.cyanbridge.shared.live.video.IosGlassesLiveVideo
 import com.fersaiyan.cyanbridge.shared.media.video.GlassesLiveVideoSource
 import com.fersaiyan.cyanbridge.shared.media.video.LiveVideoState
 import com.fersaiyan.cyanbridge.shared.media.video.LiveVideoUser
+import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginSupport
 import com.fersaiyan.cyanbridge.shared.plugins.walkingaid.WalkingAidSession
 import com.fersaiyan.cyanbridge.shared.plugins.walkingaid.WalkingAidSessionSettings
@@ -153,6 +155,7 @@ internal class IosWalkingAidController(
         }
         if (problem != null) {
             PlatformLogger.w(TAG, "Walking Aid does not start: ${problem.key}")
+            UsageAnalytics.pluginFailed(NativePluginIds.WALKING_AID, problem.key.removePrefix("walk_said_"))
             say(problem)
             return false
         }

@@ -87,6 +87,7 @@ class MyApplication : Application(){
         AppLanguagePreferences.applyStoredLocale(this)
         // 2.6.0: a saved Pro choice without a plan becomes Local, before anything routes a request.
         com.fersaiyan.cyanbridge.agent.LocalFirstMigration.runOnce(this)
+        com.fersaiyan.cyanbridge.analytics.AndroidUsageAnalytics.install(this, appScope)
         ProductAnalyticsLifecycle.register(this)
         // Test flag (perf/model-residency, off by default): keep the local model loaded while a question is likely.
         com.fersaiyan.cyanbridge.localmodels.residency.ModelResidency.install(this)

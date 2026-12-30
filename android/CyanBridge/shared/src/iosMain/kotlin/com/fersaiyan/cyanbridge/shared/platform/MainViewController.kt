@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.ble.SdkGlassesRegistry
 import androidx.compose.runtime.getValue
@@ -121,11 +122,15 @@ private fun IosCyanBridgeApp(
     var appearanceSettings by remember { mutableStateOf(appearanceStore.load()) }
 
     // Outside the language key below, so a language change on the welcome card keeps the flow.
-    val onboarding = remember { iosOnboardingFlow() }
+    val onboarding = remember {
+        IosProductAnalytics.installUsage()
+        iosOnboardingFlow().also { if (!it.isCompleted) it.countStep() }
+    }
     val setupDone = onboarding.isCompleted
     IosAccessibilityAndResumeEvents {
         onboarding.onScreenReaderChanged(UIAccessibilityIsVoiceOverRunning())
         // Android onAppOpened / onGlassesStart: resume a killed download, then the one-time model / Live dialogs.
+        if (!onboarding.isCompleted) UsageAnalytics.recorder?.onForeground()
         if (onboarding.isCompleted) {
             // Android ProductAnalyticsLifecycle: the daily heartbeat on coming to the front (after the sharing choice).
             IosProductAnalytics.onForeground()

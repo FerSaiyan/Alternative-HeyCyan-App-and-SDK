@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.assistant
 
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
 import com.fersaiyan.cyanbridge.shared.platform.PlatformLogger
 import com.fersaiyan.cyanbridge.shared.platform.platformElapsedRealtimeMillis
 import com.fersaiyan.cyanbridge.shared.platform.platformLanguageTag
@@ -319,11 +320,13 @@ class SpokenQuestionFlow(
                 captured.error != null -> {
                     // Another voice (or a failed recording): the early turn is dropped unheard.
                     early?.discard("error")
+                    UsageAnalytics.recorder?.questionFailed("recording")
                     speech.say(captured.error)
                     return
                 }
                 !captured.heardSpeech || audioPath == null -> {
                     early?.discard("not_heard")
+                    UsageAnalytics.recorder?.questionFailed("not_heard")
                     speech.sayNotHeard()
                     return
                 }
@@ -337,11 +340,13 @@ class SpokenQuestionFlow(
             converse(audioPath!!, photoQuestion = null, continueSession) { audioPath = it }
         } catch (cancelled: CancellationException) {
             early?.discard("cancelled")
+            UsageAnalytics.recorder?.questionStopped("cancelled")
             throw cancelled
         } catch (error: Exception) {
             PlatformLogger.e(TAG, "Spoken decision question failed", error)
             SpokenConversation.reset()
             events.emit("reply", "provider=${brain.name} images=0 audio=true text=$MODEL_ERROR_PREFIX: ${error.message}")
+            UsageAnalytics.recorder?.questionFailed("assistant_error")
             speech.sayQuestionFailed()
         } finally {
             early?.discard("finished")
@@ -464,11 +469,13 @@ class SpokenQuestionFlow(
             SpokenConversation.reset()
             converse(audioPath, PhotoQuestion(photo), continueSession = false) { recording = it }
         } catch (cancelled: CancellationException) {
+            UsageAnalytics.recorder?.questionStopped("cancelled")
             throw cancelled
         } catch (error: Exception) {
             PlatformLogger.e(TAG, "Photo question with the decision model failed", error)
             SpokenConversation.reset()
             events.emit("reply", "provider=${brain.name} images=1 audio=true text=$MODEL_ERROR_PREFIX: ${error.message}")
+            UsageAnalytics.recorder?.questionFailed("assistant_error")
             speech.sayQuestionFailed()
         } finally {
             recording?.let(microphone::deleteRecording)
@@ -748,6 +755,7 @@ class SpokenQuestionFlow(
                     ?: answerRecording(listOfNotNull(photo)).also { SpokenConversation.pendingNote = "You told them: $it" }
             }
 
+            var webFailed = false
             val spokenReply: String? = when (decision.route) {
                 SpokenRoute.ANSWER -> if (comingPhoto != null) answerWithComingPhoto(comingPhoto) else {
                     val answer = decision.payload.ifBlank { SpokenDecisionParser.clean(fullReply()) }
@@ -764,6 +772,7 @@ class SpokenQuestionFlow(
                     }
                 }
                 SpokenRoute.CAMERA -> if (comingPhoto != null) answerWithComingPhoto(comingPhoto) else {
+                    UsageAnalytics.recorder?.questionTakesPhoto()
                     speech.queueCue(SpokenCue.LOOKING)
                     photoPath = withTimeoutOrNull(settings.photoTimeoutMs) {
                         // The photo asked for at the end of speech; a new one only when that one failed.
@@ -792,9 +801,11 @@ class SpokenQuestionFlow(
                     when (val plan = WebAnswerPolicy.plan(web, englishSpeaker)) {
                         is WebAnswerPlan.FromModel -> answerFrom(speech.webResultsInstruction(plan.answer, plan.snippets, plan.infoBox))
                         is WebAnswerPlan.ReadOut -> plan.answer.also { SpokenConversation.pendingNote = "You answered from a web search: $it" }
-                        is WebAnswerPlan.Fixed ->
+                        is WebAnswerPlan.Fixed -> {
+                            webFailed = true
                             (if (plan.nothingFound) speech.webSearchEmpty() else speech.webSearchFailed(plan.offline))
                                 .also { SpokenConversation.pendingNote = "You told them: $it" }
+                        }
                     }
                 }
                 SpokenRoute.PHONE -> if (photoQuestion != null && !actions.phoneTaskAvailable()) {
@@ -816,6 +827,7 @@ class SpokenQuestionFlow(
                     actions.runPluginCommand(decision.route, command)?.also { SpokenConversation.pendingNote = "You told them: $it" }
                 }
             }
+            countQuestion(decision.route, noPhoto = !answeredWithPhoto && (photoQuestion != null || decision.route == SpokenRoute.CAMERA), webFailed)
             // The next turn uses the conversation only after this reply has finished.
             fullReply()
             val sessionTokens = if (continueSession != null) brain.sessionTokens() else null
@@ -852,8 +864,20 @@ class SpokenQuestionFlow(
         }
     }
 
+    /** The anonymous result of the question (UsageRecorder): only its route, never what was asked or answered. */
+    private fun countQuestion(route: SpokenRoute, noPhoto: Boolean, webFailed: Boolean) {
+        val usage = UsageAnalytics.recorder ?: return
+        when {
+            route == SpokenRoute.IGNORE -> usage.questionStopped("ignored")
+            noPhoto && route in PHOTO_ANSWERS -> usage.questionFailed("no_photo")
+            webFailed -> usage.questionFailed("web_search")
+            else -> usage.questionAnswered(route.tag)
+        }
+    }
+
     companion object {
         private const val TAG = "AIHijack"
+        private val PHOTO_ANSWERS = setOf(SpokenRoute.ANSWER, SpokenRoute.CAMERA)
 
         /** Replies starting with this are model failures (Android's local provider). */
         const val MODEL_ERROR_PREFIX = "Local Models error"

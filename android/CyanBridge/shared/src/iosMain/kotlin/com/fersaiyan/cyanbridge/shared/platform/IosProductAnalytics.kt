@@ -1,21 +1,19 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.fersaiyan.cyanbridge.shared.analytics.SyncCensus
-import com.fersaiyan.cyanbridge.shared.generated.resources.Res
-import com.fersaiyan.cyanbridge.shared.generated.resources.analytics_share_body
-import com.fersaiyan.cyanbridge.shared.generated.resources.analytics_share_no
-import com.fersaiyan.cyanbridge.shared.generated.resources.analytics_share_title
-import com.fersaiyan.cyanbridge.shared.generated.resources.analytics_share_yes
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
+import com.fersaiyan.cyanbridge.shared.analytics.UsageFeature
+import com.fersaiyan.cyanbridge.shared.analytics.UsageHost
+import com.fersaiyan.cyanbridge.shared.analytics.UsageOutcome
+import com.fersaiyan.cyanbridge.shared.analytics.UsageRecorder
+import com.fersaiyan.cyanbridge.shared.analytics.utcDay
 import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
 import com.fersaiyan.cyanbridge.shared.prefs.ProPrefs
+import com.fersaiyan.cyanbridge.shared.ui.onboarding.UsageSharingDialog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -26,7 +24,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import org.jetbrains.compose.resources.stringResource
 import platform.Foundation.NSBundle
 import platform.Foundation.NSDate
 import platform.Foundation.NSUUID
@@ -61,20 +58,13 @@ internal object IosProductAnalytics {
 
     /** The app came to the front after setup: ask once, else send today's heartbeat. Main thread. */
     fun onForeground() {
-        if (!AppPrefs.Analytics.sharingChoiceMade.get()) {
+        if (UsageAnalytics.shouldAsk) {
             isAsking = true
             return
         }
+        UsageAnalytics.recorder?.onForeground()
         recordDailyHeartbeat()
         flushSyncCensus()
-    }
-
-    private fun choose(share: Boolean) {
-        AppPrefs.Analytics.sharingEnabled.set(share)
-        AppPrefs.Analytics.sharingChoiceMade.set(true)
-        isAsking = false
-        PlatformLogger.i(TAG, "Analytics sharing chosen: $share")
-        if (share) recordDailyHeartbeat()
     }
 
     /** Main thread (the day check and the in-flight flag are not shared with other threads). */
@@ -118,6 +108,7 @@ internal object IosProductAnalytics {
         val key = SyncCensus.key(HOTSPOT_FLOW, family, success, hotspotFallback = false, purpose = "full_sync", stage = stage, firmware = firmware)
         // Local log only: a support report then shows every counted attempt.
         PlatformLogger.i(TAG, "Sync census: $key")
+        UsageAnalytics.recorder?.record(UsageFeature.MEDIA_SYNC, if (success) UsageOutcome.SUCCESS else UsageOutcome.FAILURE, family, stage)
         if (!sharingEnabled) return
         val queue = AppPrefs.GlassesCensus.pendingSyncCounts
         queue.set(SyncCensus.add(queue.get(), key))
@@ -141,7 +132,7 @@ internal object IosProductAnalytics {
     private fun post(url: String, field: String, value: JsonElement, onDone: (Boolean) -> Unit) {
         val body = buildJsonObject {
             put("installation_id", installationId())
-            put("app_version", NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String ?: "unknown")
+            put("app_version", appVersionName())
             put("platform", "ios")
             put(field, value)
         }.toString()
@@ -159,6 +150,9 @@ internal object IosProductAnalytics {
         }
     }
 
+    private fun appVersionName(): String =
+        NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String ?: "unknown"
+
     private fun installationId(): String {
         val current = ProPrefs.Feedback.installationId.get().trim()
         if (current.isNotBlank()) return current
@@ -172,40 +166,36 @@ internal object IosProductAnalytics {
         else -> "app_store"
     }
 
+    /** Starts the anonymous usage counts ([UsageRecorder]); called before the first screen. */
+    fun installUsage() {
+        if (UsageAnalytics.recorder != null) return
+        UsageAnalytics.recorder = UsageRecorder(AppPrefs.Analytics.store(), UsageHostIos, scope, ::platformCurrentTimeMillis)
+    }
 
-    /** Android asks this in the install-reason question; iOS asks it alone. Never over another dialog. */
+    private object UsageHostIos : UsageHost {
+        override val platform = "ios"
+        override val appVersion: String get() = appVersionName()
+        override val distribution: String get() = distribution()
+
+        override fun installationId(): String = IosProductAnalytics.installationId()
+
+        /** iOS does not tell apps about the screen; a question while the app is not in front is the same case. */
+        override fun screenOff(): Boolean = IosBackgroundExecution.isInBackground
+
+        /** Without the Pro token: these counts are never linked to an account. */
+        override suspend fun send(body: String): Boolean = withTimeout(TIMEOUT_MS) {
+            PlatformHttpClient().post(UsageAnalytics.URL, body, mapOf("Accept" to "application/json"))
+        }.isSuccessful
+    }
+
+    /** The sharing question for people who did not get it on the welcome card. Never over another dialog. */
     @Composable
     fun Dialog(otherDialogShown: Boolean) {
         if (!isAsking || otherDialogShown) return
-        AlertDialog(
-            // A choice is required (as on Android): tapping outside does not close it.
-            onDismissRequest = {},
-            title = { Text(stringResource(Res.string.analytics_share_title)) },
-            text = { Text(stringResource(Res.string.analytics_share_body)) },
-            confirmButton = {
-                TextButton(onClick = { choose(true) }, shapes = ButtonDefaults.shapes()) {
-                    Text(stringResource(Res.string.analytics_share_yes))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { choose(false) }, shapes = ButtonDefaults.shapes()) {
-                    Text(stringResource(Res.string.analytics_share_no))
-                }
-            },
-        )
+        UsageSharingDialog { share ->
+            isAsking = false
+            PlatformLogger.i(TAG, "Analytics sharing chosen: $share")
+            recordDailyHeartbeat()
+        }
     }
-}
-
-/** yyyy-MM-dd in UTC for Unix seconds (days-from-civil inverse, proleptic Gregorian), as Android's utcDay. */
-internal fun utcDay(epochSeconds: Long): String {
-    val z = epochSeconds.floorDiv(86_400L) + 719_468L
-    val era = z.floorDiv(146_097L)
-    val doe = z - era * 146_097L
-    val yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365
-    val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
-    val mp = (5 * doy + 2) / 153
-    val day = doy - (153 * mp + 2) / 5 + 1
-    val month = if (mp < 10) mp + 3 else mp - 9
-    val year = yoe + era * 400 + if (month <= 2) 1 else 0
-    return "${year.toString().padStart(4, '0')}-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}"
 }

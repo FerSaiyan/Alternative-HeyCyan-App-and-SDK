@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.ui.voiceprofile
 
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
+import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingStep
 import com.fersaiyan.cyanbridge.ui.nav.AppRoute
 import com.fersaiyan.cyanbridge.ui.nav.NavScreen
 import android.Manifest
@@ -39,6 +41,7 @@ class VoiceEnrollmentDestination : NavScreen() {
         super.onCreate(savedInstanceState)
         stepIndex = intent.getIntExtra(EXTRA_STEP_INDEX, -1)
         stepCount = intent.getIntExtra(EXTRA_STEP_COUNT, 0)
+        if (onboarding) UsageAnalytics.setupStep(OnboardingStep.VOICE_ENROLLMENT.name)
         viewModel.setMicGranted(hasMicPermission())
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = goBack()

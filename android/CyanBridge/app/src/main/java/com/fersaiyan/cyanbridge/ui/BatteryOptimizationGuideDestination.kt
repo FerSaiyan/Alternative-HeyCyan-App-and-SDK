@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.ui
 
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
+import com.fersaiyan.cyanbridge.shared.prefs.get
 import com.fersaiyan.cyanbridge.ui.nav.AppRoute
 import com.fersaiyan.cyanbridge.ui.nav.NavScreen
 import android.content.ActivityNotFoundException
@@ -35,6 +37,7 @@ class BatteryOptimizationGuideDestination : NavScreen() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         viewModel.refresh()
+        if (!AppPrefs.Main.onboardingCompleted[this]) UsageAnalytics.setupStep("battery")
         setContent {
             BatteryOptimizationGuideScreen(
                 optimizationIgnored = viewModel.optimizationIgnored,

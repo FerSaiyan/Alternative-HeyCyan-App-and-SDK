@@ -80,6 +80,14 @@ class PrefsInventoryTest {
         cyanbridge_product_analytics/last_heartbeat_day STRING ""
         cyanbridge_product_analytics/acquisition_complete BOOLEAN false
         cyanbridge_product_analytics/pending_acquisition STRING ""
+        cyanbridge_product_analytics/usage_choice_version INT 0
+        cyanbridge_product_analytics/usage_sharing BOOLEAN false
+        cyanbridge_product_analytics/usage_counts STRING "{}"
+        cyanbridge_product_analytics/usage_last_event STRING ""
+        cyanbridge_product_analytics/usage_last_problem STRING ""
+        cyanbridge_product_analytics/usage_last_open_day STRING ""
+        cyanbridge_product_analytics/usage_last_connected_day STRING ""
+        cyanbridge_product_analytics/usage_last_crash LONG 0
         device_profile/last_mac STRING null
         device_profile/last_name STRING null
         device_profile/last_detected_class STRING null

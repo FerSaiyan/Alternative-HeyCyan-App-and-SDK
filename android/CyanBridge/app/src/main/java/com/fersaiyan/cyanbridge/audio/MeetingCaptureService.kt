@@ -1,5 +1,8 @@
 package com.fersaiyan.cyanbridge.audio
 import com.fersaiyan.cyanbridge.plugins.PluginSessions
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
+import com.fersaiyan.cyanbridge.shared.analytics.UsageFeature
+import com.fersaiyan.cyanbridge.shared.analytics.UsageOutcome
 import com.fersaiyan.cyanbridge.ui.findFragmentActivity
 import com.fersaiyan.cyanbridge.shared.settings.CaptureSource
 
@@ -114,6 +117,7 @@ class MeetingCaptureService : Service() {
         }
         if (!PluginVoicePermissions.hasRequiredPermissions(this)) {
             Log.w(TAG, "Cannot start meeting capture: microphone or notification permission is missing")
+            UsageAnalytics.recorder?.record(UsageFeature.MEETING_NOTES, UsageOutcome.FAILURE, reason = "permission")
             broadcastState(isRecording = false, error = "Microphone and notification permissions are required")
             stopSelf()
             return
@@ -325,6 +329,7 @@ class MeetingCaptureService : Service() {
 
     private fun onRecordingStarted(source: CaptureSource, timerSec: Long?) {
         captureSource = source
+        UsageAnalytics.recorder?.record(UsageFeature.MEETING_NOTES, UsageOutcome.SUCCESS)
         // Spark Meetings labels speakers after the recording: have its speaker model ready by then.
         runCatching { com.fersaiyan.cyanbridge.plugins.meetingsparknotes.MeetingTranscriber.prefetchSpeakerModel(applicationContext) }
 

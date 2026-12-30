@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.ui
 
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
+import com.fersaiyan.cyanbridge.shared.analytics.UsageFeature
 import com.fersaiyan.cyanbridge.shared.devices.GlassesProtocolDetector
 import com.fersaiyan.cyanbridge.shared.devices.PairingAction
 import com.fersaiyan.cyanbridge.shared.devices.PairingScanCheck
@@ -114,6 +116,7 @@ class DeviceBindDestination : NavScreen() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        UsageAnalytics.recorder?.started(UsageFeature.GLASSES_SEARCH)
         EventBus.getDefault().register(this)
         ContextCompat.registerReceiver(
             this,
@@ -209,6 +212,7 @@ class DeviceBindDestination : NavScreen() {
     /** Meta wearables are registered through DAT, never through the Oudmon Bluetooth connector. */
     private fun openMetaPairing() {
         stopScan()
+        UsageAnalytics.recorder?.pairingStarted(DeviceClass.META_RAYBAN.name)
         DeviceProfileStore.saveLastSelected(
             this,
             DeviceProfile(
@@ -456,6 +460,13 @@ class DeviceBindDestination : NavScreen() {
 
     private fun connectNow(connection: DeviceBindConnection) {
         val device = scannedDevice(connection.device) ?: return
+        UsageAnalytics.recorder?.run {
+            succeeded(UsageFeature.GLASSES_SEARCH, connection.deviceClass.name)
+            // Audio glasses are only selected (their Bluetooth link is Android's own); Meta glasses count in openMetaPairing.
+            if (connection.deviceClass != DeviceClass.GENERIC_AUDIO && connection.deviceClass != DeviceClass.META_RAYBAN) {
+                pairingStarted(connection.deviceClass.name)
+            }
+        }
         AutoPairManager.setAutoReconnectSuppressed(false, reason = "user_manual_pair")
         val deviceClass = connection.deviceClass
         if (!MentraSdkModel.usesMentraSdk(deviceClass)) MentraLiveManager.releaseIfStarted("selected $deviceClass")
@@ -819,6 +830,7 @@ class DeviceBindDestination : NavScreen() {
     }
 
     override fun onDestroy() {
+        UsageAnalytics.recorder?.ended(UsageFeature.GLASSES_SEARCH, if (deviceList.isEmpty()) "none_found" else "none_chosen")
         handler.removeCallbacks(scanTimeout)
         cancelClassicDiscovery()
         if (classicReceiverRegistered) {

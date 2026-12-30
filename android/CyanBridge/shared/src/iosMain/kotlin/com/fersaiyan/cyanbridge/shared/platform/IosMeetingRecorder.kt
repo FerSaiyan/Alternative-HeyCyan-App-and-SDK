@@ -2,6 +2,9 @@ package com.fersaiyan.cyanbridge.shared.platform
 
 import com.fersaiyan.cyanbridge.shared.ai.ChatAiService
 import com.fersaiyan.cyanbridge.shared.ai.ChatMessage
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
+import com.fersaiyan.cyanbridge.shared.analytics.UsageFeature
+import com.fersaiyan.cyanbridge.shared.analytics.UsageOutcome
 import com.fersaiyan.cyanbridge.shared.notes.ChatSummarizationService
 import com.fersaiyan.cyanbridge.shared.notes.SummarizationRequest
 import com.fersaiyan.cyanbridge.shared.notes.SummaryMarkdownFormatter
@@ -117,7 +120,10 @@ class IosMeetingRecorder(
     /** Starts capture; [durationSec] null means no automatic stop. Returns an error text or null. */
     suspend fun start(durationSec: Long?): String? {
         if (recorder != null) return null
-        if (!IosChatPlatform.requestMicrophonePermission()) return getString(Res.string.i18n_ios_meeting_mic_needed)
+        if (!IosChatPlatform.requestMicrophonePermission()) {
+            UsageAnalytics.recorder?.record(UsageFeature.MEETING_NOTES, UsageOutcome.FAILURE, reason = "permission")
+            return getString(Res.string.i18n_ios_meeting_mic_needed)
+        }
         val source = IosChatPlatform.configureRecordingSession()
         NSFileManager.defaultManager.createDirectoryAtPath(directory, true, null, null)
         val startedAt = platformCurrentTimeMillis()
@@ -129,9 +135,11 @@ class IosMeetingRecorder(
         )
         if (!audioRecorder.record()) {
             if (!keepsAudio()) IosRecordingGuard.releaseAudio()
+            UsageAnalytics.recorder?.record(UsageFeature.MEETING_NOTES, UsageOutcome.FAILURE, reason = "recorder")
             return getString(Res.string.i18n_ios_meeting_recorder_failed)
         }
         recorder = audioRecorder
+        UsageAnalytics.recorder?.record(UsageFeature.MEETING_NOTES, UsageOutcome.SUCCESS)
         recordedSeconds = 0.0
         paused = false
         current = StoredRecording(

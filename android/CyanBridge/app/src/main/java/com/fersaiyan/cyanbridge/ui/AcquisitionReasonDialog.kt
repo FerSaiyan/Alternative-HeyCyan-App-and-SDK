@@ -42,7 +42,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -77,17 +76,12 @@ object AcquisitionReasonDialog {
                     val appearance by rememberAppearanceSettings(appearancePreferences)
                     CyanBridgeTheme(appearance) {
                         AcquisitionReasonScreen(
-                            sharingInitiallyEnabled = AnalyticsPreferences.suggestedSharingChoice(),
-                            onSubmit = { primary, secondary, other, shareAnalytics ->
-                                AnalyticsPreferences.setSharingEnabled(activity, shareAnalytics)
+                            onSubmit = { primary, secondary, other ->
                                 AnalyticsClient.queueAcquisitionResponse(activity, primary, secondary, other)
-                                if (shareAnalytics) AnalyticsClient.recordDailyHeartbeat(activity)
                                 dialog.dismiss()
                             },
-                            onSkip = { shareAnalytics ->
-                                AnalyticsPreferences.setSharingEnabled(activity, shareAnalytics)
+                            onSkip = {
                                 AnalyticsClient.skipAcquisition(activity)
-                                if (shareAnalytics) AnalyticsClient.recordDailyHeartbeat(activity)
                                 dialog.dismiss()
                             },
                         )
@@ -123,14 +117,12 @@ private val acquisitionOptions = listOf(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AcquisitionReasonScreen(
-    sharingInitiallyEnabled: Boolean,
-    onSubmit: (String, Set<String>, String?, Boolean) -> Unit,
-    onSkip: (Boolean) -> Unit,
+    onSubmit: (String, Set<String>, String?) -> Unit,
+    onSkip: () -> Unit,
 ) {
     var primary by remember { mutableStateOf<String?>(null) }
     var secondary by remember { mutableStateOf(setOf<String>()) }
     var otherText by remember { mutableStateOf("") }
-    var shareAnalytics by remember { mutableStateOf(sharingInitiallyEnabled) }
 
     Box(
         modifier = Modifier
@@ -267,32 +259,6 @@ private fun AcquisitionReasonScreen(
                             )
                         }
                     }
-
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "Share anonymous app analytics",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    "Shares a random install ID, app version, channel, and one daily activity signal. Never photos, audio, prompts, transcripts, contacts, or files.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                            Switch(checked = shareAnalytics, onCheckedChange = { shareAnalytics = it })
-                        }
-                    }
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -303,12 +269,12 @@ private fun AcquisitionReasonScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    TextButton(onClick = { onSkip(shareAnalytics) }, shapes = ButtonDefaults.shapes()) {
+                    TextButton(onClick = { onSkip() }, shapes = ButtonDefaults.shapes()) {
                         Text("Skip")
                     }
                     Spacer(Modifier.width(8.dp))
                     Button(
-                        onClick = { primary?.let { onSubmit(it, secondary, otherText.ifBlank { null }, shareAnalytics) } },
+                        onClick = { primary?.let { onSubmit(it, secondary, otherText.ifBlank { null }) } },
                         enabled = primary != null,
                         shapes = ButtonDefaults.shapes(),
                     ) {

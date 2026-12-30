@@ -1,6 +1,8 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
 import com.fersaiyan.cyanbridge.glasses.offlineauth.OfflineUnlockResult
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
+import com.fersaiyan.cyanbridge.shared.analytics.UsageFeature
 import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
 import com.fersaiyan.cyanbridge.shared.ble.advertisedServiceUuids
 import com.fersaiyan.cyanbridge.shared.ble.manufacturerData
@@ -809,6 +811,7 @@ internal class IosAppController {
 
     /** Device bind over the dashboard, or over first-run setup ("Find available glasses"). */
     fun openDeviceBind() {
+        UsageAnalytics.recorder?.started(UsageFeature.GLASSES_SEARCH)
         _deviceBindState.value = DeviceBindViewModel()
         updateState { it.copy(agentLastError = "") }
         startDeviceScan()
@@ -884,6 +887,11 @@ internal class IosAppController {
     }
 
     fun closeDeviceBind(message: String = "") {
+        // Closed after a choice: the search has its result already.
+        UsageAnalytics.recorder?.ended(
+            UsageFeature.GLASSES_SEARCH,
+            if (_deviceBindState.value?.devices.isNullOrEmpty()) "none_found" else "none_chosen",
+        )
         scanJob?.cancel()
         bleManager.stopScan()
         _deviceBindState.value = null
@@ -1058,6 +1066,13 @@ internal class IosAppController {
     /** Runs a pairing chosen in [DeviceBindViewModel] for the classes the iOS host can drive. */
     private fun connect(connection: DeviceBindConnection) {
         val device = connection.device
+        UsageAnalytics.recorder?.run {
+            succeeded(UsageFeature.GLASSES_SEARCH, connection.deviceClass.name)
+            // Audio and MYVU glasses are only selected (nothing reports their link); Meta glasses count in pairMetaGlasses.
+            if (connection.deviceClass !in setOf(DeviceClass.GENERIC_AUDIO, DeviceClass.MEIZU_MYVU, DeviceClass.META_RAYBAN)) {
+                pairingStarted(connection.deviceClass.name)
+            }
+        }
         when (connection.deviceClass) {
             DeviceClass.META_RAYBAN -> pairMetaGlasses()
             // The Mentra SDK connects to the chosen glasses (by identifier, then name).
@@ -1116,6 +1131,7 @@ internal class IosAppController {
                 }
                 PlatformLogger.i(ASSISTANT_TAG, "Switching from $family glasses to Meta setup")
             }
+            UsageAnalytics.recorder?.pairingStarted(DeviceClass.META_RAYBAN.name)
             pairSdkGlasses(DeviceClass.META_RAYBAN, "Meta glasses")
         }
     }
@@ -1447,6 +1463,7 @@ internal class IosAppController {
     /** What follows from a change of the dashboard, whoever made it. */
     private fun onDashboardWritten(before: GlassesDashboardUiState) {
         val now = _dashboardState.value
+        UsageAnalytics.recorder?.glassesLinked(selectedDeviceClass.name, selectedDevice.isLinked)
         if (now.agentLastError != before.agentLastError) dashboardNotices.onStatusLine(now.agentLastError)
         // The wearing switch shows once the glasses reported its state.
         if ((now.wearingDetectionEnabled == null) != (before.wearingDetectionEnabled == null)) updateConnectionCapabilities()

@@ -118,6 +118,23 @@ object AppPrefs {
         val lastHeartbeatDay = string("last_heartbeat_day", "")
         val acquisitionComplete = boolean("acquisition_complete", false)
         val pendingAcquisition = string("pending_acquisition", "")
+
+        /**
+         * The counts of which setup steps and features worked (shared/analytics/UsageRecorder): the version of the question
+         * the person answered (0 = not yet) and the answer.
+         */
+        val usageChoiceVersion = int("usage_choice_version", 0)
+        val usageSharing = boolean("usage_sharing", false)
+
+        /** Counts waiting for the next upload, and the last thing and last failure counted (UsageQueue keys). */
+        val usageCounts = string("usage_counts", "{}")
+        val usageLastEvent = string("usage_last_event", "")
+        val usageLastProblem = string("usage_last_problem", "")
+        val usageLastOpenDay = string("usage_last_open_day", "")
+        val usageLastConnectedDay = string("usage_last_connected_day", "")
+
+        /** Android: when the crash counted last happened (diagnostics/CrashRecorder keeps one). */
+        val usageLastCrash = long("usage_last_crash", 0L)
     }
 
     /** Last selected glasses; `*` in overrides is the MAC with ':' replaced by '_'. */

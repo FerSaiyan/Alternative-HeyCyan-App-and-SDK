@@ -11,6 +11,8 @@ import com.fersaiyan.cyanbridge.bridge.core.GlassesBridgeState
 import com.fersaiyan.cyanbridge.bridge.core.GlassesCapability
 import com.fersaiyan.cyanbridge.bridge.core.GlassesDeviceAdapter
 import com.fersaiyan.cyanbridge.bridge.core.InputEvent
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
+import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.myvu.client.core.LogBus
 import com.myvu.client.service.ConnectionManager
 import com.myvu.client.service.ConnectionState
@@ -250,6 +252,7 @@ class MeizuMyvuManager private constructor(context: Context) : ConnectionManager
             lastError = if (connectionState == ConnectionState.FAILED) failureReason ?: label else null,
             relayReady = relayReady,
         )
+        UsageAnalytics.recorder?.glassesLinked(DeviceClass.MEIZU_MYVU.name, relayReady)
         adapter.updateBridgeState(_state.value)
         Log.i(
             TAG,
@@ -291,6 +294,7 @@ class MeizuMyvuManager private constructor(context: Context) : ConnectionManager
         val label = if (ready) "MYVU connected" else "BLE connected - reconnecting MYVU app relay"
         if (current.relayReady != ready || current.connectionLabel != label) {
             _state.value = current.copy(connectionLabel = label, relayReady = ready)
+            UsageAnalytics.recorder?.glassesLinked(DeviceClass.MEIZU_MYVU.name, ready)
             adapter.updateBridgeState(_state.value)
             Log.i(TAG, "MYVU app relay ready=$ready")
         }

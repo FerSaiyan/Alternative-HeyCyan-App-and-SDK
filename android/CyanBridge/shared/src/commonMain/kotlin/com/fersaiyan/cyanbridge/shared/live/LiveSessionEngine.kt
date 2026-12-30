@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.live
 
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
 import com.fersaiyan.cyanbridge.shared.json.optInt
 import com.fersaiyan.cyanbridge.shared.json.optString
 import com.fersaiyan.cyanbridge.shared.platform.PlatformLogger
@@ -1947,14 +1948,17 @@ class LiveSessionEngine(
         if (stopping && !force) return
         state = next
         PlatformLogger.i(TAG, "state=$next detail=$detail")
+        UsageAnalytics.recorder?.liveState(next)
         _ui.update { it.copy(state = next, detail = detail) }
     }
 
     private fun listeningDurationMs(): Long = if (listeningStartedAtMs > 0L) clock() - listeningStartedAtMs else 0L
 
     /** Says why, and shows the same text. */
-    private fun endForUsageLimit(limit: LiveAnnouncement) =
+    private fun endForUsageLimit(limit: LiveAnnouncement) {
+        UsageAnalytics.recorder?.liveLimit()
         teardown(GeminiLiveState.ERROR, LiveAnnouncementMessages.text(limit, request?.language.orEmpty()), limit)
+    }
 
     /**
      * Ends the session (Android GeminiLiveClient.stop + GeminiLiveForegroundService.stopLive): no

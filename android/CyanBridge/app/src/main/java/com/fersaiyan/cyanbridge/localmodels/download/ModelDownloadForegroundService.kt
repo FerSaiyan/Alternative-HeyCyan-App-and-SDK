@@ -1,5 +1,7 @@
 package com.fersaiyan.cyanbridge.localmodels.download
 
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
+import com.fersaiyan.cyanbridge.shared.analytics.UsageFeature
 import com.fersaiyan.cyanbridge.ui.nav.AppRoute
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -211,10 +213,17 @@ class ModelDownloadForegroundService : Service() {
             )
         }
         Log.i(TAG, "Starting download for model: $modelId")
+        UsageAnalytics.recorder?.started(UsageFeature.MODEL_DOWNLOAD, modelId)
     }
 
     /** The download of [modelId] ended (unless a newer download or preparation already took over the state). */
     private fun endDownload(modelId: String, result: DownloadResult?) {
+        val usage = UsageAnalytics.recorder
+        when {
+            result?.success == true -> usage?.succeeded(UsageFeature.MODEL_DOWNLOAD)
+            result == null || result.error == "cancelled" -> usage?.ended(UsageFeature.MODEL_DOWNLOAD, "cancelled")
+            else -> usage?.failed(UsageFeature.MODEL_DOWNLOAD, if (result.retryable) "download_error" else "not_available")
+        }
         _state.update {
             val ours = it.modelId == modelId && (it.phase == Phase.DOWNLOADING || it.phase == Phase.VERIFYING)
             when {

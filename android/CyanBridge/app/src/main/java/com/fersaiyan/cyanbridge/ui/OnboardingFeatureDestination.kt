@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.ui
 
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
 import com.fersaiyan.cyanbridge.shared.ui.ascii.RadarScene
 import com.fersaiyan.cyanbridge.shared.ui.ascii.GpuScene
 import com.fersaiyan.cyanbridge.shared.ui.ascii.FeaturesScene
@@ -86,6 +87,7 @@ class OnboardingFeatureDestination : NavScreen() {
         }
 
         glassesConnectionPermissionGranted = hasBluetooth(this)
+        UsageAnalytics.setupStep(step.name)
         setContent {
             // The shared texts: the iOS setup shows the same ones.
             val texts = onboardingStepTexts(step)
@@ -216,6 +218,7 @@ class OnboardingFeatureDestination : NavScreen() {
     }
 
     private fun finishOnboarding() {
+        UsageAnalytics.setupFinished()
         getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putBoolean("onboarding_completed", true)
@@ -228,6 +231,7 @@ class OnboardingFeatureDestination : NavScreen() {
     }
 
     private fun skipAllOnboarding() {
+        UsageAnalytics.setupSkipped(featureForStep(featureIndex)?.name.orEmpty())
         getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
             .putBoolean("onboarding_completed", true)

@@ -9,6 +9,7 @@ import com.fersaiyan.cyanbridge.shared.accessibility.AccessibleMode
 import com.fersaiyan.cyanbridge.shared.accessibility.UsagePurpose
 import com.fersaiyan.cyanbridge.shared.accessibility.UsagePurposePreferences
 import com.fersaiyan.cyanbridge.shared.accessibility.VisionAssistancePreferences
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
 import com.fersaiyan.cyanbridge.shared.format.formatFixed
 import com.fersaiyan.cyanbridge.shared.platform.PlatformPreferences
 import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
@@ -166,11 +167,13 @@ class OnboardingFlowViewModel(
         AccessibleMode.refresh()
         purposeSelection = purpose
         visionOffer = false
+        countStep()
     }
 
     fun startSetup() {
         welcomeDone = true
         stepIndex = 0
+        countStep()
     }
 
     /** Next; on the glasses step without Bluetooth access it first asks to continue anyway. */
@@ -194,9 +197,23 @@ class OnboardingFlowViewModel(
     /** Back from the first step returns to the welcome card. */
     fun back() {
         if (stepIndex == 0) welcomeDone = false else stepIndex--
+        countStep()
     }
 
-    fun skipAll() = finish()
+    fun skipAll() {
+        UsageAnalytics.setupSkipped(currentStep?.name ?: WELCOME)
+        finish()
+    }
+
+    /** The anonymous count of the step now on screen; the purpose question counts as shown, never its answer. */
+    fun countStep() {
+        when (val now = screen) {
+            is OnboardingScreen.VisionOffer -> if (now.duringSetup) UsageAnalytics.setupStep(PURPOSE)
+            OnboardingScreen.Welcome -> UsageAnalytics.setupStep(WELCOME)
+            is OnboardingScreen.Step -> UsageAnalytics.setupStep(now.step.name)
+            OnboardingScreen.Done -> Unit
+        }
+    }
 
     fun selectModel(id: String) {
         if (id != NO_MODEL_ID && modelChoices.none { it.id == id && it.enabled }) return
@@ -216,7 +233,13 @@ class OnboardingFlowViewModel(
         downloadingId?.takeIf { id -> selectedModelId == NO_MODEL_ID && modelChoices.any { it.id == id } }
 
     private fun advance() {
-        if (stepIndex >= steps.lastIndex) finish() else stepIndex++
+        if (stepIndex >= steps.lastIndex) {
+            UsageAnalytics.setupFinished()
+            finish()
+        } else {
+            stepIndex++
+            countStep()
+        }
     }
 
     private fun finish() {
@@ -227,5 +250,9 @@ class OnboardingFlowViewModel(
     companion object {
         /** The "no on-device model for now" choice of the model step. */
         const val NO_MODEL_ID = "none"
+
+        /** Usage names of the two screens before the steps. */
+        const val PURPOSE = "purpose"
+        const val WELCOME = "welcome"
     }
 }

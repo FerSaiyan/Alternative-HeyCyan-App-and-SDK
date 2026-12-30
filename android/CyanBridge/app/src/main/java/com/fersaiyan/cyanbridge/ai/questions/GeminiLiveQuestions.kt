@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.ai.questions
 
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
 import com.fersaiyan.cyanbridge.ui.nav.AppRoute
 import android.content.Intent
 import android.util.Log
@@ -91,6 +92,8 @@ internal class GeminiLiveQuestions(
         /** A photo still on its way that should open the session (see GeminiLiveOpeningImage); Live does not wait for it. */
         openingImage: GeminiLiveOpeningImage.Pending? = null,
     ) {
+        // The conversation counts itself from here (UsageFeature.GEMINI_LIVE).
+        UsageAnalytics.recorder?.questionAnswered("live")
         val context = env.context
         if (openingImage != null && GeminiLiveForegroundService.sessionRunning) {
             // Live already runs: the photo joins that session once it is in (a start without one would be ignored).

@@ -2,6 +2,7 @@ package com.fersaiyan.cyanbridge.plugins.walkingaid
 
 import com.fersaiyan.cyanbridge.plugins.PluginSpeech
 import com.fersaiyan.cyanbridge.R
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
 import com.fersaiyan.cyanbridge.shared.media.video.LiveVideoUser
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
 import com.fersaiyan.cyanbridge.plugins.PluginSessions
@@ -157,6 +158,7 @@ class WalkingAidService : Service() {
 
         if (!DeviceCapabilityHelper.hasCamera(this)) {
             Log.w(TAG, "Stopping WalkingAidService: selected device profile has no camera")
+            UsageAnalytics.pluginFailed(NativePluginIds.WALKING_AID, "no_camera")
             sayAfterStop(R.string.walking_aid_said_no_camera)
             return rejectStart(startId)
         }
@@ -165,6 +167,7 @@ class WalkingAidService : Service() {
             Log.w(TAG, "Stopping WalkingAidService: model readiness check failed: ${readiness.missingDetails}")
             // Started (voice, glasses shortcut) before the object detector was downloaded: fetch it now.
             val downloading = WalkingAidDetectorDownload.startIfMissing(this)
+            UsageAnalytics.pluginFailed(NativePluginIds.WALKING_AID, if (downloading) "downloading" else "not_ready")
             sayAfterStop(if (downloading) R.string.walking_aid_said_downloading else R.string.walking_aid_said_not_ready)
             return rejectStart(startId)
         }
