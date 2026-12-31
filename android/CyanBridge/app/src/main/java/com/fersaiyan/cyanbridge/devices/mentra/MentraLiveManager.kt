@@ -2,12 +2,10 @@ package com.fersaiyan.cyanbridge.devices.mentra
 
 import android.content.Context
 import android.util.Log
-import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridgeState
 import com.fersaiyan.cyanbridge.bridge.core.GestureType
 import com.fersaiyan.cyanbridge.bridge.core.InputEvent
-import com.fersaiyan.cyanbridge.bridge.notifications.NotificationForwarderService
 import com.mentra.bluetoothsdk.BluetoothError
 import com.mentra.bluetoothsdk.ButtonPressEvent
 import com.mentra.bluetoothsdk.ConnectOptions
@@ -64,6 +62,9 @@ import android.os.Looper
 import java.util.concurrent.atomic.AtomicBoolean
 import com.fersaiyan.cyanbridge.ai.questions.MentraQuestionPhoto
 import com.fersaiyan.cyanbridge.ai.questions.GlassesButtonQuestions
+import com.fersaiyan.cyanbridge.shared.display.DisplayContent
+import com.fersaiyan.cyanbridge.shared.display.DisplayInput
+import com.fersaiyan.cyanbridge.shared.display.DisplayPriority
 
 /**
  * The single owner of the Mentra Bluetooth SDK, for Mentra Live and for the display glasses the
@@ -120,34 +121,14 @@ class MentraLiveManager private constructor(context: Context) : MentraBluetoothS
     @Volatile private var linkModel: MentraSdkModel? = null
 
     /** Display glasses (G1, G2, Mentra Display, NIMO, AR99) as a display adapter; Live keeps [MentraLiveAdapter]. */
-    val displayAdapter = MentraDisplayAdapter(DisplayPort(), scope)
-
-    private val _forwardingNotifications = MutableStateFlow(false)
-
-    /** Phone notifications go to the display glasses' HUD (display glasses panel; off after a disconnect). */
-    val forwardingNotifications: StateFlow<Boolean> = _forwardingNotifications
-
-    /**
-     * Turns notification forwarding to the display glasses on or off. Returns false when CyanBridge's
-     * notification access is missing (the caller opens its settings).
-     */
-    fun setNotificationForwarding(enabled: Boolean): Boolean {
-        if (enabled && !NotificationForwarderService.isListenerBound(appContext)) return false
-        if (enabled || _forwardingNotifications.value) NotificationForwarderService.setEnabled(enabled)
-        _forwardingNotifications.value = enabled
-        return true
-    }
+    val displayAdapter = MentraDisplayAdapter(DisplayPort())
 
     /** Shows [text] on the display glasses (the display panel's test text). */
     fun showDisplayText(text: String) {
         scope.launch {
-            displayAdapter.showText(DisplayCommand.Text(text))
+            GlassesBridge.display.show("test", DisplayContent.Status(text), DisplayPriority.ANSWER)
                 .onFailure { Log.w(TAG, "Test text not shown: ${it.message}") }
         }
-    }
-
-    fun clearDisplayGlasses() {
-        scope.launch { displayAdapter.clearDisplay().onFailure { Log.w(TAG, "Clear display failed: ${it.message}") } }
     }
 
     init {
@@ -238,18 +219,13 @@ class MentraLiveManager private constructor(context: Context) : MentraBluetoothS
     /**
      * Display glasses input: every event reaches the bridge listeners; a long press asks a spoken
      * question (in the background when the main screen does not exist, else MentraDisplayGlasses
-     * runs it), a tap shows the next page of the shown text and a double tap clears the display.
+     * runs it), and [GlassesBridge] turns the other gestures into pages, choices and an empty display.
      */
     private fun onDisplayInput(model: MentraSdkModel, input: InputEvent.Button) {
         Log.i(TAG, "${model.name} input ${input.button} ${input.gesture}")
         _inputEvents.tryEmit(input)
-        GlassesBridge.onInputEvent(MentraDisplayAdapter.ADAPTER_ID, input)
-        when (MentraDisplayInput.actionFor(input)) {
-            MentraDisplayInput.Action.VOICE_QUESTION ->
-                GlassesButtonQuestions.onVoiceButton(appContext, model.deviceClass, "mentra")
-            MentraDisplayInput.Action.NEXT_PAGE -> scope.launch { displayAdapter.showNextPage() }
-            MentraDisplayInput.Action.CLEAR_DISPLAY -> scope.launch { displayAdapter.clearDisplay() }
-            MentraDisplayInput.Action.NONE -> Unit
+        if (GlassesBridge.onInputEvent(MentraDisplayAdapter.ADAPTER_ID, input) == DisplayInput.Ask) {
+            GlassesButtonQuestions.onVoiceButton(appContext, model.deviceClass, "mentra")
         }
     }
 
@@ -523,7 +499,6 @@ class MentraLiveManager private constructor(context: Context) : MentraBluetoothS
             return
         }
         stopPairingScan()
-        if (_forwardingNotifications.value) setNotificationForwarding(false)
         pcmListeners.clear()
         runCatching { sdk.setMicState(enabled = false) }
         runCatching { sdk.setMicSourcePin(null) }

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The display of the glasses (GlassesDisplayCard). -->
+<resources>
+    <string name="display_title">Brillendisplay</string>
+    <string name="display_empty">Gerade ist nichts auf der Brille</string>
+    <string name="display_settings">Display-Einstellungen</string>
+    <string name="display_page">Seite %1$d von %2$d</string>
+    <string name="display_answers">Antworten anzeigen</string>
+    <string name="display_answers_detail">Die Antworten des Assistenten erscheinen auch als Text auf der Brille.</string>
+    <string name="display_subtitles">Untertitel für Gemini Live</string>
+    <string name="display_subtitles_detail">Zeigt, was du und Gemini in einem Live-Gespräch sagt.</string>
+    <string name="display_speed">Blättertempo</string>
+    <string name="display_speed_detail">Wie schnell ein langer Text zur nächsten Seite weitergeht.</string>
+    <string name="display_speed_fast">Schnell</string>
+    <string name="display_speed_normal">Normal</string>
+    <string name="display_speed_slow">Langsam</string>
+    <string name="display_test">Testtext anzeigen</string>
+    <string name="display_test_text">So sieht Text auf deiner Brille aus.</string>
+    <string name="display_clear">Anzeige leeren</string>
+    <string name="display_failed">Die Brille hat den Text nicht angezeigt</string>
+    <string name="display_meta_on">Display einschalten</string>
+    <string name="display_meta_off">Display ausschalten</string>
+    <string name="display_meta_detail">Antworten, Untertitel und Erinnerungen erscheinen dann auf deiner Ray-Ban Display.</string>
+    <string name="display_notifications">Handy-Benachrichtigungen</string>
+    <string name="display_notifications_detail">Zeigt neue Benachrichtigungen des Handys auf der Brille.</string>
+    <string name="display_notifications_access">Erlaube CyanBridge den Benachrichtigungszugriff, um Handy-Benachrichtigungen auf der Brille zu zeigen.</string>
+</resources>

@@ -3,24 +3,33 @@ package com.fersaiyan.cyanbridge.devices.meizumyvu
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import com.fersaiyan.cyanbridge.ai.questions.GlassesButtonQuestions
 import com.fersaiyan.cyanbridge.bridge.core.BridgeError
 import com.fersaiyan.cyanbridge.bridge.core.DeviceInfo
-import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridgeState
 import com.fersaiyan.cyanbridge.bridge.core.GlassesCapability
 import com.fersaiyan.cyanbridge.bridge.core.GlassesDeviceAdapter
 import com.fersaiyan.cyanbridge.bridge.core.InputEvent
+import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
+import com.fersaiyan.cyanbridge.shared.display.DisplayRenderer
 import com.myvu.client.core.LogBus
 import com.myvu.client.service.ConnectionManager
 import com.myvu.client.service.ConnectionState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 data class MeizuMyvuFailure(
     val stage: String,
@@ -42,6 +51,10 @@ class MeizuMyvuManager private constructor(context: Context) : ConnectionManager
         private const val MAX_PROMPTER_TEXT = 8_000
         private const val MAX_TITLE_LENGTH = 80
         private const val RELAY_FAILURE_PROMPT_DELAY_MS = 90_000L
+        private const val AI_TRIGGER_REPEAT_MS = 1_500L
+
+        /** Longest time from the assistant button to an answer. */
+        private const val ASSISTANT_WAIT_MS = 60_000L
         private val MAC_ADDRESS_REGEX = Regex("(?i)(?:[0-9a-f]{2}:){5}[0-9a-f]{2}")
 
         @Volatile private var instance: MeizuMyvuManager? = null
@@ -58,6 +71,25 @@ class MeizuMyvuManager private constructor(context: Context) : ConnectionManager
     val state: StateFlow<MeizuMyvuUiState> = _state.asStateFlow()
     private val _failurePrompt = MutableStateFlow<MeizuMyvuFailure?>(null)
     val failurePrompt: StateFlow<MeizuMyvuFailure?> = _failurePrompt.asStateFlow()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val _voiceQuestionRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** The wearer pressed the assistant button or said the glasses' wake word. */
+    val voiceQuestionRequests: SharedFlow<Unit> = _voiceQuestionRequests.asSharedFlow()
+
+    private val myvuDisplay = MyvuDisplay(
+        send = { json, target, source ->
+            if (!isReady()) throw BridgeError.NotConnected()
+            connection.sendAction(json, target, source)
+        },
+        openPrompter = { text, title ->
+            if (!isReady()) throw BridgeError.NotConnected()
+            connection.openTeleprompter(text.take(MAX_PROMPTER_TEXT), title)
+        },
+    )
+    private var lastAiTriggerMs = 0L
+    private var assistantWait: Job? = null
 
     // After the state flows: the adapter reads [state] while it is constructed.
     private val adapter = MyvuDisplayAdapter(this)
@@ -84,10 +116,35 @@ class MeizuMyvuManager private constructor(context: Context) : ConnectionManager
 
     init {
         GlassesBridge.registerAdapter(adapter)
+        // Instead of the client's own assistant, which would need an account of its own.
+        connection.inboundRouter().setAiTriggerListener { _, payload -> onAiTrigger(released = payload?.optInt("control", 1) == 0) }
         com.fersaiyan.cyanbridge.glasses.GlassesLinkState.follow(
             com.fersaiyan.cyanbridge.glasses.GlassesLinkState.Source.MYVU,
             _state.map { it.protocolState == ConnectionState.READY.name && it.relayReady },
         )
+    }
+
+    /** The button (its release too, which the glasses also send when their assistant page closes) or the wake word. */
+    private fun onAiTrigger(released: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        if (released) {
+            // The release follows the press within moments; only a later one is the page closing.
+            if (now - lastAiTriggerMs > AI_TRIGGER_REPEAT_MS) myvuDisplay.onAssistantClosed()
+            return
+        }
+        // The same press arrives over BLE and over the relay.
+        if (now - lastAiTriggerMs < AI_TRIGGER_REPEAT_MS) return
+        lastAiTriggerMs = now
+        Log.i(TAG, "Assistant button")
+        runCatching { myvuDisplay.openAssistant() }.onFailure { Log.w(TAG, "Assistant page not opened: ${it.message}") }
+        assistantWait?.cancel()
+        assistantWait = scope.launch {
+            delay(ASSISTANT_WAIT_MS)
+            runCatching { myvuDisplay.giveUpWaiting() }
+        }
+        _voiceQuestionRequests.tryEmit(Unit)
+        // Without the main screen (which collects the requests above) the question starts here.
+        GlassesButtonQuestions.onVoiceButton(appContext, DeviceClass.MEIZU_MYVU, "myvu")
     }
 
     fun connect(
@@ -325,6 +382,7 @@ class MeizuMyvuManager private constructor(context: Context) : ConnectionManager
     private class MyvuDisplayAdapter(private val manager: MeizuMyvuManager) : GlassesDeviceAdapter {
         override val adapterId: String = ADAPTER_ID
         override val displayName: String = "Meizu MYVU / Star Air"
+        override val display: DisplayRenderer get() = manager.myvuDisplay
         override val capabilities = setOf(
             GlassesCapability.TEXT_DISPLAY,
             GlassesCapability.LINE_DISPLAY,
@@ -351,22 +409,6 @@ class MeizuMyvuManager private constructor(context: Context) : ConnectionManager
 
         override suspend fun connect(device: DeviceInfo) = manager.connect(device.address)
         override suspend fun disconnect() = manager.disconnect()
-
-        override suspend fun showText(command: DisplayCommand.Text): Result<Unit> = runCommand {
-            manager.showTeleprompter("CyanBridge", command.text)
-        }
-
-        override suspend fun showLines(command: DisplayCommand.Lines): Result<Unit> = runCommand {
-            manager.showTeleprompter("CyanBridge", command.lines.joinToString("\n"))
-        }
-
-        override suspend fun showCard(command: DisplayCommand.Card): Result<Unit> = runCommand {
-            manager.showTeleprompter(command.title, "${command.title}\n\n${command.body}")
-        }
-
-        override suspend fun clearDisplay(): Result<Unit> = runCommand {
-            manager.showTeleprompter("CyanBridge", "")
-        }
 
         override suspend fun setBrightness(level: Int): Result<Unit> = runCommand { manager.setBrightness(level) }
 

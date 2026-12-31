@@ -1,47 +1,8 @@
 package com.fersaiyan.cyanbridge.bridge.core
 
+import com.fersaiyan.cyanbridge.shared.display.DisplayRenderer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-
-/**
- * Platform-neutral commands that a glasses transport translates into its
- * device-specific protocol.
- */
-sealed class DisplayCommand {
-    data class Text(
-        val text: String,
-        val priority: DisplayPriority = DisplayPriority.NORMAL,
-        val ttlMs: Long? = null,
-    ) : DisplayCommand()
-
-    data class Lines(
-        val lines: List<String>,
-        val page: Int = 0,
-        val totalPages: Int? = null,
-    ) : DisplayCommand()
-
-    data class Card(
-        val title: String,
-        val body: String,
-        val actions: List<DisplayAction> = emptyList(),
-    ) : DisplayCommand()
-
-    data object Clear : DisplayCommand()
-
-    companion object
-}
-
-enum class DisplayPriority {
-    LOW,
-    NORMAL,
-    HIGH,
-    URGENT,
-}
-
-data class DisplayAction(
-    val label: String,
-    val actionId: String,
-)
 
 sealed class InputEvent {
     data class Button(
@@ -162,23 +123,16 @@ interface GlassesDeviceAdapter {
     val state: StateFlow<GlassesBridgeState>
     val events: Flow<InputEvent>
 
+    /** Null on glasses without a display. Features write to it through [GlassesBridge.display]. */
+    val display: DisplayRenderer? get() = null
+
     suspend fun scan(): List<DeviceInfo>
     suspend fun connect(device: DeviceInfo)
     suspend fun disconnect()
-
-    suspend fun showText(command: DisplayCommand.Text): Result<Unit>
-    suspend fun showLines(command: DisplayCommand.Lines): Result<Unit>
-    suspend fun showCard(command: DisplayCommand.Card): Result<Unit>
-    suspend fun clearDisplay(): Result<Unit>
 
     suspend fun setBrightness(level: Int): Result<Unit>
     suspend fun requestBattery(): Result<Int>
 
     suspend fun startMic(): Result<Unit>
     suspend fun stopMic(): Result<Unit>
-}
-
-/** Implemented by adapters with a native phone-notification screen (instead of plain text). */
-interface GlassesNotificationDisplay {
-    suspend fun showNotification(appName: String, title: String, body: String, packageName: String): Result<Unit>
 }

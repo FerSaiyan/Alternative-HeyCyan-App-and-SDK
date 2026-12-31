@@ -390,7 +390,7 @@ internal class MetaRaybanUiController(
         binding.btnMetaCapturePhoto.isEnabled = streamState == com.fersaiyan.cyanbridge.devices.metarayban.MetaRaybanManager.StreamState.STREAMING
 
         binding.btnMetaViewPhoto.isEnabled = manager.lastCapturedPhoto.value != null
-        binding.btnMetaDisplayStart.isEnabled = displayCapable && sessionState == com.fersaiyan.cyanbridge.devices.metarayban.MetaRaybanManager.DeviceSessionState.STARTED && !isDisplayActive
+        binding.btnMetaDisplayStart.isEnabled = displayCapable && !isDisplayActive
         binding.btnMetaDisplayStop.isEnabled = displayCapable && isDisplayActive
         updateDashboardState { state ->
             state.copy(

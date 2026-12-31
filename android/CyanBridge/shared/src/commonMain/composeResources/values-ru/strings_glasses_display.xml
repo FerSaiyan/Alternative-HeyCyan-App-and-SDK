@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The display of the glasses (GlassesDisplayCard). -->
+<resources>
+    <string name="display_title">Дисплей очков</string>
+    <string name="display_empty">Сейчас на очках ничего нет</string>
+    <string name="display_settings">Настройки дисплея</string>
+    <string name="display_page">Страница %1$d из %2$d</string>
+    <string name="display_answers">Показывать ответы</string>
+    <string name="display_answers_detail">Ответы ассистента также появляются на очках в виде текста.</string>
+    <string name="display_subtitles">Субтитры Gemini Live</string>
+    <string name="display_subtitles_detail">Показывает, что говорите вы и Gemini во время живого разговора.</string>
+    <string name="display_speed">Скорость страниц</string>
+    <string name="display_speed_detail">Как быстро длинный текст переходит на следующую страницу.</string>
+    <string name="display_speed_fast">Быстро</string>
+    <string name="display_speed_normal">Обычно</string>
+    <string name="display_speed_slow">Медленно</string>
+    <string name="display_test">Показать тестовый текст</string>
+    <string name="display_test_text">Так выглядит текст на ваших очках.</string>
+    <string name="display_clear">Очистить дисплей</string>
+    <string name="display_failed">Очки не показали текст</string>
+    <string name="display_meta_on">Включить дисплей</string>
+    <string name="display_meta_off">Выключить дисплей</string>
+    <string name="display_meta_detail">Ответы, субтитры и напоминания будут появляться на ваших Ray-Ban Display.</string>
+    <string name="display_notifications">Уведомления телефона</string>
+    <string name="display_notifications_detail">Показывает новые уведомления телефона на очках.</string>
+    <string name="display_notifications_access">Разрешите CyanBridge доступ к уведомлениям, чтобы показывать уведомления телефона на очках.</string>
+</resources>

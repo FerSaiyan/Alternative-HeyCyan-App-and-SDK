@@ -47,6 +47,7 @@
 		CB4000082F00000100CB0001 /* SdkGlassesSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB4000072F00000100CB0001 /* SdkGlassesSetup.swift */; };
 		CB4000162F00000100CB0001 /* MWDATCore in Frameworks */ = {isa = PBXBuildFile; productRef = CB4000122F00000100CB0001 /* MWDATCore */; };
 		CB4000172F00000100CB0001 /* MWDATCamera in Frameworks */ = {isa = PBXBuildFile; productRef = CB4000132F00000100CB0001 /* MWDATCamera */; };
+		CB40001E2F00000100CB0001 /* MWDATDisplay in Frameworks */ = {isa = PBXBuildFile; productRef = CB40001D2F00000100CB0001 /* MWDATDisplay */; };
 		CB4000192F00000100CB0001 /* MentraBluetoothSDK in Frameworks */ = {isa = PBXBuildFile; productRef = CB4000152F00000100CB0001 /* MentraBluetoothSDK */; };
 		CB7000022F00000100CB0001 /* ModelDownloadSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7000012F00000100CB0001 /* ModelDownloadSession.swift */; };
 		CB7000042F00000100CB0001 /* StatusActivityController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7000032F00000100CB0001 /* StatusActivityController.swift */; };
@@ -221,6 +222,7 @@
 				CB6000032F00000100CB0001 /* CyanLiteRtModels in Frameworks */,
 				CB4000162F00000100CB0001 /* MWDATCore in Frameworks */,
 				CB4000172F00000100CB0001 /* MWDATCamera in Frameworks */,
+				CB40001E2F00000100CB0001 /* MWDATDisplay in Frameworks */,
 				CB4000192F00000100CB0001 /* MentraBluetoothSDK in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -425,6 +427,7 @@
 				CB6000042F00000100CB0001 /* CyanLiteRtModels */,
 				CB4000122F00000100CB0001 /* MWDATCore */,
 				CB4000132F00000100CB0001 /* MWDATCamera */,
+				CB40001D2F00000100CB0001 /* MWDATDisplay */,
 				CB4000152F00000100CB0001 /* MentraBluetoothSDK */,
 			);
 			productName = CyanBridgeKMPHost;
@@ -1560,6 +1563,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = CB4000102F00000100CB0001 /* XCRemoteSwiftPackageReference "meta-wearables-dat-ios" */;
 			productName = MWDATCamera;
+		};
+		CB40001D2F00000100CB0001 /* MWDATDisplay */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = CB4000102F00000100CB0001 /* XCRemoteSwiftPackageReference "meta-wearables-dat-ios" */;
+			productName = MWDATDisplay;
 		};
 		CB4000152F00000100CB0001 /* MentraBluetoothSDK */ = {
 			isa = XCSwiftPackageProductDependency;

@@ -540,7 +540,7 @@ The Mentra SDK's own lines (`MAN:`, `G1:`, `G2:`, `Nex:`, `NIMO:`, `AR99`) come 
 1. **Detection.** Open Scan with the glasses on and in pairing mode. The row appears with its Bluetooth name (AR99: its name, or "Xingyi AR99" when it advertises none). The type dialog preselects the model and offers it; no other row offers it. A HeyCyan or Mentra Live row never offers these models.
 2. **Pair.** Connect. Expect the toast "Looking for your <model> to connect.", `MentraLive` `"SDK scan for <MODEL> started to pair …"`, `"Connecting to <MODEL> <sdk name> (<address>)"`, then `"Glasses ready=true"`. Accept any Android pairing dialog. The dashboard shows "Connected - <model>", the battery and the meeting card only (no camera, gallery, preview or firmware sections). There is no "Gallery mode off" line.
 3. **Not found.** Turn the glasses off and pair: after about 20 s the toast "<model> not found. …" and `"<MODEL> pairing failed: NOT_FOUND"`.
-4. **Assistant answer on the display.** Ask a voice question from the dashboard. The answer is spoken on the phone and shows on the glasses as wrapped text; long answers continue on the next screens at a reading pace (3-12 s each). `GlassesBridge` `"Active adapter set to: mentra_display"` appears when the glasses connect. **Record** whether any line overflows or wraps a second time on the glasses (limits per model in MENTRA_AUDIT.md), and whether non-Latin text (accents, Cyrillic, CJK) shows.
+4. **Assistant answer on the display.** Ask a voice question from the dashboard. The answer is spoken on the phone and shows on the glasses as wrapped text; long answers continue on the next screens at a reading pace (3-12 s each). `GlassesBridge` `"Active adapter: mentra_display"` appears when the glasses connect. **Record** whether any line overflows or wraps a second time on the glasses (limits per model in MENTRA_AUDIT.md), and whether non-Latin text (accents, Cyrillic, CJK) shows.
 5. **Voice question through the glasses microphone.** Expect `"Question route: glasses SDK microphone, no Bluetooth call route"`, `"Capture started input=glasses SDK PCM"` and `"Microphone opened by AudioQuestionRecorder"`. The transcript must match what you said. **Record** the audio quality (G1/G2/Mentra Display send LC3, NIMO and AR99 PCM/Opus through the SDK).
 6. **Plugins.** Live Caption Relay and Hands-Free Translator show their text on the glasses; Errand Brain and Meeting Spark Notes show their cards (title on the first line). Walking Aid, Visual Diary and Auto Audio refuse with "<model> supports display and microphone plugins only."
 7. **Notifications.** With notification forwarding on, a phone notification shows as "<app>: <title>" plus the body and clears itself about 10 s after its last screen.
@@ -809,3 +809,32 @@ The app now waits until Android reports the glasses' Wi-Fi Direct network as con
 - [ ] Start HeyCyan live preview, Stop, force-stop CyanBridge, reopen it and start the preview again. Repeat 5 times. Every preview plays; none shows "No RTSP found" or "Cannot open local RTSP port 8554".
 - [ ] In the logcat, every preview has `[P2P] Route settled after … (connected=true …)` and no `glasses handshake failed: Software caused connection abort`.
 - [ ] EyeVue and TuneBuds live preview still start (they share the relay's port wait).
+
+## Glasses display session (see GLASSES_DISPLAY.md)
+
+Nothing here has run on real glasses. Android: `adb logcat -s GlassesBridge GlassesDisplay MetaRaybanManager MoyoungW620 MoyoungSdkTap MeizuMyvu`.
+
+**Any glasses with a display, Android and iPhone**
+- [ ] The glasses screen shows "Glasses display" only while they are connected. Show test text: it is on the glasses and in the preview. Clear display empties both.
+- [ ] Ask a question with a long answer: the pages turn on their own; Back and Next under the preview work; Slow and Fast change the pace. The display clears about 30 s after the last page.
+- [ ] Turn Live Captions on and speak: the sentence grows while you speak, earlier ones stay above. Ask a question meanwhile: the answer covers the captions, then they come back.
+- [ ] Translator: the translation shows (MoYoung and MemoMind: on their own translation screen).
+- [ ] Gemini Live: your words and the reply appear as they are spoken and go away 15 s after the last word. With "Gemini Live subtitles" off, nothing shows.
+- [ ] Turn "Show answers" off: answers are only spoken.
+- [ ] Android: phone notifications on; a message shows for about 10 s and running captions come back.
+- [ ] Switch the glasses off and on while captions run: the captions return.
+
+**MoYoung with a display**
+- [ ] The card appears about 10 s after connecting. **Record** whether it does, and on a camera-only model that it does not.
+- [ ] Photos, recording, live video, wake word and firmware update still work with the display connected, above all on iPhone (second connection).
+- [ ] **Record** how the answer page looks, whether it closes by itself, and how many lines and characters fit.
+
+**Meizu MYVU (Android)**
+- [ ] The assistant button on the glasses starts a voice question; the answer shows on the same page instead of "service error". Without an answer the page closes.
+- [ ] Captions change in place without reopening the teleprompter.
+
+**Ray-Ban Display**
+- [ ] iPhone: the project builds with `MWDATDisplay` linked.
+- [ ] "Turn display on" shows only for glasses with a display; after it, answers appear. Next, Back and Close work with the wristband.
+- [ ] Take an AI photo while the display is on: both work.
+- [ ] **Record** how long the display stays on without input, and whether a new answer lights it again.

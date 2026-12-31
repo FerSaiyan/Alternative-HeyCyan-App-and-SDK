@@ -4,6 +4,7 @@ import UIKit
 #if canImport(MWDATCore)
 import MWDATCamera
 import MWDATCore
+import MWDATDisplay
 
 /// Meta Ray-Ban glasses through the Meta Wearables Device Access Toolkit, the iOS counterpart of
 /// Android's MetaRaybanManager. Pairing is a registration with the Meta AI app (it opens and calls
@@ -32,6 +33,11 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
     private let frameLock = NSLock()
     private var latestFrame: VideoFrame?
     private var latestFrameAt = Date.distantPast
+
+    /// Ray-Ban Display, open next to the camera in the same device session.
+    private var display: MWDATDisplay.Display?
+    private var displayReady = false
+    private let displayTokens = ListenerTokenBag()
 
     /// The update Meta asked for (firmware or the glasses app), opened by META_OPEN_UPDATE.
     private enum GlassesUpdate { case firmware, glassesApp }
@@ -96,6 +102,7 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
 
     func disconnect() {
         closeLiveVideo()
+        closeDisplay()
         camera?.stop()
         camera = nil
         session?.stop()
@@ -153,6 +160,15 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
         case SdkGlassesActions.shared.META_LIVE_VIDEO_STOP:
             closeLiveVideo()
             completion.onResult(success: true, value: "")
+        case SdkGlassesActions.shared.META_DISPLAY_START:
+            openDisplay(completion: completion)
+        case SdkGlassesActions.shared.META_DISPLAY_STOP:
+            closeDisplay()
+            completion.onResult(success: true, value: "")
+        case SdkGlassesActions.shared.META_DISPLAY_VIEW:
+            draw(json: argument, completion: completion)
+        case SdkGlassesActions.shared.CLEAR_DISPLAY:
+            clearDisplay(completion: completion)
         case SdkGlassesActions.shared.META_OPEN_UPDATE:
             openGlassesUpdate(completion: completion)
         default:
@@ -229,6 +245,8 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
         let name = devices.lazy.compactMap { Wearables.shared.deviceForIdentifier($0)?.nameOrId() }.first ?? ""
         listener?.onStatus(key: SdkGlassesStatus.shared.META_DEVICE_COUNT, value: String(devices.count))
         listener?.onStatus(key: SdkGlassesStatus.shared.META_DEVICE_NAME, value: name)
+        let hasDisplay = devices.contains { Wearables.shared.deviceForIdentifier($0)?.supportsDisplay() == true }
+        listener?.onStatus(key: SdkGlassesStatus.shared.META_DISPLAY_CAPABLE, value: hasDisplay ? "true" : "false")
         // Firmware too old for the toolkit: the shared pairing issue offers "Update in Meta AI" (Android openGlassesUpdate).
         let needsFirmware = devices.contains { identifier in
             guard let device = Wearables.shared.deviceForIdentifier(identifier) else { return false }
@@ -272,6 +290,7 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
             finishConnect(success: true, message: deviceClassName)
         case .stopped:
             closeLiveVideo()
+            closeDisplay()
             sessionTokens.clear()
             session = nil
             camera = nil
@@ -436,6 +455,84 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
         finishPhoto(nil, "The Meta camera video sent no frame")
     }
 
+    // MARK: - Display
+
+    /// Opens the display in the running device session. The shared MetaDisplay decides what is on it.
+    private func openDisplay(completion: SdkTextCallback) {
+        guard display == nil else { return completion.onResult(success: true, value: "") }
+        Task { @MainActor in
+            do {
+                try await self.ensureStartedSession()
+                guard let session = self.session else { throw BridgeError("The Meta glasses are not connected") }
+                let newDisplay = try session.addDisplay()
+                self.display = newDisplay
+                newDisplay.statePublisher.listen { [weak self] state in
+                    Task { @MainActor in
+                        guard let self, self.display === newDisplay else { return }
+                        switch state {
+                        case .started: self.setDisplay(ready: true)
+                        case .stopped: self.closeDisplay()
+                        default: break
+                        }
+                    }
+                }.store(in: self.displayTokens)
+                newDisplay.start()
+                for _ in 0..<40 where self.display === newDisplay && !self.displayReady {
+                    try await Task.sleep(nanoseconds: 250_000_000)
+                }
+                guard self.display === newDisplay, self.displayReady else {
+                    if self.display === newDisplay { self.closeDisplay() }
+                    throw BridgeError("The glasses display did not start")
+                }
+                completion.onResult(success: true, value: "")
+            } catch {
+                self.report(error: error.localizedDescription)
+                completion.onResult(success: false, value: error.localizedDescription)
+            }
+        }
+    }
+
+    private func closeDisplay() {
+        displayTokens.clear()
+        display?.stop()
+        display = nil
+        setDisplay(ready: false)
+    }
+
+    private func setDisplay(ready: Bool) {
+        guard displayReady != ready else { return }
+        displayReady = ready
+        listener?.onStatus(key: SdkGlassesStatus.shared.META_DISPLAY_ACTIVE, value: ready ? "true" : "false")
+    }
+
+    private func draw(json: String, completion: SdkTextCallback) {
+        Task { @MainActor in
+            do {
+                guard let display = self.display, self.displayReady else { throw BridgeError("The glasses display is off") }
+                let view = try JSONDecoder().decode(MetaDisplayScreen.self, from: Data(json.utf8))
+                try await display.send(view.content { [weak self] button in
+                    Task { @MainActor in
+                        self?.listener?.onStatus(key: SdkGlassesStatus.shared.META_DISPLAY_PRESS, value: button)
+                    }
+                })
+                completion.onResult(success: true, value: "")
+            } catch {
+                completion.onResult(success: false, value: error.localizedDescription)
+            }
+        }
+    }
+
+    private func clearDisplay(completion: SdkTextCallback) {
+        Task { @MainActor in
+            do {
+                try await self.display?.clearDisplay()
+                completion.onResult(success: true, value: "")
+            } catch {
+                completion.onResult(success: false, value: error.localizedDescription)
+            }
+        }
+    }
+
     // MARK: - Updates
 
     private func onSessionError(_ error: DeviceSessionError) {
@@ -484,9 +581,51 @@ final class MetaGlassesBridge: NSObject, SdkGlassesBridge {
             "Devices: \(devices.isEmpty ? "none" : devices.joined(separator: ", "))",
             "Session: \(session.map { "\($0.state)" } ?? "none")",
             "Live video: \(liveCamera == nil ? "off" : "on")",
+            "Display: \(display == nil ? "off" : displayReady ? "on" : "starting")",
             "Pending update: \(pendingUpdate.map { "\($0)" } ?? "none")",
             "Last error: \(lastError.isEmpty ? "none" : lastError)",
         ].joined(separator: "\n")
+    }
+}
+
+/// The shared MetaDisplayView (MetaDisplay.kt) as it arrives in JSON, drawn as Android's metaDisplayContent draws it.
+private struct MetaDisplayScreen: Decodable {
+    struct Item: Decodable {
+        let id: String
+        let label: String
+        let primary: Bool
+    }
+
+    let heading: String
+    let body: String
+    let footnote: String
+    let card: Bool
+    let buttons: [Item]
+
+    // Qualified: other modules have a Text and a Button too.
+    func content(onPress: @escaping @Sendable (String) -> Void) -> MWDATDisplay.FlexBox {
+        MWDATDisplay.FlexBox(direction: .column, spacing: 16) {
+            if card { texts.padding(24).background(.card) } else { texts }
+            if !buttons.isEmpty {
+                MWDATDisplay.ButtonGroup {
+                    for item in buttons { button(item, onPress: onPress) }
+                }
+            }
+        }
+    }
+
+    private var texts: MWDATDisplay.FlexBox {
+        MWDATDisplay.FlexBox(direction: .column, spacing: 8) {
+            if !heading.isEmpty { MWDATDisplay.Text(heading, style: .heading) }
+            if !body.isEmpty { MWDATDisplay.Text(body, style: .body) }
+            if !footnote.isEmpty { MWDATDisplay.Text(footnote, style: .meta, color: .secondary) }
+        }
+    }
+
+    private func button(_ item: Item, onPress: @escaping @Sendable (String) -> Void) -> MWDATDisplay.Button {
+        let id = item.id
+        let button = MWDATDisplay.Button(label: item.label, style: item.primary ? .primary : .secondary, onClick: { onPress(id) })
+        return item.primary ? button.actionRole(.primary) : button
     }
 }
 

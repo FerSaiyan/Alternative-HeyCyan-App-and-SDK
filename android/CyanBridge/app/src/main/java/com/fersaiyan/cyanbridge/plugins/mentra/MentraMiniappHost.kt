@@ -7,12 +7,14 @@ import android.util.Log
 import com.fersaiyan.cyanbridge.audio.TtsSpeaker
 import com.fersaiyan.cyanbridge.audio.TtsUtteranceOutcome
 import com.fersaiyan.cyanbridge.bridge.core.BridgeEvent
-import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
 import com.fersaiyan.cyanbridge.bridge.core.GestureType
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.bridge.core.InputEvent
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
+import com.fersaiyan.cyanbridge.shared.display.DisplayContent
+import com.fersaiyan.cyanbridge.shared.display.DisplaySession
+import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraSdkModel
 import com.fersaiyan.cyanbridge.shared.plugins.mentra.MiniappApprovals
 import com.fersaiyan.cyanbridge.shared.plugins.mentra.MiniappDeviceIo
 import com.fersaiyan.cyanbridge.shared.plugins.mentra.MiniappDisplayProfile
@@ -66,7 +68,9 @@ object MentraMiniappHost {
         }
         val polyfill = withContext(Dispatchers.IO) { context.assets.open(POLYFILL_ASSET).bufferedReader().use { it.readText() } }
         val bundle = withContext(Dispatchers.IO) { store.readBackground(app) }
-        val displayProfile = MiniappDisplayProfile.forClass(DeviceProfileStore.selectedClass(context))
+        val displayProfile = MiniappDisplayProfile.of(
+            MentraSdkModel.forClass(DeviceProfileStore.selectedClass(context))?.display ?: GlassesBridge.display.profile,
+        )
         val running = RunningMiniapp(context.applicationContext, app, approvals, store, hardware, displayProfile)
         if (!running.start(polyfill, bundle)) {
             running.close()
@@ -127,8 +131,6 @@ class RunningMiniapp internal constructor(
     private val random = SecureRandom()
     private val _logs = MutableStateFlow<List<String>>(emptyList())
     private val _ready = MutableStateFlow(false)
-    private val displayRequests = MutableStateFlow<DisplayRequest?>(null)
-    private var displaySeq = 0L
     private var tts: TtsSpeaker? = null
 
     /** The last console lines and errors, for the miniapp screen. */
@@ -160,7 +162,10 @@ class RunningMiniapp internal constructor(
         bridge = MiniappRuntimeBridge(session, store.keyValueStore(app, MiniappStore.LOCAL_STORAGE), Platform(), scope, engine::deliver)
     }
 
-    private data class DisplayRequest(val seq: Long, val text: String?, val durationMs: Long?)
+    private var glasses: DisplaySession? = null
+
+    private fun displaySession(): DisplaySession =
+        glasses ?: GlassesBridge.display.open("miniapp ${app.manifest.packageName}").also { glasses = it }
 
     internal suspend fun start(polyfill: String, bundle: String): Boolean {
         if (!engine.start(polyfill, bundle)) return false
@@ -169,7 +174,6 @@ class RunningMiniapp internal constructor(
             delay(READY_TIMEOUT_MS)
             session.markReady()
         }
-        scope.launch { pumpDisplay() }
         scope.launch {
             GlassesBridge.bridgeEvents.collect { event ->
                 val input = (event as? BridgeEvent.InputReceived)?.takeIf { GlassesBridge.isActiveAdapter(it.adapterId) }?.event
@@ -181,6 +185,7 @@ class RunningMiniapp internal constructor(
 
     fun close() {
         session.close()
+        glasses?.close()
         engine.close()
         tts?.shutdown()
         tts = null
@@ -211,29 +216,12 @@ class RunningMiniapp internal constructor(
 
     override fun showText(text: String, durationMs: Long?): Boolean {
         if (!hardware.display) return false
-        displayRequests.value = DisplayRequest(++displaySeq, text, durationMs)
+        displaySession().update(DisplayContent.Layout(text), stayMs = durationMs)
         return true
     }
 
     override fun clearDisplay() {
-        if (hardware.display) displayRequests.value = DisplayRequest(++displaySeq, null, null)
-    }
-
-    private suspend fun pumpDisplay() {
-        var clearJob: Job? = null
-        displayRequests.filterNotNull().collect { request ->
-            clearJob?.cancel()
-            val result = if (request.text == null) GlassesBridge.clearDisplay()
-            else GlassesBridge.showText(DisplayCommand.Text(request.text))
-            result.onFailure { log("display: ${it.message}") }
-            request.durationMs?.let { ms ->
-                clearJob = scope.launch {
-                    delay(ms)
-                    if (displayRequests.value?.seq == request.seq) GlassesBridge.clearDisplay()
-                }
-            }
-            delay(DISPLAY_INTERVAL_MS)
-        }
+        glasses?.clear()
     }
 
     override fun setTranscription(active: Boolean, language: String?) {
@@ -311,8 +299,6 @@ class RunningMiniapp internal constructor(
     companion object {
         /** The Mentra App opens the UI after READY or 10 s. */
         const val READY_TIMEOUT_MS = 10_000L
-        /** Glasses displays take a frame about every 300 ms (Mentra's display manager throttle). */
-        const val DISPLAY_INTERVAL_MS = 300L
         const val MAX_LOG_LINES = 200
     }
 }

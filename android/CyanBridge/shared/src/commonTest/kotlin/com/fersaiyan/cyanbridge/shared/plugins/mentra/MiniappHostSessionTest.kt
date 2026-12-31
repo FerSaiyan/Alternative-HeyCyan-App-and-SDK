@@ -2,6 +2,7 @@ package com.fersaiyan.cyanbridge.shared.plugins.mentra
 
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
+import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraSdkModel
 import com.fersaiyan.cyanbridge.shared.plugins.PluginEcosystem
 import com.fersaiyan.cyanbridge.shared.plugins.PluginEcosystems
 import kotlin.test.Test
@@ -178,7 +179,7 @@ class MiniappHostSessionTest {
         listOf(DeviceClass.MENTRA_LIVE, DeviceClass.EVEN_G1, DeviceClass.EVEN_G2, DeviceClass.MENTRA_DISPLAY, DeviceClass.NIMO, DeviceClass.XINGYI_AR99)
             .forEach { assertEquals(listOf(PluginEcosystem.MENTRA_MINIAPPS), sections(it), it.name) }
         // Display metrics follow the Mentra SDK model's text limits (G1: 40 columns, 5 lines).
-        val g1 = MiniappDisplayProfile.forClass(DeviceClass.EVEN_G1)
+        val g1 = MiniappDisplayProfile.of(MentraSdkModel.G1.display)
         assertEquals(40, g1.charsPerLine(g1.width))
         assertEquals(5, g1.maxLines)
         assertEquals(emptyList(), sections(DeviceClass.HEY_CYAN))

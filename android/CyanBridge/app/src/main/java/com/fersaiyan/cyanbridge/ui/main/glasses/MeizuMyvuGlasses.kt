@@ -2,18 +2,24 @@ package com.fersaiyan.cyanbridge.ui.main.glasses
 
 import com.fersaiyan.cyanbridge.ui.nav.AppRoute
 import android.widget.Toast
+import androidx.lifecycle.lifecycleScope
 import com.fersaiyan.cyanbridge.bridge.core.GlassesConnectionControl
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
 import com.fersaiyan.cyanbridge.devices.meizumyvu.MeizuMyvuManager
+import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardAction
 import com.fersaiyan.cyanbridge.ui.AutoPairManager
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** Meizu MYVU display glasses over [MeizuMyvuManager] (BLE pairing, RFCOMM relay). */
 internal class MeizuMyvuGlasses(context: GlassesDeviceContext) :
     LegacySdkGlasses(GlassesFamilyProfiles.meizuMyvu, context) {
     private val activity get() = context.activity
     private val manager: MeizuMyvuManager get() = context.managers.getOrCreateMeizuMyvuManager()
+
+    private var voiceQuestionJob: Job? = null
 
     override val connection: GlassesConnectionControl = object : GlassesConnectionControl {
         override fun scan() {
@@ -76,8 +82,13 @@ internal class MeizuMyvuGlasses(context: GlassesDeviceContext) :
     }
 
     override fun onSelectedForDashboard() {
-        context.managers.getOrCreateMeizuMyvuManager()
         context.meizuMyvuUi.updateMeizuMyvuUiState()
+        if (voiceQuestionJob?.isActive == true) return
+        voiceQuestionJob = activity.lifecycleScope.launch {
+            manager.voiceQuestionRequests.collect {
+                if (DeviceProfileStore.selectedClass(activity) == DeviceClass.MEIZU_MYVU) context.binding.btnTestHijackVoice.performClick()
+            }
+        }
     }
 
     override fun onActivityResumed() {

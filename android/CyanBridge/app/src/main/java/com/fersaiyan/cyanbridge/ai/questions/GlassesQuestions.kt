@@ -25,7 +25,6 @@ import com.fersaiyan.cyanbridge.ai.router.FreeCloudOffer
 import com.fersaiyan.cyanbridge.ai.router.FreeCloudRoute
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionDefaults
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionPreferences
-import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueManager
@@ -167,7 +166,7 @@ internal class GlassesQuestions private constructor(context: Context) : Question
 
     init {
         speaker.answerShown = { text ->
-            showAnswerOnDisplay(text)
+            GlassesBridge.showAnswer(text)
             // Accessible mode's "Last answer" and "All answers" (a repeat of the same text is merged).
             com.fersaiyan.cyanbridge.shared.assistant.AssistantAnswerLog.record(text)
         }
@@ -617,15 +616,6 @@ internal class GlassesQuestions private constructor(context: Context) : Question
                     queueMode = android.speech.tts.TextToSpeech.QUEUE_ADD,
                 )
             }
-        }
-    }
-
-    /** Glasses with a display show the spoken answer too (MemoMind: the teleprompter or Web Bridge text). */
-    private fun showAnswerOnDisplay(text: String) {
-        if (text.isBlank() || !selectedProfile().showsAssistantAnswers) return
-        processScope.launch(Dispatchers.IO) {
-            GlassesBridge.showText(DisplayCommand.Text(text))
-                .onFailure { Log.w("AIHijack", "Answer not shown on the glasses display", it) }
         }
     }
 

@@ -15,6 +15,7 @@ import com.fersaiyan.cyanbridge.devices.memomind.webplugin.MemoMindWebPluginsAct
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfile
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
+import com.fersaiyan.cyanbridge.shared.display.GlassesNotifications
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardAction
 import com.fersaiyan.cyanbridge.shared.glasses.MemoMindPanelCommand
 import com.fersaiyan.cyanbridge.shared.glasses.MemoMindPanelLabels
@@ -83,7 +84,7 @@ internal class MemoMindGlasses(private val context: GlassesDeviceContext) : Andr
 
     private fun toggleNotificationForwarding() {
         val enable = !manager.state.value.forwardingNotifications
-        if (!manager.setNotificationForwarding(enable)) {
+        if (!GlassesNotifications.setForwarding(enable)) {
             Toast.makeText(activity, R.string.memomind_notification_access_needed, Toast.LENGTH_LONG).show()
             runCatching { activity.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         }

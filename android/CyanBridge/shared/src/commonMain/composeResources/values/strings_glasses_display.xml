@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The display of the glasses (GlassesDisplayCard). -->
+<resources>
+    <string name="display_title">Glasses display</string>
+    <string name="display_empty">Nothing on the glasses right now</string>
+    <string name="display_settings">Display settings</string>
+    <string name="display_page">Page %1$d of %2$d</string>
+    <string name="display_answers">Show answers</string>
+    <string name="display_answers_detail">The assistant's answers also appear as text on the glasses.</string>
+    <string name="display_subtitles">Gemini Live subtitles</string>
+    <string name="display_subtitles_detail">Shows what you and Gemini say during a live conversation.</string>
+    <string name="display_speed">Page speed</string>
+    <string name="display_speed_detail">How quickly a long text moves on to its next page.</string>
+    <string name="display_speed_fast">Fast</string>
+    <string name="display_speed_normal">Normal</string>
+    <string name="display_speed_slow">Slow</string>
+    <string name="display_test">Show test text</string>
+    <string name="display_test_text">This is how text looks on your glasses.</string>
+    <string name="display_clear">Clear display</string>
+    <string name="display_failed">The glasses did not show the text</string>
+    <string name="display_meta_on">Turn display on</string>
+    <string name="display_meta_off">Turn display off</string>
+    <string name="display_meta_detail">Answers, captions and reminders then appear on your Ray-Ban Display.</string>
+    <string name="display_notifications">Phone notifications</string>
+    <string name="display_notifications_detail">Shows new phone notifications on the glasses.</string>
+    <string name="display_notifications_access">Allow CyanBridge notification access to show phone notifications on the glasses.</string>
+</resources>

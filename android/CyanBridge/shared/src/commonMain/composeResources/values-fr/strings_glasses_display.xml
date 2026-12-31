@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The display of the glasses (GlassesDisplayCard). -->
+<resources>
+    <string name="display_title">Écran des lunettes</string>
+    <string name="display_empty">Rien sur les lunettes pour le moment</string>
+    <string name="display_settings">Réglages de l'écran</string>
+    <string name="display_page">Page %1$d sur %2$d</string>
+    <string name="display_answers">Afficher les réponses</string>
+    <string name="display_answers_detail">Les réponses de l'assistant apparaissent aussi en texte sur les lunettes.</string>
+    <string name="display_subtitles">Sous-titres Gemini Live</string>
+    <string name="display_subtitles_detail">Affiche ce que vous et Gemini dites pendant une conversation en direct.</string>
+    <string name="display_speed">Vitesse des pages</string>
+    <string name="display_speed_detail">La vitesse à laquelle un long texte passe à la page suivante.</string>
+    <string name="display_speed_fast">Rapide</string>
+    <string name="display_speed_normal">Normale</string>
+    <string name="display_speed_slow">Lente</string>
+    <string name="display_test">Afficher un texte de test</string>
+    <string name="display_test_text">Voici à quoi ressemble le texte sur vos lunettes.</string>
+    <string name="display_clear">Effacer l'affichage</string>
+    <string name="display_failed">Les lunettes n'ont pas affiché le texte</string>
+    <string name="display_meta_on">Allumer l'écran</string>
+    <string name="display_meta_off">Éteindre l'écran</string>
+    <string name="display_meta_detail">Les réponses, les sous-titres et les rappels apparaissent alors sur vos Ray-Ban Display.</string>
+    <string name="display_notifications">Notifications du téléphone</string>
+    <string name="display_notifications_detail">Affiche les nouvelles notifications du téléphone sur les lunettes.</string>
+    <string name="display_notifications_access">Autorisez l'accès de CyanBridge aux notifications pour afficher celles du téléphone sur les lunettes.</string>
+</resources>

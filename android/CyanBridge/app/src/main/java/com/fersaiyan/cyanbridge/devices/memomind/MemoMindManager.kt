@@ -6,7 +6,6 @@ import com.fersaiyan.cyanbridge.R
 import com.fersaiyan.cyanbridge.bridge.core.DeviceInfo
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridgeState
-import com.fersaiyan.cyanbridge.bridge.notifications.NotificationForwarderService
 import com.fersaiyan.cyanbridge.shared.devices.memomind.MemoMindAssistantTrigger
 import com.fersaiyan.cyanbridge.shared.devices.memomind.MemoMindDisplayAdapter
 import com.fersaiyan.cyanbridge.shared.devices.memomind.MemoMindEvent
@@ -39,6 +38,9 @@ import kotlin.math.abs
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.ai.questions.GlassesButtonQuestions
 import com.fersaiyan.cyanbridge.glasses.GlassesSessionCoordinator
+import com.fersaiyan.cyanbridge.shared.display.DisplayContent
+import com.fersaiyan.cyanbridge.shared.display.DisplayPriority
+import com.fersaiyan.cyanbridge.shared.display.GlassesNotifications
 import com.fersaiyan.cyanbridge.shared.glasses.blocksPeriodicPoll
 
 data class MemoMindState(
@@ -126,6 +128,7 @@ class MemoMindManager private constructor(context: Context) {
             }
         }
         scope.launch { session.events.collect(::onEvent) }
+        scope.launch { GlassesNotifications.forwarding.collect { on -> _state.update { it.copy(forwardingNotifications = on) } } }
     }
 
     fun isConnected(): Boolean = transport.isConnected
@@ -142,7 +145,6 @@ class MemoMindManager private constructor(context: Context) {
         userDisconnected = true
         connectJob?.cancel()
         pollJob?.cancel()
-        setNotificationForwarding(false)
         transport.disconnect()
         _bridgeState.value = GlassesBridgeState.Disconnected
         Log.i(TAG, "Disconnected by the user")
@@ -159,23 +161,14 @@ class MemoMindManager private constructor(context: Context) {
         )
     }
 
-    fun showTestText() = launchCommand("show text") { hud.showText(appContext.getString(R.string.memomind_test_text)) }
+    fun showTestText() = launchCommand("show text") {
+        GlassesBridge.display.show("test", DisplayContent.Status(appContext.getString(R.string.memomind_test_text)), DisplayPriority.ANSWER).getOrThrow()
+    }
 
-    fun clearDisplay() = launchCommand("clear the display") { hud.clear() }
+    fun clearDisplay() = launchCommand("clear the display") { GlassesBridge.display.clearAll() }
 
     /** Brightness as a percentage; MemoMind has levels 0..10. */
     fun setBrightness(percent: Int) = launchCommand("set brightness") { session.setBrightness((percent.coerceIn(0, 100) + 5) / 10) }
-
-    /**
-     * Forwards phone notifications to the HUD while connected. Returns false when the
-     * notification listener access is missing (the caller opens its settings).
-     */
-    fun setNotificationForwarding(enabled: Boolean): Boolean {
-        if (enabled && !NotificationForwarderService.isListenerBound(appContext)) return false
-        if (enabled || _state.value.forwardingNotifications) NotificationForwarderService.setEnabled(enabled)
-        _state.update { it.copy(forwardingNotifications = enabled) }
-        return true
-    }
 
     /** Captures three seconds of the Opus microphone stream and reports frames and peak level. */
     fun testMicrophone() {
@@ -224,6 +217,7 @@ class MemoMindManager private constructor(context: Context) {
             session.initialize()
             // The Web Bridge plugin only runs when the official App started it; probe once.
             session.probeWebBridge()
+            hud.onConnected()
             _bridgeState.value = GlassesBridgeState.Connected
             GlassesBridge.setActiveAdapter(MemoMindDisplayAdapter.ADAPTER_ID)
             _state.update { state -> state.copy(name = session.state.value.deviceInfo?.name ?: state.name, lastError = null) }
@@ -246,7 +240,6 @@ class MemoMindManager private constructor(context: Context) {
 
     private fun onLinkLost() {
         pollJob?.cancel()
-        if (_state.value.forwardingNotifications) setNotificationForwarding(false)
         val address = _state.value.address ?: return
         if (userDisconnected) return
         Log.i(TAG, "Link lost; reconnecting")

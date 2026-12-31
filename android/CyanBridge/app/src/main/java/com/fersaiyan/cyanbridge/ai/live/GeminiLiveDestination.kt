@@ -30,6 +30,8 @@ import com.fersaiyan.cyanbridge.ui.collectScreenEffects
 import com.fersaiyan.cyanbridge.ui.localization.AppLanguagePreferences
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
+import com.fersaiyan.cyanbridge.shared.display.LiveSubtitles
 import com.google.android.material.button.MaterialButton
 import java.io.File
 import org.json.JSONObject
@@ -182,7 +184,10 @@ private class AndroidGeminiLiveSession(
         }
     }
 
-    override fun stop() = client.stop()
+    override fun stop() {
+        client.stop()
+        subtitles.close()
+    }
     override fun startVision() = visionController.start()
     override fun stopVision() = visionController.stop()
     override fun pause() = client.pauseForBackground()
@@ -216,6 +221,7 @@ private class AndroidGeminiLiveSession(
     override fun close() {
         visionController.close()
         client.close()
+        subtitles.close()
         cueSpeaker.shutdown()
         scope.cancel()
     }
@@ -279,7 +285,10 @@ private class AndroidGeminiLiveSession(
         if (active) onMain { viewModel.onActivity() }
     }
 
+    private val subtitles = LiveSubtitles(GlassesBridge.display)
+
     override fun onTranscription(input: Boolean, text: String) {
+        subtitles.onText(input, text)
         // Transcription is parallel metadata, never on the audio -> Gemini -> native-audio path.
         if (input && text.isNotBlank()) onMain { viewModel.onActivity() }
         if (text.isNotBlank()) android.util.Log.d(TAG, "${if (input) "User" else "Gemini"} transcription chars=${text.length}")

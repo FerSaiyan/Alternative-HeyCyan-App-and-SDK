@@ -1,7 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.plugins.mentra
 
-import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
-import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraSdkModel
+import com.fersaiyan.cyanbridge.shared.display.DisplayProfile
 
 /**
  * The text canvas CyanBridge reports to miniapps (`capabilities.display`). Its glasses take plain
@@ -18,10 +17,10 @@ data class MiniappDisplayProfile(
     fun charsPerLine(widthPx: Int): Int = maxOf(1, widthPx / glyphWidthPx)
 
     companion object {
-        /** Mentra SDK display glasses: a canvas of their text limits (columns × lines) in the same glyph metrics. */
-        fun forClass(deviceClass: DeviceClass): MiniappDisplayProfile {
-            val limits = MentraSdkModel.forClass(deviceClass)?.display ?: return MiniappDisplayProfile()
+        /** A canvas of the display's text size (columns × lines) in the same glyph metrics; the default without a display. */
+        fun of(limits: DisplayProfile?): MiniappDisplayProfile {
             val base = MiniappDisplayProfile()
+            if (limits == null) return base
             return base.copy(
                 width = limits.columns * base.glyphWidthPx,
                 height = limits.lines * base.lineHeightPx,

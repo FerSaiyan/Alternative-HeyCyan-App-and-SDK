@@ -40,7 +40,8 @@ On-phone AI is **free and unlimited**: it runs on your phone, works offline and 
 | **Even Realities G1 / G2** *(experimental, via MentraOS)* | Answers, text and notifications on the display, microphone, touch and head-up input |
 | **NIMO** and **Xingyi AR99** *(experimental, via MentraOS)* | Answers, text and notifications on the display, microphone |
 | **MemoMind** *(experimental)* | Early support |
-| **Meizu MYVU / Star Air**, **MoYoung / W620** | Early support |
+| **Ray-Ban Display** *(experimental, untested)* | Answers, captions, translations and reminders on the display |
+| **Meizu MYVU / Star Air**, **MoYoung / W620** | Early support; models with a display also show answers, captions and translations *(untested)* |
 
 See the full, up-to-date list on the [compatibility page](https://cyanbridgelabs.com/smart-glasses/compatibility).
 

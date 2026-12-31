@@ -92,6 +92,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -119,6 +120,7 @@ import com.fersaiyan.cyanbridge.shared.plugins.NativePluginShortcutUiState
 import com.fersaiyan.cyanbridge.shared.glasses.MetaRaybanUiState
 import com.fersaiyan.cyanbridge.shared.glasses.META_BETA_ACCESS_URL
 import androidx.compose.ui.platform.LocalUriHandler
+import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.shared.glasses.MetaPairingIssueAction
 import com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationPhase
 import com.fersaiyan.cyanbridge.shared.glasses.resolveMetaPairingIssue
@@ -132,6 +134,9 @@ import com.fersaiyan.cyanbridge.shared.glasses.OtaFirmwareSource
 import com.fersaiyan.cyanbridge.shared.glasses.OtaSectionUiState
 import com.fersaiyan.cyanbridge.shared.glasses.WifiAdbDebugUiState
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
+import com.fersaiyan.cyanbridge.shared.generated.resources.display_meta_detail
+import com.fersaiyan.cyanbridge.shared.generated.resources.display_meta_off
+import com.fersaiyan.cyanbridge.shared.generated.resources.display_meta_on
 import com.fersaiyan.cyanbridge.shared.platform.platformSupportsTasker
 import com.fersaiyan.cyanbridge.shared.ui.components.ConnectedChoiceButton
 import com.fersaiyan.cyanbridge.shared.ui.components.ConnectedChoiceRow
@@ -253,6 +258,7 @@ fun GlassesDashboardScreen(
         )
     }
 
+    val hasDisplay by GlassesBridge.hasDisplay.collectAsState()
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = { TopAppBar(title = { Text(stringResource(Res.string.dashboard_title)) }) },
@@ -275,6 +281,7 @@ fun GlassesDashboardScreen(
                 }
             }
             item { StatusCard(state) }
+            if (hasDisplay) item(key = "glasses_display") { GlassesDisplayCard() }
             state.audioPairing?.let { pairing ->
                 item(key = "audio_pairing") {
                     AudioPairingCard(pairing, onPair = { onAction(GlassesDashboardAction.PairGlassesAudio) })
@@ -1438,6 +1445,17 @@ private fun MetaRaybanControls(
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.testTag("meta_rayban_registration_status"),
         )
+        if (state.displayCapable) {
+            ActionButton(
+                label = stringResource(if (state.displayActive) Res.string.display_meta_off else Res.string.display_meta_on),
+                onClick = { onAction(if (state.displayActive) GlassesDashboardAction.MetaStopDisplay else GlassesDashboardAction.MetaStartDisplay) },
+                modifier = Modifier.fillMaxWidth().testTag("meta_display_toggle"),
+            )
+            Text(
+                stringResource(Res.string.display_meta_detail),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         state.photoToGalleryLabel?.takeIf { state.registrationPhase == MetaRegistrationPhase.REGISTERED }?.let { label ->
             ActionButton(
                 label = label,

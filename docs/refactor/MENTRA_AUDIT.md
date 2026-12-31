@@ -192,7 +192,7 @@ If the owner adds the Vuzix dependency, Mach1 and Z100 would be: text display (M
 | `NIMO` | same | single/double tap, long press, head-up | SDK PCM | no | no |
 | `XINGYI_AR99` | same | none | SDK PCM (Opus decoded) | no | no |
 
-All five: `BATTERY_STATUS`, `showsAssistantAnswers = true`, audio `VENDOR_PCM_STREAM` in / no output (questions record the SDK stream, `DEVICE_SDK` route, no SCO; answers play on the phone), and Walking Aid, Visual Diary and Auto Audio refused like MYVU/MemoMind. Images (`IMAGE_DISPLAY`) are not declared: the SDK's bitmap paths are internal or model-specific, and the shared contract has no image command yet. Brightness: `setBrightness` is internal in 3.2.
+All five: `BATTERY_STATUS`, audio `VENDOR_PCM_STREAM` in / no output (questions record the SDK stream, `DEVICE_SDK` route, no SCO; answers play on the phone), and Walking Aid, Visual Diary and Auto Audio refused like MYVU/MemoMind. Images (`IMAGE_DISPLAY`) are not declared: the SDK's bitmap paths are internal or model-specific, and the shared contract has no image command yet. Brightness: `setBrightness` is internal in 3.2.
 
 ### Pairing
 
@@ -206,7 +206,7 @@ The SDK drives one model at a time, and scanning a model replaces the current dr
 
 ### Display
 
-The SDK's `displayText(text, x, y, size)` ignores x/y/size and sends the text as is (`sendTextWall`); the Mentra app wraps it first with per-model font tables. CyanBridge wraps and pages in shared code (`MentraDisplayText`, tested), with character limits set below Mentra's average glyph widths so mixed text does not overflow (wide CJK characters count 2):
+The SDK's `displayText(text, x, y, size)` ignores x/y/size and sends the text as is (`sendTextWall`); the Mentra app wraps it first with per-model font tables. CyanBridge wraps and pages in shared code (`DisplayText`, tested), with character limits set below Mentra's average glyph widths so mixed text does not overflow (wide CJK characters count 2):
 
 | Model | Mentra profile | Screen used | UTF-8 budget per screen |
 |---|---|---|---|
@@ -216,7 +216,7 @@ The SDK's `displayText(text, x, y, size)` ignores x/y/size and sends the text as
 | NIMO | 500 px, 8 px ASCII advance, 11 lines | 60 × 11 | 2,000 (firmware 8,192) |
 | AR99 | none (Mentra falls back to G1) | 40 × 5 | 390 |
 
-`MentraDisplayAdapter` (shared, used by Android and iOS) implements `GlassesDeviceAdapter` and `GlassesNotificationDisplay`: text, lines and cards (title on the first line) are paged, later screens follow at a reading pace (3-12 s, `dwellMs`), a tap shows the next screen at once, a new command replaces the pages, `ttlMs` clears afterwards, and notifications ("app: title" + body) clear 10 s after their last screen. Android registers it as `mentra_display` next to Mentra Live's adapter; connecting display glasses makes it the active bridge adapter, so assistant answers (`showsAssistantAnswers`), plugins, notifications and runtimes reach the glasses.
+`MentraDisplayAdapter` (shared, used by Android and iOS) implements `GlassesDeviceAdapter`; the shared display session (GLASSES_DISPLAY.md) lays its text out in pages, turns them at a reading pace (3-12 s) or on a tap, and clears notifications ("app: title" + body) after about 10 s. Android registers it as `mentra_display` next to Mentra Live's adapter; connecting display glasses makes it the active bridge adapter, so assistant answers, plugins, notifications and runtimes reach the glasses.
 
 Dashboard APIs are not used: `setDashboardContent`/`showDashboard`/`setDashboardPosition` feed the SDK's head-up dashboard (status header plus content), which has no counterpart in the shared contract. A possible use is showing the last answer when the user looks up. `setHeadUpAngle` would need a settings control. `setScreenDisabled` is not needed. Unconfirmed: whether the SDK's head-up dashboard redraws over text sent with `displayText`, and whether looking down restores it (hardware checklist step 10).
 

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The display of the glasses (GlassesDisplayCard). -->
+<resources>
+    <string name="display_title">Pantalla de las gafas</string>
+    <string name="display_empty">Ahora no hay nada en las gafas</string>
+    <string name="display_settings">Ajustes de pantalla</string>
+    <string name="display_page">Página %1$d de %2$d</string>
+    <string name="display_answers">Mostrar respuestas</string>
+    <string name="display_answers_detail">Las respuestas del asistente también aparecen como texto en las gafas.</string>
+    <string name="display_subtitles">Subtítulos de Gemini Live</string>
+    <string name="display_subtitles_detail">Muestra lo que decís tú y Gemini durante una conversación en vivo.</string>
+    <string name="display_speed">Velocidad de página</string>
+    <string name="display_speed_detail">Lo rápido que un texto largo pasa a la página siguiente.</string>
+    <string name="display_speed_fast">Rápida</string>
+    <string name="display_speed_normal">Normal</string>
+    <string name="display_speed_slow">Lenta</string>
+    <string name="display_test">Mostrar texto de prueba</string>
+    <string name="display_test_text">Así se ve el texto en tus gafas.</string>
+    <string name="display_clear">Borrar pantalla</string>
+    <string name="display_failed">Las gafas no mostraron el texto</string>
+    <string name="display_meta_on">Encender la pantalla</string>
+    <string name="display_meta_off">Apagar la pantalla</string>
+    <string name="display_meta_detail">Las respuestas, los subtítulos y los recordatorios aparecerán entonces en tus Ray-Ban Display.</string>
+    <string name="display_notifications">Notificaciones del teléfono</string>
+    <string name="display_notifications_detail">Muestra las nuevas notificaciones del teléfono en las gafas.</string>
+    <string name="display_notifications_access">Permite a CyanBridge acceder a las notificaciones para mostrar las del teléfono en las gafas.</string>
+</resources>

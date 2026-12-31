@@ -8,13 +8,16 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.lifecycleScope
 import com.fersaiyan.cyanbridge.R
 import com.fersaiyan.cyanbridge.bridge.core.BatteryReporting
+import com.fersaiyan.cyanbridge.bridge.core.DisplayGestures
+import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.bridge.core.GlassesConnectionControl
 import com.fersaiyan.cyanbridge.bridge.core.InputEvent
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
 import com.fersaiyan.cyanbridge.devices.mentra.MentraLiveManager
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfile
-import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraDisplayInput
 import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraSdkModel
+import com.fersaiyan.cyanbridge.shared.display.DisplayInput
+import com.fersaiyan.cyanbridge.shared.display.GlassesNotifications
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardAction
 import com.fersaiyan.cyanbridge.shared.glasses.MentraDisplayPanelCommand
 import com.fersaiyan.cyanbridge.shared.glasses.MentraDisplayPanelLabels
@@ -80,9 +83,9 @@ internal class MentraDisplayGlasses(
         when (command) {
             MentraDisplayPanelCommand.SHOW_TEST_TEXT ->
                 manager.showDisplayText(activity.getString(R.string.mentra_display_test_text, modelName))
-            MentraDisplayPanelCommand.CLEAR_DISPLAY -> manager.clearDisplayGlasses()
+            MentraDisplayPanelCommand.CLEAR_DISPLAY -> GlassesBridge.display.clearAll()
             MentraDisplayPanelCommand.TOGGLE_NOTIFICATION_FORWARDING -> {
-                if (!manager.setNotificationForwarding(!manager.forwardingNotifications.value)) {
+                if (!GlassesNotifications.setForwarding(!GlassesNotifications.forwarding.value)) {
                     toast(R.string.mentra_display_notification_access_needed, modelName)
                     runCatching { activity.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
                 }
@@ -107,7 +110,7 @@ internal class MentraDisplayGlasses(
                 mentraDisplay = MentraDisplayUiState(
                     title = modelName,
                     canSend = state.ready,
-                    forwardingNotifications = manager.forwardingNotifications.value,
+                    forwardingNotifications = GlassesNotifications.forwarding.value,
                     labels = panelLabels,
                 ),
             )
@@ -136,13 +139,13 @@ internal class MentraDisplayGlasses(
                 manager.inputEvents.collect { event -> if (isSelected) onInput(event) }
             }
             launch {
-                manager.forwardingNotifications.collect { if (isSelected) renderConnectionStatus(manager.glasses.value.ready) }
+                GlassesNotifications.forwarding.collect { if (isSelected) renderConnectionStatus(manager.glasses.value.ready) }
             }
         }
     }
 
     private fun onInput(event: InputEvent) {
-        if (MentraDisplayInput.actionFor(event) != MentraDisplayInput.Action.VOICE_QUESTION) return
+        if (DisplayGestures.inputFor(event) != DisplayInput.Ask) return
         Log.i(MentraLiveManager.TAG, "$modelName long press -> voice question")
         context.binding.btnTestHijackVoice.performClick()
     }

@@ -128,6 +128,10 @@ class PrefsInventoryTest {
         mentra_sdk_device/name STRING null
         mentra_sdk_device/address STRING null
         mentra_sdk_device/project_name STRING null
+        glasses_display/show_answers BOOLEAN true
+        glasses_display/show_live_subtitles BOOLEAN true
+        glasses_display/reading_time_percent INT 100
+        glasses_display/forward_notifications BOOLEAN false
         ai_provider_prefs/provider STRING "cli_relay"
         ai_provider_prefs/relay_base_url STRING "https://cyanbridgelabs.com"
         ai_provider_prefs/relay_backend STRING "gemini"

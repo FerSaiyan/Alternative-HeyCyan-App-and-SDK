@@ -149,8 +149,8 @@ A miniapp talks to "the glasses" and never to a vendor. CyanBridge serves it fro
 
 | Miniapp call | CyanBridge contract | MYVU | MemoMind | Mentra Live | Mentra display models (G1/G2, Mach1, Z100…) |
 |---|---|---|---|---|---|
-| `display.render` (text) | Host wraps text (`MiniappTextLayout`) → `DisplayCommand.Text` via `GlassesBridge.showText` (`canPosition:false`, as on G1) | yes | yes | no display: `status:"blocked"` | yes, through the `mentra_display` adapter (`MentraDisplayAdapter`); the canvas follows the model's `MentraDisplayLimits` (G1 40×5, G2 40×8, NIMO 60×11) |
-| `render([])` | `GlassesBridge.clearDisplay` | yes | yes | — | same |
+| `display.render` (text) | Host wraps text (`MiniappTextLayout`) → `DisplayContent.Layout` in a session of `GlassesBridge.display` (`canPosition:false`, as on G1) | yes | yes | no display: `status:"blocked"` | yes, through the `mentra_display` adapter (`MentraDisplayAdapter`); the canvas follows the model's `DisplayProfile` (G1 40×5, G2 40×8, NIMO 60×11) |
+| `render([])` | the session's `clear` | yes | yes | — | same |
 | `render` image/rect | dropped and reported in `dropped` (no `IMAGE_DISPLAY` contract yet) | — | — | — | gap |
 | `transcription.on` / `forLanguage` | `PluginVoiceRecognizer` (Android speech recognition through the plugin audio session; the glasses mic over SCO when routed) → `transcription:<lang>` events | phone/SCO mic | phone/SCO mic | phone/SCO mic | phone mic (their vendor PCM stream is not routed to Android speech recognition yet) |
 | `input.onButtonPress` / `onTouch` | `GlassesBridge.bridgeEvents` `InputEvent.Button` → `button_press {buttonId, pressType}` / `touch_event {kind}` | — | button and head gestures | button | via their adapter |
@@ -212,7 +212,7 @@ All the protocol logic is pure and tested:
 | `MiniappHostSession`, `MiniappRuntimeBridge`, policy, layout, store and catalog | commonMain, used as is |
 | Engine | `JSContext` per miniapp on a serial `DispatchQueue`; the six globals as Swift blocks; `startup.js` as a bundle resource |
 | UI | `WKWebView` with a `WKURLSchemeHandler` for `mentra-miniapp://<key>/`, `WKUserScript`s at document start for the shims, and a `WKScriptMessageHandler` named `ReactNativeWebView` |
-| Device glue | iOS already has `IosGlassesDevices.answerDisplay` (MemoMind) for display; transcription through `SFSpeechRecognizer` |
+| Device glue | iOS has the same shared display session as Android (`GlassesBridge.display`); transcription through `SFSpeechRecognizer` |
 
 ## 7. Plugins page
 

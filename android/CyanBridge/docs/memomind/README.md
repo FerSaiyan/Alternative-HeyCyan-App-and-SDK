@@ -66,7 +66,7 @@ Shared (`shared/src/commonMain/.../devices/memomind/`):
 - `MemoMindSession.kt`: `MemoMindTransport` / `MemoMindRecordingLink` interfaces, request
   correlation, BLE flow control, bring-up, HUD, plugin messages, Web Bridge probe, microphone.
 - `MemoMindHud.kt`: display policy (Web Bridge drawing when a plugin runs, else teleprompter for
-  text and notification cards), the `GlassesDeviceAdapter` for the display bridge, and the
+  text, native notification cards and the native translation screen), the `GlassesDeviceAdapter` for the display bridge, and the
   assistant trigger (primary long press).
 - `webplugin/`: the Web plugin host and `.mmpkg` reader, see [Web plugins](#web-plugins).
 
@@ -119,11 +119,10 @@ user that leaves late (a plugin paused by a question) cannot stop a capture anot
   `AiQuestionForegroundService` is refused the `microphone` type, Android silences the recording, and
   the question says "Android blocked the microphone while CyanBridge was in the background. Open
   CyanBridge and ask again." That message can only come from the HFP fallback.
-- **Answers on the HUD.** `GlassesFamilyProfiles.memoMind` sets `showsAssistantAnswers`. Every spoken
-  answer (`AssistantSpeaker.speakVision`, and the local model's streamed photo answer) is also sent to
-  the display bridge (`GlassesBridge.showText`), which the MemoMind adapter draws as Web Bridge text
-  or the native teleprompter. The text stays until the next display command. iOS shows it through
-  `IosGlassesDevice.answerDisplay` once the answer was spoken.
+- **Answers on the HUD.** Every spoken answer (`AssistantSpeaker.speakVision`, and the local model's
+  streamed photo answer) also goes to the shared display session (`GlassesBridge.showAnswer`), which
+  draws it as Web Bridge text or on the native teleprompter, turns long texts page by page and clears
+  the display once it was read. iOS does the same. See `docs/refactor/GLASSES_DISPLAY.md`.
 
 iOS (`shared/src/iosMain/`): see [iOS](#ios) below.
 
@@ -154,10 +153,8 @@ What works on iOS:
   comfort brightness, the panel's test notification.
 - Button questions: a primary long press from the Web Bridge plugin starts the assistant's voice
   question (`GlassesAssistant.askByVoice`), which listens and answers through the glasses' HFP
-  microphone and speaker (the existing iOS voice path). The answer is then shown on the HUD
-  (`showsAssistantAnswers`).
-- `IosAppController.memoMindSession` / `memoMindDisplay` expose the session and the display adapter
-  for a web plugin host.
+  microphone and speaker (the existing iOS voice path). The answer is then shown on the HUD.
+- `IosAppController.memoMindSession` exposes the session for a web plugin host.
 - Over iAP2 only: the Opus recording stream (the panel's microphone test counts frames, through the
   shared `joinMicrophone` / `leaveMicrophone`).
 - Voice questions still use HFP on iOS, also over iAP2. The shared pieces are ready

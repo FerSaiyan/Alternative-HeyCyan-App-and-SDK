@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The display of the glasses (GlassesDisplayCard). -->
+<resources>
+    <string name="display_title">안경 디스플레이</string>
+    <string name="display_empty">지금 안경에 표시된 내용이 없습니다</string>
+    <string name="display_settings">디스플레이 설정</string>
+    <string name="display_page">%2$d페이지 중 %1$d페이지</string>
+    <string name="display_answers">답변 표시</string>
+    <string name="display_answers_detail">어시스턴트의 답변이 안경에 텍스트로도 표시됩니다.</string>
+    <string name="display_subtitles">Gemini Live 자막</string>
+    <string name="display_subtitles_detail">실시간 대화 중 나와 Gemini가 말한 내용을 표시합니다.</string>
+    <string name="display_speed">페이지 속도</string>
+    <string name="display_speed_detail">긴 텍스트가 다음 페이지로 넘어가는 속도입니다.</string>
+    <string name="display_speed_fast">빠르게</string>
+    <string name="display_speed_normal">보통</string>
+    <string name="display_speed_slow">느리게</string>
+    <string name="display_test">테스트 텍스트 표시</string>
+    <string name="display_test_text">안경에서는 텍스트가 이렇게 보입니다.</string>
+    <string name="display_clear">디스플레이 지우기</string>
+    <string name="display_failed">안경에 텍스트가 표시되지 않았습니다</string>
+    <string name="display_meta_on">디스플레이 켜기</string>
+    <string name="display_meta_off">디스플레이 끄기</string>
+    <string name="display_meta_detail">답변, 자막, 알림이 Ray-Ban Display에 표시됩니다.</string>
+    <string name="display_notifications">휴대전화 알림</string>
+    <string name="display_notifications_detail">새 휴대전화 알림을 안경에 표시합니다.</string>
+    <string name="display_notifications_access">휴대전화 알림을 안경에 표시하려면 CyanBridge의 알림 접근을 허용하세요.</string>
+</resources>

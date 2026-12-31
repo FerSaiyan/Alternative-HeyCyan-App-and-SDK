@@ -20,6 +20,8 @@ import com.fersaiyan.cyanbridge.R
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionPreferences
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionPromptResolver
 import com.fersaiyan.cyanbridge.audio.TtsSpeaker
+import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
+import com.fersaiyan.cyanbridge.shared.display.LiveSubtitles
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesVideoRefusal
 import com.fersaiyan.cyanbridge.ui.localization.AppLanguagePreferences
 import java.io.File
@@ -221,6 +223,7 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
         unregisterHardwareButton()
         visionController?.close()
         client?.close()
+        subtitles.close()
         announcementTts?.shutdown()
         announcementTts = null
         if (wakeLock.isHeld) wakeLock.release()
@@ -345,6 +348,7 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
         unregisterHardwareButton()
         visionController?.stop()
         client?.stop()
+        subtitles.close()
         startedAtMs = 0L
         isListening = false
         if (endingJob?.isActive != true) finish()
@@ -593,7 +597,10 @@ class GeminiLiveForegroundService : Service(), GeminiLiveClient.Listener {
         return true
     }
 
+    private val subtitles = LiveSubtitles(GlassesBridge.display)
+
     override fun onTranscription(input: Boolean, text: String) {
+        subtitles.onText(input, text)
         if (input && text.isNotBlank()) greeting.drop()
         if (input && text.isNotBlank()) serviceScope.launch(Dispatchers.Main) {
             cancelResponseIdleTimeout("user transcription")

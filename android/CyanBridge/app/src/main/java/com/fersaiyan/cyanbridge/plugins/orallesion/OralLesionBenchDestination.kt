@@ -25,7 +25,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.fersaiyan.cyanbridge.BuildConfig
 import com.fersaiyan.cyanbridge.ai.questions.AssistantSpeaker
-import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.bridge.core.GlassesCapability
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
@@ -34,6 +33,8 @@ import com.fersaiyan.cyanbridge.glasses.GlassesAiPhotoCapture
 import com.fersaiyan.cyanbridge.plugins.PluginVoiceRecognizer
 import com.fersaiyan.cyanbridge.plugins.settings.nativePluginViewModel
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
+import com.fersaiyan.cyanbridge.shared.display.DisplayContent
+import com.fersaiyan.cyanbridge.shared.display.DisplayPriority
 import com.fersaiyan.cyanbridge.shared.plugins.orallesion.OralLesionBenchCase
 import com.fersaiyan.cyanbridge.shared.plugins.orallesion.OralLesionBenchScreen
 import com.fersaiyan.cyanbridge.shared.plugins.orallesion.OralLesionBenchViewModel
@@ -230,10 +231,10 @@ internal class AndroidOralLesionPlatform(context: Context) : OralLesionPlatform 
     }
 
     override fun showOnGlasses(text: String) {
-        val profile = GlassesFamilyProfiles.forClass(DeviceProfileStore.selectedClass(appContext))
-        if (!profile.showsAssistantAnswers || text.isBlank()) return
+        if (text.isBlank() || GlassesBridge.display.profile == null) return
         scope.launch(Dispatchers.IO) {
-            GlassesBridge.showText(DisplayCommand.Text(text)).onFailure { Log.w(TAG, "Not shown on the glasses", it) }
+            GlassesBridge.display.show("oral_lesion", DisplayContent.Answer(text), DisplayPriority.ANSWER)
+                .onFailure { Log.w(TAG, "Not shown on the glasses", it) }
         }
     }
 

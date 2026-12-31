@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The display of the glasses (GlassesDisplayCard). -->
+<resources>
+    <string name="display_title">Display degli occhiali</string>
+    <string name="display_empty">Al momento non c'è nulla sugli occhiali</string>
+    <string name="display_settings">Impostazioni display</string>
+    <string name="display_page">Pagina %1$d di %2$d</string>
+    <string name="display_answers">Mostra le risposte</string>
+    <string name="display_answers_detail">Le risposte dell'assistente appaiono anche come testo sugli occhiali.</string>
+    <string name="display_subtitles">Sottotitoli di Gemini Live</string>
+    <string name="display_subtitles_detail">Mostra ciò che tu e Gemini dite durante una conversazione dal vivo.</string>
+    <string name="display_speed">Velocità delle pagine</string>
+    <string name="display_speed_detail">Quanto velocemente un testo lungo passa alla pagina successiva.</string>
+    <string name="display_speed_fast">Veloce</string>
+    <string name="display_speed_normal">Normale</string>
+    <string name="display_speed_slow">Lenta</string>
+    <string name="display_test">Mostra testo di prova</string>
+    <string name="display_test_text">Ecco come appare il testo sui tuoi occhiali.</string>
+    <string name="display_clear">Cancella display</string>
+    <string name="display_failed">Gli occhiali non hanno mostrato il testo</string>
+    <string name="display_meta_on">Accendi il display</string>
+    <string name="display_meta_off">Spegni il display</string>
+    <string name="display_meta_detail">Risposte, sottotitoli e promemoria appariranno sui tuoi Ray-Ban Display.</string>
+    <string name="display_notifications">Notifiche del telefono</string>
+    <string name="display_notifications_detail">Mostra le nuove notifiche del telefono sugli occhiali.</string>
+    <string name="display_notifications_access">Consenti a CyanBridge l'accesso alle notifiche per mostrare quelle del telefono sugli occhiali.</string>
+</resources>

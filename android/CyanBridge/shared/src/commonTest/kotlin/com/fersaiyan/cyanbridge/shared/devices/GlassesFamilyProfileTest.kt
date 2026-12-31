@@ -143,17 +143,7 @@ class GlassesFamilyProfileTest {
     }
 
     @Test
-    fun displayFamiliesShowAssistantAnswersAndMentraDisplaysStreamTheSdkMicrophone() {
-        assertEquals(
-            setOf(
-                DeviceClass.MEMOMIND, DeviceClass.EVEN_G1, DeviceClass.EVEN_G2, DeviceClass.MENTRA_DISPLAY,
-                DeviceClass.NIMO, DeviceClass.XINGYI_AR99,
-            ),
-            GlassesFamilyProfiles.all.filter { it.showsAssistantAnswers }.map { it.deviceClass }.toSet(),
-        )
-        GlassesFamilyProfiles.all.filter { it.showsAssistantAnswers }.forEach {
-            assertTrue(it.supports(GlassesCapability.TEXT_DISPLAY), "${it.deviceClass}")
-        }
+    fun mentraDisplaysStreamTheSdkMicrophone() {
         GlassesFamilyProfiles.all.filter { MentraSdkModel.isDisplayGlasses(it.deviceClass) }.forEach {
             assertEquals(GlassesAudioProfile(GlassesAudioInput.VENDOR_PCM_STREAM, GlassesAudioOutput.NONE), it.audio)
         }

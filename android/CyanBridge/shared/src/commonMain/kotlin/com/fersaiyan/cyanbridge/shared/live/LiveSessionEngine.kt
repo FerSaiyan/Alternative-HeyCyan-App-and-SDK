@@ -140,6 +140,9 @@ interface LiveEngineListener {
     /** Speaks [kind] and returns when it was spoken (or at once). Terminal ones play before the audio route is released. */
     suspend fun announce(kind: LiveAnnouncement) {}
 
+    /** The next words of the wearer's ([input]) or Gemini's transcript. */
+    fun onTranscription(input: Boolean, text: String) {}
+
     /** The session is over ([GeminiLiveState.STOPPED] or [GeminiLiveState.ERROR]) and the audio route was given back. */
     fun onEnded(state: GeminiLiveState, detail: String) {}
 }
@@ -1311,6 +1314,7 @@ class LiveSessionEngine(
     }
 
     private fun onTranscription(input: Boolean, text: String) {
+        listener.onTranscription(input, text)
         if (input) {
             cancelIdle("user transcription")
             val reset = newUserTurn

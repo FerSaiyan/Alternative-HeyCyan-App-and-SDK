@@ -528,9 +528,7 @@
     <string name="i18n_ios_plugins_listening">Слушаю…</string>
     <string name="i18n_ios_plugins_listening_partial">Слушаю: %1$s</string>
     <string name="i18n_ios_plugins_caption_status">Субтитры: %1$s</string>
-    <string name="i18n_ios_plugins_caption_card">Субтитры</string>
     <string name="i18n_ios_plugins_translation_status">Перевод: %1$s</string>
-    <string name="i18n_ios_plugins_translation_card">Перевод</string>
     <string name="i18n_ios_plugins_translation_failed">Не удалось перевести. Проверьте подключение к ИИ.</string>
     <string name="i18n_ios_plugins_for_them">Для собеседника: %1$s</string>
     <string name="i18n_ios_plugins_shortcut_meeting_desc">Записывает расшифровку встречи в реальном времени и превращает её в краткие заметки.</string>

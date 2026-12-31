@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The display of the glasses (GlassesDisplayCard). -->
+<resources>
+    <string name="display_title">Tela dos óculos</string>
+    <string name="display_empty">Nada nos óculos no momento</string>
+    <string name="display_settings">Configurações da tela</string>
+    <string name="display_page">Página %1$d de %2$d</string>
+    <string name="display_answers">Mostrar respostas</string>
+    <string name="display_answers_detail">As respostas do assistente também aparecem como texto nos óculos.</string>
+    <string name="display_subtitles">Legendas do Gemini Live</string>
+    <string name="display_subtitles_detail">Mostra o que você e o Gemini dizem durante uma conversa ao vivo.</string>
+    <string name="display_speed">Velocidade das páginas</string>
+    <string name="display_speed_detail">A rapidez com que um texto longo passa para a próxima página.</string>
+    <string name="display_speed_fast">Rápida</string>
+    <string name="display_speed_normal">Normal</string>
+    <string name="display_speed_slow">Lenta</string>
+    <string name="display_test">Mostrar texto de teste</string>
+    <string name="display_test_text">É assim que o texto aparece nos seus óculos.</string>
+    <string name="display_clear">Limpar tela</string>
+    <string name="display_failed">Os óculos não mostraram o texto</string>
+    <string name="display_meta_on">Ligar a tela</string>
+    <string name="display_meta_off">Desligar a tela</string>
+    <string name="display_meta_detail">Respostas, legendas e lembretes passam a aparecer no seu Ray-Ban Display.</string>
+    <string name="display_notifications">Notificações do celular</string>
+    <string name="display_notifications_detail">Mostra as novas notificações do celular nos óculos.</string>
+    <string name="display_notifications_access">Permita que o CyanBridge acesse as notificações para mostrar as do celular nos óculos.</string>
+</resources>

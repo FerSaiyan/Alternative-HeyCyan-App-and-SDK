@@ -3,6 +3,7 @@ package com.fersaiyan.cyanbridge.bridge.notifications
 import android.app.KeyguardManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -10,6 +11,7 @@ import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.agent.LocalAgentPrefs as AutomationPrefs
 import com.fersaiyan.cyanbridge.localagent.LocalAgentNotificationSpeaker
 import com.fersaiyan.cyanbridge.agent.LocalAgentPrefs
+import com.fersaiyan.cyanbridge.shared.display.GlassesNotifications
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,17 +36,6 @@ class NotificationForwarderService : NotificationListenerService() {
     companion object {
         private const val TAG = "NotificationForwarder"
         private const val CYANBRIDGE_PACKAGE = "com.fersaiyan.cyanbridge"
-
-        /** Global toggle — set from UI. */
-        @Volatile
-        var enabled: Boolean = false
-            private set
-
-        /** Turns forwarding on or off; the glasses screen that enables it must also turn it off. */
-        fun setEnabled(value: Boolean) {
-            enabled = value
-            Log.i(TAG, "Notification forwarding enabled=$value")
-        }
 
         /** Packages to never forward (avoid loops). */
         private val BLOCKED_PACKAGES = setOf(
@@ -97,6 +88,16 @@ class NotificationForwarderService : NotificationListenerService() {
         }
     }
 
+    /** The phone's notification access, which its owner gives in the system settings. */
+    class Access(private val context: Context) : GlassesNotifications.Access {
+        override fun granted(): Boolean = isListenerBound(context)
+
+        override fun ask() {
+            val settings = Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(settings) }.onFailure { Log.w(TAG, "Notification access settings did not open", it) }
+        }
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val notification = sbn ?: return
 
@@ -111,7 +112,7 @@ class NotificationForwarderService : NotificationListenerService() {
 
         maybeReadWhatsAppNotificationAloud(notification, title, text)
 
-        if (!enabled) return
+        if (!GlassesNotifications.forwarding.value || GlassesBridge.display.profile == null) return
 
         // Resolve a human-readable app name
         val appName = resolveAppName(packageName)

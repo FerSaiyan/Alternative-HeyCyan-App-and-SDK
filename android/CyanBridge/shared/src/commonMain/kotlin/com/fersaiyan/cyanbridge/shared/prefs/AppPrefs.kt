@@ -327,10 +327,22 @@ object AppPrefs {
         val projectName = optionalString("project_name")
     }
 
+    /** What shows on glasses with a display (reader: shared/display). */
+    object GlassesDisplay : PrefsFile("glasses_display") {
+        val showAnswers = boolean("show_answers", true)
+        val showLiveSubtitles = boolean("show_live_subtitles", true)
+
+        /** How long a page stays, in percent of the usual reading time. */
+        val readingTimePercent = int("reading_time_percent", 100).clamped(50, 250)
+
+        /** Read and set through GlassesNotifications. */
+        val forwardNotifications = boolean("forward_notifications", false)
+    }
+
     val files: List<PrefsFile> = listOf(
         Main, IosOnboarding, Appearance, ChatAppearance, SharedChatAppearance, NoteTags, SharedSettings,
         Analytics, DeviceProfile, VersionCheck, PhoneSpeed, GlassesCatalog, GlassesCensus, RelayServer, MetaPermissionRequests, SettingsSections,
-        LocalModelsSections, MetaRegistration, Accessibility, AnswerHistory, MentraSdkDevice,
+        LocalModelsSections, MetaRegistration, Accessibility, AnswerHistory, MentraSdkDevice, GlassesDisplay,
     )
 }
 

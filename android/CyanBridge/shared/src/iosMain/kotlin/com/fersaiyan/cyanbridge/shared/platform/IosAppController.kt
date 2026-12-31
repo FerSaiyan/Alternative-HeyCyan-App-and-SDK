@@ -1,10 +1,10 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.glasses.offlineauth.OfflineUnlockResult
 import com.fersaiyan.cyanbridge.shared.ui.dialog.AppDialogs
 import com.fersaiyan.cyanbridge.shared.ble.advertisedServiceUuids
 import com.fersaiyan.cyanbridge.shared.ble.manufacturerData
-import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
 import com.fersaiyan.cyanbridge.bridge.core.GlassesConnectionControl
 import com.fersaiyan.cyanbridge.data.local.iosAppDatabase
 import com.fersaiyan.cyanbridge.shared.ai.DEFAULT_RELAY_URL
@@ -40,7 +40,6 @@ import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueProtocol
 import com.fersaiyan.cyanbridge.shared.devices.mentra.Ar99Advertisement
 import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraLiveButton
 import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraSdkModel
-import com.fersaiyan.cyanbridge.shared.devices.memomind.MemoMindDisplayAdapter
 import com.fersaiyan.cyanbridge.shared.devices.memomind.MemoMindSession
 import com.fersaiyan.cyanbridge.shared.glasses.AiWakeWordRoute
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesAssistantMode
@@ -176,7 +175,6 @@ internal class IosAppController {
         selectedClass = { selectedDeviceClass },
         meetingRecorder = meetingRecorder,
         questionBusy = { assistant.isBusy },
-        showOnGlasses = { title, text -> showCardOnGlasses(title, text) },
         glassesBattery = { _dashboardState.value.batteryPercent },
     )
 
@@ -193,15 +191,6 @@ internal class IosAppController {
             route: com.fersaiyan.cyanbridge.shared.assistant.SpokenRoute,
             command: com.fersaiyan.cyanbridge.shared.assistant.PluginCommand?,
         ): String? = pluginsRuntime.runVoiceCommand(route, command)
-    }
-
-    /** Plugin cards on glasses with a display (Android GlassesBridge.showCard). */
-    private fun showCardOnGlasses(title: String, text: String) {
-        val display = selectedDevice.answerDisplay ?: return
-        scope.launch {
-            display.showCard(DisplayCommand.Card(title, text))
-                .onFailure { PlatformLogger.w(ASSISTANT_TAG, "Plugin card not shown on the glasses display: ${it.message}") }
-        }
     }
 
     /** Scan and reconnect go through the app's pairing flow; [onDisconnect] drops the family's link. */
@@ -283,7 +272,7 @@ internal class IosAppController {
         }
 
         override suspend fun saveAnswer(question: String, answer: String, photo: ByteArray?) {
-            showAnswerOnGlasses(answer)
+            GlassesBridge.showAnswer(answer)
             saveGlassesAnswer(question, answer, photo)
         }
     }
@@ -380,17 +369,6 @@ internal class IosAppController {
         )
     }
 
-    /** Glasses with a display (MemoMind) also show the answer, as on Android. */
-    private fun showAnswerOnGlasses(answer: String) {
-        val device = selectedDevice
-        if (!device.profile.showsAssistantAnswers) return
-        val display = device.answerDisplay ?: return
-        scope.launch {
-            display.showText(DisplayCommand.Text(answer))
-                .onFailure { PlatformLogger.w(ASSISTANT_TAG, "Answer not shown on the glasses display: ${it.message}") }
-        }
-    }
-
     /** HeyCyan glasses: QCSDK on device builds, raw BLE commands otherwise. */
     private val heyCyan: IosHeyCyanGlasses = IosHeyCyanGlasses(
         bleManager = bleManager,
@@ -437,8 +415,6 @@ internal class IosAppController {
     val memoMindSession: MemoMindSession get() = memoMindGlasses.session
 
     /** MemoMind as a display adapter (text, cards, notifications, button events). */
-    val memoMindDisplay: MemoMindDisplayAdapter get() = memoMindGlasses.displayAdapter
-
     private val unknownGlasses = IosProfiledGlasses(GlassesFamilyProfiles.unknown, heyCyan)
 
     /** The selected family's implementation (Android: AndroidGlassesDevices). */
@@ -1435,6 +1411,7 @@ internal class IosAppController {
         otherGlasses.select(deviceClass)
         if (otherGlasses.usesSdk || deviceClass in NO_LINK_CLASSES) bleManager.stopReconnecting()
         memoMindGlasses.select(deviceClass == DeviceClass.MEMOMIND)
+        GlassesBridge.setActive(selectedDevice.displayAdapter)
         updateState { it.copy(deviceClassLabel = deviceClass.displayName()) }
         updateConnectionCapabilities()
     }

@@ -33,11 +33,16 @@ import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraDisplayPort
 import com.fersaiyan.cyanbridge.shared.devices.mentra.MentraSdkModel
 import com.fersaiyan.cyanbridge.bridge.core.BridgeError
 import com.fersaiyan.cyanbridge.bridge.core.DeviceInfo
-import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
+import com.fersaiyan.cyanbridge.bridge.core.DisplayOnlyAdapter
+import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridgeState
 import com.fersaiyan.cyanbridge.bridge.core.GlassesCapability
 import com.fersaiyan.cyanbridge.bridge.core.GlassesDeviceAdapter
 import com.fersaiyan.cyanbridge.bridge.core.InputEvent
+import com.fersaiyan.cyanbridge.shared.devices.meta.MetaDisplay
+import com.fersaiyan.cyanbridge.shared.display.DisplayContent
+import com.fersaiyan.cyanbridge.shared.display.DisplayInput
+import com.fersaiyan.cyanbridge.shared.display.DisplayPriority
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -186,6 +191,32 @@ internal class IosOtherGlasses(
         }
     }
 
+    /** Some MoYoung models have a display, which their SDK does not know. */
+    private val moyoungDisplay = IosMoyoungDisplay(scope)
+
+    private fun attachMoyoungDisplay() {
+        val bridge = sdkBridge
+        if (deviceClass == DeviceClass.MOYOUNG_W620 && isSdkConnected && bridge != null) {
+            moyoungDisplay.connect { bridge.awaitPerform(SdkGlassesActions.GLASSES_IDENTIFIER).getOrNull() }
+        } else {
+            moyoungDisplay.disconnect()
+        }
+    }
+
+    /** Ray-Ban Display: Swift draws the views; [SdkGlassesStatus.META_DISPLAY_ACTIVE] tells when it can. */
+    private val metaDisplayAdapter = DisplayOnlyAdapter(
+        MetaDisplay.ADAPTER_ID, "Ray-Ban Display",
+        MetaDisplay(
+            clearGlasses = { performMeta(SdkGlassesActions.CLEAR_DISPLAY, "") },
+            draw = { view -> performMeta(SdkGlassesActions.META_DISPLAY_VIEW, MetaDisplay.json(view)) },
+        ),
+    )
+
+    private suspend fun performMeta(action: String, argument: String) {
+        val bridge = SdkGlassesRegistry.bridgeFor(DeviceClass.META_RAYBAN) ?: throw BridgeError.NotConnected()
+        bridge.awaitPerform(action, argument).getOrThrow()
+    }
+
     /** The glasses' own assistant woke up; the phone answers instead. */
     private fun onMoyoungAssistant() {
         if (!moyoungWake.isNew(platformElapsedRealtimeMillis()) || IosGlassesVoiceStream.isCapturing) return
@@ -242,6 +273,7 @@ internal class IosOtherGlasses(
                 }
                 readMoyoungVersions()
                 attachMoyoungMicrophone()
+                attachMoyoungDisplay()
                 host.onSdkConnectionChanged(connected)
                 showPanel()
             }
@@ -266,16 +298,10 @@ internal class IosOtherGlasses(
 
         override fun onButton(gesture: String) {
             PlatformLogger.i(TAG, "Glasses button: $gesture")
-            val display = (sdkDevices[deviceClass] as? SdkGlasses)?.displayAdapter
-            if (display == null) return host.onGlassesButton(gesture)
-            // Mentra display glasses: long press asks, tap pages, double tap clears (as on Android).
+            if (MentraSdkModel.forClass(deviceClass)?.hasDisplay != true) return host.onGlassesButton(gesture)
+            // Mentra display glasses: taps and swipes work on what is shown, a long press asks (as on Android).
             val input = MentraDisplayInput.touch(gesture) ?: return
-            when (MentraDisplayInput.actionFor(input)) {
-                MentraDisplayInput.Action.VOICE_QUESTION -> host.onGlassesButton(gesture)
-                MentraDisplayInput.Action.NEXT_PAGE -> scope.launch { display.showNextPage() }
-                MentraDisplayInput.Action.CLEAR_DISPLAY -> scope.launch { display.clearDisplay() }
-                MentraDisplayInput.Action.NONE -> Unit
-            }
+            if (GlassesBridge.onInputEvent(MentraDisplayAdapter.ADAPTER_ID, input) == DisplayInput.Ask) host.onGlassesButton(gesture)
         }
 
         override fun onMicrophoneAudio(data: NSData) {
@@ -284,6 +310,11 @@ internal class IosOtherGlasses(
 
         override fun onStatus(key: String, value: String) {
             if (key == SdkGlassesStatus.ASSISTANT_SPEECH) return onMoyoungAssistant()
+            if (key == SdkGlassesStatus.META_DISPLAY_PRESS) {
+                MetaDisplay.inputFor(value)?.let(GlassesBridge.display::onInput)
+                return
+            }
+            if (key == SdkGlassesStatus.META_DISPLAY_ACTIVE) metaDisplayAdapter.setReady(value == "true")
             if (key == SdkGlassesStatus.CAMERA_FIRMWARE) {
                 PlatformLogger.i(TAG, "Camera firmware: $value")
                 MoyoungCameraEvent.parse(value)?.let { moyoungFirmware.onCameraFirmware?.invoke(it) }
@@ -324,6 +355,7 @@ internal class IosOtherGlasses(
                     )
                     SdkGlassesStatus.META_AI_INSTALLED -> state.copy(metaRayban = meta.copy(metaAiInstalled = value == "true"))
                     SdkGlassesStatus.META_DISPLAY_CAPABLE -> state.copy(metaRayban = meta.copy(displayCapable = value == "true"))
+                    SdkGlassesStatus.META_DISPLAY_ACTIVE -> state.copy(metaRayban = meta.copy(displayActive = value == "true"))
                     SdkGlassesStatus.ERROR -> state.copy(
                         agentLastError = value,
                         metaRayban = if (deviceClass == DeviceClass.META_RAYBAN) meta.copy(lastError = value) else meta,
@@ -344,6 +376,8 @@ internal class IosOtherGlasses(
             isSdkConnected = false
             readMoyoungVersions()
             attachMoyoungMicrophone()
+            attachMoyoungDisplay()
+            metaDisplayAdapter.setReady(false)
             host.onSdkConnectionChanged(false)
         }
         this.deviceClass = deviceClass
@@ -473,13 +507,12 @@ internal class IosOtherGlasses(
     val meizuDevice: IosGlassesDevice = MeizuGlasses()
 
     private inner class SdkGlasses(override val profile: GlassesFamilyProfile) : IosGlassesDevice {
-        /** Mentra display glasses only: text through the bridge's display actions (Android: MentraLiveManager). */
-        val displayAdapter: MentraDisplayAdapter? =
-            MentraSdkModel.forClass(profile.deviceClass)?.takeIf { it.hasDisplay }?.let { model ->
-                MentraDisplayAdapter(BridgeDisplayPort(model), scope)
-            }
-
-        override val answerDisplay: GlassesDeviceAdapter? get() = displayAdapter
+        override val displayAdapter: GlassesDeviceAdapter? = when (profile.deviceClass) {
+            DeviceClass.META_RAYBAN -> metaDisplayAdapter
+            DeviceClass.MOYOUNG_W620 -> moyoungDisplay.adapter
+            // Text through the bridge's display actions (Android: MentraLiveManager).
+            else -> MentraSdkModel.forClass(profile.deviceClass)?.takeIf { it.hasDisplay }?.let { MentraDisplayAdapter(BridgeDisplayPort(it)) }
+        }
 
         override val connection = object : GlassesConnectionControl {
             override fun scan() = bleConnection.scan()
@@ -606,7 +639,7 @@ internal class IosOtherGlasses(
         /** The Mentra SDK sets the clock itself at every connection and offers no call for it. */
         override val canSyncTime: Boolean get() = live == null
 
-        override val showsDisplayPanel: Boolean get() = displayAdapter != null && sdkBridge != null
+        override val showsDisplayPanel: Boolean get() = displayAdapter is MentraDisplayAdapter && sdkBridge != null
 
         override val battery = object : BatteryReporting {
             override val pollsPeriodically: Boolean = false
@@ -734,12 +767,15 @@ internal class IosOtherGlasses(
 
         /** The Mentra display panel's test text and clear, through the adapter the answers use. */
         private fun handleDisplayPanel(command: MentraDisplayPanelCommand): Boolean {
-            val display = displayAdapter ?: return false
+            if (displayAdapter == null) return false
             scope.launch {
                 val result = when (command) {
-                    MentraDisplayPanelCommand.SHOW_TEST_TEXT ->
-                        display.showText(DisplayCommand.Text(getString(Res.string.ios_other_display_test_text, profile.deviceClass.displayName())))
-                    MentraDisplayPanelCommand.CLEAR_DISPLAY -> display.clearDisplay()
+                    MentraDisplayPanelCommand.SHOW_TEST_TEXT -> GlassesBridge.display.show(
+                        "test",
+                        DisplayContent.Status(getString(Res.string.ios_other_display_test_text, profile.deviceClass.displayName())),
+                        DisplayPriority.ALERT,
+                    )
+                    MentraDisplayPanelCommand.CLEAR_DISPLAY -> Result.success(GlassesBridge.display.clearAll())
                     MentraDisplayPanelCommand.TOGGLE_NOTIFICATION_FORWARDING -> return@launch
                 }
                 result.onFailure { error ->
@@ -786,6 +822,8 @@ internal class IosOtherGlasses(
                 GlassesDashboardAction.MetaUnregister -> SdkGlassesActions.META_UNREGISTER
                 GlassesDashboardAction.MetaOpenMetaAi -> SdkGlassesActions.META_OPEN_META_AI
                 GlassesDashboardAction.MetaSendDiagnostics -> SdkGlassesActions.META_DIAGNOSTICS
+                GlassesDashboardAction.MetaStartDisplay -> SdkGlassesActions.META_DISPLAY_START
+                GlassesDashboardAction.MetaStopDisplay -> SdkGlassesActions.META_DISPLAY_STOP
                 else -> return false
             }
             perform(action, name)

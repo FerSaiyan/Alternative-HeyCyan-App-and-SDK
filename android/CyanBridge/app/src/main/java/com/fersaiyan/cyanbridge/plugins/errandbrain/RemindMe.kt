@@ -6,8 +6,10 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
+import com.fersaiyan.cyanbridge.shared.display.DisplayContent
+import com.fersaiyan.cyanbridge.shared.display.DisplayPriority
+import com.fersaiyan.cyanbridge.shared.display.GlassesDisplay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -120,7 +122,7 @@ object RemindMe {
     }
 
     private fun showOnGlasses(title: String, text: String) {
-        scope.launch { runCatching { GlassesBridge.showCard(DisplayCommand.Card(title, text)) } }
+        scope.launch { GlassesBridge.display.show("reminder", DisplayContent.Card(title, text), DisplayPriority.ALERT, GlassesDisplay.ALERT_MS) }
     }
 
     private fun priorityOf(name: String): TaskPriority =

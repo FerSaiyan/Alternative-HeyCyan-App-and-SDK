@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.shared.devices.mentra
 
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
+import com.fersaiyan.cyanbridge.shared.display.DisplayProfile
 
 /**
  * The glasses CyanBridge drives through the Mentra Bluetooth SDK, one [DeviceClass] per SDK
@@ -16,22 +17,22 @@ enum class MentraSdkModel(
     val deviceClass: DeviceClass,
     val sdkDeviceType: String,
     /** Text limits of the display; null for Mentra Live, which has none. */
-    val display: MentraDisplayLimits?,
+    val display: DisplayProfile?,
     /** Two BLE arms (left and right) that the SDK pairs and connects together. */
     val twoArms: Boolean = false,
     /** The public iOS Swift package of the same SDK version includes this model's driver. */
     val onIos: Boolean = true,
 ) {
     LIVE(DeviceClass.MENTRA_LIVE, "Mentra Live", display = null),
-    G1(DeviceClass.EVEN_G1, "Even Realities G1", MentraDisplayLimits(columns = 40, lines = 5, maxBytes = 390), twoArms = true),
-    G2(DeviceClass.EVEN_G2, "Even Realities G2", MentraDisplayLimits(columns = 40, lines = 8, maxBytes = 390), twoArms = true),
+    G1(DeviceClass.EVEN_G1, "Even Realities G1", DisplayProfile(columns = 40, lines = 5, maxBytes = 390), twoArms = true),
+    G2(DeviceClass.EVEN_G2, "Even Realities G2", DisplayProfile(columns = 40, lines = 8, maxBytes = 390), twoArms = true),
 
     /** Mentra's own display glasses (SDK `MENTRA_NEX`); the iOS package excludes its driver. */
-    DISPLAY(DeviceClass.MENTRA_DISPLAY, "Mentra Display", MentraDisplayLimits(columns = 44, lines = 8, maxBytes = 450), onIos = false),
-    NIMO(DeviceClass.NIMO, "NIMO", MentraDisplayLimits(columns = 60, lines = 11, maxBytes = 2_000)),
+    DISPLAY(DeviceClass.MENTRA_DISPLAY, "Mentra Display", DisplayProfile(columns = 44, lines = 8, maxBytes = 450), onIos = false),
+    NIMO(DeviceClass.NIMO, "NIMO", DisplayProfile(columns = 60, lines = 11, maxBytes = 2_000)),
 
     /** Xingyi AR99. Mentra has no AR99 text profile; it falls back to the G1 limits, as here. */
-    AR99(DeviceClass.XINGYI_AR99, "AR99", MentraDisplayLimits(columns = 40, lines = 5, maxBytes = 390)),
+    AR99(DeviceClass.XINGYI_AR99, "AR99", DisplayProfile(columns = 40, lines = 5, maxBytes = 390)),
     ;
 
     val hasDisplay: Boolean get() = display != null

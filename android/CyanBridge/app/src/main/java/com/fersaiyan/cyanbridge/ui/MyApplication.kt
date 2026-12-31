@@ -84,6 +84,8 @@ class MyApplication : Application(){
                 com.fersaiyan.cyanbridge.shared.devices.GlassesIdentity.eyevueModelCode(eyevue?.project, eyevue?.customer),
             )
         }
+        com.fersaiyan.cyanbridge.shared.display.GlassesNotifications.access =
+            com.fersaiyan.cyanbridge.bridge.notifications.NotificationForwarderService.Access(this)
         AppLanguagePreferences.applyStoredLocale(this)
         // 2.6.0: a saved Pro choice without a plan becomes Local, before anything routes a request.
         com.fersaiyan.cyanbridge.agent.LocalFirstMigration.runOnce(this)

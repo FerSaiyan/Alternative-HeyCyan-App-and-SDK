@@ -13,7 +13,6 @@ import com.fersaiyan.cyanbridge.plugins.speech.PluginSpeechMode
 import com.fersaiyan.cyanbridge.plugins.speech.PluginSpeechSource
 import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
 import com.fersaiyan.cyanbridge.shared.plugins.PluginTranslation
-import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.ai.speaker.SpeakerLabel
 import com.fersaiyan.cyanbridge.ai.speaker.SpeakerLabelPolicy
@@ -21,6 +20,7 @@ import com.fersaiyan.cyanbridge.plugins.PluginPhraseRecognizer
 import com.fersaiyan.cyanbridge.plugins.PluginPhraseRecognizers
 import com.fersaiyan.cyanbridge.plugins.startPluginVoiceForeground
 import com.fersaiyan.cyanbridge.plugins.startPluginVoiceService
+import com.fersaiyan.cyanbridge.shared.display.GlassesCaptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -78,6 +78,7 @@ class LiveCaptionRelayService : Service() {
 
     override fun onDestroy() {
         running = false
+        glasses.close()
         PluginSessions.end(NativePluginIds.LIVE_CAPTION_RELAY)
         voiceRecognizer?.stop()
         speechSource?.stop()
@@ -114,6 +115,8 @@ class LiveCaptionRelayService : Service() {
                 languageTag = sourceLanguage,
                 flow = "captions",
                 onPartialText = { partial ->
+                    // A translated caption appears once its sentence is over.
+                    if (!LiveCaptionRelayPreferences.isTranslationEnabled(this@LiveCaptionRelayService)) glasses.partial(partial)
                     LiveCaptionRelayNotificationHelper.updateNotification(
                         this@LiveCaptionRelayService,
                         "Listening: ${partial.take(NOTIFICATION_TEXT_LIMIT)}",
@@ -141,6 +144,7 @@ class LiveCaptionRelayService : Service() {
 
     private fun onListening() {
         running = true
+        glasses.open()
         PluginSessions.begin(this, NativePluginIds.LIVE_CAPTION_RELAY, com.fersaiyan.cyanbridge.R.string.plugin_voice_name_captions) {
             LiveCaptionRelayService.stop(it)
         }
@@ -152,6 +156,7 @@ class LiveCaptionRelayService : Service() {
 
     /** The capture paused for a glasses question, or listens again after it (PluginQuestionPause). */
     @Volatile private var questionPaused = false
+    private val glasses = GlassesCaptions("captions", GlassesBridge.display)
 
     private fun onQuestionPause(paused: Boolean) {
         questionPaused = paused
@@ -253,6 +258,7 @@ class LiveCaptionRelayService : Service() {
         interpreter?.close()
         interpreter = null
         running = false
+        glasses.close()
         PluginSessions.end(NativePluginIds.LIVE_CAPTION_RELAY)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -314,11 +320,7 @@ class LiveCaptionRelayService : Service() {
             this,
             "Caption: ${displayText.take(NOTIFICATION_TEXT_LIMIT)}",
         )
-        scope.launch {
-            // MYVU maps this through its on-lens teleprompter; other active
-            // adapters can render the same native-plugin result in their format.
-            GlassesBridge.showText(DisplayCommand.Text("Caption\n$displayText"))
-        }
+        glasses.final(displayText, caption.originalText, caption.sourceLanguage, caption.targetLanguage)
     }
 
     private suspend fun translateCaption(

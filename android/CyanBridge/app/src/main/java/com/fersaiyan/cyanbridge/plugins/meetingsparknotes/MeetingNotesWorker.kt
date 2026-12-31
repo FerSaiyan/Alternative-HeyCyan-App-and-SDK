@@ -21,13 +21,14 @@ import com.fersaiyan.cyanbridge.R
 import com.fersaiyan.cyanbridge.ai.router.MediaInferenceRoutingPolicy
 import com.fersaiyan.cyanbridge.ai.transcription.TranscriptionStatus
 import com.fersaiyan.cyanbridge.audio.MeetingCapturePrefs
-import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.data.local.entity.CaptureSession
 import com.fersaiyan.cyanbridge.data.local.entity.TranscriptionRecord
 import com.fersaiyan.cyanbridge.integrations.knowledge.KnowledgeIntegrationPrefs
 import com.fersaiyan.cyanbridge.integrations.knowledge.SafKnowledgeRepository
 import com.fersaiyan.cyanbridge.privacy.PrivacyPrefs
+import com.fersaiyan.cyanbridge.shared.display.DisplayContent
+import com.fersaiyan.cyanbridge.shared.display.DisplayPriority
 import com.fersaiyan.cyanbridge.shared.settings.AgentProviderType
 import com.fersaiyan.cyanbridge.ui.MyApplication
 import com.fersaiyan.cyanbridge.ui.nav.AppRoute
@@ -188,7 +189,7 @@ class MeetingNotesWorker(
             else -> "Notes"
         }
         showStatus("Meeting notes saved in $where: $title", ongoing = false, noteId = noteId)
-        GlassesBridge.showCard(DisplayCommand.Card(title, (summary?.markdown ?: transcript.plain).take(800)))
+        GlassesBridge.display.show("meeting_notes", DisplayContent.Card(title, (summary?.markdown ?: transcript.plain).take(800)), DisplayPriority.ANSWER)
         return Result.success(
             Data.Builder()
                 .putLong(KEY_NOTE_ID, noteId)

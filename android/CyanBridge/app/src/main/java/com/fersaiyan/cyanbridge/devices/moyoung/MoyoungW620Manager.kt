@@ -7,10 +7,15 @@ import com.fersaiyan.cyanbridge.ai.questions.GlassesButtonQuestions
 import com.fersaiyan.cyanbridge.ai.questions.MoyoungQuestionPhoto
 import com.fersaiyan.cyanbridge.analytics.AnalyticsClient
 import com.fersaiyan.cyanbridge.audio.GlassesOpusStream
+import com.fersaiyan.cyanbridge.bridge.core.DisplayOnlyAdapter
+import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueMicListeners
 import com.fersaiyan.cyanbridge.glasses.GlassesPhotoCapture
 import com.fersaiyan.cyanbridge.glasses.GlassesPhotoValidation
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
+import com.fersaiyan.cyanbridge.shared.devices.moyoung.MoyoungDisplay
+import com.fersaiyan.cyanbridge.shared.devices.moyoung.MoyoungDisplayPort
+import com.fersaiyan.cyanbridge.shared.devices.moyoung.MoyoungPacket
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungDownload
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungMediaFile
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungMediaList
@@ -117,6 +122,8 @@ class MoyoungNothingNewException : IOException("Nothing new on the glasses")
 class MoyoungW620Manager private constructor(context: Context) : GlassesOpusStream {
     companion object {
         private const val TAG = "MoyoungW620"
+        private const val DISPLAY_ADAPTER_ID = "moyoung_w620"
+        private const val DISPLAY_QUERY_DELAY_MS = 9_000L // After the versions.
         private const val WIFI_READY_TIMEOUT_MS = 30_000L
         private const val WIFI_CONNECTION_TIMEOUT_MS = 45_000L
         private const val COUNT_TIMEOUT_MS = 5_000L
@@ -202,6 +209,14 @@ class MoyoungW620Manager private constructor(context: Context) : GlassesOpusStre
     }
 
     private var device: CRPBleDevice? = null
+    private var displayTap: MoyoungSdkTap? = null
+    private var displayJob: Job? = null
+
+    /** Some models have a display; the glasses say so themselves. */
+    private val display = MoyoungDisplay(object : MoyoungDisplayPort {
+        override suspend fun send(packet: MoyoungPacket) = sendDisplayPacket(packet)
+    })
+    private val displayAdapter = DisplayOnlyAdapter(DISPLAY_ADAPTER_ID, "MoYoung / W620", display).also(GlassesBridge::registerAdapter)
     private var connection: CRPBleConnection? = null
 
     val state: StateFlow<MoyoungW620State> = _state.asStateFlow()
@@ -257,6 +272,8 @@ class MoyoungW620Manager private constructor(context: Context) : GlassesOpusStre
                 ?: throw IOException("MoYoung SDK did not create a BLE connection")
             device = nextDevice
             connection = nextConnection
+            displayTap?.close()
+            displayTap = MoyoungSdkTap.install(nextConnection, display::onPacket)
             installListeners(nextConnection)
             if (nextDevice.isConnected) onConnected(nextConnection)
         } catch (error: Throwable) {
@@ -650,6 +667,9 @@ class MoyoungW620Manager private constructor(context: Context) : GlassesOpusStre
                 else -> {
                     GlassesPhotoCapture.invalidate(DeviceClass.MOYOUNG_W620)
                     _liveRunning.value = false
+                    displayJob?.cancel()
+                    display.onDisconnected()
+                    displayAdapter.setReady(false)
                     micListeners.clear()
                     _state.value = _state.value.copy(
                         connectionLabel = "MoYoung / W620 disconnected",
@@ -736,6 +756,37 @@ class MoyoungW620Manager private constructor(context: Context) : GlassesOpusStre
         // Like EyeVue: without it the glasses do not listen for their wake word.
         activeConnection.queryVoiceWakeUpState { on -> if (!on) activeConnection.sendVoiceWakeUpState(true) }
         reportVersions()
+        askForDisplay()
+    }
+
+    /** Last of the connect-time questions: glasses without a display may leave it unanswered, which holds the SDK's queue. */
+    private fun askForDisplay() {
+        displayJob?.cancel()
+        if (displayTap == null) return
+        displayJob = scope.launch {
+            delay(DISPLAY_QUERY_DELAY_MS)
+            display.onConnected()
+            displayAdapter.setReady(display.available.value)
+            if (display.available.value) GlassesBridge.setActiveAdapter(DISPLAY_ADAPTER_ID)
+            Log.i(TAG, "Display: ${display.available.value}")
+        }
+    }
+
+    /** Through the SDK's queue, so that its own commands and these do not mix. */
+    private suspend fun sendDisplayPacket(packet: MoyoungPacket): Boolean {
+        if (connectedOrNull() == null) return false
+        val answer = answerOf<Boolean> { answer ->
+            com.moyoung.i.d.c().a(packet.encode(), com.moyoung.j.a.a.valueOf("NORMAL"), object : CRPCommandCallback {
+                override fun onSuccess() { answer.complete(true) }
+                override fun onFailure(code: Int) {
+                    Log.w(TAG, "The glasses refused display command ${packet.group}/${packet.command}: $code")
+                    answer.complete(false)
+                }
+            })
+        }
+        // The SDK would hold the next command until yet another one comes after its own 5 s.
+        if (answer == null && connectedOrNull() != null) com.moyoung.j.c.b().f()
+        return answer == true
     }
 
     /** The anonymous glasses census was already sent when the app opened, before the glasses connected. */

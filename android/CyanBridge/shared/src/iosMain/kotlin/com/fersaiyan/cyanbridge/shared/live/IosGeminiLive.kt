@@ -1,8 +1,10 @@
 package com.fersaiyan.cyanbridge.shared.live
 
+import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.shared.assistant.LivePhoto
 import com.fersaiyan.cyanbridge.shared.billing.isActiveLocally
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
+import com.fersaiyan.cyanbridge.shared.display.LiveSubtitles
 import com.fersaiyan.cyanbridge.shared.platform.IosBackgroundExecution
 import com.fersaiyan.cyanbridge.shared.platform.IosGlassesVoiceStream
 import com.fersaiyan.cyanbridge.shared.platform.IosMediaPlatform
@@ -450,6 +452,7 @@ object IosGeminiLive {
                 awaitFrame = IosGlassesLiveVideo::awaitFreshFrame,
                 onTaking = { taking -> mainScope.launch { videoPause?.run { if (taking) onPictureWanted() else onPictureDone() } } },
             ) else null
+        val subtitles = LiveSubtitles(GlassesBridge.display)
         val callAudio = IosLiveAudio(current.audio, restoreRoute = restoreAudioRoute)
         return LiveSessionEngine(
             scope = engineScope,
@@ -495,7 +498,10 @@ object IosGeminiLive {
                     speaker.speak(LiveAnnouncementMessages.text(kind, platformLanguageTag()))
                 }
 
+                override fun onTranscription(input: Boolean, text: String) = subtitles.onText(input, text)
+
                 override fun onEnded(state: GeminiLiveState, detail: String) {
+                    subtitles.close()
                     mainScope.launch {
                         PlatformLogger.i(TAG, "Gemini Live ended state=$state detail=$detail app=${appStateName()}")
                         sessionOpen = false

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The display of the glasses (GlassesDisplayCard). -->
+<resources>
+    <string name="display_title">眼镜显示屏</string>
+    <string name="display_empty">眼镜上目前没有内容</string>
+    <string name="display_settings">显示设置</string>
+    <string name="display_page">第 %1$d 页，共 %2$d 页</string>
+    <string name="display_answers">显示回答</string>
+    <string name="display_answers_detail">助手的回答也会以文字形式显示在眼镜上。</string>
+    <string name="display_subtitles">Gemini Live 字幕</string>
+    <string name="display_subtitles_detail">在实时对话中显示你和 Gemini 所说的内容。</string>
+    <string name="display_speed">翻页速度</string>
+    <string name="display_speed_detail">长文本切换到下一页的快慢。</string>
+    <string name="display_speed_fast">快</string>
+    <string name="display_speed_normal">正常</string>
+    <string name="display_speed_slow">慢</string>
+    <string name="display_test">显示测试文字</string>
+    <string name="display_test_text">文字在眼镜上就是这样显示的。</string>
+    <string name="display_clear">清除显示</string>
+    <string name="display_failed">眼镜未显示该文字</string>
+    <string name="display_meta_on">打开显示屏</string>
+    <string name="display_meta_off">关闭显示屏</string>
+    <string name="display_meta_detail">之后，回答、字幕和提醒会显示在你的 Ray-Ban Display 上。</string>
+    <string name="display_notifications">手机通知</string>
+    <string name="display_notifications_detail">在眼镜上显示新的手机通知。</string>
+    <string name="display_notifications_access">请允许 CyanBridge 访问通知，以便在眼镜上显示手机通知。</string>
+</resources>

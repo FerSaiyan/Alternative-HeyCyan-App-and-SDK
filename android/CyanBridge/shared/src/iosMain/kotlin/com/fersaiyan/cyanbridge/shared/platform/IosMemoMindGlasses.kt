@@ -2,9 +2,9 @@ package com.fersaiyan.cyanbridge.shared.platform
 
 import com.fersaiyan.cyanbridge.bridge.core.BatteryReporting
 import com.fersaiyan.cyanbridge.bridge.core.DeviceInfo
+import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridgeState
 import com.fersaiyan.cyanbridge.bridge.core.GlassesConnectionControl
-import com.fersaiyan.cyanbridge.bridge.core.GlassesDeviceAdapter
 import com.fersaiyan.cyanbridge.shared.ble.IosBleManager
 import com.fersaiyan.cyanbridge.shared.ble.IosMemoMindAccessoryTransport
 import com.fersaiyan.cyanbridge.shared.ble.IosMemoMindBleTransport
@@ -18,6 +18,8 @@ import com.fersaiyan.cyanbridge.shared.devices.memomind.MemoMindLinkControl
 import com.fersaiyan.cyanbridge.shared.devices.memomind.MemoMindRecordingLink
 import com.fersaiyan.cyanbridge.shared.devices.memomind.MemoMindSession
 import com.fersaiyan.cyanbridge.shared.devices.memomind.MemoMindTransport
+import com.fersaiyan.cyanbridge.shared.display.DisplayContent
+import com.fersaiyan.cyanbridge.shared.display.DisplayPriority
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardAction
 import com.fersaiyan.cyanbridge.shared.glasses.MemoMindPanelCommand
 import com.fersaiyan.cyanbridge.shared.glasses.MemoMindPanelLabels
@@ -115,9 +117,7 @@ internal class IosMemoMindGlasses(
     private val accessoryRoute: MemoMindTransport get() = accessory
 
     /** MemoMind as a display adapter (HUD text, cards, notifications, input events). */
-    override val answerDisplay: GlassesDeviceAdapter get() = displayAdapter
-
-    val displayAdapter = MemoMindDisplayAdapter(
+    override val displayAdapter = MemoMindDisplayAdapter(
         session = session,
         hud = hud,
         link = object : MemoMindLinkControl {
@@ -138,6 +138,7 @@ internal class IosMemoMindGlasses(
         scope.launch { session.state.collect { render() } }
         scope.launch {
             session.events.collect { event ->
+                MemoMindAssistantTrigger.inputEvent(event)?.let { GlassesBridge.onInputEvent(MemoMindDisplayAdapter.ADAPTER_ID, it) }
                 if (isSelected && MemoMindAssistantTrigger.isVoiceQuestion(event)) {
                     PlatformLogger.i(TAG, "Voice question requested by the glasses button")
                     onVoiceQuestion()
@@ -223,6 +224,7 @@ internal class IosMemoMindGlasses(
                 // Button input and Web Bridge drawing need the Web Bridge plugin; probe once.
                 session.probeWebBridge()
                 link = Link.CONNECTED
+                hud.onConnected()
                 failedBringUps = 0
                 bridgeState.value = GlassesBridgeState.Connected
                 startPolling()
@@ -293,10 +295,12 @@ internal class IosMemoMindGlasses(
                     )
                 }
             MemoMindPanelCommand.SHOW_TEST_TEXT -> launchCommand("show text", Res.string.i18n_ios_memomind_needs_link_text) {
-                hud.showText(getString(Res.string.i18n_ios_memomind_test_text))
+                GlassesBridge.display.show(
+                    "test", DisplayContent.Status(getString(Res.string.i18n_ios_memomind_test_text)), DisplayPriority.ALERT,
+                ).getOrThrow()
             }
             MemoMindPanelCommand.CLEAR_DISPLAY ->
-                launchCommand("clear the display", Res.string.i18n_ios_memomind_needs_link_clear) { hud.clear() }
+                launchCommand("clear the display", Res.string.i18n_ios_memomind_needs_link_clear) { GlassesBridge.display.clearAll() }
             MemoMindPanelCommand.COMFORT_BRIGHTNESS -> launchCommand("set brightness", Res.string.i18n_ios_memomind_needs_link_brightness) {
                 session.setBrightness(COMFORT_BRIGHTNESS)
             }

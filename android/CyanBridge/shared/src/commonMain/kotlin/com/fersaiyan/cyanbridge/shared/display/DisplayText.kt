@@ -1,28 +1,26 @@
-package com.fersaiyan.cyanbridge.shared.devices.mentra
+package com.fersaiyan.cyanbridge.shared.display
 
-/**
- * How much text one screen of a Mentra SDK display holds. The SDK sends `displayText` as is (the
- * Mentra app wraps it first with per-model font tables), so CyanBridge wraps and pages it here.
- * [columns] counts narrow characters (wide CJK characters count 2) and is set below Mentra's
- * average glyph width per line so mixed text does not overflow; [maxBytes] is the per-message
- * UTF-8 budget of the model's text command.
- */
-data class MentraDisplayLimits(val columns: Int, val lines: Int, val maxBytes: Int)
+/** Wrapping and pagination of plain text for a [DisplayProfile]. */
+object DisplayText {
+    private const val ELLIPSIS = "…"
 
-/** Wrapping and pagination of plain text for [MentraDisplayLimits]. */
-object MentraDisplayText {
     /**
      * Word-wraps [text] to [columns]: explicit line breaks are kept, whitespace runs collapse, empty
      * lines are dropped (the screens are a few lines tall) and words longer than a line are split.
      */
-    fun wrap(text: String, columns: Int): List<String> {
+    fun wrap(text: String, columns: Int): List<String> = lines(text, columns).map { it.text }
+
+    /** A line, and what stood between it and the next one: a break, a space, or nothing inside a split word. */
+    private class Line(val text: String, val after: String)
+
+    private fun lines(text: String, columns: Int): List<Line> {
         require(columns > 0) { "columns must be positive" }
-        val lines = mutableListOf<String>()
+        val lines = mutableListOf<Line>()
         text.replace("\r\n", "\n").replace('\r', '\n').split('\n').forEach { paragraph ->
             var line = StringBuilder()
             var lineWidth = 0
-            fun flush() {
-                if (line.isNotEmpty()) lines += line.toString()
+            fun flush(after: String) {
+                if (line.isNotEmpty()) lines += Line(line.toString(), after)
                 line = StringBuilder()
                 lineWidth = 0
             }
@@ -36,48 +34,84 @@ object MentraDisplayText {
                         lineWidth = needed
                     }
                     wordWidth <= columns -> {
-                        flush()
+                        flush(" ")
                         line.append(word)
                         lineWidth = wordWidth
                     }
                     else -> {
-                        flush()
+                        flush(" ")
                         // Every piece but the last fills its own line; the last one stays open.
                         splitWord(word, columns).forEachIndexed { index, piece ->
-                            if (index > 0) flush()
+                            if (index > 0) flush("")
                             line.append(piece)
                             lineWidth = width(piece)
                         }
                     }
                 }
             }
-            flush()
+            flush("\n")
         }
         return lines
     }
 
-    /** [text] as screens of at most [MentraDisplayLimits.lines] lines and [MentraDisplayLimits.maxBytes] bytes. */
-    fun pages(text: String, limits: MentraDisplayLimits): List<String> {
+    /** Glasses that wrap text themselves get the paragraphs whole. */
+    private fun join(lines: List<Line>, profile: DisplayProfile): String {
+        if (!profile.wrapsText) return lines.joinToString("\n") { it.text }
+        return lines.withIndex().joinToString("") { (index, line) -> if (index < lines.lastIndex) line.text + line.after else line.text }
+    }
+
+    /** [text] as screens of at most [DisplayProfile.lines] lines and [DisplayProfile.maxBytes] bytes. */
+    fun pages(text: String, profile: DisplayProfile): List<String> {
         val pages = mutableListOf<String>()
-        val page = mutableListOf<String>()
+        val page = mutableListOf<Line>()
         var pageBytes = 0
-        wrap(text, limits.columns).forEach { line ->
-            val lineBytes = line.encodeToByteArray().size
+        lines(text, profile.columns).forEach { line ->
+            val lineBytes = line.text.encodeToByteArray().size
             val bytesWithLine = if (page.isEmpty()) lineBytes else pageBytes + 1 + lineBytes
-            if (page.isNotEmpty() && (page.size == limits.lines || bytesWithLine > limits.maxBytes)) {
-                pages += page.joinToString("\n")
+            if (page.isNotEmpty() && (page.size == profile.lines || bytesWithLine > profile.maxBytes)) {
+                pages += join(page, profile)
                 page.clear()
                 pageBytes = 0
             }
             pageBytes = if (page.isEmpty()) lineBytes else pageBytes + 1 + lineBytes
             page += line
         }
-        if (page.isNotEmpty()) pages += page.joinToString("\n")
+        if (page.isNotEmpty()) pages += join(page, profile)
         return pages
     }
 
+    /** The last lines of [text] that fit one screen: running captions show their end. */
+    fun tail(text: String, profile: DisplayProfile): String {
+        val lines = ArrayDeque<Line>()
+        var bytes = 0
+        for (line in lines(text, profile.columns).asReversed()) {
+            bytes += line.text.encodeToByteArray().size + 1
+            if (lines.size == profile.lines || (lines.isNotEmpty() && bytes - 1 > profile.maxBytes)) break
+            lines.addFirst(line)
+        }
+        return join(lines, profile)
+    }
+
+    /** [text] cut to [maxBytes] of UTF-8 without splitting a character; a cut text ends in "…". */
+    fun cutToBytes(text: String, maxBytes: Int): String {
+        if (text.encodeToByteArray().size <= maxBytes) return text
+        val room = maxBytes - ELLIPSIS.encodeToByteArray().size
+        var bytes = 0
+        var end = 0
+        while (end < text.length) {
+            val next = if (text[end].isHighSurrogate() && end + 1 < text.length) end + 2 else end + 1
+            bytes += text.substring(end, next).encodeToByteArray().size
+            if (bytes > room) break
+            end = next
+        }
+        return if (room < 0) "" else text.substring(0, end) + ELLIPSIS
+    }
+
     /** How long a page stays before the next one replaces it: a reading pace, within 3 to 12 s. */
-    fun dwellMs(page: String): Long = (2_000L + 55L * page.length).coerceIn(3_000L, 12_000L)
+    fun dwellMs(page: String): Long = readingMs(page).coerceIn(3_000L, 12_000L)
+
+    /** Time to read [text] once. */
+    fun readingMs(text: String): Long = 2_000L + 55L * text.length
 
     private fun splitWord(word: String, columns: Int): List<String> {
         val pieces = mutableListOf<String>()

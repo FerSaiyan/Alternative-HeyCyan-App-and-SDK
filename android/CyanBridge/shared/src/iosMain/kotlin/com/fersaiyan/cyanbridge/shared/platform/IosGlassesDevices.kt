@@ -23,8 +23,8 @@ internal interface IosGlassesDevice : GlassesDevice {
     /** Shown for an image question when [canTakeAiPhoto] is false. */
     val aiPhotoUnavailableMessage: String get() = IMAGE_QUESTION_NEEDS_GLASSES
 
-    /** The display that shows assistant answers, for profiles with [GlassesFamilyProfile.showsAssistantAnswers]. */
-    val answerDisplay: GlassesDeviceAdapter? get() = null
+    /** The display of glasses that have one, for the app-wide display session (GlassesBridge). */
+    val displayAdapter: GlassesDeviceAdapter? get() = null
 
     /** The glasses' firmware as they reported it on this connection, for support reports and the usage census. */
     val reportedFirmware: String? get() = null

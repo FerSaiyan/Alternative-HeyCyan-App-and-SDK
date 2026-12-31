@@ -93,11 +93,6 @@ data class GlassesFamilyProfile(
     val cameraUnavailableReason: String? = null,
     /** Native plugins this family cannot run, with the message shown when one is started. */
     val unsupportedNativePlugins: Map<String, String> = emptyMap(),
-    /**
-     * Assistant answers also appear on the glasses display (through the display bridge) while they
-     * are spoken. Needs [GlassesCapability.TEXT_DISPLAY].
-     */
-    val showsAssistantAnswers: Boolean = false,
 ) {
     fun supports(capability: GlassesCapability): Boolean = capability in capabilities
 
@@ -341,7 +336,6 @@ object GlassesFamilyProfiles {
         // Voice questions record the Opus stream (no phone microphone, so they work in the
         // background) and fall back to HFP; Live, meetings and plugins keep the HFP route.
         audio = bluetoothHeadsetAudio.copy(questionInput = GlassesAudioInput.VENDOR_PCM_STREAM),
-        showsAssistantAnswers = true,
         cameraUnavailableReason = "Selected device profile (MemoMind) has no camera.",
         unsupportedNativePlugins = mapOf(
             NativePluginIds.AUTO_AUDIO to MEMOMIND_PLUGIN_MESSAGE,
@@ -374,7 +368,6 @@ object GlassesFamilyProfiles {
             ) + input,
             controlPanel = GlassesControlPanel.MENTRA_DISPLAY,
             audio = GlassesAudioProfile(input = GlassesAudioInput.VENDOR_PCM_STREAM, output = GlassesAudioOutput.NONE),
-            showsAssistantAnswers = true,
             cameraUnavailableReason = "Selected device profile ($name) has no camera.",
             unsupportedNativePlugins = mapOf(
                 NativePluginIds.AUTO_AUDIO to pluginMessage,

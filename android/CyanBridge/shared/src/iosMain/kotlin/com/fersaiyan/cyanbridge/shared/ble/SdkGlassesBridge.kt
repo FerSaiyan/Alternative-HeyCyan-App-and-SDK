@@ -129,6 +129,15 @@ object SdkGlassesActions {
     /** Meta: Meta AI's firmware or glasses-app update page, whichever the glasses asked for (Android openGlassesUpdate). */
     const val META_OPEN_UPDATE = "meta_open_update"
 
+    /**
+     * Ray-Ban Display: opens the display in the device session, and closes it. Whether it can be drawn on arrives as
+     * [SdkGlassesStatus.META_DISPLAY_ACTIVE]. A view is a MetaDisplayView as JSON and replaces the whole screen;
+     * [CLEAR_DISPLAY] empties it.
+     */
+    const val META_DISPLAY_START = "meta_display_start"
+    const val META_DISPLAY_STOP = "meta_display_stop"
+    const val META_DISPLAY_VIEW = "meta_display_view"
+
     /** Mentra display glasses: show the argument (one wrapped screen) / clear the display. */
     const val DISPLAY_TEXT = "display_text"
     const val CLEAR_DISPLAY = "clear_display"
@@ -190,6 +199,12 @@ object SdkGlassesStatus {
     const val META_DEVICE_COUNT = "meta_device_count"
     const val META_AI_INSTALLED = "meta_ai_installed"
     const val META_DISPLAY_CAPABLE = "meta_display_capable"
+
+    /** "true" while the display takes views. */
+    const val META_DISPLAY_ACTIVE = "meta_display_active"
+
+    /** The id of the MetaDisplayButton the wearer pressed. */
+    const val META_DISPLAY_PRESS = "meta_display_press"
 
     /** "true" when Info.plist carries a registered MetaAppID (not "0"); gates the email invite path. */
     const val META_APP_ID_CONFIGURED = "meta_app_id_configured"

@@ -7,6 +7,7 @@ import com.fersaiyan.cyanbridge.ai.speaker.SpeakerLabel
 import com.fersaiyan.cyanbridge.shared.plugins.PluginLanguages
 import com.fersaiyan.cyanbridge.ai.speaker.SpeakerLabelPolicy
 import com.fersaiyan.cyanbridge.ai.speaker.TranslatorPhrasePolicy
+import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.shared.ai.ChatAiService
 import com.fersaiyan.cyanbridge.shared.ai.RelayClient
 import com.fersaiyan.cyanbridge.shared.ai.RelayMedia
@@ -21,6 +22,10 @@ import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.generated.resources.Res
 import com.fersaiyan.cyanbridge.shared.generated.resources.ios_voice_microphone_paused
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantGlassesHooks
+import com.fersaiyan.cyanbridge.shared.display.DisplayContent
+import com.fersaiyan.cyanbridge.shared.display.DisplayPriority
+import com.fersaiyan.cyanbridge.shared.display.GlassesCaptions
+import com.fersaiyan.cyanbridge.shared.display.GlassesDisplay
 import com.fersaiyan.cyanbridge.shared.live.IosGeminiLive
 import com.fersaiyan.cyanbridge.shared.live.video.IosGlassesLiveVideo
 import com.fersaiyan.cyanbridge.shared.plugins.walkingaid.WalkingAidVideoMode
@@ -30,7 +35,6 @@ import com.fersaiyan.cyanbridge.shared.generated.resources.compose_plugin_name_l
 import com.fersaiyan.cyanbridge.shared.generated.resources.compose_plugin_name_meeting_spark_notes
 import com.fersaiyan.cyanbridge.shared.generated.resources.compose_meeting_transcriber
 import com.fersaiyan.cyanbridge.shared.generated.resources.meeting_rec_transcription_failed
-import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_plugins_caption_card
 import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_plugins_caption_status
 import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_plugins_for_them
 import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_plugins_listening
@@ -48,7 +52,6 @@ import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_plugins_shor
 import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_plugins_shortcut_summarize
 import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_plugins_shortcut_translator_desc
 import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_plugins_shortcut_walking_desc
-import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_plugins_translation_card
 import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_plugins_translation_failed
 import com.fersaiyan.cyanbridge.shared.generated.resources.i18n_ios_plugins_translation_status
 import com.fersaiyan.cyanbridge.shared.generated.resources.plugin_paused_for_question
@@ -194,8 +197,6 @@ class IosPluginsRuntime internal constructor(
     private val meetingRecorder: IosMeetingRecorder,
     /** A glasses question is running: the listening plugins pause meanwhile (Android PluginQuestionPause). */
     private val questionBusy: () -> Boolean,
-    /** A card on glasses with a display (Android GlassesBridge.showCard / showText). */
-    private val showOnGlasses: (title: String, text: String) -> Unit,
     private val glassesBattery: () -> Int?,
 ) : SharedPluginsPlatform, NativePluginSettingsPlatform, PluginVoiceHost {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -379,7 +380,7 @@ class IosPluginsRuntime internal constructor(
         scope.launch {
             due.forEach { reminder ->
                 PlatformLogger.i(TAG, "Reminder due: ${reminder.title}")
-                showOnGlasses(getString(Res.string.plugin_remind_me_name), reminder.title)
+                showOnGlasses("reminder", DisplayContent.Card(getString(Res.string.plugin_remind_me_name), reminder.title))
                 speak(getString(Res.string.plugin_remind_me_spoken_reminder, reminder.title))
             }
         }
@@ -431,6 +432,11 @@ class IosPluginsRuntime internal constructor(
         sessions.remove(pluginId)?.stop?.cancel()
     }
 
+    /** A short message on glasses with a display; nothing on others. */
+    private fun showOnGlasses(name: String, card: DisplayContent.Card) {
+        scope.launch { GlassesBridge.display.show(name, card, DisplayPriority.ALERT, GlassesDisplay.ALERT_MS) }
+    }
+
     // ── Live Caption Relay and Hands-Free Translator ──
 
     private val captionHistory = PluginHistory(PluginPrefs.LiveCaptionRelayStore.store(), PluginPrefs.LiveCaptionRelayStore.captionsJson, CaptionEntry.serializer())
@@ -447,6 +453,7 @@ class IosPluginsRuntime internal constructor(
         var paused = false
         var status = ""
         val busy = Mutex()
+        val glasses = GlassesCaptions(pluginId, GlassesBridge.display)
 
         /** "Listening: …" in the app language, with [PARTIAL_MARK] where the words go (set when the session starts). */
         var partialTemplate = PARTIAL_MARK
@@ -458,7 +465,11 @@ class IosPluginsRuntime internal constructor(
                     .takeIf { !PluginPrefs.HandsFreeTranslator.autoDetect.get() }
             }
             return IosSpeechEngine(
-                onPartial = { partial -> show(partialTemplate.replace(PARTIAL_MARK, partial.take(STATUS_CHARS))) },
+                onPartial = { partial ->
+                    show(partialTemplate.replace(PARTIAL_MARK, partial.take(STATUS_CHARS)))
+                    val translates = pluginId != NativePluginIds.LIVE_CAPTION_RELAY || PluginPrefs.LiveCaptionRelay.translationEnabled.get()
+                    if (!translates) glasses.partial(partial)
+                },
                 onPhrase = { text, audio -> scope.launch { onPhrase(this@Listening, text, audio) } },
                 languageTag = language,
                 keepAudio = labels || cloud,
@@ -472,7 +483,7 @@ class IosPluginsRuntime internal constructor(
             if (on == microphoneOn) return
             microphoneOn = on
             PlatformLogger.i(TAG, "$pluginId microphone ${if (on) "on" else "not available"} (${IosBackgroundExecution.describe()})")
-            showOnGlasses(getString(SharedNativePlugins.name(pluginId)), status)
+            showOnGlasses("microphone", DisplayContent.Card(getString(SharedNativePlugins.name(pluginId)), status))
         }
 
         private var microphoneOn = true
@@ -507,6 +518,7 @@ class IosPluginsRuntime internal constructor(
             return false
         }
         session.engine = engine
+        session.glasses.open()
         listening = session
         questionPause = QuestionPluginPause()
         questionPause.started(pluginId)
@@ -522,6 +534,7 @@ class IosPluginsRuntime internal constructor(
         listening = null
         session.engine?.stop()
         session.engine = null
+        session.glasses.close()
         questionPause.stopped(session.pluginId)
         questionWatch?.cancel()
         questionWatch = null
@@ -644,7 +657,7 @@ class IosPluginsRuntime internal constructor(
         captionHistory.add(entry, PluginPrefs.LiveCaptionRelay.maxHistory.get())
         val display = entry.translatedText ?: entry.originalText
         session.show(getString(Res.string.i18n_ios_plugins_caption_status, display.take(STATUS_CHARS)))
-        showOnGlasses(getString(Res.string.i18n_ios_plugins_caption_card), display)
+        session.glasses.final(display, entry.originalText, source, entry.targetLanguage)
     }
 
     /** Android HandsFreeTranslatorService.translatePhrase + deliver: stored, spoken (when chosen, always in two-way), shown. */
@@ -670,7 +683,7 @@ class IosPluginsRuntime internal constructor(
         )
         translationHistory.add(entry, PluginPrefs.HandsFreeTranslator.maxHistory.get())
         session.show(getString(Res.string.i18n_ios_plugins_translation_status, translated.take(STATUS_CHARS)))
-        showOnGlasses(getString(Res.string.i18n_ios_plugins_translation_card), translated)
+        session.glasses.final(translated, phrase, source, target)
         if (session.twoWay || PluginPrefs.HandsFreeTranslator.speakTranslation.get()) {
             speakWithoutEcho(session, translated, PluginTranslation.localeTag(target), loudspeaker = false)
         }

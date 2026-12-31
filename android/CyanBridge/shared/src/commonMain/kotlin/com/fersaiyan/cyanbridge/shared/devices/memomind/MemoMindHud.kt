@@ -2,13 +2,16 @@ package com.fersaiyan.cyanbridge.shared.devices.memomind
 
 import com.fersaiyan.cyanbridge.bridge.core.BridgeError
 import com.fersaiyan.cyanbridge.bridge.core.DeviceInfo
-import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
 import com.fersaiyan.cyanbridge.bridge.core.GestureType
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridgeState
 import com.fersaiyan.cyanbridge.bridge.core.GlassesCapability
 import com.fersaiyan.cyanbridge.bridge.core.GlassesDeviceAdapter
-import com.fersaiyan.cyanbridge.bridge.core.GlassesNotificationDisplay
 import com.fersaiyan.cyanbridge.bridge.core.InputEvent
+import com.fersaiyan.cyanbridge.shared.display.DisplayContent
+import com.fersaiyan.cyanbridge.shared.display.DisplayHandling
+import com.fersaiyan.cyanbridge.shared.display.DisplayProfile
+import com.fersaiyan.cyanbridge.shared.display.DisplayRenderer
+import com.fersaiyan.cyanbridge.shared.display.DisplayScreen
 import com.fersaiyan.cyanbridge.shared.platform.PlatformLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -16,10 +19,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.mapNotNull
 
 /**
- * Maps the app's generic display output onto MemoMind screens. With a Web Bridge plugin
- * running on the glasses, text and cards are drawn as Web Bridge objects; otherwise text goes
- * to the native teleprompter and cards and notifications to native notification cards (the
- * only text surfaces the firmware offers without a plugin).
+ * MemoMind's display. With a Web Bridge plugin running on the glasses, content is drawn as Web Bridge objects;
+ * otherwise phone notifications and cards become native notification cards (which the glasses lay over whatever is
+ * shown), translations the native translation screen and everything else pages on the native teleprompter.
  *
  * [localEpochSeconds] is the phone's wall clock in seconds adjusted by its zone offset (the
  * notification `ts` convention).
@@ -29,20 +31,54 @@ class MemoMindHud(
     private val localEpochSeconds: () -> Long,
     private val appName: String = DEFAULT_APP_NAME,
     private val packageName: String = DEFAULT_PACKAGE,
-) {
-    suspend fun showText(text: String) = showLines(text.lines())
+) : DisplayRenderer {
+    override val profile = DisplayProfile(columns = 44, lines = 8, maxBytes = 1_200)
 
-    suspend fun showLines(lines: List<String>) {
-        if (drawOnWebBridge { webBridgeText(lines.joinToString("\n")) }) return
-        session.showTeleprompter(lines)
+    private val webBridge: Boolean get() = session.state.value.webBridgeRunning == true
+
+    /** The native translation screen is open, and may only be left by closing it. */
+    private var translating = false
+
+    override fun handling(content: DisplayContent): DisplayHandling = when (content) {
+        is DisplayContent.Notification -> DisplayHandling.OVERLAY
+        is DisplayContent.Card -> if (webBridge) DisplayHandling.NATIVE else DisplayHandling.OVERLAY
+        is DisplayContent.Translation -> if (webBridge) DisplayHandling.PAGES else DisplayHandling.NATIVE
+        else -> DisplayHandling.PAGES
     }
 
-    suspend fun showCard(title: String, body: String) {
-        if (drawOnWebBridge { webBridgeCard(title, body) }) return
-        showNotification(appName, title, body, packageName)
+    override suspend fun show(screen: DisplayScreen) {
+        when (val content = screen.content) {
+            is DisplayContent.Notification -> showNotification(content.appName, content.title, content.body, content.packageName)
+            is DisplayContent.Card ->
+                if (!drawOnWebBridge { webBridgeCard(content.title, content.body) }) showNotification(appName, content.title, content.body, packageName)
+            is DisplayContent.Translation -> showTranslation(content, screen.text)
+            else -> showText(screen.text)
+        }
     }
 
-    /** A phone notification as a native card (never drawn over a running plugin). */
+    private suspend fun showText(text: String) {
+        if (drawOnWebBridge { webBridgeText(text) }) return
+        closeTranslation()
+        session.showTeleprompter(text.lines())
+    }
+
+    private suspend fun showTranslation(content: DisplayContent.Translation, text: String) {
+        if (drawOnWebBridge { webBridgeText(text) }) return
+        if (!translating) {
+            if (session.state.value.teleprompterActive) session.stopTeleprompter()
+            session.startTranslation(appName)
+            translating = true
+        }
+        session.showTranslation(content.current, content.source, content.final)
+    }
+
+    private suspend fun closeTranslation() {
+        if (!translating) return
+        translating = false
+        session.stopTranslation()
+    }
+
+    /** A native card (never drawn over a running plugin). */
     suspend fun showNotification(sourceApp: String, title: String, body: String, sourcePackage: String) {
         session.showNotification(
             title = title,
@@ -53,13 +89,19 @@ class MemoMindHud(
         )
     }
 
-    /** Clears what this app drew: Web Bridge objects and the native teleprompter. */
-    suspend fun clear() {
-        if (session.state.value.webBridgeRunning == true) {
+    /** Clears what this app drew: Web Bridge objects and the native screens. */
+    override suspend fun clear() {
+        if (webBridge) {
             runCatching { session.sendWebBridge(MemoMindWebBridge.CHANNEL_CLEAR, MemoMindWebBridge.clear()) }
                 .onFailure { rethrowCancellation(it) }
         }
+        closeTranslation()
         if (session.state.value.teleprompterActive) session.stopTeleprompter()
+    }
+
+    /** The glasses are connected anew, with their own screens closed. */
+    fun onConnected() {
+        translating = false
     }
 
     private suspend fun webBridgeText(text: String) {
@@ -164,7 +206,8 @@ class MemoMindDisplayAdapter(
     private val session: MemoMindSession,
     private val hud: MemoMindHud,
     private val link: MemoMindLinkControl,
-) : GlassesDeviceAdapter, GlassesNotificationDisplay {
+) : GlassesDeviceAdapter {
+    override val display: DisplayRenderer get() = hud
     override val adapterId: String = ADAPTER_ID
     override val displayName: String = "MemoMind"
     override val capabilities: Set<GlassesCapability> = setOf(
@@ -186,11 +229,6 @@ class MemoMindDisplayAdapter(
     override suspend fun connect(device: DeviceInfo) = link.connect(device)
     override suspend fun disconnect() = link.disconnect()
 
-    override suspend fun showText(command: DisplayCommand.Text) = whenConnected { hud.showText(command.text) }
-    override suspend fun showLines(command: DisplayCommand.Lines) = whenConnected { hud.showLines(command.lines) }
-    override suspend fun showCard(command: DisplayCommand.Card) = whenConnected { hud.showCard(command.title, command.body) }
-    override suspend fun clearDisplay() = whenConnected { hud.clear() }
-
     /** [level] is a percentage, as for the other display adapters; MemoMind has 11 steps. */
     override suspend fun setBrightness(level: Int) = whenConnected { session.setBrightness((level.coerceIn(0, 100) + 5) / 10) }
 
@@ -203,10 +241,6 @@ class MemoMindDisplayAdapter(
         if (link.bridgeState.value == GlassesBridgeState.Connected) Result.success(Unit) else Result.failure(BridgeError.NotConnected())
 
     override suspend fun stopMic(): Result<Unit> = Result.success(Unit)
-
-    /** Sends the notification as a native card; used by the phone notification forwarder. */
-    override suspend fun showNotification(appName: String, title: String, body: String, packageName: String): Result<Unit> =
-        whenConnected { hud.showNotification(appName, title, body, packageName) }
 
     private suspend fun <T> whenConnected(block: suspend () -> T): Result<T> {
         if (link.bridgeState.value != GlassesBridgeState.Connected) return Result.failure(BridgeError.NotConnected())

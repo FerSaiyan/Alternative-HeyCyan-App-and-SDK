@@ -2,7 +2,6 @@ package com.fersaiyan.cyanbridge.devices.mentra
 
 import com.fersaiyan.cyanbridge.bridge.core.BridgeError
 import com.fersaiyan.cyanbridge.bridge.core.DeviceInfo
-import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridgeState
 import com.fersaiyan.cyanbridge.bridge.core.GlassesCapability
 import com.fersaiyan.cyanbridge.bridge.core.GlassesDeviceAdapter
@@ -56,14 +55,6 @@ class MentraLiveAdapter(private val manager: MentraLiveManager) : GlassesDeviceA
     }
     override suspend fun disconnect() = manager.disconnect()
 
-    override suspend fun showText(command: DisplayCommand.Text): Result<Unit> =
-        Result.failure(BridgeError.UnsupportedCapability(GlassesCapability.TEXT_DISPLAY))
-    override suspend fun showLines(command: DisplayCommand.Lines): Result<Unit> =
-        Result.failure(BridgeError.UnsupportedCapability(GlassesCapability.LINE_DISPLAY))
-    override suspend fun showCard(command: DisplayCommand.Card): Result<Unit> =
-        Result.failure(BridgeError.UnsupportedCapability(GlassesCapability.CARD_DISPLAY))
-    override suspend fun clearDisplay(): Result<Unit> =
-        Result.failure(BridgeError.UnsupportedCapability(GlassesCapability.CLEAR_DISPLAY))
     override suspend fun setBrightness(level: Int): Result<Unit> =
         Result.failure(BridgeError.UnsupportedCapability(GlassesCapability.BRIGHTNESS_CONTROL))
 

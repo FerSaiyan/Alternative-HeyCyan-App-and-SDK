@@ -22,7 +22,6 @@ import com.fersaiyan.cyanbridge.shared.plugins.NativePluginIds
 import com.fersaiyan.cyanbridge.shared.plugins.PluginTranslation
 import com.fersaiyan.cyanbridge.audio.TtsProgressObserver
 import com.fersaiyan.cyanbridge.audio.TtsSpeaker
-import com.fersaiyan.cyanbridge.bridge.core.DisplayCommand
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.ai.speaker.SpeakerLabel
 import com.fersaiyan.cyanbridge.ai.speaker.SpeakerLabelPolicy
@@ -32,6 +31,7 @@ import com.fersaiyan.cyanbridge.plugins.PluginPhraseRecognizer
 import com.fersaiyan.cyanbridge.plugins.PluginPhraseRecognizers
 import com.fersaiyan.cyanbridge.plugins.startPluginVoiceForeground
 import com.fersaiyan.cyanbridge.plugins.startPluginVoiceService
+import com.fersaiyan.cyanbridge.shared.display.GlassesCaptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -119,6 +119,7 @@ class HandsFreeTranslatorService : Service() {
 
     override fun onDestroy() {
         running = false
+        glasses.close()
         PluginSessions.end(NativePluginIds.HANDS_FREE_TRANSLATOR)
         voiceRecognizer?.stop()
         speechSource?.stop()
@@ -188,6 +189,7 @@ class HandsFreeTranslatorService : Service() {
 
     private fun onListening() {
         running = true
+        glasses.open()
         PluginSessions.begin(this, NativePluginIds.HANDS_FREE_TRANSLATOR, com.fersaiyan.cyanbridge.R.string.plugin_voice_name_translate) {
             HandsFreeTranslatorService.stop(it)
         }
@@ -199,6 +201,7 @@ class HandsFreeTranslatorService : Service() {
 
     /** The capture paused for a glasses question, or listens again after it (PluginQuestionPause). */
     @Volatile private var questionPaused = false
+    private val glasses = GlassesCaptions("translator", GlassesBridge.display)
 
     private fun onQuestionPause(paused: Boolean) {
         questionPaused = paused
@@ -416,6 +419,7 @@ class HandsFreeTranslatorService : Service() {
         interpreter?.close()
         interpreter = null
         running = false
+        glasses.close()
         PluginSessions.end(NativePluginIds.HANDS_FREE_TRANSLATOR)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -465,7 +469,7 @@ class HandsFreeTranslatorService : Service() {
             this,
             "Translation: ${translation.translatedText.take(NOTIFICATION_TEXT_LIMIT)}",
         )
-        GlassesBridge.showCard(DisplayCommand.Card(title = "Translation", body = translation.translatedText))
+        glasses.final(translation.translatedText, translation.originalText, translation.sourceLanguage, translation.targetLanguage)
     }
 
     private suspend fun generateTranslation(

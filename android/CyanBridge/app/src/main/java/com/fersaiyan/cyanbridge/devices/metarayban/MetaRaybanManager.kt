@@ -27,6 +27,11 @@ import com.fersaiyan.cyanbridge.shared.glasses.PrefsMetaRegistrationStore
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import com.fersaiyan.cyanbridge.bridge.core.BridgeError
+import com.fersaiyan.cyanbridge.bridge.core.DisplayOnlyAdapter
+import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
+import com.fersaiyan.cyanbridge.shared.devices.meta.MetaDisplay
+import com.fersaiyan.cyanbridge.shared.devices.meta.MetaDisplayView
 import com.meta.wearable.dat.camera.Camera
 import com.meta.wearable.dat.camera.Stream
 import com.meta.wearable.dat.camera.addCamera
@@ -89,6 +94,7 @@ import kotlin.coroutines.resumeWithException
 class MetaRaybanManager private constructor(context: Context) {
 
     companion object {
+        private const val DISPLAY_START_TIMEOUT_MS = 10_000L
         private const val TAG = "MetaRaybanManager"
         private const val MAX_DIAGNOSTIC_EVENTS = 80
         private const val META_DAT_SERVICE_UUID = "8b0d2687-42a4-44cb-9436-fba3b9b96de2"
@@ -135,6 +141,9 @@ class MetaRaybanManager private constructor(context: Context) {
     private var videoJob: Job? = null
     private var display: Display? = null
     private var displayStateJob: Job? = null
+    private val displayAdapter = DisplayOnlyAdapter(
+        MetaDisplay.ADAPTER_ID, "Ray-Ban Display", MetaDisplay(clearGlasses = ::clearGlassesDisplay, draw = ::drawOnDisplay),
+    ).also(GlassesBridge::registerAdapter)
     private val captureMutex = Mutex()
     private val cameraPermissionMutex = Mutex()
     private val diagnosticsLock = Any()
@@ -858,6 +867,7 @@ class MetaRaybanManager private constructor(context: Context) {
     }
 
     fun stopSession() {
+        displayStartedSession = false
         stopStreamInternal()
         stopDisplayInternal()
         val currentSession = session
@@ -1302,7 +1312,13 @@ class MetaRaybanManager private constructor(context: Context) {
         }
         val currentSession = session
         if (currentSession == null || _deviceSessionState.value != DeviceSessionState.STARTED) {
-            onError(reportFailure("startDisplay", "Start a Meta device session first"))
+            startSession(
+                onSuccess = {
+                    displayStartedSession = true
+                    startDisplay(onSuccess, onError)
+                },
+                onError = onError,
+            )
             return
         }
         if (display != null) {
@@ -1318,22 +1334,42 @@ class MetaRaybanManager private constructor(context: Context) {
                 observeDisplay(newDisplay)
             },
             onFailure = { error, _ ->
-                displayStartedHandler = null
+                stopDisplayInternal()
                 onError(reportFailure("addDisplay", error.description))
             },
         )
+    }
+
+    private suspend fun drawOnDisplay(view: MetaDisplayView) {
+        val target = display?.takeIf { _isDisplayActive.value } ?: throw BridgeError.NotConnected()
+        target.sendContent { metaDisplayContent(view) { input -> GlassesBridge.display.onInput(input) } }
+            .onFailure { error, _ -> throw BridgeError.ProtocolError(error.description) }
+    }
+
+    private suspend fun clearGlassesDisplay() {
+        display?.takeIf { _isDisplayActive.value }?.clearDisplay()
     }
 
     private fun observeDisplay(newDisplay: Display) {
         displayStateJob?.cancel()
         displayStateJob = scope.launch {
             var startedTransition = false
+            // One early attempt can fail without a word.
+            launch {
+                delay(DISPLAY_START_TIMEOUT_MS)
+                if (!_isDisplayActive.value && display === newDisplay) {
+                    reportFailure("startDisplay", "The display of the glasses did not start")
+                    stopDisplayInternal()
+                }
+            }
             newDisplay.state.collect { state ->
                 // addDisplay starts asynchronously; its initial STOPPED state
                 // must not close the display before DAT begins starting it.
                 if (state == DisplayState.STOPPED && !startedTransition) return@collect
                 if (state != DisplayState.STOPPED) startedTransition = true
                 _isDisplayActive.value = state == DisplayState.STARTED
+                displayAdapter.setReady(_isDisplayActive.value)
+                if (_isDisplayActive.value) GlassesBridge.setActiveAdapter(MetaDisplay.ADAPTER_ID)
                 if (state == DisplayState.STARTED) {
                     displayStartedHandler?.invoke()
                     displayStartedHandler = null
@@ -1349,13 +1385,21 @@ class MetaRaybanManager private constructor(context: Context) {
         stopDisplayInternal()
     }
 
+    /** The device session was only opened for the display. */
+    private var displayStartedSession = false
+
     private fun stopDisplayInternal() {
+        displayAdapter.setReady(false)
         displayStateJob?.cancel()
         displayStateJob = null
         displayStartedHandler = null
         display?.stop()
         display = null
         _isDisplayActive.value = false
+        if (displayStartedSession) {
+            displayStartedSession = false
+            if (stream == null) stopSession()
+        }
     }
 
     private fun requireInitialized(onError: ((String) -> Unit)? = null): Boolean {
