@@ -420,6 +420,7 @@
     <string name="no_local_model_later">Later</string>
     <string name="dashboard_live_image_delay">Gemini Live image refresh</string>
     <string name="dashboard_live_image_delay_description">Only first: the opening image. Every speech turn: a new photo when you start speaking. Live video: the glasses stream video and Gemini gets the newest frame when you start speaking (no photo delay).</string>
+    <string name="dashboard_live_image_video_phone_mic">These glasses turn their microphone off during video: with Live video, talk into the phone.</string>
     <string name="dashboard_live_image_only_first">Only first</string>
     <string name="dashboard_live_image_every_turn">Every speech turn</string>
     <string name="dashboard_live_image_video">Live video</string>

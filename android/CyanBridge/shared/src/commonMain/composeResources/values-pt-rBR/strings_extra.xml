@@ -491,6 +491,7 @@
     <string name="pro_reset_system_prompt">Redefinir instruções do assistente</string>
     <string name="dashboard_live_image_delay">Atualização de imagem do Gemini Live</string>
     <string name="dashboard_live_image_delay_description">Só a primeira: a imagem inicial. A cada fala: uma nova foto quando você começa a falar. Vídeo ao vivo: os óculos transmitem vídeo e o Gemini recebe o quadro mais recente quando você começa a falar (sem esperar a foto).</string>
+    <string name="dashboard_live_image_video_phone_mic">Estes óculos desligam o microfone durante o vídeo: com o vídeo ao vivo, fale no celular.</string>
     <string name="dashboard_live_image_only_first">Só a primeira</string>
     <string name="dashboard_live_image_every_turn">A cada fala</string>
     <string name="dashboard_live_image_video">Vídeo ao vivo</string>

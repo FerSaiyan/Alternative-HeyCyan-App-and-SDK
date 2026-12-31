@@ -26,7 +26,7 @@ internal fun moyoungLivePreview(context: Context, manager: MoyoungW620Manager) =
         private var asked = false
 
         override suspend fun open(onStatus: (String, String) -> Unit): String {
-            // The dashboard checks these first; Walking Aid comes straight here.
+            // The dashboard checks these first; Gemini Live and Walking Aid come straight here.
             if (!hasWifiP2pPermission(context)) {
                 throw IOException("Grant Nearby devices or Location permission before starting preview.")
             }

@@ -531,6 +531,7 @@
     <string name="dashboard_heycyan_live_description">Wi-Fi Direct로 HeyCyan 실시간 미리보기를 시작하고 LibVLC로 안경 카메라를 재생합니다.</string>
     <string name="dashboard_live_image_delay">Gemini Live 이미지 새로고침</string>
     <string name="dashboard_live_image_delay_description">처음에만: 첫 이미지. 말할 때마다: 말을 시작할 때 새 사진. 라이브 동영상: 안경이 동영상을 스트리밍하고 말을 시작할 때 Gemini가 최신 프레임을 받습니다(사진 지연 없음).</string>
+    <string name="dashboard_live_image_video_phone_mic">이 안경은 동영상 중에 마이크가 꺼집니다. 라이브 동영상에서는 휴대전화에 대고 말하세요.</string>
     <string name="dashboard_live_image_only_first">처음에만</string>
     <string name="dashboard_live_image_every_turn">말할 때마다</string>
     <string name="dashboard_live_image_video">라이브 동영상</string>

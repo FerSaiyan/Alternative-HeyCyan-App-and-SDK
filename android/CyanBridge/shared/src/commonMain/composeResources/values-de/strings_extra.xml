@@ -531,6 +531,7 @@
     <string name="dashboard_heycyan_live_description">Startet die HeyCyan-Echtzeitvorschau über Wi-Fi Direct und spielt die Brillenkamera mit LibVLC ab.</string>
     <string name="dashboard_live_image_delay">Gemini-Live-Bildaktualisierung</string>
     <string name="dashboard_live_image_delay_description">Nur erstes: das Anfangsbild. Jede Äußerung: ein neues Foto, wenn Sie zu sprechen beginnen. Live-Video: Die Brille streamt Video und Gemini erhält den neuesten Frame, wenn Sie zu sprechen beginnen (keine Fotoverzögerung).</string>
+    <string name="dashboard_live_image_video_phone_mic">Diese Brille schaltet während des Videos ihr Mikrofon ab: Sprechen Sie bei Live-Video ins Telefon.</string>
     <string name="dashboard_live_image_only_first">Nur erstes</string>
     <string name="dashboard_live_image_every_turn">Jede Äußerung</string>
     <string name="dashboard_live_image_video">Live-Video</string>

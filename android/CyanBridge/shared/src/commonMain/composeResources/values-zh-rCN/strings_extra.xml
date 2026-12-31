@@ -531,6 +531,7 @@
     <string name="dashboard_heycyan_live_description">通过 Wi-Fi Direct 启动 HeyCyan 实时预览，并使用 LibVLC 播放眼镜摄像头画面。</string>
     <string name="dashboard_live_image_delay">Gemini Live 图像刷新</string>
     <string name="dashboard_live_image_delay_description">仅第一张：开场图像。每次说话：开始说话时拍一张新照片。实时视频：眼镜传输视频，你开始说话时 Gemini 获取最新画面（无拍照延迟）。</string>
+    <string name="dashboard_live_image_video_phone_mic">这款眼镜在传输视频时会关闭麦克风：使用实时视频时，请对着手机说话。</string>
     <string name="dashboard_live_image_only_first">仅第一张</string>
     <string name="dashboard_live_image_every_turn">每次说话</string>
     <string name="dashboard_live_image_video">实时视频</string>

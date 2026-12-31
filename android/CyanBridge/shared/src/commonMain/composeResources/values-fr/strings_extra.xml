@@ -531,6 +531,7 @@
     <string name="dashboard_heycyan_live_description">Démarre l'aperçu en temps réel HeyCyan via Wi-Fi Direct et lit la caméra des lunettes avec LibVLC.</string>
     <string name="dashboard_live_image_delay">Actualisation de l'image Gemini Live</string>
     <string name="dashboard_live_image_delay_description">Première seulement : l'image d'ouverture. Chaque prise de parole : une nouvelle photo quand vous commencez à parler. Vidéo en direct : les lunettes diffusent de la vidéo et Gemini reçoit l'image la plus récente quand vous commencez à parler (sans délai de photo).</string>
+    <string name="dashboard_live_image_video_phone_mic">Ces lunettes coupent leur micro pendant la vidéo : avec la vidéo en direct, parlez dans le téléphone.</string>
     <string name="dashboard_live_image_only_first">Première seulement</string>
     <string name="dashboard_live_image_every_turn">Chaque prise de parole</string>
     <string name="dashboard_live_image_video">Vidéo en direct</string>

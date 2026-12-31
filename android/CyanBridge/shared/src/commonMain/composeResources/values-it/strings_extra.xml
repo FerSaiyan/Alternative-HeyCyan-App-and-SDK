@@ -531,6 +531,7 @@
     <string name="dashboard_heycyan_live_description">Avvia l'anteprima in tempo reale HeyCyan tramite Wi-Fi Direct e riproduce la fotocamera degli occhiali con LibVLC.</string>
     <string name="dashboard_live_image_delay">Aggiornamento immagine Gemini Live</string>
     <string name="dashboard_live_image_delay_description">Solo la prima: l'immagine iniziale. Ogni turno di parlato: una nuova foto quando inizi a parlare. Video live: gli occhiali trasmettono video e Gemini riceve il fotogramma più recente quando inizi a parlare (nessun ritardo della foto).</string>
+    <string name="dashboard_live_image_video_phone_mic">Questi occhiali spengono il microfono durante il video: con Video live, parla nel telefono.</string>
     <string name="dashboard_live_image_only_first">Solo la prima</string>
     <string name="dashboard_live_image_every_turn">Ogni turno di parlato</string>
     <string name="dashboard_live_image_video">Video live</string>

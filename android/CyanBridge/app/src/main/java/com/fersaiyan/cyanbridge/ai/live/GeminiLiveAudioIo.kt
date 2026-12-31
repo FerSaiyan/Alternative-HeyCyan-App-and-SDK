@@ -280,6 +280,7 @@ internal class GeminiLiveAudioIo(
     /**
      * Mute the headset mic while Gemini's reply plays: HeyCyan's headset link has no working echo
      * cancellation, so Gemini heard itself and answered its own voice (field test 2026-12-01).
+     * MoYoung's phone microphone is gated like their glasses microphone: media replies give it no echo reference.
      * Debug builds: `debug.cyanbridge.live_echo_gate` = 1 forces it on, 0 off.
      */
     fun headsetEchoGate(): Boolean {
@@ -290,7 +291,7 @@ internal class GeminiLiveAudioIo(
         return when (override) {
             "1" -> true
             "0" -> false
-            else -> DeviceProfileStore.selectedClass(appContext) == DeviceClass.HEY_CYAN
+            else -> DeviceProfileStore.selectedClass(appContext) == DeviceClass.HEY_CYAN || inputRoute() == GeminiLiveInput.PHONE_MIC
         }
     }
 
@@ -325,7 +326,9 @@ internal class GeminiLiveAudioIo(
     @Synchronized
     fun startPhoneInput(keepRunning: () -> Boolean, onPcm: (ByteArray) -> Unit, onError: (String) -> Unit = onCaptureError) {
         configureAudioRoute()
-        startPlayback(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+        startPlayback(
+            if (inputRoute() == GeminiLiveInput.PHONE_MIC) AudioAttributes.USAGE_MEDIA else AudioAttributes.USAGE_VOICE_COMMUNICATION,
+        )
         val owner = session
         val newRecorder = try {
             checkNotNull(owner) { "Live audio session is not open" }.openRecorder(
@@ -506,7 +509,10 @@ internal class GeminiLiveAudioIo(
     }
 
     private fun openSession(): AudioSessionHandle? {
-        val route = AudioRoutePolicy.forDevice(AudioRoutePreference.COMMUNICATION_BLUETOOTH_PREFERRED, deviceAudio())
+        // PHONE_MIC leaves routing alone: the phone's microphone, replies on the current media output.
+        val wanted = if (inputRoute() == GeminiLiveInput.PHONE_MIC) AudioRoutePreference.SYSTEM_DEFAULT
+            else AudioRoutePreference.COMMUNICATION_BLUETOOTH_PREFERRED
+        val route = AudioRoutePolicy.forDevice(wanted, deviceAudio())
         return when (
             val grant = AudioSessionCoordinator.open(appContext, AudioSessionRequest.Conversation(TAG, route), sessionListener)
         ) {

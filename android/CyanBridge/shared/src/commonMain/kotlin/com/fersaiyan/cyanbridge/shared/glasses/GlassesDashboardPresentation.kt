@@ -39,6 +39,8 @@ data class GlassesDashboardUiState(
     val geminiLiveImageDelaySeconds: Int = 0,
     /** iOS: the third Live image choice is a photo every 30 s (no glasses video), not live video. */
     val geminiLivePeriodicPhotos: Boolean = false,
+    /** MoYoung: live video takes the glasses' microphone away, so Live listens on the phone. */
+    val geminiLiveVideoUsesPhoneMic: Boolean = false,
     val wearingDetectionEnabled: Boolean? = null,
     /** The glasses' wake word switch; null hides it. */
     val voiceWakeUpEnabled: Boolean? = null,

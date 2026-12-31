@@ -1231,6 +1231,13 @@ private fun GlassesAssistantControls(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (state.geminiLiveVideoUsesPhoneMic) {
+                Text(
+                    text = stringResource(Res.string.dashboard_live_image_video_phone_mic),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             ConnectedChoiceRow {
                 listOf(
                     2 to stringResource(Res.string.dashboard_live_image_every_turn),

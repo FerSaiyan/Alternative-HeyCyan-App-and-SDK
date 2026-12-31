@@ -531,6 +531,7 @@
     <string name="dashboard_heycyan_live_description">Inicia la vista previa en tiempo real de HeyCyan por Wi-Fi Direct y reproduce la cámara de las gafas con LibVLC.</string>
     <string name="dashboard_live_image_delay">Actualización de imagen de Gemini Live</string>
     <string name="dashboard_live_image_delay_description">Solo la primera: la imagen inicial. Cada turno de voz: una foto nueva cuando empiezas a hablar. Vídeo en vivo: las gafas transmiten vídeo y Gemini recibe el fotograma más reciente cuando empiezas a hablar (sin retardo de foto).</string>
+    <string name="dashboard_live_image_video_phone_mic">Estas gafas apagan su micrófono durante el vídeo: con Vídeo en vivo, habla al teléfono.</string>
     <string name="dashboard_live_image_only_first">Solo la primera</string>
     <string name="dashboard_live_image_every_turn">Cada turno de voz</string>
     <string name="dashboard_live_image_video">Vídeo en vivo</string>

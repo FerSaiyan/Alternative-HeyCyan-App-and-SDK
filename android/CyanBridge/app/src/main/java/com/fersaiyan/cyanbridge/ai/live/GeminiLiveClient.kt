@@ -1178,7 +1178,7 @@ class GeminiLiveClient(
                 if (audio.captureEnabled.get() && session.active.get()) startPhoneCapture()
                 }
             }
-            GeminiLiveInput.PHONE_HEADSET -> startPhoneCapture().also { Log.d(TAG, "Live input: $input") }
+            GeminiLiveInput.PHONE_MIC, GeminiLiveInput.PHONE_HEADSET -> startPhoneCapture().also { Log.d(TAG, "Live input: $input") }
         }
     }
 
