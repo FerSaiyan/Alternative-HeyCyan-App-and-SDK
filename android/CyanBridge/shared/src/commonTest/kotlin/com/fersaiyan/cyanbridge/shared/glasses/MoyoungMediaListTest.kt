@@ -23,6 +23,13 @@ class MoyoungMediaListTest {
     }
 
     @Test
+    fun bareSoundBecomesAWavFile() {
+        assertTrue(MoyoungRawAudio.isRaw("20261222_101500.PCM"))
+        assertFalse(MoyoungRawAudio.isRaw("20261222_101500.opus"))
+        assertEquals("20261222_101500.wav", MoyoungRawAudio.wavName("20261222_101500.PCM"))
+    }
+
+    @Test
     fun pathsThatLeaveTheFolderAreIgnored() {
         assertEquals(emptyList(), MoyoungMediaList.parse("http://192.168.1.1", "../secret.jpg\na/../b.jpg\n..\nc\\d.jpg"))
     }

@@ -67,7 +67,7 @@ class GlassesFamilyProfileTest {
             setOf(DeviceClass.HEY_CYAN, DeviceClass.TUNEBUDS),
             classesWith(GlassesCapability.IMAGE_QUALITY_SELECTION),
         )
-        assertEquals(setOf(DeviceClass.EYEVUE), classesWith(GlassesCapability.WEARING_DETECTION))
+        assertEquals(setOf(DeviceClass.EYEVUE, DeviceClass.MOYOUNG_W620), classesWith(GlassesCapability.WEARING_DETECTION))
         assertEquals(setOf(DeviceClass.HEY_CYAN), classesWith(GlassesCapability.WIFI_ADB_DEBUG))
         assertEquals(
             setOf(

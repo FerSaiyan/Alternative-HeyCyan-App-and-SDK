@@ -3,6 +3,7 @@ package com.fersaiyan.cyanbridge.shared.glasses
 import com.fersaiyan.cyanbridge.bridge.core.AiPhotoCapture
 import com.fersaiyan.cyanbridge.bridge.core.CameraCapture
 import com.fersaiyan.cyanbridge.bridge.core.DeviceInfoReporting
+import com.fersaiyan.cyanbridge.bridge.core.GlassesCapability
 import com.fersaiyan.cyanbridge.bridge.core.GlassesConnectionControl
 import com.fersaiyan.cyanbridge.bridge.core.MediaSyncTransport
 import com.fersaiyan.cyanbridge.bridge.core.OnboardRecording
@@ -58,6 +59,7 @@ class GlassesDashboardGatingTest {
                 showSdkCameraControls = deviceClass == DeviceClass.MOYOUNG_W620,
                 showCaptureSettings = Action.CAPTURE_SETTINGS in visible,
                 showMediaSync = true,
+                showAudioRecording = GlassesFamilyProfiles.forClass(deviceClass).supports(GlassesCapability.ONBOARD_AUDIO_RECORDING),
                 showAiWakeWordRouting = Action.AI_WAKE_WORD_ROUTING in visible,
                 showAdvancedControls = Action.ADVANCED_CONTROLS in visible,
                 showAdvancedLocalAgent = false,
@@ -251,6 +253,7 @@ class GlassesDashboardGatingTest {
             override val showsCameraControls = true
         }
         assertEquals(listOf(true, true, true, false, true), shown(full))
+        assertEquals(false, sample.withIosFamilyGating(full).showAudioRecording)
         // Without a recorder there is no Video button, so no camera section either.
         val noVideo = object : GlassesDevice by full {
             override val recording: OnboardRecording? = null
@@ -258,9 +261,9 @@ class GlassesDashboardGatingTest {
         assertEquals(false, sample.withIosFamilyGating(noVideo).showSdkCameraControls)
     }
 
-    /** Android: only MoYoung gets the camera section with Sync; its unconfirmed controls stay hidden. */
+    /** Android: only MoYoung gets the camera section with Sync; what its SDK cannot do stays hidden. */
     @Test
-    fun androidMoyoungShowsTheControlsItsFirmwareCarriedOut() {
+    fun androidMoyoungShowsTheControlsItsSdkHas() {
         fun android(deviceClass: DeviceClass) = sample.copy(deviceInfoLabel = "Firmware: 1").withFamilyGating(
             family = GlassesFamilyProfiles.forClass(deviceClass),
             aiWakeWordRoute = sample.aiWakeWordRoute,
@@ -269,15 +272,18 @@ class GlassesDashboardGatingTest {
         )
         val moyoung = android(DeviceClass.MOYOUNG_W620)
         assertEquals(
-            listOf(true, true, true, true),
-            listOf(moyoung.showSdkCameraControls, moyoung.showMediaSync, moyoung.showAdvancedControls, moyoung.showAdvancedDeviceInfo),
+            listOf(true, true, true, true, true, true),
+            listOf(
+                moyoung.showSdkCameraControls, moyoung.showMediaSync, moyoung.showAdvancedControls, moyoung.showAdvancedDeviceInfo,
+                moyoung.showAudioRecording, moyoung.showCaptureSettings,
+            ),
         )
         assertEquals("Firmware: 1", moyoung.deviceInfoLabel)
         assertEquals(
-            listOf(false, false, false, false, false, false),
+            listOf(false, false, false, false, false),
             listOf(
                 moyoung.livePreview.isAvailable, moyoung.showAdvancedOta, moyoung.showAdvancedDeviceVolume,
-                moyoung.showAdvancedImageQuality, moyoung.showAiWakeWordRouting, moyoung.showCaptureSettings,
+                moyoung.showAdvancedImageQuality, moyoung.showAiWakeWordRouting,
             ),
         )
         DeviceClass.entries.filter { it != DeviceClass.MOYOUNG_W620 }.forEach {

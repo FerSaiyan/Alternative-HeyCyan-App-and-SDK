@@ -45,6 +45,13 @@ class GlassesProtocolDetectorTest {
         )
         // "xk one Pro" picked as MYVU: generic GATT only.
         assertEquals(PairingAction.ASK_UNKNOWN, decide(DeviceClass.MEIZU_MYVU, false, ProtocolEvidence(listOf("1800", "1801", "ff12"))).action)
+        // MoYoung glasses: the protocol the app speaks, and the one it does not.
+        assertEquals(PairingAction.CONNECT, decide(DeviceClass.MOYOUNG_W620, false, ProtocolEvidence(listOf("1800", "fea8"))).action)
+        assertEquals(PairingAction.ASK_SWITCH_FAMILY, decide(DeviceClass.HEY_CYAN, false, ProtocolEvidence(listOf("1800", "fea8"))).action)
+        assertEquals(
+            PairingAction.ASK_MOYOUNG_UNSUPPORTED,
+            decide(DeviceClass.MOYOUNG_W620, false, ProtocolEvidence(listOf("1800", "fa00"))).action,
+        )
         assertEquals(PairingDecision(PairingAction.CONNECT_UNVERIFIED, DeviceClass.HEY_CYAN, false), decide(DeviceClass.HEY_CYAN, false, null))
     }
 }

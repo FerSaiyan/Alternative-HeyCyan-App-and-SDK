@@ -690,6 +690,8 @@
     <string name="i18n_pairing_firmware">(펌웨어 %1$s)</string>
     <string name="i18n_pairing_unknown_title">CyanBridge가 이 안경을 인식하지 못합니다</string>
     <string name="i18n_pairing_unknown_message">이 안경의 Bluetooth 서비스는 CyanBridge가 지원하는 어떤 안경(HeyCyan, AQC, EyeVue, TuneBuds, MoYoung, MYVU, MemoMind)과도 일치하지 않습니다. 따라서 %1$s 명령은 무시될 가능성이 높고 미디어 동기화가 시작되지 않습니다.</string>
+    <string name="i18n_pairing_moyoung_unsupported_title">이 MoYoung 안경은 아직 지원되지 않습니다</string>
+    <string name="i18n_pairing_moyoung_unsupported_message">이 안경은 CyanBridge가 아직 지원하지 않는 MoYoung의 두 번째 Bluetooth 프로토콜(서비스 FA00)을 사용합니다. 버튼과 미디어 동기화가 작동하지 않습니다.</string>
     <string name="i18n_pairing_connect_anyway">그래도 연결</string>
     <string name="i18n_pairing_aqc_switched">AQC 안경(%1$s): AQC 모드 켜짐, 안경 핫스팟으로 미디어 동기화.</string>
     <string name="i18n_settings_language_title">앱 언어 선택</string>

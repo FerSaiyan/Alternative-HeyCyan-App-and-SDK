@@ -12,7 +12,9 @@ class WakeSampleAudioTest {
         assertEquals("WAVEfmt ", wav.copyOfRange(8, 16).decodeToString())
         assertContentEquals(byteArrayOf(16, 0, 0, 0, 1, 0, 1, 0, 0x80.toByte(), 0x3E, 0, 0, 0, 0x7D, 0, 0, 2, 0, 16, 0), wav.copyOfRange(16, 36))
         assertEquals("data", wav.copyOfRange(36, 40).decodeToString())
+        assertContentEquals(byteArrayOf(0, 0x7D, 0, 0), wav.copyOfRange(40, 44))
         assertEquals(32_044, wav.size)
+        assertEquals(46, WakeSampleAudio.toWav(byteArrayOf(1, 2, 3)).size)
         assertEquals(1_000L, WakeSampleAudio.durationMs(WakeSampleAudio.trimHead(ByteArray(41_600))))
     }
 

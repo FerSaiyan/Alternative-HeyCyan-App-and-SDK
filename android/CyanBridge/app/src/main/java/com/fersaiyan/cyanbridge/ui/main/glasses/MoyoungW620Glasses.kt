@@ -10,6 +10,7 @@ import com.fersaiyan.cyanbridge.bridge.core.DeviceInfoReporting
 import com.fersaiyan.cyanbridge.bridge.core.GlassesConnectionControl
 import com.fersaiyan.cyanbridge.bridge.core.MediaSyncTransport
 import com.fersaiyan.cyanbridge.bridge.core.OnboardRecording
+import com.fersaiyan.cyanbridge.bridge.core.WearingDetectionControl
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
 import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620Manager
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfile
@@ -52,18 +53,21 @@ internal class MoyoungW620Glasses(private val context: GlassesDeviceContext) : A
     }
 
     override val recording = object : OnboardRecording {
+        override fun toggleVideoRecording() = toggle { manager.toggleVideo() }
+
+        override fun toggleAudioRecording() = toggle { manager.toggleAudio() }
+
         // The button itself turns into "Stop"; only a refusal needs words.
-        override fun toggleVideoRecording() = perform {
-            when (manager.toggleVideo()) {
+        private fun toggle(command: suspend () -> Boolean?) = perform {
+            when (command()) {
                 true -> null
                 false -> MoyoungControlTexts.commandFailed()
                 null -> MoyoungControlTexts.notConnected()
             }
         }
-
-        /** No button for it: the glasses accept the command, but no file was ever seen. */
-        override fun toggleAudioRecording() = Unit
     }
+
+    override val wearingDetection = WearingDetectionControl { enabled -> ifConnected { manager.setWearingDetection(enabled) } }
 
     override val mediaSync: MediaSyncTransport = object : MediaSyncTransport {
         override fun requestMediaCount() = ifConnected { manager.requestMediaCount() }

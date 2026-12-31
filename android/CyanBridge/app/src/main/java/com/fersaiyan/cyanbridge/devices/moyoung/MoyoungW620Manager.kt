@@ -74,6 +74,9 @@ data class MoyoungW620State(
     val videoCount: Int? = null,
     val audioCount: Int? = null,
     val isVideoRecording: Boolean = false,
+    val isAudioRecording: Boolean = false,
+    /** Null until the glasses said. */
+    val wearingDetectionEnabled: Boolean? = null,
     /** The versions of both chips, once asked for. */
     val versions: String? = null,
     val lastError: String? = null,
@@ -109,6 +112,12 @@ class MoyoungW620Manager private constructor(context: Context) {
 
         /** Longest video when the glasses do not tell their own setting. */
         private const val DEFAULT_VIDEO_SECONDS = 15
+
+        /** An audio recording runs until it is stopped (MoYoung's SDK example). */
+        private const val AUDIO_WITHOUT_LIMIT = 0
+
+        /** Right after a stop the glasses would still say that they record. */
+        private const val STOPPED_AFTER_MS = 2_000L
 
         @Volatile
         private var instance: MoyoungW620Manager? = null
@@ -231,23 +240,50 @@ class MoyoungW620Manager private constructor(context: Context) {
         if (_state.value.isVideoRecording) {
             active.stopVideo()
             _state.value = _state.value.copy(isVideoRecording = false)
-            // Right away the glasses would still say that they record.
-            delay(2_000L)
+            delay(STOPPED_AFTER_MS)
             active.queryFeatureActiveState()
             return true
         }
         val seconds = answerOf<Int> { answer -> active.queryVideoConfig { answer.complete(it.maxDuration) } }
-        val started = answerOf<Boolean> { answer ->
-            active.startVideo(seconds?.takeIf { it > 0 } ?: DEFAULT_VIDEO_SECONDS, object : CRPCommandCallback {
-                override fun onSuccess() { answer.complete(true) }
-                override fun onFailure(code: Int) {
-                    Log.w(TAG, "The glasses refused the video: $code")
-                    answer.complete(false)
-                }
-            })
-        } == true
+        val started = accepted("video") { active.startVideo(seconds?.takeIf { it > 0 } ?: DEFAULT_VIDEO_SECONDS, it) }
         if (started) _state.value = _state.value.copy(isVideoRecording = true)
         return started
+    }
+
+    /** Starts or stops an audio recording on the glasses. False when they refused; null when not connected. */
+    suspend fun toggleAudio(): Boolean? {
+        val active = connectedOrNull() ?: return null
+        if (_state.value.isAudioRecording) {
+            active.stopAudio()
+            _state.value = _state.value.copy(isAudioRecording = false)
+            delay(STOPPED_AFTER_MS)
+            active.queryFeatureActiveState()
+            return true
+        }
+        val started = accepted("audio recording") { active.startAudio(AUDIO_WITHOUT_LIMIT, it) }
+        if (started) _state.value = _state.value.copy(isAudioRecording = true)
+        return started
+    }
+
+    private suspend fun accepted(what: String, command: (CRPCommandCallback) -> Unit): Boolean = answerOf<Boolean> { answer ->
+        command(object : CRPCommandCallback {
+            override fun onSuccess() { answer.complete(true) }
+            override fun onFailure(code: Int) {
+                Log.w(TAG, "The glasses refused the $what: $code")
+                answer.complete(false)
+            }
+        })
+    } == true
+
+    /** Turns the wear sensor on or off; [state] then shows what the glasses say. */
+    fun setWearingDetection(enabled: Boolean) {
+        val active = connectedOrNull() ?: return
+        active.sendWearCheckState(enabled)
+        queryWearingDetection(active)
+    }
+
+    private fun queryWearingDetection(active: CRPBleConnection) = active.queryWearCheckState { enabled ->
+        _state.value = _state.value.copy(wearingDetectionEnabled = enabled)
     }
 
     /** Reads the versions of both chips into [state]; null when not connected or without an answer. */
@@ -378,6 +414,8 @@ class MoyoungW620Manager private constructor(context: Context) {
                         connectionLabel = "MoYoung / W620 disconnected",
                         protocolState = "DISCONNECTED",
                         isVideoRecording = false,
+                        isAudioRecording = false,
+                        wearingDetectionEnabled = null,
                     )
                 }
             }
@@ -401,7 +439,7 @@ class MoyoungW620Manager private constructor(context: Context) {
             }
         }
         activeConnection.setFeatureActiveStateListener { status ->
-            _state.value = _state.value.copy(isVideoRecording = status.videoRecording)
+            _state.value = _state.value.copy(isVideoRecording = status.videoRecording, isAudioRecording = status.audioRecording)
         }
         // Not setAiDialogueListener: it needs JieLi's audio decoder, which the app does not have, and would crash.
         com.moyoung.g.b.a().a { photo: File -> onAiPhoto(photo) }
@@ -439,6 +477,7 @@ class MoyoungW620Manager private constructor(context: Context) {
         activeConnection.queryBattery()
         activeConnection.queryNewMediaFile()
         activeConnection.queryFeatureActiveState()
+        queryWearingDetection(activeConnection)
         reportVersions()
     }
 
@@ -477,7 +516,7 @@ class MoyoungW620Manager private constructor(context: Context) {
 
     private fun isPhoto(name: String) = extension(name) in setOf("jpg", "jpeg", "png", "heic")
 
-    private fun isMedia(name: String) = isPhoto(name) || extension(name) in setOf("mp4", "mov", "m4v", "opus", "ogg", "wav")
+    private fun isMedia(name: String) = isPhoto(name) || extension(name) in setOf("mp4", "mov", "m4v", "opus", "ogg", "wav", "mp3", "pcm")
 
     private fun extension(name: String) = name.substringAfterLast('.', "").lowercase()
 

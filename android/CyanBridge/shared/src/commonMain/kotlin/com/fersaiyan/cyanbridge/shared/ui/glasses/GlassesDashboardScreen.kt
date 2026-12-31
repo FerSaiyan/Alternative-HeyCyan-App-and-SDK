@@ -999,7 +999,7 @@ private fun CoreGlassesControls(
     }
 }
 
-/** Photo, video, media count and sync of glasses behind an SDK (MoYoung; on iOS Mentra Live too), without audio files. */
+/** Wearing detection, media buttons and sync of glasses behind an SDK (MoYoung; on iOS Mentra Live too). */
 @Composable
 private fun SdkCameraControls(
     state: GlassesDashboardUiState,
@@ -1009,20 +1009,12 @@ private fun SdkCameraControls(
         modifier = Modifier.testTag("sdk_camera_controls"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SectionTitle(stringResource(Res.string.dashboard_media_controls))
-        ActionRow(
-            primaryLabel = stringResource(Res.string.dashboard_photo),
-            onPrimary = { onAction(GlassesDashboardAction.CapturePhoto) },
-            secondaryLabel = stringResource(if (state.isVideoRecording) Res.string.dashboard_stop else Res.string.dashboard_video),
-            onSecondary = { onAction(GlassesDashboardAction.ToggleVideo) },
-        )
-        if (state.showMediaCount) {
-            ActionButton(
-                label = stringResource(Res.string.dashboard_count),
-                onClick = { onAction(GlassesDashboardAction.RequestMediaCount) },
-                modifier = Modifier.fillMaxWidth(),
-            )
+        // Without the glasses' answer the switch could not be used.
+        if (state.showCaptureSettings && state.wearingDetectionEnabled != null) {
+            WearingDetectionControl(state, onAction)
+            Spacer(Modifier.height(8.dp))
         }
+        MediaControls(state, onAction)
         if (state.showMediaSync) {
             ActionButton(
                 label = stringResource(Res.string.dashboard_sync_wifi),
@@ -1034,7 +1026,7 @@ private fun SdkCameraControls(
     }
 }
 
-/** Photo, video, audio and media count of HeyCyan, EyeVue and TuneBuds glasses. */
+/** Photo, video, audio and media count, for the families that have them. */
 @Composable
 private fun MediaControls(
     state: GlassesDashboardUiState,
@@ -1060,18 +1052,25 @@ private fun MediaControls(
         } else {
             stringResource(Res.string.dashboard_audio)
         }
-        if (!state.showMediaCount) {
-            ActionButton(
+        val countLabel = stringResource(Res.string.dashboard_count)
+        when {
+            state.showAudioRecording && state.showMediaCount -> ActionRow(
+                primaryLabel = audioLabel,
+                onPrimary = { onAction(GlassesDashboardAction.StartAudioRecording) },
+                secondaryLabel = countLabel,
+                onSecondary = { onAction(GlassesDashboardAction.RequestMediaCount) },
+            )
+            state.showAudioRecording -> ActionButton(
                 label = audioLabel,
                 onClick = { onAction(GlassesDashboardAction.StartAudioRecording) },
                 modifier = Modifier.fillMaxWidth(),
             )
-        } else ActionRow(
-            primaryLabel = audioLabel,
-            onPrimary = { onAction(GlassesDashboardAction.StartAudioRecording) },
-            secondaryLabel = stringResource(Res.string.dashboard_count),
-            onSecondary = { onAction(GlassesDashboardAction.RequestMediaCount) },
-        )
+            state.showMediaCount -> ActionButton(
+                label = countLabel,
+                onClick = { onAction(GlassesDashboardAction.RequestMediaCount) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

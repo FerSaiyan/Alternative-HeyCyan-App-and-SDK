@@ -3,6 +3,7 @@ package com.fersaiyan.cyanbridge.shared.platform
 import com.fersaiyan.cyanbridge.shared.ble.SdkGlassesActions
 import com.fersaiyan.cyanbridge.shared.ble.SdkGlassesBridge
 import com.fersaiyan.cyanbridge.shared.ble.awaitPerform
+import com.fersaiyan.cyanbridge.shared.customization.WakeSampleAudio
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticEvents
 import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
@@ -13,6 +14,7 @@ import com.fersaiyan.cyanbridge.shared.glasses.MoyoungDownload
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungMediaFile
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungMediaList
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungMediaTransfer
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungRawAudio
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungSyncFolders
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungSyncTexts
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungTransferPhone
@@ -129,7 +131,7 @@ internal class IosMoyoungMediaSync(
             val baseUrl = openFileServer(glasses, ssid, password)
             card(getString(Res.string.i18n_ios_glasses_sync_reading_list))
             folders.progress = getString(Res.string.i18n_ios_glasses_sync_downloaded)
-            val done = MoyoungMediaTransfer(folders.phone(folder), GlassesMediaTypes::isImage).run(baseUrl, mediaConfig(baseUrl), GlassesMediaTypes::isMedia)
+            val done = MoyoungMediaTransfer(folders.phone(folder), GlassesMediaTypes::isImage).run(baseUrl, mediaConfig(baseUrl)) { GlassesMediaTypes.isMedia(it) || MoyoungRawAudio.isRaw(it) }
             result = done
             stage = if (done.isComplete) "done" else "done_with_open_files"
             // Back on the internet before the pictures go to Photos.
@@ -279,13 +281,21 @@ internal class IosMoyoungMediaSync(
                     if (wrapped !== raw) check(IosMediaPlatform.writeFile(copy, wrapped)) { "no room to convert it" }
                 }
             }
-            val existing = "$directory/${file.name}"
+            val isRaw = MoyoungRawAudio.isRaw(file.name)
+            if (isRaw) {
+                // The copy may have been converted before a move that failed.
+                IosMediaPlatform.readFile(copy)?.takeIf { it.size < 4 || it.decodeToString(0, 4) != "RIFF" }?.let { raw ->
+                    check(IosMediaPlatform.writeFile(copy, WakeSampleAudio.toWav(raw))) { "no room to convert it" }
+                }
+            }
+            val wanted = if (isRaw) MoyoungRawAudio.wavName(file.name) else file.name
+            val existing = "$directory/$wanted"
             if (files.fileExistsAtPath(existing) && files.contentsEqualAtPath(existing, andPath = copy)) {
                 files.removeItemAtPath(copy, null)
                 return
             }
             // Another file may have used the name before: keep both.
-            val name = if (files.fileExistsAtPath(existing)) "${platformCurrentTimeMillis()}_${file.name}" else file.name
+            val name = if (files.fileExistsAtPath(existing)) "${platformCurrentTimeMillis()}_$wanted" else wanted
             val path = "$directory/$name"
             val size = (files.attributesOfItemAtPath(copy, null)?.get(NSFileSize) as? NSNumber)?.longLongValue ?: -1L
             check(files.moveItemAtPath(copy, toPath = path, error = null)) { "it could not be moved" }

@@ -437,6 +437,16 @@ class DeviceBindDestination : NavScreen() {
                         dismiss = ExpressiveDialogs.Action("Cancel"),
                     )
                 }
+                PairingAction.ASK_MOYOUNG_UNSUPPORTED -> {
+                    val (title, message) = com.fersaiyan.cyanbridge.shared.glasses.MoyoungControlTexts.unsupportedProtocol()
+                    ExpressiveDialogs.alert(
+                        activity = activity,
+                        title = title,
+                        message = message,
+                        confirm = ExpressiveDialogs.Action("Connect anyway") { connectNow(connection) },
+                        dismiss = ExpressiveDialogs.Action("Cancel"),
+                    )
+                }
                 PairingAction.ASK_UNKNOWN -> if (chosen == DeviceClass.META_RAYBAN) {
                     connectNow(connection)
                 } else {
@@ -464,7 +474,7 @@ class DeviceBindDestination : NavScreen() {
         if (deviceClass in DeviceBindViewModel.CONSUMER_PROTOCOLS) {
             saveSelectedProfile(device, deviceClass, userOverridden = true)
             // Apply device-specific maximum capture defaults (HeyCyan video/audio,
-            // EyeVue recording duration). TuneBuds/MoYoung have no writable duration.
+            // EyeVue recording duration). TuneBuds has no writable duration; MoYoung keeps the glasses' own.
             lifecycleScope.launch { applyMaximumCaptureDefaults(deviceClass) }
         }
         when (deviceClass) {

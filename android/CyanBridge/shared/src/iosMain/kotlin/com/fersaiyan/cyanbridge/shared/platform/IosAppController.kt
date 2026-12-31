@@ -94,6 +94,7 @@ import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import org.jetbrains.compose.resources.getString
 import kotlinx.coroutines.flow.collectLatest
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesAudioPairing
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungControlTexts
 import com.fersaiyan.cyanbridge.shared.ui.accessible.glassesAudioConnected
 
 /** Glasses whose calls and media use a Classic Bluetooth link next to the app's BLE one. */
@@ -1034,6 +1035,16 @@ internal class IosAppController {
                     1 -> connect(connection)
                     else -> cancelled()
                 }
+            }
+            PairingAction.ASK_MOYOUNG_UNSUPPORTED -> {
+                val (title, message) = MoyoungControlTexts.unsupportedProtocol()
+                val keep = AppDialogs.confirm(
+                    title = title,
+                    message = message,
+                    confirmLabel = getString(Res.string.i18n_pairing_connect_anyway),
+                    cancelLabel = getString(Res.string.action_cancel),
+                )
+                if (keep) connect(connection) else cancelled()
             }
             PairingAction.ASK_UNKNOWN -> {
                 val keep = AppDialogs.confirm(

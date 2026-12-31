@@ -160,6 +160,7 @@ object GlassesSyncedAudioIngestor {
             .take(96)
             .ifBlank { "glasses_audio_$fallbackTs" }
 
-        return File(recordingsDir, "glasses_sync_${base}.ogg")
+        val extension = if (displayName.endsWith(".mp3", ignoreCase = true)) "mp3" else "ogg"
+        return File(recordingsDir, "glasses_sync_$base.$extension")
     }
 }

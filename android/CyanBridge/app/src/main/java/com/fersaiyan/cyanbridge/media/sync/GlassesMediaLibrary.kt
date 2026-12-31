@@ -6,10 +6,13 @@ import android.media.MediaScannerConnection
 import android.os.Build
 import android.provider.MediaStore
 import android.util.Log
+import com.fersaiyan.cyanbridge.shared.customization.WakeSampleAudio
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungRawAudio
 import com.fersaiyan.cyanbridge.shared.media.OggOpusWrapper
 import com.fersaiyan.cyanbridge.media.SyncedMediaFolder
 import com.fersaiyan.cyanbridge.media.autocapture.GlassesSyncedAudioIngestor
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import java.io.File
 import java.io.InputStream
 import java.text.SimpleDateFormat
@@ -56,29 +59,36 @@ internal class GlassesMediaLibrary(private val context: Context) {
             }
 
             VendorMediaType.AUDIO -> {
-                val rawBytes = runCatching { file.readBytes() }.getOrNull() ?: return false
-                // Eyevue records standard WAV files: store them as-is. Only Opus
+                val isPcm = MoyoungRawAudio.isRaw(item.fileName)
+                val rawBytes = runCatching { if (isPcm) wavOf(file) else file.readBytes() }.getOrNull() ?: return false
+                val fileName = if (isPcm) MoyoungRawAudio.wavName(item.fileName) else item.fileName
+                // Eyevue records standard WAV files: store them (and MP3) as-is. Only Opus
                 // payloads go through the Ogg wrapper; wrapping WAV bytes as Opus
                 // produces garbage and must never happen.
-                if (item.fileName.endsWith(".wav", ignoreCase = true)) {
+                val plainType = when (fileName.substringAfterLast('.', "").lowercase()) {
+                    "wav" -> "audio/wav"
+                    "mp3" -> "audio/mpeg"
+                    else -> null
+                }
+                if (plainType != null) {
                     val saved = saveOpusToLibrary(
                         payloadBytes = rawBytes,
                         rawBytesSize = rawBytes.size,
-                        payloadNote = "wav-passthrough",
-                        displayName = item.fileName,
+                        payloadNote = "passthrough $plainType",
+                        displayName = fileName,
                         takenTimeMs = takenMs,
-                        mimeType = "audio/wav",
+                        mimeType = plainType,
                     )
                     if (saved.success) {
                         runCatching {
                             GlassesSyncedAudioIngestor.persistDownloadedAudio(
                                 context = context.applicationContext,
-                                displayName = item.fileName,
+                                displayName = fileName,
                                 payloadBytes = rawBytes,
                                 takenTimeMs = takenMs,
                             )
                         }.onFailure {
-                            Log.e("DataDownload", "Failed to persist synced audio session for ${item.fileName}", it)
+                            Log.e("DataDownload", "Failed to persist synced audio session for $fileName", it)
                         }
                     }
                     return saved.success
@@ -106,6 +116,14 @@ internal class GlassesMediaLibrary(private val context: Context) {
                 saved.success
             }
         }
+    }
+
+    /** The bare sound in [file] with a WAV header, without a second copy in memory: recordings can be long. */
+    private fun wavOf(file: File): ByteArray {
+        val size = (file.length() - file.length() % 2).toInt()
+        val wav = WakeSampleAudio.wavHeader(size).copyOf(WakeSampleAudio.WAV_HEADER_SIZE + size)
+        DataInputStream(file.inputStream()).use { it.readFully(wav, WakeSampleAudio.WAV_HEADER_SIZE, size) }
+        return wav
     }
 
     /**

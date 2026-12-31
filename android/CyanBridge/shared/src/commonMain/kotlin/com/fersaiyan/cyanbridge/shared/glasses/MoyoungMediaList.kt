@@ -20,6 +20,14 @@ data class MoyoungMediaFile(val name: String, val url: String, val path: String 
         }
 }
 
+/** Recordings of MoYoung glasses that are bare sound (16 kHz mono, 16 bits, as MoYoung's own app plays them). */
+object MoyoungRawAudio {
+    fun isRaw(name: String): Boolean = name.endsWith(".pcm", ignoreCase = true)
+
+    /** The name such a recording gets once it has a WAV header. */
+    fun wavName(name: String): String = name.dropLast(".pcm".length) + ".wav"
+}
+
 /** The media list of MoYoung glasses: `media.config` under the address they report, one file name per line. */
 object MoyoungMediaList {
     fun configUrl(baseUrl: String): String = baseUrl.trimEnd('/') + "/media.config"

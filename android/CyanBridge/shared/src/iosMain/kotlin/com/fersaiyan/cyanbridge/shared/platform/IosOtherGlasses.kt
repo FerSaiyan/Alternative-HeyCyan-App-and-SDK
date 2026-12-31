@@ -8,6 +8,7 @@ import com.fersaiyan.cyanbridge.bridge.core.GlassesConnectionControl
 import com.fersaiyan.cyanbridge.bridge.core.MediaSyncTransport
 import com.fersaiyan.cyanbridge.bridge.core.OnboardRecording
 import com.fersaiyan.cyanbridge.bridge.core.VolumeReporting
+import com.fersaiyan.cyanbridge.bridge.core.WearingDetectionControl
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantGlassesHooks
 import com.fersaiyan.cyanbridge.shared.ble.IosBleManager
 import com.fersaiyan.cyanbridge.shared.ble.IosTuneBudsSession
@@ -191,7 +192,9 @@ internal class IosOtherGlasses(
             if (connected != isSdkConnected) {
                 isSdkConnected = connected
                 if (!connected) mentraLive.onDisconnected()
-                if (!connected && deviceClass == DeviceClass.MOYOUNG_W620) host.updateDashboard { it.copy(isVideoRecording = false) }
+                if (!connected && deviceClass == DeviceClass.MOYOUNG_W620) host.updateDashboard {
+                    it.copy(isVideoRecording = false, isAudioRecording = false, wearingDetectionEnabled = null)
+                }
                 readMoyoungVersions()
                 host.onSdkConnectionChanged(connected)
                 showPanel()
@@ -234,6 +237,8 @@ internal class IosOtherGlasses(
                 val meta = state.metaRayban
                 when (key) {
                     SdkGlassesStatus.VIDEO_RECORDING -> state.copy(isVideoRecording = value == "true")
+                    SdkGlassesStatus.AUDIO_RECORDING -> state.copy(isAudioRecording = value == "true")
+                    SdkGlassesStatus.WEARING_DETECTION -> state.copy(wearingDetectionEnabled = value == "true")
                     SdkGlassesStatus.META_REGISTRATION -> {
                         onMetaRegistration(value)
                         state.copy(
@@ -483,9 +488,22 @@ internal class IosOtherGlasses(
                 if (done) null else MoyoungControlTexts.commandFailed()
             }
 
-            /** No button for it: the glasses accept the command, but no file was ever seen. */
-            override fun toggleAudioRecording() = Unit
+            override fun toggleAudioRecording() = onMoyoung { bridge ->
+                val action = if (host.dashboard.isAudioRecording) SdkGlassesActions.STOP_AUDIO else SdkGlassesActions.START_AUDIO
+                val done = bridge.awaitPerform(action).isSuccess
+                if (done) host.updateDashboard { it.copy(isAudioRecording = action == SdkGlassesActions.START_AUDIO) }
+                if (done) null else MoyoungControlTexts.commandFailed()
+            }
         }
+
+        private val moyoungWearing = WearingDetectionControl { enabled ->
+            onMoyoung { bridge ->
+                val done = bridge.awaitPerform(SdkGlassesActions.SET_WEARING_DETECTION, enabled.toString()).isSuccess
+                if (done) null else MoyoungControlTexts.commandFailed()
+            }
+        }
+
+        override val wearingDetection: WearingDetectionControl? get() = moyoungWearing.takeIf { isMoyoung && sdkBridge != null }
 
         /** A photo Meta glasses take for an app is not in their own gallery, so it is stored here. */
         private fun photoToGallery() = withBridge { bridge ->

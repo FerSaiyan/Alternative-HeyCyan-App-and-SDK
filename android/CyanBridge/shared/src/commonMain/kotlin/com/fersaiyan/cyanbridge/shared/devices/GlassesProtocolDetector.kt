@@ -56,6 +56,8 @@ data class ProtocolDetection(
     /** Where the family came from: "gatt", "dis", "device_info", or "none". */
     val source: String,
     val firmware: String?,
+    /** MoYoung glasses of the kind CyanBridge cannot speak to ([BleDeviceClassifier.hasOnlyMoyoungJsonService]). */
+    val isMoyoungJson: Boolean = false,
 )
 
 enum class PairingAction {
@@ -70,6 +72,9 @@ enum class PairingAction {
 
     /** Services of no family CyanBridge supports. */
     ASK_UNKNOWN,
+
+    /** MoYoung glasses whose protocol CyanBridge does not speak: say so instead of "not recognised". */
+    ASK_MOYOUNG_UNSUPPORTED,
 
     /** The check could not read the glasses: connect as chosen and let the connection verify it (firmware hook). */
     CONNECT_UNVERIFIED,
@@ -90,7 +95,13 @@ object GlassesProtocolDetector {
     fun detect(evidence: ProtocolEvidence): ProtocolDetection? {
         val services = evidence.gattServices ?: return null
         val family = BleDeviceClassifier.classifyByGattServices(services)
-            ?: return ProtocolDetection(null, aqc = false, source = "none", firmware = evidence.disFirmware)
+            ?: return ProtocolDetection(
+                family = null,
+                aqc = false,
+                source = "none",
+                firmware = evidence.disFirmware,
+                isMoyoungJson = BleDeviceClassifier.hasOnlyMoyoungJsonService(services),
+            )
         if (family != DeviceClass.HEY_CYAN) return ProtocolDetection(family, aqc = false, source = "gatt", firmware = evidence.disFirmware)
         val dis = evidence.disFirmware?.trim()?.takeIf { it.isNotEmpty() }
         val info = evidence.deviceInfo?.firmware?.trim()?.takeIf { it.isNotEmpty() }
@@ -109,7 +120,11 @@ object GlassesProtocolDetector {
      */
     fun decide(chosen: DeviceClass, chosenAqc: Boolean, detection: ProtocolDetection?): PairingDecision {
         if (detection == null) return PairingDecision(PairingAction.CONNECT_UNVERIFIED, chosen, chosenAqc)
-        val family = detection.family ?: return PairingDecision(PairingAction.ASK_UNKNOWN, chosen, chosenAqc)
+        val family = detection.family ?: return PairingDecision(
+            if (detection.isMoyoungJson) PairingAction.ASK_MOYOUNG_UNSUPPORTED else PairingAction.ASK_UNKNOWN,
+            chosen,
+            chosenAqc,
+        )
         if (family != chosen) return PairingDecision(PairingAction.ASK_SWITCH_FAMILY, family, detection.aqc)
         // Only ever switched ON: HeyCyan glasses may also be run in AQC (hotspot) mode on purpose.
         return if (family == DeviceClass.HEY_CYAN && detection.aqc && !chosenAqc) {

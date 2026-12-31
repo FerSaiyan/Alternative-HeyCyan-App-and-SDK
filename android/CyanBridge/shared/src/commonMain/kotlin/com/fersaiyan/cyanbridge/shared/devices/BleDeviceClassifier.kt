@@ -14,6 +14,15 @@ object BleDeviceClassifier {
     private const val MYVU_GATT_SERVICE_UUID = "00000bd1-0000-1000-8000-00805f9b34fb"
     private const val MEMOMIND_GM_SERVICE_UUID = "fb349b5f-8000-0080-0010-002020000000"
     private const val MOYOUNG_SERVICE_UUID = "0000fea8-0000-1000-8000-00805f9b34fb"
+
+    /** MoYoung's second protocol: JSON commands on this service. The MoYoung SDK in the app only speaks the other one. */
+    private const val MOYOUNG_JSON_SERVICE_UUID = "0000fa00-0000-1000-8000-00805f9b34fb"
+
+    /**
+     * MoYoung's own app (Da Echo) also accepts adverts with data for these. They only suggest the family: which
+     * protocol the glasses speak shows in their services after connecting.
+     */
+    private val MOYOUNG_ADVERT_HINTS = setOf("0000fe01-0000-1000-8000-00805f9b34fb", MOYOUNG_JSON_SERVICE_UUID)
     private const val SERVICE_DATA_16_BIT = 0x16
     private val TUNEBUDS_COMPANY_IDS = setOf(0x475A, 0x455A, 0x535A, 0x4D5A)
 
@@ -80,6 +89,10 @@ object BleDeviceClassifier {
             else -> null
         }
     }
+
+    /** The connected glasses only have the service of MoYoung's JSON protocol, which CyanBridge cannot speak. */
+    fun hasOnlyMoyoungJsonService(serviceUuids: Collection<String>): Boolean =
+        classifyByGattServices(serviceUuids) == null && serviceUuids.any { normalizeUuid(it) == MOYOUNG_JSON_SERVICE_UUID }
 
     /**
      * Connected glasses that lack HeyCyan's service, or null when it is there or nothing is known: [serviceUuids] is
@@ -150,7 +163,7 @@ object BleDeviceClassifier {
      * their service, they only send data for it.
      */
     fun familyServicesFromServiceData(serviceDataUuids: Collection<String>): List<String> =
-        serviceDataUuids.filter { normalizeUuid(it) == MOYOUNG_SERVICE_UUID }
+        serviceDataUuids.filter { uuid -> normalizeUuid(uuid).let { it == MOYOUNG_SERVICE_UUID || it in MOYOUNG_ADVERT_HINTS } }
 
     /** The 16-bit services the raw [advert] carries data for ("FEA8"). */
     fun serviceDataUuids(advert: ByteArray): List<String> = buildList {
@@ -217,8 +230,13 @@ object BleDeviceClassifier {
         }
         if (address?.uppercase()?.startsWith("DB:3E:33") == true) return DeviceClass.MOYOUNG_W620
 
-        if (name.isEmpty()) return DeviceClass.UNKNOWN
+        val byName = if (name.isEmpty()) DeviceClass.UNKNOWN else guessByOtherNames(name)
+        return if (byName == DeviceClass.UNKNOWN && uuids.any(MOYOUNG_ADVERT_HINTS::contains)) DeviceClass.MOYOUNG_W620 else byName
+    }
 
+    /** The family a name stands for, when no service, id or MoYoung name said it already. */
+    private fun guessByOtherNames(name: String): DeviceClass {
+        val lower = name.lowercase()
         if (isMentraLiveName(name)) return DeviceClass.MENTRA_LIVE
         MentraSdkModel.forAdvertisedName(name)?.let { return it.deviceClass }
         if (lower.contains("eyevue")) return DeviceClass.EYEVUE

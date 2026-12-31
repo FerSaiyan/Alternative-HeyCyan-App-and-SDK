@@ -61,8 +61,17 @@ object WakeSampleAudio {
 
     /** A canonical 44-byte RIFF/WAVE header plus [pcm] (16-bit mono, [sampleRate]). */
     fun toWav(pcm: ByteArray, sampleRate: Int = SAMPLE_RATE): ByteArray {
-        val data = if (pcm.size % 2 == 0) pcm else pcm.copyOf(pcm.size - 1)
-        val out = ByteArray(44 + data.size)
+        val dataSize = pcm.size - pcm.size % 2
+        val out = wavHeader(dataSize, sampleRate).copyOf(WAV_HEADER_SIZE + dataSize)
+        pcm.copyInto(out, WAV_HEADER_SIZE, 0, dataSize)
+        return out
+    }
+
+    const val WAV_HEADER_SIZE = 44
+
+    /** The header alone, for [dataSize] bytes of 16-bit mono sound that follow it. */
+    fun wavHeader(dataSize: Int, sampleRate: Int = SAMPLE_RATE): ByteArray {
+        val out = ByteArray(WAV_HEADER_SIZE)
         fun ascii(offset: Int, text: String) = text.forEachIndexed { i, c -> out[offset + i] = c.code.toByte() }
         fun le32(offset: Int, value: Int) {
             for (b in 0 until 4) out[offset + b] = (value ushr (8 * b)).toByte()
@@ -72,7 +81,7 @@ object WakeSampleAudio {
             out[offset + 1] = (value ushr 8).toByte()
         }
         ascii(0, "RIFF")
-        le32(4, 36 + data.size)
+        le32(4, 36 + dataSize)
         ascii(8, "WAVE")
         ascii(12, "fmt ")
         le32(16, 16)
@@ -83,8 +92,7 @@ object WakeSampleAudio {
         le16(32, 2)
         le16(34, 16)
         ascii(36, "data")
-        le32(40, data.size)
-        data.copyInto(out, 44)
+        le32(40, dataSize)
         return out
     }
 

@@ -165,6 +165,8 @@ internal class DeviceConnectionCoordinator(
                 batteryPercent = moyoung.batteryPercent,
                 storageLabel = counts,
                 isVideoRecording = moyoung.isVideoRecording,
+                isAudioRecording = moyoung.isAudioRecording,
+                wearingDetectionEnabled = moyoung.wearingDetectionEnabled,
                 deviceInfoLabel = moyoung.versions,
                 transfer = state.transfer.copy(countsLabel = counts),
             )
@@ -314,7 +316,11 @@ internal class DeviceConnectionCoordinator(
                 aiWakeWordRoute = AssistantPrefs.WakeWord.route[activity],
                 isDebugBuild = BuildConfig.DEBUG,
                 livePreview = device.dashboardLivePreview(),
-            ).copy(controlsGuideAvailable = true)
+            ).copy(
+                controlsGuideAvailable = true,
+                // Only MoYoung reports it here; other glasses must not show its last answer.
+                wearingDetectionEnabled = state.wearingDetectionEnabled.takeIf { profile?.selectedClass == DeviceClass.MOYOUNG_W620 },
+            )
         }
 
         // Only poll battery for profiles that claim to support it.

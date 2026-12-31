@@ -114,6 +114,13 @@ object SdkGlassesActions {
     const val START_VIDEO = "start_video"
     const val STOP_VIDEO = "stop_video"
 
+    /** MoYoung: an audio recording that stays on the glasses; what runs arrives as [SdkGlassesStatus.AUDIO_RECORDING]. */
+    const val START_AUDIO = "start_audio"
+    const val STOP_AUDIO = "stop_audio"
+
+    /** MoYoung: "true" or "false"; the glasses' answer arrives as [SdkGlassesStatus.WEARING_DETECTION]. */
+    const val SET_WEARING_DETECTION = "set_wearing_detection"
+
     /** Mentra Live: "photos videos" in the glasses' gallery. MoYoung: how many files the glasses list. */
     const val MEDIA_COUNT = "media_count"
 
@@ -136,6 +143,12 @@ object SdkGlassesActions {
 object SdkGlassesStatus {
     /** MoYoung: "true" while the glasses record a video. */
     const val VIDEO_RECORDING = "video_recording"
+
+    /** MoYoung: "true" while the glasses record audio. */
+    const val AUDIO_RECORDING = "audio_recording"
+
+    /** MoYoung: "true" when the wear sensor is on. */
+    const val WEARING_DETECTION = "wearing_detection"
 
     const val META_REGISTRATION = "meta_registration"
     const val META_DEVICE_NAME = "meta_device_name"

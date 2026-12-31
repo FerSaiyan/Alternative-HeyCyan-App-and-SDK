@@ -16,8 +16,8 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
     private var listener: SdkGlassesListener?
     private var pendingConnect: SdkResultCallback?
     private var pendingPhoto: SdkPhotoCallback?
-    /// START_VIDEO: the SDK only answers when the glasses refuse.
-    private var pendingVideo: SdkTextCallback?
+    /// START_VIDEO and START_AUDIO: the SDK only answers when the glasses refuse.
+    private var pendingRecording: SdkTextCallback?
     /// START_FILE_SYNC, until the glasses report where they serve their files.
     private var pendingFileSync: SdkTextCallback?
     private var connectedIdentifier = ""
@@ -99,6 +99,16 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
             // Right away the glasses would still say that they record.
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.sdk.readRunningStatus() }
             completion.onResult(success: true, value: "")
+        case SdkGlassesActions.shared.START_AUDIO:
+            startAudio(completion)
+        case SdkGlassesActions.shared.STOP_AUDIO:
+            sdk.setAudioRecord(ctrl: CRPAudioRecordCtrl(type: .Stop, totalTime: 0))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.sdk.readRunningStatus() }
+            completion.onResult(success: true, value: "")
+        case SdkGlassesActions.shared.SET_WEARING_DETECTION:
+            sdk.setWearCheckState(state: CRPVoiceWakeUp(type: argument == "true" ? .TypeOn : .TypeOff))
+            readWearingDetection()
+            completion.onResult(success: true, value: "")
         case SdkGlassesActions.shared.SYNC_TIME:
             syncTime()
             completion.onResult(success: true, value: "Glasses clock synced")
@@ -139,21 +149,42 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
         sdk.getVideoConfig { [weak self] config in
             DispatchQueue.main.async {
                 guard let self else { return }
-                self.finishVideo(success: false, value: "Replaced by a new video")
-                self.pendingVideo = completion
+                self.finishRecording(success: false, value: "Replaced by a new recording")
+                self.pendingRecording = completion
                 self.sdk.setVideoRecord(video: CRPVideoRecord(action: .startRecord, config: config))
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-                    guard let self, self.pendingVideo === completion else { return }
-                    self.sdk.readRunningStatus()
-                    self.finishVideo(success: true, value: "")
-                }
+                self.expectNoRefusal(completion)
             }
         }
     }
 
-    private func finishVideo(success: Bool, value: String) {
-        let completion = pendingVideo
-        pendingVideo = nil
+    /// Runs until it is stopped: a total time of 0 is "no limit" in MoYoung's SDK example.
+    private func startAudio(_ completion: SdkTextCallback) {
+        finishRecording(success: false, value: "Replaced by a new recording")
+        pendingRecording = completion
+        sdk.setAudioRecord(ctrl: CRPAudioRecordCtrl(type: .Start, totalTime: 0))
+        expectNoRefusal(completion)
+    }
+
+    private func expectNoRefusal(_ completion: SdkTextCallback) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, self.pendingRecording === completion else { return }
+            self.sdk.readRunningStatus()
+            self.finishRecording(success: true, value: "")
+        }
+    }
+
+    private func readWearingDetection() {
+        sdk.getWearCheckState { [weak self] state in
+            let enabled = state.type == .TypeOn
+            DispatchQueue.main.async {
+                self?.listener?.onStatus(key: SdkGlassesStatus.shared.WEARING_DETECTION, value: enabled ? "true" : "false")
+            }
+        }
+    }
+
+    private func finishRecording(success: Bool, value: String) {
+        let completion = pendingRecording
+        pendingRecording = nil
         completion?.onResult(success: success, value: value)
     }
 
@@ -196,6 +227,7 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
                 }
                 self.syncTime()
                 self.sdk.readRunningStatus()
+                self.readWearingDetection()
                 self.listener?.onConnectionChanged(state: SdkConnectionState.shared.CONNECTED, label: "MoYoung / W620 connected")
                 self.finishConnect(success: true, message: self.connectedIdentifier)
             case .connecting, .syncing:
@@ -247,7 +279,7 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.finishFileSync(success: false, value: reason)
-            self.finishVideo(success: false, value: reason)
+            self.finishRecording(success: false, value: reason)
             let photo = self.pendingPhoto
             self.pendingPhoto = nil
             photo?.onResult(data: nil, message: reason)
@@ -255,9 +287,11 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
     }
 
     func receiveRunningStatus(status: CRPRunningStatus) {
-        let recording = status.videoRecording
+        let video = status.videoRecording
+        let audio = status.audioRecording
         DispatchQueue.main.async { [weak self] in
-            self?.listener?.onStatus(key: SdkGlassesStatus.shared.VIDEO_RECORDING, value: recording ? "true" : "false")
+            self?.listener?.onStatus(key: SdkGlassesStatus.shared.VIDEO_RECORDING, value: video ? "true" : "false")
+            self?.listener?.onStatus(key: SdkGlassesStatus.shared.AUDIO_RECORDING, value: audio ? "true" : "false")
         }
     }
 }

@@ -207,15 +207,18 @@ object GlassesFamilyProfiles {
             GlassesCapability.PHOTO_CAPTURE,
             GlassesCapability.AI_PHOTO_CAPTURE,
             GlassesCapability.VIDEO_RECORDING,
+            GlassesCapability.ONBOARD_AUDIO_RECORDING,
             GlassesCapability.MEDIA_COUNT,
             GlassesCapability.MEDIA_SYNC,
             GlassesCapability.BATTERY_STATUS,
             GlassesCapability.STORAGE_STATUS,
             GlassesCapability.DEVICE_INFO,
             GlassesCapability.TIME_SYNC,
+            GlassesCapability.WEARING_DETECTION,
         ),
-        // Only what the real firmware was seen doing. Audio files, live video, the recording limit, the wake word, the
-        // volume and the glasses' buttons and microphone wait for a test on real glasses.
+        // Audio recording and wearing detection follow MoYoung's SDK example and its Da Echo app; they were not tried on
+        // real glasses yet. The wake word and the glasses' microphone need JieLi's audio decoder, which the app does not
+        // have, and the SDK has no volume command.
         controlPanel = GlassesControlPanel.MOYOUNG,
         heyCyanSdkControlsRejection = HeyCyanSdkControlsRejection(
             familyName = "MoYoung / W620",

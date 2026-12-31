@@ -81,6 +81,7 @@ object GlassesManagerGating {
         GlassesCapability.FIRMWARE_UPDATE to Action.ADVANCED_OTA,
         GlassesCapability.SDK_FIRMWARE_UPDATE to Action.ADVANCED_SDK_FIRMWARE_UPDATE,
         GlassesCapability.RECORDING_SETTINGS to Action.CAPTURE_SETTINGS,
+        GlassesCapability.WEARING_DETECTION to Action.CAPTURE_SETTINGS,
         GlassesCapability.WAKE_WORD to Action.AI_WAKE_WORD_ROUTING,
         GlassesCapability.WIFI_ADB_DEBUG to Action.WIFI_ADB_DEBUG,
     )

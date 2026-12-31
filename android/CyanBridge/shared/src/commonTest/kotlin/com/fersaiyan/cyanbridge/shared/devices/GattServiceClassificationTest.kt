@@ -2,7 +2,9 @@ package com.fersaiyan.cyanbridge.shared.devices
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class GattServiceClassificationTest {
     private val deviceInformation = "0000180a-0000-1000-8000-00805f9b34fb"
@@ -33,6 +35,28 @@ class GattServiceClassificationTest {
             DeviceClass.MEMOMIND,
             BleDeviceClassifier.classifyByGattServices(listOf("fb349b5f-8000-0080-0010-002020000000")),
         )
+    }
+
+    /** Da Echo speaks two protocols; the MoYoung SDK in the app only one. */
+    @Test
+    fun moyoungsJsonProtocolIsKnownButNotSupported() {
+        assertNull(BleDeviceClassifier.classifyByGattServices(listOf(deviceInformation, "fa00")))
+        assertTrue(BleDeviceClassifier.hasOnlyMoyoungJsonService(listOf(deviceInformation, "FA00")))
+        assertFalse(BleDeviceClassifier.hasOnlyMoyoungJsonService(listOf("fea8", "fa00")))
+        assertFalse(BleDeviceClassifier.hasOnlyMoyoungJsonService(listOf(deviceInformation)))
+    }
+
+    @Test
+    fun moyoungAdvertDataSuggestsTheFamilyUntilTheServicesDecide() {
+        listOf("FE01", "FA00").forEach { service ->
+            val services = BleDeviceClassifier.familyServicesFromServiceData(listOf("180F", service))
+            assertEquals(listOf(service), services)
+            assertEquals(DeviceClass.MOYOUNG_W620, BleDeviceClassifier.guessDeviceClass("AI Glasses", services))
+            assertEquals(DeviceClass.HEY_CYAN, BleDeviceClassifier.guessDeviceClass("M02S_CA12", services))
+            val evidence = PairingScanCheck.evidence("AI Glasses", services)
+            assertEquals(ScanCheck(ScanCheckAction.PROBE), PairingScanCheck.decide(DeviceClass.MOYOUNG_W620, evidence))
+            assertEquals(ScanCheck(ScanCheckAction.PROBE), PairingScanCheck.decide(DeviceClass.HEY_CYAN, evidence))
+        }
     }
 
     @Test

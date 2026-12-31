@@ -55,6 +55,8 @@ data class GlassesDashboardUiState(
     val showMediaSync: Boolean = true,
     /** The "Count" button of the media controls. */
     val showMediaCount: Boolean = true,
+    /** The "Audio" button of the media controls: a recording that stays on the glasses. */
+    val showAudioRecording: Boolean = true,
     val showAiWakeWordRouting: Boolean = false,
     /** The Gemini / ChatGPT image-automation setup button (Android-only external automation). */
     val showExternalAutomationSetup: Boolean = true,
@@ -76,7 +78,7 @@ data class GlassesDashboardUiState(
     val showMemoMindControls: Boolean = false,
     /** The Mentra SDK display-glasses panel. */
     val showMentraDisplayControls: Boolean = false,
-    /** Assistant, photo, video, count and sync for a family without a section of its own (MoYoung; on iOS Mentra Live too). */
+    /** Assistant, photo, video, audio, count and sync for a family without a section of its own (MoYoung; on iOS Mentra Live too). */
     val showSdkCameraControls: Boolean = false,
     /** The device info's "Sync time" button; false when the family cannot do it. */
     val showSyncTime: Boolean = true,
@@ -434,6 +436,7 @@ fun GlassesDashboardUiState.withFamilyGating(
         showSdkCameraControls = model.isVisible(Action.MOYOUNG_CONTROLS),
         showCaptureSettings = model.isVisible(Action.CAPTURE_SETTINGS),
         showMediaSync = true,
+        showAudioRecording = family.supports(GlassesCapability.ONBOARD_AUDIO_RECORDING),
         showAiWakeWordRouting = model.isVisible(Action.AI_WAKE_WORD_ROUTING),
         showAdvancedControls = model.isVisible(Action.ADVANCED_CONTROLS),
         showAdvancedLocalAgent = model.isVisible(Action.ADVANCED_LOCAL_AGENT),
