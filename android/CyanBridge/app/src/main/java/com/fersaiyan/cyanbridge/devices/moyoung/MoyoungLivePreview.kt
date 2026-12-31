@@ -10,6 +10,8 @@ import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsLiveVideoView
 import com.fersaiyan.cyanbridge.media.rtsp.GlassesLiveConnection
 import com.fersaiyan.cyanbridge.media.rtsp.LibVlcLivePreviewManager
 import com.fersaiyan.cyanbridge.shared.glasses.InlineLiveVideo
+import kotlinx.coroutines.flow.first
+import java.io.IOException
 
 /**
  * The glasses' camera over their own Wi-Fi, in the shared player. Picture only.
@@ -25,6 +27,11 @@ internal fun moyoungLivePreview(context: Context, manager: MoyoungW620Manager) =
         }
 
         override suspend fun close() = manager.closeLiveView()
+
+        override suspend fun awaitFailure(): Throwable {
+            manager.state.first { it.protocolState != "CONNECTED" }
+            return IOException("The glasses disconnected")
+        }
     },
     deviceName = "MoYoung", tag = "MoyoungLive",
     networkCachingMs = 300, fileCachingMs = 300, liveCachingMs = 300, lowLatency = true,

@@ -1,6 +1,7 @@
 package com.fersaiyan.cyanbridge.devices.moyoung
 
 import android.util.Log
+import com.fersaiyan.cyanbridge.ai.image.AudioQuestionRecorder
 import com.fersaiyan.cyanbridge.ai.questions.QuestionPhotoTransfers
 import com.fersaiyan.cyanbridge.audio.VendorPcmMicrophone
 import com.fersaiyan.cyanbridge.devices.memomind.MemoMindOpusDecoder
@@ -25,11 +26,12 @@ internal class MoyoungMicrophone(private val manager: MoyoungW620Manager) : Vend
     /** The glasses have no echo cancellation: the spoken cue must not be recorded. */
     override val opensAfterCue: Boolean = true
 
-    private val blocks = Channel<ByteArray>(capacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-
-    private var opened = false
+    /** One per [open]: a meeting reopens the same instance after a dropout. */
+    private var blocks: Channel<ByteArray>? = null
 
     private var listener: ((ByteArray) -> Unit)? = null
+
+    private var dialogue = false
 
     /** The glasses send no audio while their photo transfers: the cue waits for it, or the first words are lost. */
     override suspend fun awaitQuietLink() {
@@ -37,11 +39,12 @@ internal class MoyoungMicrophone(private val manager: MoyoungW620Manager) : Vend
     }
 
     override suspend fun open(owner: String, onPcm: (ByteArray) -> Unit) {
-        // One dialogue, one recording: a meeting that reopens after silence takes the other stream.
-        val dialogue = !opened && manager.isHearing
+        // Only a question records the wake word's dialogue: the glasses end it after 10 s.
+        dialogue = owner == AudioQuestionRecorder.MICROPHONE_OWNER && manager.isHearing
         if (!dialogue && !manager.isConnected()) throw IOException("The glasses are not sending their microphone")
-        opened = true
         val decoder = MemoMindOpusDecoder().apply { start() }
+        val blocks = Channel<ByteArray>(capacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+        this.blocks = blocks
         CoroutineScope(Dispatchers.IO).launch {
             var count = 0
             try {
@@ -62,9 +65,9 @@ internal class MoyoungMicrophone(private val manager: MoyoungW620Manager) : Vend
             manager.listenToVoice(heard)
             true
         } else {
-            // A dialogue that fell silent is still open on the glasses.
-            manager.endVoice()
-            manager.openMicrophone(heard)
+            // A dialogue nothing records is still open on the glasses.
+            if (!manager.isVoiceRecorded) manager.endVoice()
+            manager.openMicrophone(owner, heard)
         }
         // Without audio (the glasses stopped on their own, or refused), another microphone records instead.
         if (!sending || withTimeoutOrNull(FIRST_BLOCK_MS) { first.await() } == null) {
@@ -74,9 +77,10 @@ internal class MoyoungMicrophone(private val manager: MoyoungW620Manager) : Vend
     }
 
     override fun close(owner: String) {
-        manager.endVoice()
-        listener?.let(manager::closeMicrophone)
-        blocks.close()
+        if (dialogue) manager.endVoice() else listener?.let { manager.closeMicrophone(owner, it) }
+        dialogue = false
+        listener = null
+        blocks?.close()
     }
 
     private companion object {

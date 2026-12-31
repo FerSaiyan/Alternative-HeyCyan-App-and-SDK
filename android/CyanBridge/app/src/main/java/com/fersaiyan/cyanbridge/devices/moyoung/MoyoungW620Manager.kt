@@ -60,6 +60,7 @@ import okhttp3.Request
 import okhttp3.Response
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resumeWithException
 
@@ -174,8 +175,14 @@ class MoyoungW620Manager private constructor(context: Context) {
     @Volatile
     private var voiceListener: ((ByteArray) -> Unit)? = null
 
+    /** True while something records the wake word's dialogue. */
+    val isVoiceRecorded: Boolean get() = voiceListener != null
+
+    /** Who hears the glasses' microphone stream, by owner. */
+    private val microphoneListeners = ConcurrentHashMap<String, (ByteArray) -> Unit>()
+
     @Volatile
-    private var microphoneListener: ((ByteArray) -> Unit)? = null
+    private var liveViewOpen = false
 
     private var device: CRPBleDevice? = null
     private var connection: CRPBleConnection? = null
@@ -217,13 +224,15 @@ class MoyoungW620Manager private constructor(context: Context) {
     }
 
     fun disconnect() {
+        // Before the link goes: the preview's own cleanup runs too late to reach the glasses.
+        if (liveViewOpen) closeLiveView()
         runCatching { connection?.disableWifi() }
-        if (microphoneListener != null) runCatching { connection?.stopTranslation() }
+        if (microphoneListeners.isNotEmpty()) runCatching { connection?.stopTranslation() }
         runCatching { device?.disconnect() }
         device = null
         connection = null
         dialogueOpen = false
-        microphoneListener = null
+        microphoneListeners.clear()
         _state.value = MoyoungW620State()
     }
 
@@ -257,12 +266,15 @@ class MoyoungW620Manager private constructor(context: Context) {
 
     /**
      * The glasses' microphone without their wake word: the Opus blocks of the SDK's "translation" stream, which runs
-     * until [closeMicrophone]. False when not connected.
+     * from the first [owner] that opens it until the last one closes it. False when not connected.
      */
-    fun openMicrophone(listener: (ByteArray) -> Unit): Boolean {
+    @Synchronized
+    fun openMicrophone(owner: String, listener: (ByteArray) -> Unit): Boolean {
         val active = connectedOrNull() ?: return false
-        microphoneListener = listener
-        active.setTranslationListener { block -> microphoneListener?.invoke(block) }
+        val first = microphoneListeners.isEmpty()
+        microphoneListeners[owner] = listener
+        if (!first) return true
+        active.setTranslationListener { block -> microphoneListeners.values.forEach { it(block) } }
         active.startTranslation(object : CRPCommandCallback {
             override fun onSuccess() = Unit
             override fun onFailure(code: Int) { Log.w(TAG, "The glasses refused their microphone: $code") }
@@ -270,11 +282,12 @@ class MoyoungW620Manager private constructor(context: Context) {
         return true
     }
 
-    /** Stops what [openMicrophone] started for [listener]; a later listener keeps its stream. */
-    fun closeMicrophone(listener: (ByteArray) -> Unit) {
-        if (microphoneListener !== listener) return
-        microphoneListener = null
-        connectedOrNull()?.stopTranslation()
+    /** [listener] is what [owner] opened with: a later one under the same owner keeps the stream. */
+    @Synchronized
+    fun closeMicrophone(owner: String, listener: (ByteArray) -> Unit) {
+        if (microphoneListeners.remove(owner, listener) && microphoneListeners.isEmpty()) {
+            connectedOrNull()?.stopTranslation()
+        }
     }
 
     fun requestBattery() {
@@ -454,6 +467,7 @@ class MoyoungW620Manager private constructor(context: Context) {
     suspend fun openLiveView(credentials: MoyoungWifiCredentials): String = coroutineScope {
         val active = connectedOrNull() ?: throw IOException("Connect MoYoung / W620 glasses first")
         val url = async(start = CoroutineStart.UNDISPATCHED) { liveUrls.first() }
+        liveViewOpen = true
         joinWifi(active, CRPWifiType.LIVE, credentials)
         // The SDK adds a slash that the glasses answer with "404 Stream Not Found".
         val address = withTimeoutOrNull(WIFI_CONNECTION_TIMEOUT_MS) { url.await() }
@@ -461,6 +475,7 @@ class MoyoungW620Manager private constructor(context: Context) {
     }
 
     fun closeLiveView() {
+        liveViewOpen = false
         runCatching { connection?.stopLive() }
         runCatching { connection?.disableWifi() }
     }
@@ -484,13 +499,16 @@ class MoyoungW620Manager private constructor(context: Context) {
                 }
                 else -> {
                     dialogueOpen = false
-                    microphoneListener = null
+                    microphoneListeners.clear()
+                    liveViewOpen = false
                     GlassesPhotoCapture.invalidate(DeviceClass.MOYOUNG_W620)
                     _state.value = _state.value.copy(
                         connectionLabel = "MoYoung / W620 disconnected",
                         protocolState = "DISCONNECTED",
                         isVideoRecording = false,
                         isAudioRecording = false,
+                        wearingDetectionEnabled = null,
+                        voiceWakeUpEnabled = null,
                     )
                 }
             }
@@ -515,7 +533,7 @@ class MoyoungW620Manager private constructor(context: Context) {
         }
         activeConnection.setFeatureActiveStateListener { status ->
             // Left on by a run of the app that ended while recording.
-            if (status.simuInterpretation && microphoneListener == null) activeConnection.stopTranslation()
+            if (status.simuInterpretation && microphoneListeners.isEmpty()) activeConnection.stopTranslation()
             _state.value = _state.value.copy(
                 isVideoRecording = status.videoRecording,
                 isAudioRecording = status.audioRecording,

@@ -108,7 +108,9 @@ internal class MoyoungW620Glasses(private val context: GlassesDeviceContext) : A
         val video = context.managers.getOrCreateMoyoungLivePreviewManager()
         if (video.isActive) return
         val lease = GlassesSessionCoordinator.tryAcquireLease(GlassesSession.LIVE_PREVIEW)
-            ?: return perform { "Stop the ${GlassesSessionCoordinator.currentSession()?.label} before starting live preview." }
+            ?: return perform {
+                "Stop the ${GlassesSessionCoordinator.currentSession()?.label ?: "other glasses task"} before starting live preview."
+            }
         video.start { GlassesSessionCoordinator.release(lease) }
     }
 

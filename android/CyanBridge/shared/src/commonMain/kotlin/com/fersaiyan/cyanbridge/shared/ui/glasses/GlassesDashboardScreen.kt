@@ -1015,7 +1015,7 @@ private fun LivePreviewControls(
     }
 }
 
-/** Photo, video, media count and sync of glasses behind an SDK (MoYoung; on iOS Mentra Live too), without audio files. */
+/** Photo, video, media count and sync of glasses behind an SDK (MoYoung; on iOS Mentra Live too); audio where the glasses record it. */
 @Composable
 private fun SdkCameraControls(
     state: GlassesDashboardUiState,
