@@ -254,6 +254,7 @@ class GeminiLiveVisionController(
             DeviceClass.EYEVUE -> WalkingAidVideoMode.EYEVUE_VIDEO
             DeviceClass.MENTRA_LIVE -> WalkingAidVideoMode.MENTRA_VIDEO
             DeviceClass.TUNEBUDS -> WalkingAidVideoMode.TUNEBUDS_VIDEO
+            DeviceClass.MOYOUNG_W620 -> WalkingAidVideoMode.MOYOUNG_VIDEO
             else -> null // Meta keeps its DAT stream path (LIVE_FRAMES); others fall back to stills.
         }
     }

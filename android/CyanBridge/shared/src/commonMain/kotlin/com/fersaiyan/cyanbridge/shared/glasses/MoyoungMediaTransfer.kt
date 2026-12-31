@@ -227,7 +227,18 @@ data class MoyoungSyncNotes(
 }
 
 /** Why MoYoung glasses did not open their Wi-Fi for a sync. */
-enum class MoyoungWifiRefusal { LOW_BATTERY, BUSY, NOT_STARTED }
+enum class MoyoungWifiRefusal {
+    LOW_BATTERY, BUSY, NOT_STARTED;
+
+    companion object {
+        /** From the [reason] the iPhone's MoyoungGlassesBridge.swift names the glasses' error codes with. */
+        fun of(reason: String?): MoyoungWifiRefusal = when (reason) {
+            "low battery" -> LOW_BATTERY
+            "busy" -> BUSY
+            else -> NOT_STARTED
+        }
+    }
+}
 
 /**
  * The Wi-Fi the glasses open for a sync. The phone chooses its name and password and the glasses take them as sent, so

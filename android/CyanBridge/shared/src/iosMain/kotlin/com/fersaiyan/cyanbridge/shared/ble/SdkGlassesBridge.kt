@@ -98,6 +98,21 @@ object SdkGlassesActions {
     /** MoYoung: the identifier of the connected glasses, as [SdkGlassesBridge.connect] answers it. */
     const val GLASSES_IDENTIFIER = "glasses_identifier"
 
+    /** MoYoung: the battery level now, 0 to 100. */
+    const val BATTERY = "battery"
+
+    /** MoYoung: the glasses' Bluetooth address, which only their adverts carry. */
+    const val BLUETOOTH_ADDRESS = "bluetooth_address"
+
+    /**
+     * MoYoung: the update of the camera chip over the glasses' hotspot, with the Wi-Fi name and password in the argument
+     * (two lines); send tells them the file's address and size (two lines). Everything the glasses say about it arrives as
+     * [SdkGlassesStatus.CAMERA_FIRMWARE].
+     */
+    const val START_FIRMWARE_WIFI = "start_firmware_wifi"
+    const val SEND_CAMERA_FIRMWARE = "send_camera_firmware"
+    const val STOP_FIRMWARE_WIFI = "stop_firmware_wifi"
+
     /** Meta: registration with the Meta AI app (opens it). */
     const val META_REGISTER = "meta_register"
     const val META_UNREGISTER = "meta_unregister"
@@ -166,6 +181,9 @@ object SdkGlassesStatus {
 
     /** MoYoung: the wake word or the AI button started the glasses' own assistant, or it sent more speech. */
     const val ASSISTANT_SPEECH = "assistant_speech"
+
+    /** MoYoung: what the glasses say during an update of their camera chip, in the words of MoyoungCameraEvent.parse. */
+    const val CAMERA_FIRMWARE = "camera_firmware"
 
     const val META_REGISTRATION = "meta_registration"
     const val META_DEVICE_NAME = "meta_device_name"

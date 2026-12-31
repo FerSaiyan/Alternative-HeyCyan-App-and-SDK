@@ -32,7 +32,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * HeyCyan's Bluetooth firmware on the iPhone (Android: CyanBridgeLineUpdate and OtaCoordinator, Bluetooth only),
- * through QCSDK's documented update calls. The Wi-Fi chip's image: [IosHeyCyanWifiPart], behind its own gate.
+ * through QCSDK's documented update calls. The Wi-Fi chip's image: [IosHeyCyanWifiPart].
  */
 internal class IosHeyCyanOta(
     private val bleManager: IosBleManager,

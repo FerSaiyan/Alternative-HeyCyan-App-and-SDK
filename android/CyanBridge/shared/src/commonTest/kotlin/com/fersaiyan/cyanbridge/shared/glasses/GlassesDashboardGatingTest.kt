@@ -193,11 +193,11 @@ class GlassesDashboardGatingTest {
             assertEquals(Action.ADVANCED_DEVICE_INFO in visible, state.showAdvancedDeviceInfo, "device info for $deviceClass")
             assertEquals(sample.deviceInfoLabel, state.deviceInfoLabel)
             assertEquals(LivePreviewUiState(), state.livePreview)
-            // Firmware: installed version and lookup for the three families, never an install while none is verified.
-            // MoYoung's updater runs on Android only.
-            assertEquals(Action.ADVANCED_OTA in visible && deviceClass != DeviceClass.MOYOUNG_W620, state.showAdvancedOta, "firmware section for $deviceClass")
+            // Firmware: every family with updates installs them, with the note that this is new on the iPhone.
+            assertEquals(Action.ADVANCED_OTA in visible, state.showAdvancedOta, "firmware section for $deviceClass")
             assertEquals(state.showAdvancedOta, state.familyOta != null, "never the HeyCyan file section for $deviceClass")
-            assertEquals(false, state.familyOta?.installsHere ?: false, "no install for $deviceClass")
+            assertEquals(state.showAdvancedOta, state.familyOta?.installsHere ?: false, "install for $deviceClass")
+            assertEquals(state.showAdvancedOta, state.familyOta?.experimentalHere ?: false, "note for $deviceClass")
             assertEquals(
                 listOf(false, false, false, false, false),
                 listOf(

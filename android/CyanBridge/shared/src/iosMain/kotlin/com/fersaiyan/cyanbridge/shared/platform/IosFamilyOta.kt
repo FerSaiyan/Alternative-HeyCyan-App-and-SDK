@@ -37,10 +37,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import platform.Foundation.NSProcessInfo
 import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationState
-import kotlin.experimental.ExperimentalNativeApi
 
 /** What an update must not disturb, from the app controller. */
 internal interface IosFamilyOtaApp {
@@ -53,7 +51,6 @@ internal interface IosFamilyOtaApp {
 }
 
 /** The iPhone side of [FirmwareUpdater]: the dashboard's firmware section and custom builds. Main thread only. */
-@OptIn(ExperimentalNativeApi::class)
 internal class IosFamilyOta(
     private val scope: CoroutineScope,
     private val bleManager: IosBleManager,
@@ -61,6 +58,7 @@ internal class IosFamilyOta(
     val eyevue: IosEyevueOta,
     val heyCyan: IosHeyCyanOta,
     val tuneBuds: IosTuneBudsOta,
+    moyoung: FirmwareInstaller,
 ) : FirmwareUpdateHost {
     private val preferences = createPlatformPreferences("cyanbridge_firmware")
 
@@ -68,7 +66,10 @@ internal class IosFamilyOta(
         get() = CustomizationFamily.fromWire(preferences.getString(KEY_RUNNING, ""))
         set(value) = if (value == null) preferences.remove(KEY_RUNNING) else preferences.putString(KEY_RUNNING, value.wire)
 
-    val updater = FirmwareUpdater(this, scope, listOf(eyevue, heyCyan, tuneBuds), ::canInstallWifi, IosFirmwareUpdates::canInstallOffer, ::canInstall)
+    val updater = FirmwareUpdater(
+        this, scope, listOf(eyevue, heyCyan, tuneBuds, moyoung),
+        IosFirmwareUpdates::canInstallWifi, IosFirmwareUpdates::canInstallOffer, IosFirmwareUpdates::canInstall,
+    )
 
     /** The popup that offers CyanBridge's own HeyCyan update. */
     val offer = IosFirmwareOffer(
@@ -165,18 +166,6 @@ internal class IosFamilyOta(
         /** The app's updater, for the customization card. */
         var current: IosFamilyOta? = null
             private set
-
-        private val testFamily by lazy {
-            IosFirmwareUpdates.testFamily(Platform.isDebugBinary, NSProcessInfo.processInfo.arguments.map { it.toString() })
-        }
-
-        private val wifiTestFamily by lazy {
-            IosFirmwareUpdates.wifiTestFamily(Platform.isDebugBinary, NSProcessInfo.processInfo.arguments.map { it.toString() })
-        }
-
-        fun canInstallWifi(family: CustomizationFamily): Boolean = IosFirmwareUpdates.canInstallWifi(family, wifiTestFamily)
-
-        fun canInstall(family: CustomizationFamily): Boolean = IosFirmwareUpdates.canInstall(family, testFamily)
     }
 }
 

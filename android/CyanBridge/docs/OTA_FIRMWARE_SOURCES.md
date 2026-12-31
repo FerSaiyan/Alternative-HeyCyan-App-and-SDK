@@ -120,9 +120,9 @@ The MoYoung check sends the glasses' Bluetooth address to MoYoung. CyanBridge mu
 only after the user asks for it, with a note that says so. MoYoung firmware has no published signature, so an
 MD5 from the same server proves a complete download, not who made the file.
 
-### What CyanBridge Does For MoYoung (Android)
+### What CyanBridge Does For MoYoung (Android And iPhone)
 
-Section "Firmware" on the dashboard, `ota/family/MoyoungFirmwareInstaller.kt` with the rules in
+Section "Firmware" on the dashboard, the shared `shared/.../ota/MoyoungFirmwareInstaller.kt` with the rules in
 `shared/.../devices/firmware/MoyoungOfficialFirmware.kt`. Written from the SDK; no real glasses and no real server answer
 have been tried yet.
 
@@ -131,8 +131,10 @@ have been tried yet.
   read them.
 - Offered: only a newer version of the same model (`MOY-A253` of `MOY-A253-0.0.8`), over HTTPS, with MD5 and size, for
   chip `1` or `2`. Files picked by the user are refused; they name neither a model nor a checksum.
-- Main chip: `EyevueRcspUpdate` over a second Bluetooth connection (`JieliRcspGattLink`). Glasses that report no second
+- Main chip: `EyevueRcspUpdate` over a second Bluetooth connection (`JieliRcspGattLink`, iPhone `IosRcspLink`). Glasses that report no second
   firmware copy are refused, because a broken transfer would leave them without firmware.
-- Camera chip: the glasses open their Wi-Fi and fetch the file from the phone's `OtaHttpServer`.
+- Camera chip: the glasses open their Wi-Fi and fetch the file from the phone's `SingleFileServer`. Until its address is sent,
+  stopping leaves them unchanged.
 - Success is only reported once the restarted glasses name the new version. At least 50 % battery is needed.
-- iPhone: no MoYoung updates.
+- Both platforms share the check, download, camera update (`MoyoungCameraUpdate.kt`) and confirmation; only the SDK port differs
+  (Android `ota/family/MoyoungFirmwareInstaller.kt`, iPhone `IosMoyoungOta.kt` and `MoyoungGlassesBridge.swift`).

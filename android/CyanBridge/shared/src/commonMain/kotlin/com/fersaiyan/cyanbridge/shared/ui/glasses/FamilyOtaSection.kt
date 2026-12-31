@@ -79,6 +79,7 @@ import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_wifi_part_
 import com.fersaiyan.cyanbridge.shared.generated.resources.ios_ota_available_heycyan
 import com.fersaiyan.cyanbridge.shared.generated.resources.ios_ota_confirm_heycyan
 import com.fersaiyan.cyanbridge.shared.generated.resources.ios_ota_description_heycyan
+import com.fersaiyan.cyanbridge.shared.generated.resources.ios_ota_experimental
 import com.fersaiyan.cyanbridge.shared.generated.resources.ios_ota_install_on_android
 import com.fersaiyan.cyanbridge.shared.generated.resources.ios_ota_none_heycyan
 import com.fersaiyan.cyanbridge.shared.devices.GlassesIdentity
@@ -136,6 +137,14 @@ internal fun FamilyOtaSection(
                 stringResource(Res.string.ios_ota_install_on_android)
             },
         )
+        if (ota.installsOffer && ota.experimentalHere) {
+            Text(
+                stringResource(Res.string.ios_ota_experimental),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("family_ota_experimental"),
+            )
+        }
         ota.blockers.takeIf { !ota.isRunning }?.forEach { blocker ->
             Text(
                 text = when (blocker) {
@@ -274,6 +283,7 @@ internal fun FamilyOtaSection(
                             else -> stringResource(Res.string.family_ota_confirm_file_tunebuds)
                         },
                     )
+                    if (ota.experimentalHere) Text(stringResource(Res.string.ios_ota_experimental))
                     Text(stringResource(Res.string.family_ota_warning, minBattery))
                     // The whole row toggles, so the label is a large touch target and TalkBack reads one checkbox.
                     Row(

@@ -6,4 +6,5 @@
     <string name="ios_ota_none_heycyan">Não há atualização de firmware CyanBridge para estes óculos.</string>
     <string name="ios_ota_confirm_heycyan">O CyanBridge baixa o firmware %1$s, confere o tamanho, a soma de verificação e se ele foi feito para o firmware destes óculos, e o instala.</string>
     <string name="ios_ota_custom_on_android">Quando o e-mail chegar, instale o firmware com o CyanBridge em um celular Android. A instalação pelo iPhone ainda não foi validada.</string>
+    <string name="ios_ota_experimental">Novidade no iPhone: esta atualização ainda não foi testada de um iPhone em óculos reais. Se falhar, os óculos podem ficar inutilizáveis até você instalar o firmware por um celular Android.</string>
 </resources>

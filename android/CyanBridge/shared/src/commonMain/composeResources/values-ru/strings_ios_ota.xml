@@ -6,4 +6,5 @@
     <string name="ios_ota_none_heycyan">Для этих очков нет обновления прошивки CyanBridge.</string>
     <string name="ios_ota_confirm_heycyan">CyanBridge скачает прошивку %1$s, проверит её размер, контрольную сумму и то, что она собрана для прошивки этих очков, и установит её.</string>
     <string name="ios_ota_custom_on_android">Когда придёт письмо, установите прошивку через CyanBridge на телефоне Android. Установка с iPhone ещё не проверена.</string>
+    <string name="ios_ota_experimental">Новое на iPhone: это обновление ещё не проверяли с iPhone на настоящих очках. При сбое очки могут не работать, пока вы не установите прошивку с телефона Android.</string>
 </resources>

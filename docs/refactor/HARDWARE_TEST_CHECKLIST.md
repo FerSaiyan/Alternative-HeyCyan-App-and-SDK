@@ -98,7 +98,8 @@ Dashboard dispatch was ported one-to-one. Families without their own transport s
 - Plugin SYNC and Tasker `data_download` start the MoYoung sync, which now goes through the family hook.
 - Live camera (Android and iPhone): Start joins the glasses' Wi-Fi and shows the picture, upright and with the right shape; Stop gives the phone its network back. Refused while the glasses record or sync.
 - Wake word and AI button: the phone answers (voice or image route), the glasses' own assistant ends, and one wake asks one question. A question listens through the glasses' Bluetooth LE microphone.
-- Android firmware: "Check" asks MoYoung's server only when tapped; an offer names a newer version of the same model. Try the install on a spare pair first: main chip (refused without a second firmware copy), then camera chip. iPhone shows no firmware section.
+- Firmware (Android and iPhone): "Check" asks MoYoung's server only when tapped; an offer names a newer version of the same model. Try the install on a spare pair first: main chip (refused without a second firmware copy), then camera chip, which the glasses fetch from the phone over their own Wi-Fi. Cancel while the Wi-Fi is being joined: nothing is written.
+- Live video as the source of Gemini Live and Walking Aid (Android and iPhone).
 - The transfer card Stop works, and closing the activity stops the sync.
 
 **Meta Ray-Ban**

@@ -1,6 +1,5 @@
 package com.fersaiyan.cyanbridge.shared.ota
 
-import com.fersaiyan.cyanbridge.shared.customization.CustomizationFamily
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.UploadOutcome
 import com.fersaiyan.cyanbridge.shared.glasses.AqcHotspotProtocol.HotspotCredentials
 import com.fersaiyan.cyanbridge.shared.media.rtmp.IncomingConnection
@@ -166,16 +165,6 @@ class WifiFirmwareUpdateTest {
         val outcome = async { run(deaf) }
         advanceTimeBy(61_000)
         assertTrue("never fetched" in assertIs<WifiPartOutcome.Failed>(outcome.await()).message)
-    }
-
-    @Test
-    fun theWifiPartHasItsOwnGate() {
-        assertTrue(CustomizationFamily.entries.none { IosFirmwareUpdates.canInstallWifi(it, wifiTestFamily = null) })
-        val bluetoothOnly = listOf("app", IosFirmwareUpdates.TEST_ARGUMENT, "heycyan")
-        assertNull(IosFirmwareUpdates.wifiTestFamily(true, bluetoothOnly))
-        val arguments = listOf("app", IosFirmwareUpdates.WIFI_TEST_ARGUMENT, "heycyan")
-        assertEquals(CustomizationFamily.HEYCYAN, IosFirmwareUpdates.wifiTestFamily(true, arguments))
-        assertNull(IosFirmwareUpdates.wifiTestFamily(false, arguments))
     }
 
     private class Downloader(private val request: String) : IncomingConnection {

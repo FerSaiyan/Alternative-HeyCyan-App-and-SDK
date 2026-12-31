@@ -28,7 +28,7 @@ sealed interface WifiPartOutcome {
 
 /**
  * Sends the Wi-Fi chip's image over the glasses' own hotspot. Android sends it over Wi-Fi Direct, which iPhones do not
- * have; that the glasses take an update over their hotspot is not proven for any family ([IosFirmwareUpdates]).
+ * have; not seen on real glasses yet ([IosFirmwareUpdates]).
  */
 interface WifiPartInstaller {
     suspend fun install(

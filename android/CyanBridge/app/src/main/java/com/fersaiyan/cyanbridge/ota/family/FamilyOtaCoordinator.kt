@@ -74,7 +74,7 @@ internal class FamilyOtaCoordinator(
     installers: List<FamilyFirmwareInstaller> = listOf(
         EyevueFirmwareInstaller { EyevueManager.getInstance(activity) },
         TuneBudsFirmwareInstaller { TuneBudsManager.getInstance(activity) },
-        MoyoungFirmwareInstaller(activity.applicationContext) { MoyoungW620Manager.getInstance(activity) },
+        moyoungFirmwareInstaller(activity.applicationContext) { MoyoungW620Manager.getInstance(activity) },
     ),
 ) {
     interface Host {

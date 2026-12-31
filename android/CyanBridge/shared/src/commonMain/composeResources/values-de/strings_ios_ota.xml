@@ -6,4 +6,5 @@
     <string name="ios_ota_none_heycyan">Für diese Brille gibt es kein CyanBridge-Firmware-Update.</string>
     <string name="ios_ota_confirm_heycyan">CyanBridge lädt die Firmware %1$s herunter, prüft Größe, Prüfsumme und ob sie für die Firmware dieser Brille erstellt wurde, und installiert sie.</string>
     <string name="ios_ota_custom_on_android">Wenn die E-Mail da ist, installiere die Firmware mit CyanBridge auf einem Android-Handy. Die Installation vom iPhone ist noch nicht geprüft.</string>
+    <string name="ios_ota_experimental">Neu auf dem iPhone: Dieses Update wurde vom iPhone aus noch nicht an echten Brillen ausprobiert. Schlägt es fehl, kann die Brille unbrauchbar bleiben, bis du die Firmware von einem Android-Handy installierst.</string>
 </resources>

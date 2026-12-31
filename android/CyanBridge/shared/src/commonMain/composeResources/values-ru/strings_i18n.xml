@@ -432,8 +432,6 @@
     <!-- g6 -->
     <string name="i18n_ios_app_glasses_chat_title">Очки</string>
     <string name="i18n_ios_app_ok">ОК</string>
-    <string name="i18n_ios_app_ota_android_only">Для обновления прошивки пока нужно приложение Android.</string>
-    <string name="i18n_ios_app_ota_unavailable">Пока недоступно на iOS</string>
     <string name="i18n_ios_meeting_banner">Запись встречи · %1$s</string>
     <string name="i18n_ios_meeting_mic_needed">Для записи встреч нужен доступ к микрофону</string>
     <string name="i18n_ios_meeting_recorder_failed">Не удалось запустить запись</string>

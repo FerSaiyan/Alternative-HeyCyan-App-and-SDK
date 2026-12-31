@@ -432,8 +432,6 @@
     <!-- g6 -->
     <string name="i18n_ios_app_glasses_chat_title">Óculos</string>
     <string name="i18n_ios_app_ok">OK</string>
-    <string name="i18n_ios_app_ota_android_only">Atualizações de firmware ainda exigem o app Android.</string>
-    <string name="i18n_ios_app_ota_unavailable">Ainda não disponível no iOS</string>
     <string name="i18n_ios_meeting_banner">Gravando reunião · %1$s</string>
     <string name="i18n_ios_meeting_mic_needed">É necessário acesso ao microfone para gravar reuniões</string>
     <string name="i18n_ios_meeting_recorder_failed">Não foi possível iniciar o gravador</string>

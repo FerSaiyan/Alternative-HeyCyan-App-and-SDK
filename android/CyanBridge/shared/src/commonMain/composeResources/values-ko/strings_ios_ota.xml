@@ -6,4 +6,5 @@
     <string name="ios_ota_none_heycyan">이 안경에 사용할 수 있는 CyanBridge 펌웨어 업데이트가 없습니다.</string>
     <string name="ios_ota_confirm_heycyan">CyanBridge가 펌웨어 %1$s을(를) 내려받아 크기와 체크섬, 그리고 이 안경의 펌웨어용으로 만들어졌는지 확인한 뒤 설치합니다.</string>
     <string name="ios_ota_custom_on_android">이메일을 받으면 Android 휴대전화의 CyanBridge로 펌웨어를 설치하세요. iPhone에서의 설치는 아직 검증되지 않았습니다.</string>
+    <string name="ios_ota_experimental">iPhone의 새 기능: 이 업데이트는 아직 iPhone에서 실제 안경으로 시험되지 않았습니다. 실패하면 Android 휴대전화에서 펌웨어를 설치할 때까지 안경을 사용하지 못할 수 있습니다.</string>
 </resources>

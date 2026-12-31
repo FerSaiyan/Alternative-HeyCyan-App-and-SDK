@@ -6,12 +6,13 @@
     <string name="walking_aid_meta_video">Meta Ray-Ban 연속 동영상</string>
     <string name="walking_aid_mentra_video">Mentra Live 연속 동영상</string>
     <string name="walking_aid_tunebuds_video">TuneBuds 연속 동영상</string>
+    <string name="walking_aid_moyoung_video">MoYoung 연속 동영상</string>
     <string name="walking_aid_video_source_help">카메라 소스를 선택한 다음 걷기 보조를 켜세요. 소스를 바꾸기 전에 걷기 보조를 중지하세요. 라이브 동영상은 최신 프레임에서 YOLO를 로컬로 실행하며, 사진 간격은 주기적 사진에만 적용됩니다.</string>
     <string name="walking_aid_meta_setup_title">Meta 안경 카메라 설정</string>
     <string name="walking_aid_meta_setup_message">안경을 연결하고 CyanBridge를 등록한 다음 Meta 설정에서 카메라를 승인하세요. 그런 다음 여기로 돌아와 걷기 보조를 켜세요.</string>
     <string name="walking_aid_open_meta_setup">Meta 설정 열기</string>
     <string name="walking_aid_wifi_permission_title">안경 Wi-Fi 동영상 허용</string>
-    <string name="walking_aid_wifi_permission_message">EyeVue, HeyCyan, Mentra Live, TuneBuds 안경의 연속 동영상을 받으려면 주변 Wi-Fi 기기 권한(이전 Android 버전에서는 위치 권한)이 필요합니다.</string>
+    <string name="walking_aid_wifi_permission_message">EyeVue, HeyCyan, Mentra Live, TuneBuds, MoYoung 안경의 연속 동영상을 받으려면 주변 Wi-Fi 기기 권한(이전 Android 버전에서는 위치 권한)이 필요합니다.</string>
     <string name="walking_aid_bluetooth_permission_title">안경 Bluetooth 허용</string>
     <string name="walking_aid_bluetooth_permission_message">안경 카메라에 연결하려면 주변 기기 권한이 필요합니다.</string>
     <string name="walking_aid_grant_permission">권한 허용</string>

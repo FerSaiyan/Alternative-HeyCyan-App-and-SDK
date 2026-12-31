@@ -6,4 +6,5 @@
     <string name="ios_ota_none_heycyan">没有适用于这副眼镜的 CyanBridge 固件更新。</string>
     <string name="ios_ota_confirm_heycyan">CyanBridge 会下载固件 %1$s，检查其大小、校验和以及是否为这副眼镜当前的固件制作，然后安装。</string>
     <string name="ios_ota_custom_on_android">收到邮件后，请用安卓手机上的 CyanBridge 安装固件。目前尚未验证从 iPhone 安装。</string>
+    <string name="ios_ota_experimental">iPhone 新功能：此更新尚未从 iPhone 在真实眼镜上试过。如果失败，在您用安卓手机重新安装固件之前，眼镜可能无法使用。</string>
 </resources>

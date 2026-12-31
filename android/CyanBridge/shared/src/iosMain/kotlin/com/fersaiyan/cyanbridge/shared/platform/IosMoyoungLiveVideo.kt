@@ -6,6 +6,7 @@ import com.fersaiyan.cyanbridge.shared.ble.awaitPerform
 import com.fersaiyan.cyanbridge.shared.generated.resources.*
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungLiveUrl
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungSyncTexts
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungWifiRefusal
 import com.fersaiyan.cyanbridge.shared.media.video.GlassesLiveVideoSource
 import com.fersaiyan.cyanbridge.shared.media.video.LiveVideoEndpoint
 import com.fersaiyan.cyanbridge.shared.media.video.LiveVideoException
@@ -59,7 +60,7 @@ internal class IosMoyoungLiveVideo(
     }
 
     private suspend fun refused(reason: String?) =
-        LiveVideoException(MoyoungSyncTexts.refusal(moyoungRefusal(reason)), "live video: $reason")
+        LiveVideoException(MoyoungSyncTexts.refusal(MoyoungWifiRefusal.of(reason)), "live video: $reason")
 
     override suspend fun close() {
         if (liveAsked) {

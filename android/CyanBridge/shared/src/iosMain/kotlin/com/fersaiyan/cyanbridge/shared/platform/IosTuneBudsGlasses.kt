@@ -7,6 +7,7 @@ import com.fersaiyan.cyanbridge.bridge.core.DeviceInfoReporting
 import com.fersaiyan.cyanbridge.bridge.core.GlassesConnectionControl
 import com.fersaiyan.cyanbridge.bridge.core.MediaSyncTransport
 import com.fersaiyan.cyanbridge.bridge.core.OnboardRecording
+import com.fersaiyan.cyanbridge.shared.ota.IosFirmwareUpdates
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantGlassesHooks
 import com.fersaiyan.cyanbridge.shared.ble.BleConnectionState
 import com.fersaiyan.cyanbridge.shared.ble.IosBleManager
@@ -165,7 +166,7 @@ internal class IosTuneBudsGlasses(
         if (abilities == shownAbilities || !isSelected()) return
         shownAbilities = abilities
         host.updateDashboard {
-            it.withIosFamilyGating(this, IosGlassesLiveVideo.preview.value.takeIf { liveVideo != null }, IosFamilyOta::canInstall)
+            it.withIosFamilyGating(this, IosGlassesLiveVideo.preview.value.takeIf { liveVideo != null }, IosFirmwareUpdates::canInstall)
         }
     }
 

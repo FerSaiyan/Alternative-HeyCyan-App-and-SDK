@@ -22,6 +22,8 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
     private var pendingFileSync: SdkTextCallback?
     /// START_LIVE_VIDEO, until the glasses report the address of their video.
     private var pendingLiveVideo: SdkTextCallback?
+    /// From START_FIRMWARE_WIFI to STOP_FIRMWARE_WIFI: what the glasses report is about their camera firmware.
+    private var updatingCamera = false
     /// START_MICROPHONE was asked for; the glasses may answer that they are busy, once ([retriedMicrophone]).
     private var microphoneWanted = false
     private var retriedMicrophone = false
@@ -166,6 +168,34 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
             microphoneWanted = false
             sdk.setAudioCtrl(model: CRPAudioCtrl(action: .audioDnsStreamStop))
             completion.onResult(success: true, value: "")
+        case SdkGlassesActions.shared.BATTERY:
+            sdk.getBattery { info in
+                DispatchQueue.main.async { completion.onResult(success: true, value: "\(min(info.lvl, 100))") }
+            }
+        case SdkGlassesActions.shared.BLUETOOTH_ADDRESS:
+            let address = discovery?.mac ?? sdk.currentCRPDiscovery?.mac ?? ""
+            completion.onResult(success: !address.isEmpty, value: address)
+        case SdkGlassesActions.shared.START_FIRMWARE_WIFI:
+            let wifi = argument.components(separatedBy: "\n")
+            updatingCamera = true
+            sdk.setOTAModeEnter(
+                wifiCtrl: CRPWifiCtrl(mode: .startAp, ssid: wifi[0], password: wifi.count > 1 ? wifi[1] : "", channel: 0)
+            )
+            completion.onResult(success: true, value: "")
+        case SdkGlassesActions.shared.SEND_CAMERA_FIRMWARE:
+            // MoYoung's app also leaves the checksum at 0 for the camera chip.
+            let file = argument.components(separatedBy: "\n")
+            guard updatingCamera, file.count == 2, let size = UInt32(file[1]) else {
+                completion.onResult(success: false, value: "no update is running")
+                return
+            }
+            sdk.sendOTAPackageInfo(otaPackageInfo: CRPOTAPackageInfo(type: .typeFirmware1, path: file[0], crc: 0, size: size))
+            completion.onResult(success: true, value: "")
+        case SdkGlassesActions.shared.STOP_FIRMWARE_WIFI:
+            updatingCamera = false
+            // Turns their Wi-Fi off, as after a file sync.
+            sdk.setFileSyncModeExit()
+            completion.onResult(success: true, value: "")
         case SdkGlassesActions.shared.EXIT_ASSISTANT:
             sdk.exitAIReply()
             completion.onResult(success: true, value: "")
@@ -296,7 +326,22 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
 
     func didGlassesBluetoothState(_ state: CRPGlassesBluetoothState) {}
 
-    func receiveOTA(state: CRPOTAState) {}
+    func receiveOTA(state: CRPOTAState) {
+        let text: String
+        switch state.type {
+        case .stateProgress: text = "progress \(state.progress)"
+        case .stateSuccess: text = "installed"
+        case .stateFail: text = "failed \(state.msg)"
+        default: return
+        }
+        DispatchQueue.main.async { [weak self] in self?.reportCameraFirmware(text) }
+    }
+
+    /// In the words of the shared MoyoungCameraEvent.parse. Main thread.
+    private func reportCameraFirmware(_ text: String) {
+        guard updatingCamera else { return }
+        listener?.onStatus(key: SdkGlassesStatus.shared.CAMERA_FIRMWARE, value: text)
+    }
 
     func receiveAudioState(_ state: CRPAudioCtrl) {
         if state.action == .audioStart { reportAssistantSpeech() }
@@ -321,6 +366,7 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
         let url = fileUrlBase.urlBase
         // The same callback carries the live video address.
         DispatchQueue.main.async { [weak self] in
+            self?.reportCameraFirmware("address \(url)")
             if url.hasPrefix("http") {
                 self?.finishFileSync(success: true, value: url)
             } else {
@@ -347,6 +393,7 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
         let reason = errorCode == .LowBattery ? "low battery" : "busy"
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            self.reportCameraFirmware("refused \(reason)")
             self.finishFileSync(success: false, value: reason)
             self.finishLiveVideo(success: false, value: reason)
             if errorCode == .TaskConflict, self.microphoneWanted, !self.retriedMicrophone {

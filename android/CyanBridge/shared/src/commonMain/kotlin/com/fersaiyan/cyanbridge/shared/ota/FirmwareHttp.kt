@@ -8,6 +8,8 @@ import com.fersaiyan.cyanbridge.ota.parseCyanBridgeLineReply
 import com.fersaiyan.cyanbridge.shared.customization.GlassesCustomizationViewModel.Companion.encodeQuery
 import com.fersaiyan.cyanbridge.shared.devices.firmware.EyevueOfficialFirmware
 import com.fersaiyan.cyanbridge.shared.devices.firmware.EyevueOtaOffer
+import com.fersaiyan.cyanbridge.shared.devices.firmware.MoyoungOfficialFirmware
+import com.fersaiyan.cyanbridge.shared.devices.firmware.MoyoungOtaOffer
 import kotlinx.coroutines.CancellationException
 
 class FirmwareHttpReply(val status: Int, val headers: Map<String, String>, val body: ByteArray) {
@@ -17,6 +19,11 @@ class FirmwareHttpReply(val status: Int, val headers: Map<String, String>, val b
 /** GET for update checks and images. Never follows a redirect, and fails once a reply exceeds [get]'s limit. */
 fun interface FirmwareHttp {
     suspend fun get(url: String, headers: Map<String, String>, maxBytes: Long, onProgress: (Int?) -> Unit): FirmwareHttpReply
+}
+
+/** POST of a JSON [body][post], for update servers that want one. */
+fun interface FirmwareJsonPost {
+    suspend fun post(url: String, body: String, maxBytes: Long): FirmwareHttpReply
 }
 
 /** Lowercase hex digests, from the platform. */
@@ -73,6 +80,43 @@ class EyevueUpdateServer(private val http: FirmwareHttp, private val digests: Fi
 
     private companion object {
         const val MAX_IMAGE_BYTES = 8L * 1024 * 1024
+    }
+}
+
+/** MoYoung's update server, with the rules of [MoyoungOfficialFirmware] (Android: MoyoungFirmwareInstaller). */
+class MoyoungUpdateServer(private val http: FirmwareHttp, private val post: FirmwareJsonPost, private val digests: FirmwareDigests) {
+    /** The newer firmware for one chip of the glasses with Bluetooth address [address], or null when up to date. */
+    suspend fun check(address: String, firmware: String, camera: String?): MoyoungOtaOffer? {
+        val reply = try {
+            post.post(MoyoungOfficialFirmware.CHECK_URL, MoyoungOfficialFirmware.requestBody(address, firmware, camera), MAX_REPLY_BYTES)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            throw FirmwareUpdateException("Could not reach the MoYoung update server (${error.message ?: "no answer"}).")
+        }
+        if (reply.status != 200) throw FirmwareUpdateException("Could not reach the MoYoung update server (HTTP ${reply.status}).")
+        return try {
+            MoyoungOfficialFirmware.parseOffer(reply.body.decodeToString(), firmware, camera)
+        } catch (error: IllegalArgumentException) {
+            throw FirmwareUpdateException(error.message ?: "The MoYoung update server sent an unexpected answer.")
+        }
+    }
+
+    /** Downloads the offer's image and verifies its size and MD5. */
+    suspend fun download(offer: MoyoungOtaOffer, onProgress: (Int?) -> Unit): ByteArray {
+        if (!MoyoungOfficialFirmware.isAllowedDownload(offer.url)) throw FirmwareUpdateException("Unexpected firmware download address.")
+        if (offer.size > MAX_IMAGE_BYTES) throw FirmwareUpdateException("The firmware is unexpectedly large.")
+        val reply = http.get(offer.url, emptyMap(), offer.size, onProgress)
+        if (reply.status != 200) throw FirmwareUpdateException("The firmware download failed (HTTP ${reply.status}).")
+        EyevueOfficialFirmware.verifyDownload(
+            MoyoungOfficialFirmware.expectation(offer), reply.body.size.toLong(),
+            digests.md5(reply.body).toHexText(), digests.sha256(reply.body).toHexText(),
+        )?.let { throw FirmwareUpdateException(it) }
+        return reply.body
+    }
+
+    private companion object {
+        const val MAX_IMAGE_BYTES = 64L * 1024 * 1024
     }
 }
 

@@ -68,6 +68,8 @@ data class FamilyOtaUiState(
     val installsHere: Boolean = true,
     /** Whether an update found by "Check for updates" can be installed here, even without [installsHere]. */
     val installsOffer: Boolean = installsHere,
+    /** Installing here was not proven on real glasses yet (iPhone: ota/IosFirmwareUpdates); the section says so. */
+    val experimentalHere: Boolean = false,
 ) {
     /** HeyCyan shows here on the iPhone only: CyanBridge's own update for it is looked up the same way. */
     val officialUpdates: Boolean

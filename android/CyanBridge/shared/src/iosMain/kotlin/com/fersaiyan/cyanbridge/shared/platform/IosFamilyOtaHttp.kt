@@ -3,6 +3,7 @@ package com.fersaiyan.cyanbridge.shared.platform
 import com.fersaiyan.cyanbridge.shared.ota.FirmwareDigests
 import com.fersaiyan.cyanbridge.shared.ota.FirmwareHttp
 import com.fersaiyan.cyanbridge.shared.ota.FirmwareHttpReply
+import com.fersaiyan.cyanbridge.shared.ota.FirmwareJsonPost
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ObjCSignatureOverride
@@ -15,6 +16,7 @@ import platform.CoreCrypto.CC_MD5
 import platform.CoreCrypto.CC_MD5_DIGEST_LENGTH
 import platform.CoreCrypto.CC_SHA256
 import platform.CoreCrypto.CC_SHA256_DIGEST_LENGTH
+import platform.Foundation.HTTPBody
 import platform.Foundation.HTTPMethod
 import platform.Foundation.NSData
 import platform.Foundation.NSError
@@ -38,10 +40,23 @@ import platform.darwin.dispatch_get_main_queue
 
 /** One session per request, so nothing (cookies, redirects, cache) carries over. */
 @OptIn(ExperimentalForeignApi::class)
-internal object IosFamilyOtaHttp : FirmwareHttp {
-    override suspend fun get(url: String, headers: Map<String, String>, maxBytes: Long, onProgress: (Int?) -> Unit): FirmwareHttpReply {
+internal object IosFamilyOtaHttp : FirmwareHttp, FirmwareJsonPost {
+    override suspend fun get(url: String, headers: Map<String, String>, maxBytes: Long, onProgress: (Int?) -> Unit): FirmwareHttpReply =
+        request(url, headers, body = null, maxBytes, onProgress)
+
+    override suspend fun post(url: String, body: String, maxBytes: Long): FirmwareHttpReply =
+        request(url, mapOf("Content-Type" to "application/json; charset=utf-8"), body, maxBytes) {}
+
+    private suspend fun request(
+        url: String,
+        headers: Map<String, String>,
+        body: String?,
+        maxBytes: Long,
+        onProgress: (Int?) -> Unit,
+    ): FirmwareHttpReply {
         val request = NSMutableURLRequest(NSURL(string = url))
-        request.HTTPMethod = "GET"
+        request.HTTPMethod = if (body == null) "GET" else "POST"
+        if (body != null) request.HTTPBody = body.encodeToByteArray().toNSData()
         request.setTimeoutInterval(60.0)
         // Without this iOS asks for gzip, and the announced length would not be the file's.
         request.setValue("identity", forHTTPHeaderField = "Accept-Encoding")

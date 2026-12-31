@@ -10,7 +10,6 @@ import com.fersaiyan.cyanbridge.audio.GlassesOpusStream
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueMicListeners
 import com.fersaiyan.cyanbridge.glasses.GlassesPhotoCapture
 import com.fersaiyan.cyanbridge.glasses.GlassesPhotoValidation
-import com.fersaiyan.cyanbridge.ota.OtaHttpServer
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungDownload
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungMediaFile
@@ -25,6 +24,12 @@ import com.fersaiyan.cyanbridge.shared.glasses.MoyoungWake
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungWifi
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungWifiRefusal
 import com.fersaiyan.cyanbridge.shared.glasses.storeKeptCopies
+import com.fersaiyan.cyanbridge.shared.media.rtmp.AndroidIncomingServer
+import com.fersaiyan.cyanbridge.shared.ota.MoyoungCameraEvent
+import com.fersaiyan.cyanbridge.shared.ota.MoyoungCameraUpdate
+import com.fersaiyan.cyanbridge.shared.ota.MoyoungCameraUpdatePort
+import com.fersaiyan.cyanbridge.shared.ota.ServedFirmware
+import com.fersaiyan.cyanbridge.shared.ota.SingleFileServer
 import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
 import com.fersaiyan.cyanbridge.shared.prefs.MediaPrefs
 import com.fersaiyan.cyanbridge.shared.prefs.get
@@ -48,7 +53,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -65,11 +70,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Callback
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -146,7 +149,6 @@ class MoyoungW620Manager private constructor(context: Context) : GlassesOpusStre
 
         /** Where MoYoung's app serves a camera firmware to the glasses. */
         private const val CAMERA_FIRMWARE_PORT = 8182
-        private const val CAMERA_FIRMWARE_SILENCE_MS = 120_000L
 
         @Volatile
         private var instance: MoyoungW620Manager? = null
@@ -447,20 +449,27 @@ class MoyoungW620Manager private constructor(context: Context) : GlassesOpusStre
      * returns the address the glasses gave. The caller ends it with `disableWifi`.
      */
     private suspend fun openWifi(active: CRPBleConnection, type: CRPWifiType, enable: () -> Unit): String {
-        coroutineScope {
-            val wifiReady = async(start = CoroutineStart.UNDISPATCHED) {
-                withTimeoutOrNull(WIFI_READY_TIMEOUT_MS) { wifiStateEvents.filter { it.type == type }.first().state }
-            }
-            enable()
-            refusal(wifiReady.await())?.let { throw MoyoungWifiRefusedException(it) }
-            delay(WIFI_SETTLE_MS)
-            val wifiConnected = async(start = CoroutineStart.UNDISPATCHED) {
-                withTimeout(WIFI_CONNECTION_TIMEOUT_MS) { wifiConnectionEvents.filter { it }.first() }
-            }
-            active.connectWifi()
-            wifiConnected.await()
-        }
+        enableWifi(type, enable)?.let { throw MoyoungWifiRefusedException(it) }
+        delay(WIFI_SETTLE_MS)
+        if (!joinWifi(active)) throw IOException("The phone did not join the glasses' Wi-Fi")
         return com.moyoung.x.e.c().a() ?: throw MoyoungWifiRefusedException(MoyoungWifiRefusal.NOT_STARTED)
+    }
+
+    /** Null when the glasses opened their Wi-Fi in [type] after [enable], else why not. */
+    private suspend fun enableWifi(type: CRPWifiType, enable: () -> Unit): MoyoungWifiRefusal? = coroutineScope {
+        val ready = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeoutOrNull(WIFI_READY_TIMEOUT_MS) { wifiStateEvents.filter { it.type == type }.first().state }
+        }
+        enable()
+        refusal(ready.await())
+    }
+
+    private suspend fun joinWifi(active: CRPBleConnection): Boolean = coroutineScope {
+        val connected = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeoutOrNull(WIFI_CONNECTION_TIMEOUT_MS) { wifiConnectionEvents.filter { it }.first() }
+        }
+        active.connectWifi()
+        connected.await() == true
     }
 
     // ── Live video ──
@@ -541,46 +550,73 @@ class MoyoungW620Manager private constructor(context: Context) : GlassesOpusStre
 
     // ── Camera chip firmware ──
 
-    /**
-     * Lets the camera chip fetch [file] from this phone over its own Wi-Fi and install it. MoYoung's app cannot stop this
-     * either. Returns null when the glasses said they installed it, else why not.
-     */
-    suspend fun installCameraFirmware(file: File, onProgress: (percent: Int) -> Unit): String? = mediaMutex.withLock {
-        val active = connectedOrNull() ?: throw IOException("Connect MoYoung / W620 glasses first")
-        val server = OtaHttpServer(CAMERA_FIRMWARE_PORT)
-        try {
-            val baseUrl = openWifi(active, CRPWifiType.OTA) { active.enableWifi(CRPWifiType.OTA) }
-            val glasses = baseUrl.toHttpUrlOrNull()?.host ?: throw IOException("The glasses did not say where they are")
-            val phone = withContext(Dispatchers.IO) { phoneAddressTowards(glasses).also { server.start(file, it) } }
-            // The SDK forgets its listener before it reports a failure, so silence has to count as one.
-            val events = Channel<Int>(Channel.CONFLATED)
+    /** Lets [run] update the camera chip ([com.fersaiyan.cyanbridge.shared.ota.MoyoungCameraUpdate]) while no sync or live video uses the Wi-Fi. */
+    suspend fun updateCameraFirmware(run: suspend (MoyoungCameraUpdatePort) -> MoyoungCameraUpdate.Result): MoyoungCameraUpdate.Result =
+        mediaMutex.withLock {
+            val active = connectedOrNull() ?: throw IOException("Connect MoYoung / W620 glasses first")
+            run(CameraUpdatePort(active))
+        }
+
+    private inner class CameraUpdatePort(private val active: CRPBleConnection) : MoyoungCameraUpdatePort {
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private var server: SingleFileServer? = null
+
+        /** The SDK describes a file on disk to the glasses. */
+        private var file: File? = null
+
+        override val isConnected: Boolean get() = this@MoyoungW620Manager.isConnected()
+
+        @Volatile override var onEvent: ((MoyoungCameraEvent) -> Unit)? = null
+
+        override suspend fun enterUpdateMode(): Boolean {
+            enableWifi(CRPWifiType.OTA) { active.enableWifi(CRPWifiType.OTA) }?.let { onEvent?.invoke(MoyoungCameraEvent.Refused(it)) }
+            return true
+        }
+
+        override suspend fun join(): String? {
+            if (!joinWifi(active)) return "no connection"
+            com.moyoung.x.e.c().a()?.let { onEvent?.invoke(MoyoungCameraEvent.Address(it)) }
+            return null
+        }
+
+        /** The SDK does not say why; asking again would show Android's question again. */
+        override val joinDeclined = true
+
+        override suspend fun phoneAddress(glassesHost: String?): String? = glassesHost?.let { host ->
+            withContext(Dispatchers.IO) { runCatching { phoneAddressTowards(host) }.getOrNull() }
+        }
+
+        override suspend fun serve(address: String, fileName: String, image: ByteArray): () -> ServedFirmware = withContext(Dispatchers.IO) {
+            file = File(appContext.cacheDir, "moyoung_ota").apply { mkdirs() }.resolve(fileName).apply { writeBytes(image) }
             active.resumeAllWinnerOta(object : CRPOtaListener {
                 override fun onDownloadStarting() = Unit
                 override fun onDownloadComplete() = Unit
                 override fun onProgressStarting() = Unit
-                override fun onProgressChanged(percent: Int) { events.trySend(percent.coerceIn(0, 99)) }
-                override fun onCompleted() { events.trySend(100) }
-                override fun onAborted() { events.trySend(-1) }
-                override fun onError(type: Int, message: String?) { events.trySend(-1) }
+                override fun onProgressChanged(percent: Int) { onEvent?.invoke(MoyoungCameraEvent.Progress(percent)) }
+                override fun onCompleted() { onEvent?.invoke(MoyoungCameraEvent.Installed) }
+                override fun onAborted() { onEvent?.invoke(MoyoungCameraEvent.Failed("stopped")) }
+                override fun onError(type: Int, message: String?) { onEvent?.invoke(MoyoungCameraEvent.Failed(message ?: "error $type")) }
             })
-            withContext(NonCancellable) {
-                onProgress(0)
-                val url = "http://$phone:$CAMERA_FIRMWARE_PORT/${file.name}"
-                if (!accepted("camera firmware") { sendCameraFirmwareAddress(url, file, it) }) {
-                    return@withContext "The glasses refused the camera firmware."
-                }
-                while (true) {
-                    when (val percent = withTimeoutOrNull(CAMERA_FIRMWARE_SILENCE_MS) { events.receive() }) {
-                        null, -1 -> return@withContext "The glasses stopped reporting the camera update."
-                        100 -> return@withContext null
-                        else -> onProgress(percent)
-                    }
-                }
-                @Suppress("UNREACHABLE_CODE") null
-            }
-        } finally {
-            server.stop()
-            runCatching { active.disableWifi() }
+            val listener = AndroidIncomingServer(address, CAMERA_FIRMWARE_PORT)
+            val files = SingleFileServer(listener, "http://$address:${listener.port}/$fileName", image, scope) { Log.i(TAG, it) }
+            server = files
+            files.start();
+            { files.state }
+        }
+
+        override suspend fun sendAddress(url: String, size: Int): Boolean {
+            val image = file ?: return false
+            return accepted("camera firmware") { sendCameraFirmwareAddress(url, image, it) }
+        }
+
+        override suspend fun leaveUpdateMode() {
+            active.disableWifi()
+        }
+
+        override suspend fun close() {
+            server?.close()
+            scope.cancel()
+            file?.delete()
         }
     }
 

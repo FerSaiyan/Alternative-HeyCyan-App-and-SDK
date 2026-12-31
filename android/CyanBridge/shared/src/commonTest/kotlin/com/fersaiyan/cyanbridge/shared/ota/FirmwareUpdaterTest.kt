@@ -116,11 +116,6 @@ class FirmwareUpdaterTest {
 
     @Test
     fun withTheGateOffUpdatesAreFoundButNeverInstalled() = runTest {
-        assertTrue(CustomizationFamily.entries.none { IosFirmwareUpdates.canInstall(it, testFamily = null) }, "nothing is verified yet")
-        val arguments = listOf("app", IosFirmwareUpdates.TEST_ARGUMENT, "eyevue")
-        assertNull(IosFirmwareUpdates.testFamily(isDebugBuild = false, arguments))
-        assertEquals(CustomizationFamily.EYEVUE, IosFirmwareUpdates.testFamily(isDebugBuild = true, arguments))
-
         val updater = updater(allowed = false)
         installer.glasses = installer.glasses.copy(batteryPercent = 10) // looking up needs no battery
         updater.onCommand(FamilyFirmwareCommand.CHECK_OFFICIAL)
@@ -134,6 +129,31 @@ class FirmwareUpdaterTest {
         assertEquals(FirmwareUpdater.NOT_ON_IPHONE, updater.installPicked(host.document!!))
         assertEquals(0, installer.installs)
         assertEquals(listOf(FirmwareUpdater.NOT_ON_IPHONE, FirmwareUpdater.NOT_ON_IPHONE), host.notices)
+    }
+
+    /** MoYoung versions such as "1.0.2" name no model; the same exact version still means the same glasses. */
+    @Test
+    fun glassesWithoutAModelNameAreKnownByTheirVersion() = runTest {
+        installer.glasses = installer.glasses.copy(modelCode = null)
+        val updater = updater()
+        updater.onCommand(FamilyFirmwareCommand.CHECK_OFFICIAL)
+        updater.onCommand(FamilyFirmwareCommand.INSTALL_OFFICIAL)
+        assertFalse("Other glasses" in host.section!!.detail, host.section!!.detail)
+
+        installer.glasses = installer.glasses.copy(firmwareVersion = "A02S_1")
+        updater.onCommand(FamilyFirmwareCommand.CHECK_OFFICIAL)
+        installer.glasses = installer.glasses.copy(firmwareVersion = "A02S_1b")
+        updater.onCommand(FamilyFirmwareCommand.INSTALL_OFFICIAL)
+        assertTrue("Other glasses" in host.section!!.detail, host.section!!.detail)
+    }
+
+    @Test
+    fun theIphoneInstallsEveryFamilyAndTheWifiPartsOverTheirHotspot() {
+        assertTrue(CustomizationFamily.entries.all(IosFirmwareUpdates::canInstall))
+        assertEquals(
+            setOf(CustomizationFamily.HEYCYAN, CustomizationFamily.EYEVUE),
+            CustomizationFamily.entries.filter(IosFirmwareUpdates::canInstallWifi).toSet(),
+        )
     }
 
     /** iPhone, HeyCyan: CyanBridge's own update installs after the user accepted it; files still do not. */

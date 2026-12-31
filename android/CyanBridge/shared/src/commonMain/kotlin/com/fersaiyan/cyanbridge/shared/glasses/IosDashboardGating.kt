@@ -16,7 +16,7 @@ import com.fersaiyan.cyanbridge.shared.ota.IosFirmwareUpdates
  * appears by itself once the family implements it:
  * - glasses sections show while disconnected too, as on Android (their actions say the glasses are not connected);
  * - media sync, count, storage, volume, wearing detection, image quality and developer tools follow the device's
- *   capabilities; the firmware section is the one of EyeVue and TuneBuds, for HeyCyan too, and offers to install only
+ *   capabilities; the firmware section is the one of EyeVue, TuneBuds and MoYoung, for HeyCyan too, and offers to install only
  *   where [canInstallFirmware] allows it;
  * - the Local Agent never shows: it runs through Tasker, which iOS does not have;
  * - the device-info label is kept: iOS fills it for HeyCyan and the SDK glasses too;
@@ -25,7 +25,7 @@ import com.fersaiyan.cyanbridge.shared.ota.IosFirmwareUpdates
 internal fun GlassesDashboardUiState.withIosFamilyGating(
     device: GlassesDevice,
     livePreview: LivePreviewUiState? = null,
-    canInstallFirmware: (CustomizationFamily) -> Boolean = { it in IosFirmwareUpdates.VERIFIED },
+    canInstallFirmware: (CustomizationFamily) -> Boolean = IosFirmwareUpdates::canInstall,
 ): GlassesDashboardUiState {
     val family = device.profile
     val gated = withFamilyGating(
@@ -39,13 +39,13 @@ internal fun GlassesDashboardUiState.withIosFamilyGating(
     val volume = gated.showAdvancedDeviceVolume && device.volume != null
     val imageQuality = gated.showAdvancedImageQuality && device.imageQualityChoices.size > 1
     val developerTools = gated.showAdvancedDeveloperTools && device.diagnostics != null
-    // MoYoung's updater runs on Android only.
-    val firmwareFamily = FamilyOtaUiState.familyOf(family.deviceClass)?.takeIf { it != CustomizationFamily.MOYOUNG }
+    val firmwareFamily = FamilyOtaUiState.familyOf(family.deviceClass)
         ?: CustomizationFamily.HEYCYAN.takeIf { family.deviceClass == DeviceClass.HEY_CYAN }
     val firmwareSection = firmwareFamily?.takeIf { gated.showAdvancedOta }?.let { wanted ->
         (familyOta?.takeIf { it.family == wanted } ?: FamilyOtaUiState(wanted)).copy(
             installsHere = canInstallFirmware(wanted),
             installsOffer = canInstallFirmware(wanted) || IosFirmwareUpdates.canInstallOffer(wanted),
+            experimentalHere = wanted in IosFirmwareUpdates.EXPERIMENTAL,
         )
     }
     val firmware = firmwareSection != null

@@ -73,8 +73,10 @@ Mentra Live, vídeo ao vivo (os óculos enviam o vídeo ao iPhone; nunca testado
   da ativação aparece um aviso com o risco; nada é enviado antes de tocar em "Aceitar o risco e atualizar". Nunca foi feita
   de um iPhone em óculos reais: testar primeiro em uma unidade reserva, com o Android à mão. Verificar: completa, cancelar
   no meio, sair do alcance, bateria abaixo de 50%, "Agora não" (volta só em 3 dias) e a mensagem no fim.
-- Arquivos de firmware, EyeVue e TuneBuds pelo iPhone: continuam desligados.
-- Firmware do chip Wi-Fi (HeyCyan) e do chip da câmera (EyeVue): caminho novo pelo hotspot dos óculos, **nunca visto
-  funcionando**. Só em unidade reserva que possa ser perdida, com o Android à mão para recuperar, e com o argumento
-  `-CBFirmwareWifiUpdateTest heycyan` ou `eyevue`. Primeiro ver se os óculos abrem o hotspot. Depois: completo, cancelar,
+- Arquivos de firmware HeyCyan, EyeVue e TuneBuds e atualizações oficiais EyeVue e MoYoung pelo iPhone: agora **ligados**, sem
+  argumento de inicialização. Nunca feitos de um iPhone em óculos reais: usar uma unidade reserva. Modelos EyeVue com espaço
+  para um só firmware continuam recusados no iPhone.
+- Firmware do chip Wi-Fi (HeyCyan) e do chip da câmera (EyeVue, MoYoung) pelo hotspot dos óculos (o iPhone não tem Wi-Fi
+  Direct): também **ligado**, e **nunca visto funcionando**. Só em unidade reserva que possa ser perdida, com o Android à mão
+  para recuperar. Primeiro ver se os óculos abrem o hotspot e o iPhone pergunta se quer entrar. Depois: completo, cancelar,
   sair do alcance, desligar no meio.

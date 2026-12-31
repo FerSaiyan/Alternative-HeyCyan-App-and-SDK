@@ -57,6 +57,7 @@ import com.fersaiyan.cyanbridge.shared.glasses.MoyoungControlTexts
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungPhotoCheck
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungVersions
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungWake
+import com.fersaiyan.cyanbridge.shared.ota.MoyoungCameraEvent
 import com.fersaiyan.cyanbridge.shared.glasses.PrefsMetaRegistrationStore
 import com.fersaiyan.cyanbridge.shared.generated.resources.Res
 import com.fersaiyan.cyanbridge.shared.generated.resources.action_copy
@@ -283,6 +284,11 @@ internal class IosOtherGlasses(
 
         override fun onStatus(key: String, value: String) {
             if (key == SdkGlassesStatus.ASSISTANT_SPEECH) return onMoyoungAssistant()
+            if (key == SdkGlassesStatus.CAMERA_FIRMWARE) {
+                PlatformLogger.i(TAG, "Camera firmware: $value")
+                MoyoungCameraEvent.parse(value)?.let { moyoungFirmware.onCameraFirmware?.invoke(it) }
+                return
+            }
             host.updateDashboard { state ->
                 val meta = state.metaRayban
                 when (key) {
@@ -376,8 +382,23 @@ internal class IosOtherGlasses(
         val bridge = sdkBridge ?: return
         moyoungVersionsJob = scope.launch {
             delay(MOYOUNG_VERSIONS_DELAY_MS)
-            moyoungVersions = bridge.awaitPerform(SdkGlassesActions.VERSION).getOrNull()?.let(MoyoungVersions::parse)
+            askMoyoungVersions(bridge)
         }
+    }
+
+    /** Null without an answer; what was known stays. */
+    private suspend fun askMoyoungVersions(bridge: SdkGlassesBridge): MoyoungVersions? =
+        bridge.awaitPerform(SdkGlassesActions.VERSION).getOrNull()?.let(MoyoungVersions::parse)?.also { moyoungVersions = it }
+
+    /** For firmware updates ([iosMoyoungOta]). */
+    val moyoungFirmware: IosMoyoungConnection = object : IosMoyoungConnection {
+        override val bridge: SdkGlassesBridge? get() = sdkBridge.takeIf { deviceClass == DeviceClass.MOYOUNG_W620 }
+        override val isConnected: Boolean get() = bridge != null && isSdkConnected
+        override val versions: MoyoungVersions? get() = moyoungVersions
+        override val batteryPercent: Int? get() = host.dashboard.batteryPercent
+        override var onCameraFirmware: ((MoyoungCameraEvent) -> Unit)? = null
+
+        override suspend fun readVersions(): MoyoungVersions? = bridge?.takeIf { isSdkConnected }?.let { askMoyoungVersions(it) }
     }
 
     /** A photo for a question about it is on its way: Meta's video and the call microphone do not run together. */

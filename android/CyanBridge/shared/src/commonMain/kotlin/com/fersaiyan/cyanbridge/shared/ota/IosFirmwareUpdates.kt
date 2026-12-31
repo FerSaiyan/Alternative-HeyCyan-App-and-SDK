@@ -3,51 +3,32 @@ package com.fersaiyan.cyanbridge.shared.ota
 import com.fersaiyan.cyanbridge.shared.customization.CustomizationFamily
 
 /**
- * Which firmware updates the iPhone may start. A failed update can break the glasses for good, so a family is added to
- * [VERIFIED] only after its update was proven from an iPhone on real glasses, including an interrupted one. Until then
- * the app shows the installed version and whether an update exists, and points to CyanBridge on an Android phone.
- *
- * [OFFERED] is apart from that: CyanBridge's own update, which Android installs in the field, after the user accepted the
- * risk. Files and Wi-Fi chip images of those families stay behind [VERIFIED] and [VERIFIED_WIFI].
+ * Which firmware updates the iPhone installs. All of them are written from what works on Android or in the vendors' own
+ * apps, but none was seen on real glasses from an iPhone yet (2026-12): the app says so ([EXPERIMENTAL]) and asks the user to
+ * accept the risk, and the checks of battery, model, version and checksum stay. Remove a family here to go back to only
+ * looking its updates up.
  */
 object IosFirmwareUpdates {
-    /** Empty: nothing is proven yet (2026-12). */
-    val VERIFIED: Set<CustomizationFamily> = emptySet()
-
-    /** Families whose update from CyanBridge's server the iPhone may install once the user accepted the risk. */
-    val OFFERED: Set<CustomizationFamily> = setOf(CustomizationFamily.HEYCYAN)
-
-    fun canInstallOffer(family: CustomizationFamily): Boolean = family in OFFERED
-
-    /** Launch argument of a debug build that allows one family for the hardware test: `-CBFirmwareUpdateTest eyevue`. */
-    const val TEST_ARGUMENT = "-CBFirmwareUpdateTest"
-
-    /** The family [arguments] allow for a test; always null in a release build. */
-    fun testFamily(isDebugBuild: Boolean, arguments: List<String>): CustomizationFamily? {
-        if (!isDebugBuild) return null
-        val index = arguments.indexOf(TEST_ARGUMENT)
-        return if (index < 0) null else CustomizationFamily.fromWire(arguments.getOrNull(index + 1))
-    }
+    /** Families whose main (Bluetooth) firmware the iPhone installs: found updates and, where the family has them, files. */
+    val ENABLED: Set<CustomizationFamily> =
+        setOf(CustomizationFamily.HEYCYAN, CustomizationFamily.EYEVUE, CustomizationFamily.TUNEBUDS, CustomizationFamily.MOYOUNG)
 
     /**
-     * The Wi-Fi (camera) chip's part over the glasses' own hotspot, gated apart from the Bluetooth part: Android only ever
-     * sent it over Wi-Fi Direct, so nobody has seen any glasses take it this way. Empty: nothing is proven.
+     * Families whose custom builds may also change the Wi-Fi (camera) chip. The iPhone joins the glasses' own hotspot for
+     * it, because it has no Wi-Fi Direct, which Android uses. MoYoung's camera firmware is an update of its own, not part of
+     * a build, and belongs to [ENABLED].
      */
-    val VERIFIED_WIFI: Set<CustomizationFamily> = emptySet()
+    val ENABLED_WIFI: Set<CustomizationFamily> = setOf(CustomizationFamily.HEYCYAN, CustomizationFamily.EYEVUE)
 
-    /** As [TEST_ARGUMENT], for a build that also changes the Wi-Fi chip: `-CBFirmwareWifiUpdateTest eyevue`. */
-    const val WIFI_TEST_ARGUMENT = "-CBFirmwareWifiUpdateTest"
+    /** Families whose update from CyanBridge's server stays available, offered by itself, even without [ENABLED]. */
+    val OFFERED: Set<CustomizationFamily> = setOf(CustomizationFamily.HEYCYAN)
 
-    /** The family [arguments] allow a Wi-Fi chip test for; always null in a release build. */
-    fun wifiTestFamily(isDebugBuild: Boolean, arguments: List<String>): CustomizationFamily? {
-        if (!isDebugBuild) return null
-        val index = arguments.indexOf(WIFI_TEST_ARGUMENT)
-        return if (index < 0) null else CustomizationFamily.fromWire(arguments.getOrNull(index + 1))
-    }
+    /** Families not proven from an iPhone yet; the firmware section warns about them. */
+    val EXPERIMENTAL: Set<CustomizationFamily> = CustomizationFamily.entries.toSet()
 
-    fun canInstallWifi(family: CustomizationFamily, wifiTestFamily: CustomizationFamily?): Boolean =
-        family in VERIFIED_WIFI || family == wifiTestFamily
+    fun canInstall(family: CustomizationFamily): Boolean = family in ENABLED
 
-    fun canInstall(family: CustomizationFamily, testFamily: CustomizationFamily?): Boolean =
-        family in VERIFIED || family == testFamily
+    fun canInstallWifi(family: CustomizationFamily): Boolean = family in ENABLED_WIFI
+
+    fun canInstallOffer(family: CustomizationFamily): Boolean = family in OFFERED
 }

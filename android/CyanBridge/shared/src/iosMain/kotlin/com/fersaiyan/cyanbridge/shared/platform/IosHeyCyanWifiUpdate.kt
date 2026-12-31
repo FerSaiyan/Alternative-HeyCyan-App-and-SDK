@@ -7,13 +7,11 @@ import com.fersaiyan.cyanbridge.shared.devices.firmware.FamilyGlassesFirmware
 import com.fersaiyan.cyanbridge.shared.glasses.AqcHotspotProtocol
 import com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaEvent
 import com.fersaiyan.cyanbridge.shared.glasses.HeyCyanControlReply
-import com.fersaiyan.cyanbridge.shared.live.video.IosIncomingServer
 import com.fersaiyan.cyanbridge.shared.network.GlassesWifiNotify
 import com.fersaiyan.cyanbridge.shared.ota.HeyCyanUpdateMode
 import com.fersaiyan.cyanbridge.shared.ota.HeyCyanWifiUpdate
 import com.fersaiyan.cyanbridge.shared.ota.HeyCyanWifiUpdatePort
 import com.fersaiyan.cyanbridge.shared.ota.ServedFirmware
-import com.fersaiyan.cyanbridge.shared.ota.SingleFileServer
 import com.fersaiyan.cyanbridge.shared.ota.WifiFirmwarePart
 import com.fersaiyan.cyanbridge.shared.ota.WifiPartInstaller
 import com.fersaiyan.cyanbridge.shared.ota.WifiPartOutcome
@@ -25,7 +23,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.mapNotNull
@@ -88,9 +85,7 @@ internal class IosHeyCyanWifiPart(
         private val scope: CoroutineScope,
         private val enterCommand: ByteArray,
     ) : HeyCyanWifiUpdatePort {
-        private val network = IosGlassesNetwork()
-        private var server: SingleFileServer? = null
-        private var joinAsked = false
+        private val network = IosFirmwareHotspot(scope, TAG)
         private var listening: Job? = null
 
         override val isConnected: Boolean get() = vendor() === bridge
@@ -129,39 +124,16 @@ internal class IosHeyCyanWifiPart(
             }
         }
 
-        override suspend fun join(hotspot: AqcHotspotProtocol.HotspotCredentials): String? {
-            joinAsked = true
-            return network.join(hotspot.ssid, hotspot.password)
-        }
+        override suspend fun join(hotspot: AqcHotspotProtocol.HotspotCredentials): String? = network.join(hotspot.ssid, hotspot.password)
 
         override val joinDeclined: Boolean get() = network.joinDeclined
 
-        override suspend fun leaveNetwork() {
-            if (joinAsked) runCatching { network.leave() }
-            joinAsked = false
-        }
+        override suspend fun leaveNetwork() = network.leave()
 
-        override suspend fun phoneAddress(glassesIp: String): String? = withTimeoutOrNull(ADDRESS_TIMEOUT_MS) {
-            while (true) {
-                val address = IosNetworkInterfaces.wifiIpv4()?.address?.takeUnless { it.startsWith("169.254.") }
-                // iOS may still report the network it is leaving.
-                if (address != null && network.isOnNetworkOf(glassesIp)) {
-                    delay(ADDRESS_SETTLE_MS)
-                    if (IosNetworkInterfaces.wifiIpv4()?.address == address) return@withTimeoutOrNull address
-                }
-                delay(ADDRESS_POLL_MS)
-            }
-            @Suppress("UNREACHABLE_CODE")
-            null
-        }
+        override suspend fun phoneAddress(glassesIp: String): String? = network.phoneAddress(glassesIp)
 
-        override suspend fun serve(address: String, fileName: String, image: ByteArray): () -> ServedFirmware {
-            val listener = IosIncomingServer(address, HTTP_PORT)
-            val files = SingleFileServer(listener, "http://$address:${listener.port}/$fileName", image, scope) { PlatformLogger.i(TAG, it) }
-            server = files
-            files.start()
-            return { files.state }
-        }
+        override suspend fun serve(address: String, fileName: String, image: ByteArray): () -> ServedFirmware =
+            network.serve(address, fileName, image)
 
         override suspend fun sendLink(url: String): Boolean = bridge.awaitFirmwareLink(url)
 
@@ -169,22 +141,14 @@ internal class IosHeyCyanWifiPart(
             bridge.awaitGlassesControl(AqcHotspotProtocol.EXIT_TRANSFER_MODE)
         }
 
-        override suspend fun close() {
-            server?.close()
-            server = null
-            leaveNetwork()
-        }
+        override suspend fun close() = network.close()
     }
 
     private companion object {
         const val TAG = "HeyCyanWifiUpdate"
-        const val HTTP_PORT = 8080
 
         /** The answer comes only once the hotspot is up; the vendor waits 15 s. */
         const val REPLY_TIMEOUT_MS = 25_000L
         const val HOTSPOT_TIMEOUT_MS = 20_000L
-        const val ADDRESS_TIMEOUT_MS = 15_000L
-        const val ADDRESS_SETTLE_MS = 1_000L
-        const val ADDRESS_POLL_MS = 250L
     }
 }

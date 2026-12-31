@@ -13,6 +13,11 @@ import com.fersaiyan.cyanbridge.shared.devices.firmware.FirmwareCandidate
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FirmwareOrigin
 import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsFota
 import com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaEvent
+import com.fersaiyan.cyanbridge.shared.ota.AndroidFirmwareDigests
+import com.fersaiyan.cyanbridge.shared.ota.AndroidFirmwareHttp
+import com.fersaiyan.cyanbridge.shared.ota.EyevueUpdateServer
+import com.fersaiyan.cyanbridge.shared.ota.FirmwareInstallOutcome
+import com.fersaiyan.cyanbridge.shared.ota.FirmwareInstaller
 import com.fersaiyan.cyanbridge.shared.ota.FoundFirmware
 import java.io.IOException
 import java.security.MessageDigest
@@ -67,9 +72,44 @@ internal interface FamilyFirmwareInstaller {
     ): InstallOutcome
 }
 
+/** A family whose updates are shared with the iPhone, in Android's firmware section. */
+internal class SharedFirmwareInstaller(private val shared: FirmwareInstaller) : FamilyFirmwareInstaller {
+    override val family get() = shared.family
+
+    override fun isConnected(): Boolean = shared.isConnected()
+
+    override fun knownBatteryPercent(): Int? = shared.knownGlasses().batteryPercent
+
+    override fun knownGlasses(): FamilyGlassesFirmware = shared.knownGlasses()
+
+    override suspend fun readGlasses(): FamilyGlassesFirmware? = shared.readGlasses()
+
+    override suspend fun findUpdate(glasses: FamilyGlassesFirmware): FoundFirmware? = shared.findUpdate(glasses)
+
+    override suspend fun download(found: FoundFirmware, onProgress: (Int?) -> Unit): FirmwareCandidate = shared.download(found, onProgress)
+
+    override suspend fun install(
+        candidate: FirmwareCandidate,
+        targetVersion: String?,
+        glasses: FamilyGlassesFirmware,
+        cancelRequested: () -> Boolean,
+        onEvent: (FamilyOtaEvent) -> Unit,
+    ): InstallOutcome = when (val outcome = shared.install(candidate, targetVersion, glasses, cancelRequested, onEvent)) {
+        // The section shows the main chip's version.
+        is FirmwareInstallOutcome.Installed ->
+            InstallOutcome.Installed(outcome.version.takeUnless { candidate.cameraChip }, "Installed. The glasses report firmware ${outcome.version}.")
+        FirmwareInstallOutcome.Unconfirmed -> InstallOutcome.Failed(
+            "Everything was sent, but the glasses did not report the new version yet. Reconnect them and check their version before anything else.",
+        )
+        is FirmwareInstallOutcome.Failed -> InstallOutcome.Failed(outcome.detail)
+        FirmwareInstallOutcome.Cancelled -> InstallOutcome.Cancelled
+    }
+}
+
 /** EyeVue: JieLi RCSP over GATT AE00 ([EyevueManager.installRcspFirmware]). */
 internal class EyevueFirmwareInstaller(private val manager: () -> EyevueManager) : FamilyFirmwareInstaller {
     override val family = CustomizationFamily.EYEVUE
+    private val server = EyevueUpdateServer(AndroidFirmwareHttp, AndroidFirmwareDigests)
 
     override fun isConnected(): Boolean = manager().isConnected()
 
@@ -106,13 +146,13 @@ internal class EyevueFirmwareInstaller(private val manager: () -> EyevueManager)
     override suspend fun findUpdate(glasses: FamilyGlassesFirmware): FoundFirmware? {
         val model = glasses.modelCode ?: throw IOException("The glasses did not report their model. Reconnect them and try again.")
         val version = glasses.firmwareVersion ?: throw IOException("The glasses did not report their firmware version.")
-        val offer = EyevueOfficialClient.check(model, version) ?: return null
+        val offer = server.check(model, version) ?: return null
         return FoundFirmware(offer.version, glasses, offer.includesWifiPart, detail = "EyeVue package: ${offer.packageName}", offer = offer)
     }
 
     override suspend fun download(found: FoundFirmware, onProgress: (Int?) -> Unit): FirmwareCandidate {
         val offer = found.offer as EyevueOtaOffer
-        val image = EyevueOfficialClient.download(offer, onProgress)
+        val image = server.download(offer, onProgress)
         return FirmwareCandidate(
             family = family,
             fileName = offer.bleUrl.substringBefore('?').substringAfterLast('/'),

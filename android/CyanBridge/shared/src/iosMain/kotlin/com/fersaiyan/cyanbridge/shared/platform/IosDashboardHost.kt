@@ -69,7 +69,7 @@ internal class IosDashboardHost(
         )
     }
 
-    /** The firmware section; the updater refuses to install while the family's update is not verified on iPhone. */
+    /** The firmware section; the updater refuses families that IosFirmwareUpdates switches off. */
     override fun familyFirmware(command: FamilyFirmwareCommand) = familyOta().updater.onCommand(command)
 
     override fun cancelOta() {

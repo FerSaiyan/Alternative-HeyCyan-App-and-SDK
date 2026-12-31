@@ -182,7 +182,7 @@ class FirmwareUpdater(
         dispatch(installer.family, FamilyOtaEvent.Preparing("Reading the glasses…"))
         run(installer) {
             val glasses = readForInstall(installer)
-            if (!same(glasses.modelCode, update.glasses.modelCode) || !isExactFirmwareBaseMatch(update.glasses.firmwareVersion.orEmpty(), glasses.firmwareVersion.orEmpty())) {
+            if (!sameModel(glasses, update.glasses) || !isExactFirmwareBaseMatch(update.glasses.firmwareVersion.orEmpty(), glasses.firmwareVersion.orEmpty())) {
                 throw FirmwareUpdateException("Other glasses are connected now. Check for updates again.")
             }
             dispatch(installer.family, FamilyOtaEvent.Downloading(0))
@@ -329,8 +329,11 @@ class FirmwareUpdater(
         dispatch(
             family,
             when (outcome) {
-                is FirmwareInstallOutcome.Installed ->
-                    FamilyOtaEvent.Succeeded(outcome.version, "Installed. The glasses restarted with firmware ${outcome.version}.")
+                // The section shows the main chip's version.
+                is FirmwareInstallOutcome.Installed -> FamilyOtaEvent.Succeeded(
+                    outcome.version.takeUnless { candidate.cameraChip },
+                    "Installed. The glasses restarted with firmware ${outcome.version}.",
+                )
                 FirmwareInstallOutcome.Unconfirmed -> FamilyOtaEvent.Failed(UNCONFIRMED)
                 is FirmwareInstallOutcome.Failed -> FamilyOtaEvent.Failed(outcome.detail)
                 FirmwareInstallOutcome.Cancelled -> FamilyOtaEvent.Cancelled("Stopped. The glasses keep the firmware they had.")
@@ -475,11 +478,15 @@ class FirmwareUpdater(
         if (next != section) host.section = next
     }
 
+    /** Also for MoYoung glasses whose version names no model: the exact version is compared next to it. */
+    private fun sameModel(a: FamilyGlassesFirmware, b: FamilyGlassesFirmware): Boolean =
+        same(a.modelCode, b.modelCode) || (a.modelCode == null && b.modelCode == null)
+
     private fun same(a: String?, b: String?): Boolean =
         a != null && b != null && FamilyFirmwareRules.normalizeModel(a) == FamilyFirmwareRules.normalizeModel(b)
 
     companion object {
-        const val NOT_ON_IPHONE = "Firmware cannot be installed from an iPhone yet. Use CyanBridge on an Android phone."
+        const val NOT_ON_IPHONE = "This firmware cannot be installed from an iPhone yet. Use CyanBridge on an Android phone."
         const val UNCONFIRMED =
             "The firmware was sent, but the glasses are not back yet. Keep them switched on, reconnect them and check the firmware version. Do not send it again."
 

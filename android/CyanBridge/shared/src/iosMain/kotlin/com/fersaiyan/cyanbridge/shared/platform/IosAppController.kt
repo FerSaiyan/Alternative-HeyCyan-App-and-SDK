@@ -254,6 +254,7 @@ internal class IosAppController {
         override fun onSdkConnectionChanged(connected: Boolean) {
             updateConnectionCapabilities()
             if (reconnectsSdk) if (connected) sdkReconnect.onConnected() else sdkReconnect.onLost()
+            if (!connected) familyOta.updater.onGlassesChanged()
             if (connected) {
                 otherGlasses.sdkBridge?.requestBattery()
                 otherGlasses.sdkBridge?.requestMediaCounts()
@@ -490,7 +491,7 @@ internal class IosAppController {
         GlassesDashboardUiState(
             connectionLabel = "Bluetooth unavailable",
             agentStatus = "iOS shared host",
-            // No firmware updates on iOS yet: the section stays hidden.
+            // Android's HeyCyan section; the iPhone shows every family's updates in the family section (familyOta).
             ota = com.fersaiyan.cyanbridge.shared.glasses.OtaSectionUiState(canStart = false),
             showExternalAutomationSetup = false,
             // Live images, as on Android (Glasses ▸ Live images); the third choice is a photo every 30 s here.
@@ -533,6 +534,7 @@ internal class IosAppController {
             glasses = otherGlasses.tuneBuds,
             isLinked = { isBleConnected && selectedDeviceClass == DeviceClass.TUNEBUDS },
         ),
+        moyoung = iosMoyoungOta(otherGlasses.moyoungFirmware),
     )
 
     /** Session policy, family gating and device dispatch are shared; [IosDashboardHost] runs the effects. */
@@ -594,20 +596,6 @@ internal class IosAppController {
         // Which plugins work on iPhone: IOS_READY_PLUGINS.
         SharedPluginsHooks.comingSoon = IOS_PLUGINS_COMING_SOON
         SharedPluginsHooks.platform = pluginsRuntime
-        // Firmware flashing needs account auth and hardware validation on iOS (plan tasks 5.7-5.9).
-        scope.launch {
-            val stateLabel = getString(Res.string.i18n_ios_app_ota_unavailable)
-            val detail = getString(Res.string.i18n_ios_app_ota_android_only)
-            updateState {
-                it.copy(
-                    ota = com.fersaiyan.cyanbridge.shared.glasses.OtaSectionUiState(
-                        stateLabel = stateLabel,
-                        detail = detail,
-                        canStart = false,
-                    ),
-                )
-            }
-        }
         // The controls guide of the glasses (Settings ▸ Glasses controls, "Tutorial: glasses features").
         IosGlassesGuide.currentIdentifier = { bleManager.connectedDeviceMac.value ?: lastDiscoveredIdentifier }
         IosGlassesGuide.family = { selectedDeviceClass }
@@ -1292,6 +1280,8 @@ internal class IosAppController {
             return
         }
         if (assistant.isBusy) return
+        // The glasses must not be disturbed while they are updated.
+        if (GlassesSessionCoordinator.currentSession() == com.fersaiyan.cyanbridge.shared.glasses.GlassesSession.OTA) return
         val wakeAt = platformElapsedRealtimeMillis()
         val image = AssistantPrefs.WakeWord.route.get() == AiWakeWordRoute.IMAGE_QUESTION
         PlatformLogger.i(ASSISTANT_TAG, "AI wake activation source=$source route=${if (image) "image" else "voice"}")
@@ -1539,7 +1529,7 @@ internal class IosAppController {
         val device = selectedDevice
         IosGlassesLiveVideo.onGlassesChanged(device)
         updateState {
-            it.withIosFamilyGating(device, IosGlassesLiveVideo.preview.value.takeIf { device.liveVideo != null }, IosFamilyOta::canInstall)
+            it.withIosFamilyGating(device, IosGlassesLiveVideo.preview.value.takeIf { device.liveVideo != null }, com.fersaiyan.cyanbridge.shared.ota.IosFirmwareUpdates::canInstall)
         }
         // Android GlassesLinkState -> ModelResidency: "Keep AI ready while glasses are connected".
         IosModelResidency.onGlassesLink(device.isLinked, device.profile.deviceClass.name.lowercase())

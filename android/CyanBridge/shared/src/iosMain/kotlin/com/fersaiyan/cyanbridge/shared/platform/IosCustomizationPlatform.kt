@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
+import com.fersaiyan.cyanbridge.shared.ota.IosFirmwareUpdates
 import com.fersaiyan.cyanbridge.shared.customization.CustomizationFamily
 import com.fersaiyan.cyanbridge.shared.customization.CustomizationPlatform
 import com.fersaiyan.cyanbridge.shared.customization.GlassesDetection
@@ -39,15 +40,15 @@ import kotlin.coroutines.resume
 
 /**
  * The iPhone side of the customization card (Android: AndroidCustomizationPlatform): the relay with the account token,
- * files from the Files app, the connected glasses and their microphone. Installing goes through [IosFamilyOta] and is
- * off until it is verified ([canInstallFirmware]); browsing, recording and ordering do not need it.
+ * files from the Files app, the connected glasses and their microphone. Installing goes through [IosFamilyOta], for the
+ * families of [IosFirmwareUpdates].
  */
 internal class IosCustomizationPlatform : CustomizationPlatform {
     private val glasses: IosFamilyOta? get() = IosFamilyOta.current
 
     override fun plan(): String = IosProAccountPlatform.localStatus().let { if (it.active) it.plan else "none" }
 
-    override val canInstallFirmware: Boolean get() = CustomizationFamily.entries.any(IosFamilyOta::canInstall)
+    override val canInstallFirmware: Boolean get() = CustomizationFamily.entries.any(IosFirmwareUpdates::canInstall)
 
     override suspend fun detectGlasses(): GlassesDetection = withContext(Dispatchers.Main) {
         val ota = glasses ?: return@withContext missing("Open CyanBridge's main screen and try again.")
@@ -186,7 +187,7 @@ internal class IosCustomizationPlatform : CustomizationPlatform {
         if (family == CustomizationFamily.TUNEBUDS) IosHeadsetMicCapture else IosBleMicCapture
 
     override suspend fun installFirmware(ref: String, glasses: GlassesFirmwareInfo, progress: (String) -> Unit, wifiRef: String?): String {
-        if (!IosFamilyOta.canInstall(glasses.family)) throw IllegalStateException(FirmwareUpdater.NOT_ON_IPHONE)
+        if (!IosFirmwareUpdates.canInstall(glasses.family)) throw IllegalStateException(FirmwareUpdater.NOT_ON_IPHONE)
         val document = readDocument(ref)
         val refusal = withContext(Dispatchers.Main) {
             val ota = this@IosCustomizationPlatform.glasses

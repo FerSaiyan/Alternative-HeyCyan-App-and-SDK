@@ -52,13 +52,6 @@ internal fun moyoungWifiCredentials(): Pair<String, String> {
     return prefs.fileWifiSsid.get() to password
 }
 
-/** Why the glasses did not open their Wi-Fi, from the [reason] MoyoungGlassesBridge.swift names their error codes with. */
-internal fun moyoungRefusal(reason: String?): MoyoungWifiRefusal = when (reason) {
-    "low battery" -> MoyoungWifiRefusal.LOW_BATTERY
-    "busy" -> MoyoungWifiRefusal.BUSY
-    else -> MoyoungWifiRefusal.NOT_STARTED
-}
-
 /**
  * "Sync data" for MoYoung / W620 glasses (Android: MoyoungW620Manager.downloadMedia): the vendor SDK makes them open an
  * access point with the name and password the phone chooses, then they report where they serve `media.config` and the
@@ -210,7 +203,7 @@ internal class IosMoyoungMediaSync(
 
     private suspend fun refused(reason: String?): SyncFailed {
         PlatformLogger.w(TAG, "MoYoung file sync not started: $reason")
-        val refusal = moyoungRefusal(reason)
+        val refusal = MoyoungWifiRefusal.of(reason)
         return SyncFailed(MoyoungSyncTexts.refusal(refusal), "wifi_${refusal.name.lowercase()}")
     }
 

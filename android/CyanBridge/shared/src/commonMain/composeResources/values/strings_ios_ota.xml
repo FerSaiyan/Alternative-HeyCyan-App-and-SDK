@@ -6,4 +6,5 @@
     <string name="ios_ota_none_heycyan">There is no CyanBridge firmware update for these glasses.</string>
     <string name="ios_ota_confirm_heycyan">CyanBridge downloads firmware %1$s, checks its size, checksum and that it was built for the firmware these glasses run, and installs it.</string>
     <string name="ios_ota_custom_on_android">After the email arrives, install the firmware with CyanBridge on an Android phone. Installing from an iPhone is not verified yet.</string>
+    <string name="ios_ota_experimental">New on iPhone: this update has not been tried on real glasses from an iPhone yet. If it fails, the glasses may stay unusable until you install the firmware from an Android phone.</string>
 </resources>
