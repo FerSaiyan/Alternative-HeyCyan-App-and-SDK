@@ -2,6 +2,7 @@ package com.fersaiyan.cyanbridge.devices.moyoung
 
 import android.bluetooth.BluetoothGattCharacteristic
 import android.content.Context
+import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungMediaTransfer
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungSyncFolders
@@ -105,6 +106,9 @@ class MoyoungW620ManagerTest {
                 opening.join()
             }
 
+            // The wake word's 10 s stream is open: only a question may record it.
+            manager.field("dialogueOpen").set(manager, true)
+            manager.field("heardAt").set(manager, SystemClock.elapsedRealtime())
             open(meeting, "meeting")
             open(question, "question")
             question.close("question")
@@ -119,6 +123,9 @@ class MoyoungW620ManagerTest {
         }
     }
 
+    private fun MoyoungW620Manager.field(name: String) =
+        MoyoungW620Manager::class.java.getDeclaredField(name).apply { isAccessible = true }
+
     /** Stands in for the SDK's device and connection, which are interfaces. */
     private fun connectFakeGlasses(manager: MoyoungW620Manager, onCall: (String, Array<Any?>?) -> Unit) {
         fun <T> fake(type: Class<T>): T = type.cast(
@@ -127,11 +134,10 @@ class MoyoungW620ManagerTest {
                 if (method.returnType == Boolean::class.javaPrimitiveType) true else null
             },
         )!!
-        fun field(name: String) = MoyoungW620Manager::class.java.getDeclaredField(name).apply { isAccessible = true }
-        field("device").set(manager, fake(CRPBleDevice::class.java))
-        field("connection").set(manager, fake(CRPBleConnection::class.java))
+        manager.field("device").set(manager, fake(CRPBleDevice::class.java))
+        manager.field("connection").set(manager, fake(CRPBleConnection::class.java))
         @Suppress("UNCHECKED_CAST")
-        val state = field("_state").get(manager) as MutableStateFlow<MoyoungW620State>
+        val state = manager.field("_state").get(manager) as MutableStateFlow<MoyoungW620State>
         state.value = MoyoungW620State(protocolState = "CONNECTED")
     }
 

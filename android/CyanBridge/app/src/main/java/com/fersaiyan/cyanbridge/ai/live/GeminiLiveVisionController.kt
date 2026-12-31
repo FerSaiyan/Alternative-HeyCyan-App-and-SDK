@@ -220,12 +220,13 @@ class GeminiLiveVisionController(
     private var endPhotoJob: Job? = null
 
     /**
-     * Photo at the end of each speech turn instead of its start: HeyCyan Live on its own (BLE) mic,
-     * whose audio stops during a photo transfer. Debug builds: `debug.cyanbridge.live_photo_at` =
-     * `start` keeps the usual order.
+     * Photo at the end of each speech turn instead of its start: HeyCyan and MoYoung Live on the glasses'
+     * own (BLE) mic, whose audio stops during a photo transfer. Debug builds:
+     * `debug.cyanbridge.live_photo_at` = `start` keeps the usual order.
      */
     private fun photoAtSpeechEnd(): Boolean {
-        if (deviceClass != DeviceClass.HEY_CYAN || !client.glassesBleInputActive) return false
+        if (deviceClass != DeviceClass.HEY_CYAN && deviceClass != DeviceClass.MOYOUNG_W620) return false
+        if (!client.glassesBleInputActive) return false
         if (!com.fersaiyan.cyanbridge.BuildConfig.DEBUG) return true
         return runCatching {
             Runtime.getRuntime().exec(arrayOf("getprop", "debug.cyanbridge.live_photo_at"))

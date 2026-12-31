@@ -61,18 +61,24 @@ internal class MoyoungMicrophone(private val manager: MoyoungW620Manager) : Vend
         val first = CompletableDeferred<Unit>()
         val heard: (ByteArray) -> Unit = { if (blocks.trySend(it).isSuccess) first.complete(Unit) }
         listener = heard
-        val sending = if (dialogue) {
-            manager.listenToVoice(heard)
-            true
-        } else {
-            // A dialogue nothing records is still open on the glasses.
-            if (!manager.isVoiceRecorded) manager.endVoice()
-            manager.openMicrophone(owner, heard)
-        }
-        // Without audio (the glasses stopped on their own, or refused), another microphone records instead.
-        if (!sending || withTimeoutOrNull(FIRST_BLOCK_MS) { first.await() } == null) {
-            close(owner)
-            throw IOException("The glasses are not sending their microphone")
+        var started = false
+        try {
+            val sending = if (dialogue) {
+                manager.listenToVoice(heard)
+                true
+            } else {
+                // A dialogue nothing records is still open on the glasses.
+                if (!manager.isVoiceRecorded) manager.endVoice()
+                manager.openMicrophone(owner, heard)
+            }
+            // Without audio (the glasses stopped on their own, or refused), another microphone records instead.
+            if (!sending || withTimeoutOrNull(FIRST_BLOCK_MS) { first.await() } == null) {
+                throw IOException("The glasses are not sending their microphone")
+            }
+            started = true
+        } finally {
+            // Also when the caller is cancelled while the first block is awaited.
+            if (!started) close(owner)
         }
     }
 
