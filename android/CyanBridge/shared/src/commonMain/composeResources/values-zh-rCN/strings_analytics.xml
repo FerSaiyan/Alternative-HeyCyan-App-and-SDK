@@ -1,7 +1,0 @@
-<resources>
-    <!-- One-time choice for the anonymous analytics, on the welcome card (UsageSharingDialog) -->
-    <string name="analytics_share_title">分享匿名应用统计？</string>
-    <string name="analytics_share_body">发送随机安装 ID、应用版本、每日一次的活动信号、您的眼镜型号，以及哪些设置步骤和功能成功或失败（例如“拍照提问：没有收到照片”）。这能让我们知道该修复什么。绝不发送照片、音频、提问、回答、联系人或文件。</string>
-    <string name="analytics_share_yes">分享</string>
-    <string name="analytics_share_no">不分享</string>
-</resources>

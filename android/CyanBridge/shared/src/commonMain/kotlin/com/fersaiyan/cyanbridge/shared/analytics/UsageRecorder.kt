@@ -31,9 +31,9 @@ interface UsageHost {
 /**
  * Anonymous counts of which setup steps and features worked or failed (docs/product-analytics.md).
  *
- * Nothing is sent before the person agreed to [CONSENT_VERSION]'s text. Until they are asked, counts wait on the phone, so
- * a yes also covers the steps before the question and a no deletes them. Someone who turned analytics off before this
- * version is not asked again and nothing is counted.
+ * It follows the "Share anonymous app analytics" switch of the "What brought you" window after setup
+ * (AcquisitionReasonScreen). Until that window is answered, counts wait on the phone, so sharing also covers the setup
+ * steps and turning it off deletes them. Someone who turned the switch off is never counted.
  *
  * An attempt (a question, a pairing, a live session) is opened once and gets one result; a second result is ignored, so
  * the places that notice an ending need not know about each other. Thread safe; never throws into the feature it counts.
@@ -63,20 +63,11 @@ class UsageRecorder(
     // ── The person's choice ──
 
     val sharingEnabled: Boolean
-        get() = Analytics.usageChoiceVersion.read(prefs) >= CONSENT_VERSION && Analytics.usageSharing.read(prefs)
+        get() = Analytics.sharingChoiceMade.read(prefs) && Analytics.sharingEnabled.read(prefs)
 
-    /** The person has not seen this version's question: a new install, or one that agreed to the shorter text before it. */
-    val shouldAsk: Boolean
-        get() = Analytics.usageChoiceVersion.read(prefs) < CONSENT_VERSION &&
-            (!Analytics.sharingChoiceMade.read(prefs) || Analytics.sharingEnabled.read(prefs))
-
-    /** The answer covers all anonymous analytics: these counts, the daily signal and the glasses census. */
-    fun choose(share: Boolean) = safely {
-        Analytics.sharingEnabled.write(prefs, share)
-        Analytics.sharingChoiceMade.write(prefs, true)
-        Analytics.usageSharing.write(prefs, share)
-        Analytics.usageChoiceVersion.write(prefs, CONSENT_VERSION)
-        if (share) {
+    /** The switch was saved: sends what waited for it, or deletes it. */
+    fun onSharingChosen() = safely {
+        if (sharingEnabled) {
             flush()
         } else {
             synchronized(lock) {
@@ -90,7 +81,7 @@ class UsageRecorder(
     // ── Counting ──
 
     fun record(event: UsageEvent) = safely {
-        if (!sharingEnabled && !shouldAsk) return@safely
+        if (Analytics.sharingChoiceMade.read(prefs) && !sharingEnabled) return@safely
         val key = UsageQueue.key(utcDay(nowMs() / 1000), event)
         synchronized(lock) {
             Analytics.usageCounts.write(prefs, UsageQueue.add(Analytics.usageCounts.read(prefs), key))
@@ -277,8 +268,6 @@ class UsageRecorder(
     }
 
     companion object {
-        /** Raise it when the question's text promises something new; everyone who shares is then asked again. */
-        const val CONSENT_VERSION = 1
         const val CONNECT_TIMEOUT_MS = 90_000L
         const val META_TIMEOUT_MS = 300_000L
         private const val META = "META_RAYBAN"

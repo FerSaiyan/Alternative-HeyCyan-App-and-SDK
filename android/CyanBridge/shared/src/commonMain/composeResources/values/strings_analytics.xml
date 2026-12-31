@@ -1,7 +1,0 @@
-<resources>
-    <!-- One-time choice for the anonymous analytics, on the welcome card (UsageSharingDialog) -->
-    <string name="analytics_share_title">Share anonymous app analytics?</string>
-    <string name="analytics_share_body">Sends a random install ID, app version, one daily activity signal, your glasses model, and which setup steps and features worked or failed (for example "photo question: no photo arrived"). It shows us what to fix. Never photos, audio, questions, answers, contacts, or files.</string>
-    <string name="analytics_share_yes">Share</string>
-    <string name="analytics_share_no">Don't share</string>
-</resources>

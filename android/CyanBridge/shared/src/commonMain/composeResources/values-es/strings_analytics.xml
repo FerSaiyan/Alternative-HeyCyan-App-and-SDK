@@ -1,7 +1,0 @@
-<resources>
-    <!-- One-time choice for the anonymous analytics, on the welcome card (UsageSharingDialog) -->
-    <string name="analytics_share_title">¿Compartir estadísticas anónimas de la app?</string>
-    <string name="analytics_share_body">Envía un ID de instalación aleatorio, la versión de la app, una señal de actividad diaria, el modelo de tus gafas y qué pasos de configuración y funciones salieron bien o fallaron (por ejemplo, «pregunta con foto: no llegó la foto»). Así sabemos qué arreglar. Nunca fotos, audio, preguntas, respuestas, contactos ni archivos.</string>
-    <string name="analytics_share_yes">Compartir</string>
-    <string name="analytics_share_no">No compartir</string>
-</resources>

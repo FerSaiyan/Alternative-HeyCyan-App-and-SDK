@@ -12,7 +12,7 @@ The server HMACs the UUID before storing it in the analytics namespace.
 
 `AnalyticsClient.recordDailyHeartbeat()` is invoked from Android activity lifecycle callbacks registered by `MyApplication`. This deliberately counts foreground activity rather than background services.
 
-Nothing is sent before the person answers the sharing question (`UsageSharingDialog`, below). After a yes, an installation sends at most one successful heartbeat per UTC day.
+Nothing is sent before the "What brought you to CyanBridge?" window (`AcquisitionReasonScreen`, both apps, once after setup) is answered. Its "Share anonymous app analytics" switch starts on, and either button saves it. While it is on, an installation sends at most one successful heartbeat per UTC day.
 
 Payload fields:
 
@@ -31,7 +31,7 @@ If a CyanBridge Pro relay token already exists, it is sent only in the HTTP Auth
 - One attempt has one result. A question also carries whether the screen was off when it started. iPhone apps cannot see the screen, so there it means that the app was not in front.
 - Pairing fails after 90 seconds without a connection (Meta glasses: 5 minutes without a registration, which happens in the Meta AI app). Audio glasses and, on iPhone, MYVU glasses are only selected, so no pairing is counted for them.
 - Android also counts that the app crashed since the last start (not where).
-- Consent: `UsageSharingDialog` asks when "Start setup" is tapped. People who agreed to the earlier, shorter text see it once on the glasses screen; people who had said no are not asked and nothing is counted. Until the answer the counts stay on the phone; a no deletes them.
+- The same switch covers these counts. Until the window is answered they stay on the phone; saving it with the switch off deletes them and nothing is counted afterwards. An answer given in an earlier version keeps its value and nobody is asked again. So people who leave during setup and never come back are not in the numbers.
 - Uploads go to `POST https://cyanbridgelabs.com/api/analytics/usage` 30 seconds after a count, when the app is left, and when it is opened, without the Pro token. What cannot be sent waits (at most 300 different counts).
 - The answer to the first setup question (whether someone uses the app because of low vision) must never be counted, only that the question was shown.
 
@@ -53,7 +53,7 @@ The product analytics client does not send:
 
 ## Acquisition hypothesis survey
 
-The lightweight dialog asks for one primary reason and up to two optional secondary reasons:
+The window (Android and iPhone) asks for one primary reason and up to two optional secondary reasons:
 
 - local/offline AI
 - model/provider choice

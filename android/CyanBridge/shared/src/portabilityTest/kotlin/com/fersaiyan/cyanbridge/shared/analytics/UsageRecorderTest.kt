@@ -16,7 +16,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -43,6 +42,13 @@ class UsageRecorderTest {
 
     private fun TestScope.recorder() = UsageRecorder(prefs, host, this) { now }
 
+    /** The "What brought you" window was answered with its sharing switch on or off. */
+    private fun UsageRecorder.choose(share: Boolean) {
+        Analytics.sharingEnabled.write(prefs, share)
+        Analytics.sharingChoiceMade.write(prefs, true)
+        onSharingChosen()
+    }
+
     /** "feature/outcome/step/reason[/dark]" -> count, of everything waiting. */
     private fun waiting(): Map<String, Int> = rows(UsageQueue.rows(Analytics.usageCounts.read(prefs)))
 
@@ -54,9 +60,8 @@ class UsageRecorderTest {
     }
 
     @Test
-    fun nothingLeavesThePhoneBeforeAYesAndTheStepsBeforeItAreSentWithIt() = runTest {
+    fun nothingLeavesThePhoneBeforeTheWindowIsAnsweredAndTheSetupStepsAreSentWithIt() = runTest {
         val usage = recorder()
-        assertTrue(usage.shouldAsk)
         usage.record(UsageFeature.ONBOARDING, UsageOutcome.START, "welcome")
         usage.flush()
         advanceUntilIdle()
@@ -64,7 +69,6 @@ class UsageRecorderTest {
 
         usage.choose(true)
         advanceUntilIdle()
-        assertFalse(usage.shouldAsk)
         val body = host.sent.single()
         assertEquals(mapOf("onboarding/start/welcome/" to 1), rows(body.getValue("events").jsonArray))
         assertEquals("install-1", body.getValue("installation_id").jsonPrimitive.content)
@@ -72,7 +76,7 @@ class UsageRecorderTest {
     }
 
     @Test
-    fun aNoDeletesTheCountsAndTurnsAllSharingOff() = runTest {
+    fun turningTheSwitchOffDeletesTheCountsAndNothingIsCountedAfter() = runTest {
         val usage = recorder()
         usage.record(UsageFeature.ONBOARDING, UsageOutcome.START, "welcome")
         usage.choose(false)
@@ -85,30 +89,21 @@ class UsageRecorderTest {
         assertTrue(waiting().isEmpty())
         assertEquals("", Analytics.usageLastEvent.read(prefs))
         assertEquals("", Analytics.usageLastProblem.read(prefs))
-        assertFalse(Analytics.sharingEnabled.read(prefs))
-        assertFalse(usage.shouldAsk)
     }
 
     @Test
-    fun peopleWhoSaidNoToTheOlderQuestionAreNeitherAskedNorCounted() = runTest {
+    fun anEarlierVersionsAnswerCounts() = runTest {
         Analytics.sharingChoiceMade.write(prefs, true)
         Analytics.sharingEnabled.write(prefs, false)
-        val usage = recorder()
-        assertFalse(usage.shouldAsk)
-        usage.record(UsageFeature.ONBOARDING, UsageOutcome.START, "welcome")
-        assertTrue(waiting().isEmpty())
-    }
-
-    @Test
-    fun peopleWhoAgreedToTheOlderQuestionAreAskedAgainAndSendNothingUntilThen() = runTest {
-        Analytics.sharingChoiceMade.write(prefs, true)
-        Analytics.sharingEnabled.write(prefs, true)
-        val usage = recorder()
-        assertTrue(usage.shouldAsk)
-        assertFalse(usage.sharingEnabled)
-        usage.onForeground()
+        recorder().onForeground()
         advanceUntilIdle()
-        assertTrue(host.sent.isEmpty())
+        assertTrue(waiting().isEmpty())
+
+        Analytics.sharingEnabled.write(prefs, true)
+        now += 86_400_000L
+        recorder().onForeground()
+        advanceUntilIdle()
+        assertEquals(mapOf("app/start//" to 1), rows(host.sent.single().getValue("events").jsonArray))
     }
 
     @Test

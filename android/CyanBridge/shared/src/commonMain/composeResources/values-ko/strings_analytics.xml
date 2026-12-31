@@ -1,7 +1,0 @@
-<resources>
-    <!-- One-time choice for the anonymous analytics, on the welcome card (UsageSharingDialog) -->
-    <string name="analytics_share_title">익명 앱 통계를 공유할까요?</string>
-    <string name="analytics_share_body">무작위 설치 ID, 앱 버전, 하루 한 번의 활동 신호, 안경 모델, 그리고 어떤 설정 단계와 기능이 성공하거나 실패했는지(예: "사진 질문: 사진이 도착하지 않음")를 보냅니다. 무엇을 고쳐야 하는지 알 수 있습니다. 사진, 오디오, 질문, 답변, 연락처, 파일은 절대 보내지 않습니다.</string>
-    <string name="analytics_share_yes">공유</string>
-    <string name="analytics_share_no">공유 안 함</string>
-</resources>

@@ -10,8 +10,6 @@ object UsageAnalytics {
     @Volatile
     var recorder: UsageRecorder? = null
 
-    val shouldAsk: Boolean get() = recorder?.shouldAsk == true
-
     /** A setup step is on screen. */
     fun setupStep(step: String) {
         recorder?.record(UsageFeature.ONBOARDING, UsageOutcome.START, step)

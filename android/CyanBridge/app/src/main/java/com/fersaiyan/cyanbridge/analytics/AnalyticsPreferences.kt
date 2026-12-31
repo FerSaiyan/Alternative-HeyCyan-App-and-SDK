@@ -1,16 +1,26 @@
 package com.fersaiyan.cyanbridge.analytics
 
 import android.content.Context
+import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
 import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs.Analytics
+import com.fersaiyan.cyanbridge.shared.prefs.edit
 import com.fersaiyan.cyanbridge.shared.prefs.get
 import com.fersaiyan.cyanbridge.shared.prefs.remove
 import com.fersaiyan.cyanbridge.shared.prefs.set
 
 /** Privacy controls and local delivery state for first-party product analytics. */
 object AnalyticsPreferences {
-    /** No operational heartbeat is sent until the user has answered the sharing question (UsageRecorder.choose). */
+    /** No operational heartbeat is sent until the user has seen and saved this choice. */
     fun isSharingEnabled(context: Context): Boolean =
         Analytics.sharingChoiceMade[context] && Analytics.sharingEnabled[context]
+
+    fun setSharingEnabled(context: Context, enabled: Boolean) {
+        Analytics.edit(context) {
+            this[Analytics.sharingEnabled] = enabled
+            this[Analytics.sharingChoiceMade] = true
+        }
+        UsageAnalytics.recorder?.onSharingChosen()
+    }
 
     fun getLastHeartbeatDay(context: Context): String = Analytics.lastHeartbeatDay[context]
 

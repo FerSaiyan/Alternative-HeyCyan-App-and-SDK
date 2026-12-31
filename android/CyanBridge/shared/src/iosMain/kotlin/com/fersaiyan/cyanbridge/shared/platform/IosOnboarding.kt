@@ -1,6 +1,5 @@
 package com.fersaiyan.cyanbridge.shared.platform
 
-import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
 import com.fersaiyan.cyanbridge.shared.plugins.SharedNativePlugins
 import com.fersaiyan.cyanbridge.shared.ui.ascii.RadarScene
 import com.fersaiyan.cyanbridge.shared.ui.ascii.GpuScene
@@ -27,7 +26,6 @@ import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingPermissionCard
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingScreen
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.OnboardingStep
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.UsagePurposeScreen
-import com.fersaiyan.cyanbridge.shared.ui.onboarding.UsageSharingDialog
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.WelcomeScreen
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.onboardingLabels
 import com.fersaiyan.cyanbridge.shared.ui.onboarding.onboardingRamTexts
@@ -149,23 +147,14 @@ internal fun IosOnboardingFlow(
                 onPurposeAnswered()
             },
         )
-        OnboardingScreen.Welcome -> {
-            var askSharing by remember { mutableStateOf(false) }
-            WelcomeScreen(
-                languageOptions = IosAppLanguage.options,
-                selectedLanguageId = IosAppLanguage.selectedId,
-                languageSelectionComplete = true,
-                onLanguageSelected = { option -> IosAppLanguage.select(option.id) },
-                // Android's "About 2 minutes" (the default note).
-                onStartSetup = { if (UsageAnalytics.shouldAsk) askSharing = true else flow.startSetup() },
-            )
-            if (askSharing) {
-                UsageSharingDialog {
-                    askSharing = false
-                    flow.startSetup()
-                }
-            }
-        }
+        OnboardingScreen.Welcome -> WelcomeScreen(
+            languageOptions = IosAppLanguage.options,
+            selectedLanguageId = IosAppLanguage.selectedId,
+            languageSelectionComplete = true,
+            onLanguageSelected = { option -> IosAppLanguage.select(option.id) },
+            // Android's "About 2 minutes" (the default note).
+            onStartSetup = flow::startSetup,
+        )
         is OnboardingScreen.Step -> if (screen.step == OnboardingStep.VOICE_ENROLLMENT) {
             IosVoiceEnrollmentScreen(
                 stepIndex = screen.index,

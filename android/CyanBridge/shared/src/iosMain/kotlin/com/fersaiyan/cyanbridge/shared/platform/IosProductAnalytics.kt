@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.fersaiyan.cyanbridge.shared.analytics.SyncCensus
 import com.fersaiyan.cyanbridge.shared.analytics.UsageAnalytics
 import com.fersaiyan.cyanbridge.shared.analytics.UsageFeature
@@ -13,16 +15,20 @@ import com.fersaiyan.cyanbridge.shared.analytics.UsageRecorder
 import com.fersaiyan.cyanbridge.shared.analytics.utcDay
 import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
 import com.fersaiyan.cyanbridge.shared.prefs.ProPrefs
-import com.fersaiyan.cyanbridge.shared.ui.onboarding.UsageSharingDialog
+import com.fersaiyan.cyanbridge.shared.ui.onboarding.AcquisitionReasonScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import platform.Foundation.NSBundle
 import platform.Foundation.NSDate
@@ -38,6 +44,7 @@ import platform.Foundation.timeIntervalSince1970
 internal object IosProductAnalytics {
     private const val TAG = "ProductAnalytics"
     private const val HEARTBEAT_URL = "https://cyanbridgelabs.com/api/analytics/heartbeat"
+    private const val ACQUISITION_URL = "https://cyanbridgelabs.com/api/analytics/acquisition"
     private const val CENSUS_URL = "https://cyanbridgelabs.com/api/analytics/glasses-census"
 
     /** iPhones copy media over the glasses' own hotspot (the server's name for that flow). */
@@ -46,10 +53,11 @@ internal object IosProductAnalytics {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var inFlight = false
+    private var acquisitionInFlight = false
     private var snapshotInFlight = false
     private var syncCensusInFlight = false
 
-    /** The one-time sharing question is up (other one-time dialogs wait for it). */
+    /** The one-time "What brought you" window is up (other one-time dialogs wait for it). */
     var isAsking by mutableStateOf(false)
         private set
 
@@ -58,13 +66,40 @@ internal object IosProductAnalytics {
 
     /** The app came to the front after setup: ask once, else send today's heartbeat. Main thread. */
     fun onForeground() {
-        if (UsageAnalytics.shouldAsk) {
+        // People who answered the sharing question of an earlier version keep that answer and are not asked again.
+        if (!AppPrefs.Analytics.sharingChoiceMade.get()) {
             isAsking = true
             return
         }
         UsageAnalytics.recorder?.onForeground()
         recordDailyHeartbeat()
         flushSyncCensus()
+        flushAcquisition()
+    }
+
+    /** Android AcquisitionReasonDialog: either button saves the switch; Continue also queues the answer. Main thread. */
+    private fun answer(share: Boolean, reasons: JsonObject?) {
+        AppPrefs.Analytics.sharingEnabled.set(share)
+        AppPrefs.Analytics.sharingChoiceMade.set(true)
+        AppPrefs.Analytics.acquisitionComplete.set(true)
+        reasons?.let { AppPrefs.Analytics.pendingAcquisition.set(it.toString()) }
+        isAsking = false
+        PlatformLogger.i(TAG, "Analytics sharing chosen: $share")
+        UsageAnalytics.recorder?.onSharingChosen()
+        recordDailyHeartbeat()
+        flushAcquisition()
+    }
+
+    /** Android AnalyticsClient.flushPendingAcquisition: the answer stays queued until the website has it. Main thread. */
+    private fun flushAcquisition() {
+        val pending = AppPrefs.Analytics.pendingAcquisition.get()
+        if (pending.isBlank() || acquisitionInFlight) return
+        val reasons = runCatching { Json.parseToJsonElement(pending).jsonObject }.getOrNull() ?: return
+        acquisitionInFlight = true
+        post(ACQUISITION_URL, reasons) { ok ->
+            if (ok) AppPrefs.Analytics.pendingAcquisition.set("")
+            acquisitionInFlight = false
+        }
     }
 
     /** Main thread (the day check and the in-flight flag are not shared with other threads). */
@@ -128,13 +163,16 @@ internal object IosProductAnalytics {
         }
     }
 
-    /** Sends [value] as [field] with the installation fields; [onDone] runs on the main thread. */
-    private fun post(url: String, field: String, value: JsonElement, onDone: (Boolean) -> Unit) {
+    private fun post(url: String, field: String, value: JsonElement, onDone: (Boolean) -> Unit) =
+        post(url, buildJsonObject { put(field, value) }, onDone)
+
+    /** Sends [fields] with the installation fields; [onDone] runs on the main thread. */
+    private fun post(url: String, fields: JsonObject, onDone: (Boolean) -> Unit) {
         val body = buildJsonObject {
             put("installation_id", installationId())
             put("app_version", appVersionName())
             put("platform", "ios")
-            put(field, value)
+            fields.forEach { (key, value) -> put(key, value) }
         }.toString()
         val token = runCatching { IosProAccountPlatform.apiToken() }.getOrDefault("").trim()
         val headers = buildMap {
@@ -144,7 +182,7 @@ internal object IosProductAnalytics {
         scope.launch {
             // Analytics must never get in the way of the app: failures are retried on the next foreground.
             val ok = runCatching { withTimeout(TIMEOUT_MS) { PlatformHttpClient().post(url, body, headers) } }
-                .onFailure { PlatformLogger.i(TAG, "Analytics not sent ($field): ${it.message}") }
+                .onFailure { PlatformLogger.i(TAG, "Analytics not sent (${fields.keys.first()}): ${it.message}") }
                 .getOrNull()?.isSuccessful == true
             launch(Dispatchers.Main) { onDone(ok) }
         }
@@ -188,14 +226,28 @@ internal object IosProductAnalytics {
         }.isSuccessful
     }
 
-    /** The sharing question for people who did not get it on the welcome card. Never over another dialog. */
+    /** Android's "What brought you to CyanBridge?" window, after setup. Never over another dialog. */
     @Composable
     fun Dialog(otherDialogShown: Boolean) {
         if (!isAsking || otherDialogShown) return
-        UsageSharingDialog { share ->
-            isAsking = false
-            PlatformLogger.i(TAG, "Analytics sharing chosen: $share")
-            recordDailyHeartbeat()
+        Dialog(
+            // Closed with its own buttons only.
+            onDismissRequest = {},
+            properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false, usePlatformDefaultWidth = false),
+        ) {
+            AcquisitionReasonScreen(
+                onSubmit = { primary, secondary, other, share ->
+                    answer(
+                        share,
+                        buildJsonObject {
+                            put("primary_reason", primary)
+                            put("secondary_reasons", JsonArray(secondary.map(::JsonPrimitive)))
+                            put("other_text", other?.trim().orEmpty())
+                        },
+                    )
+                },
+                onSkip = { share -> answer(share, reasons = null) },
+            )
         }
     }
 }

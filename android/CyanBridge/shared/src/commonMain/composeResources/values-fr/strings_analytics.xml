@@ -1,7 +1,0 @@
-<resources>
-    <!-- One-time choice for the anonymous analytics, on the welcome card (UsageSharingDialog) -->
-    <string name="analytics_share_title">Partager des statistiques anonymes ?</string>
-    <string name="analytics_share_body">Envoie un identifiant d’installation aléatoire, la version de l’app, un signal d’activité par jour, le modèle de vos lunettes et les étapes de configuration et fonctions qui ont marché ou échoué (par exemple « question photo : aucune photo reçue »). Cela nous montre quoi corriger. Jamais de photos, d’audio, de questions, de réponses, de contacts ni de fichiers.</string>
-    <string name="analytics_share_yes">Partager</string>
-    <string name="analytics_share_no">Ne pas partager</string>
-</resources>

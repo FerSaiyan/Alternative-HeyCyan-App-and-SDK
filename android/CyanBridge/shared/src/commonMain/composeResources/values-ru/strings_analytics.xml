@@ -1,7 +1,0 @@
-<resources>
-    <!-- One-time choice for the anonymous analytics, on the welcome card (UsageSharingDialog) -->
-    <string name="analytics_share_title">Делиться анонимной статистикой?</string>
-    <string name="analytics_share_body">Отправляет случайный ID установки, версию приложения, один сигнал активности в день, модель ваших очков и то, какие шаги настройки и функции сработали или нет (например, «вопрос по фото: фото не пришло»). Так мы видим, что нужно исправить. Никогда не отправляются фото, аудио, вопросы, ответы, контакты и файлы.</string>
-    <string name="analytics_share_yes">Делиться</string>
-    <string name="analytics_share_no">Не делиться</string>
-</resources>
