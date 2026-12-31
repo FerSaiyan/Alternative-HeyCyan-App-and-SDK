@@ -213,15 +213,24 @@ object GlassesFamilyProfiles {
             GlassesCapability.STORAGE_STATUS,
             GlassesCapability.DEVICE_INFO,
             GlassesCapability.TIME_SYNC,
+            GlassesCapability.WAKE_WORD,
+            GlassesCapability.ONBOARD_AUDIO_RECORDING,
+            GlassesCapability.WEARING_DETECTION,
+            GlassesCapability.LIVE_PREVIEW,
         ),
-        // Only what the real firmware was seen doing. Audio files, live video, the recording limit, the wake word, the
-        // volume and the glasses' buttons and microphone wait for a test on real glasses.
+        // Only what the real firmware was seen doing. The recording limit, the volume and the glasses'
+        // buttons wait for a test on real glasses.
         controlPanel = GlassesControlPanel.MOYOUNG,
+        // After the wake word a question records from the glasses' own microphone, which they send over Bluetooth LE.
+        audio = GlassesAudioProfile(
+            GlassesAudioInput.NONE,
+            GlassesAudioOutput.NONE,
+            questionInput = GlassesAudioInput.VENDOR_PCM_STREAM,
+        ),
         heyCyanSdkControlsRejection = HeyCyanSdkControlsRejection(
             familyName = "MoYoung / W620",
             hint = "Use the dashboard controls instead.",
         ),
-        cameraUnavailableReason = "Walking Aid is not available for MoYoung / W620 yet.",
         unsupportedNativePlugins = mapOf(
             NativePluginIds.AUTO_AUDIO to "Auto Audio records HeyCyan onboard files and is unavailable for MoYoung / W620.",
         ),

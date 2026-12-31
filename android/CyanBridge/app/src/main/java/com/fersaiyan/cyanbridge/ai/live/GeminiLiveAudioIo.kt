@@ -30,6 +30,8 @@ import com.fersaiyan.cyanbridge.audio.VendorPcmMicrophone
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueManager
 import com.fersaiyan.cyanbridge.devices.mentra.MentraLiveManager
+import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungMicrophone
+import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620Manager
 import com.fersaiyan.cyanbridge.shared.audio.AudioRoutePolicy
 import com.fersaiyan.cyanbridge.shared.audio.AudioRoutePreference
 import com.fersaiyan.cyanbridge.shared.audio.AudioSessionRequest
@@ -155,11 +157,14 @@ internal class GeminiLiveAudioIo(
         }.getOrDefault("")
     }
 
+    /** The image mode the audio session opened with: it picked the route, so a change waits for the next session. */
+    @Volatile private var sessionImageMode: Int? = null
+
     fun inputRoute(): GeminiLiveInput {
         val deviceClass = DeviceProfileStore.selectedClass(appContext)
         val route = GeminiLiveInputRoute.select(
             deviceClass,
-            GeminiLiveVisionPreferences.imageDelaySeconds(appContext),
+            sessionImageMode ?: GeminiLiveVisionPreferences.imageDelaySeconds(appContext),
             vendorPcm = usesVendorPcmInput(),
             override = liveMicOverride(),
         )
@@ -167,6 +172,7 @@ internal class GeminiLiveAudioIo(
             DeviceClass.EYEVUE -> EyevueManager.instanceOrNull()?.isConnected() == true
             DeviceClass.HEY_CYAN -> com.oudmon.ble.base.bluetooth.BleOperateManager.getInstance().isConnected
             DeviceClass.TUNEBUDS -> com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager.getInstance(appContext).isConnected()
+            DeviceClass.MOYOUNG_W620 -> MoyoungW620Manager.getInstance(appContext).isConnected()
             else -> false
         }
         val chosen = if (route == GeminiLiveInput.GLASSES_BLE_MIC && !connected) GeminiLiveInput.PHONE_HEADSET else route
@@ -185,6 +191,7 @@ internal class GeminiLiveAudioIo(
             DeviceClass.TUNEBUDS -> com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsSppMicrophone(
                 com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager.getInstance(appContext),
             )
+            DeviceClass.MOYOUNG_W620 -> MoyoungMicrophone(MoyoungW620Manager.getInstance(appContext))
             else -> EyevueBleMicrophone(EyevueManager.instanceOrNull() ?: return onUnavailable())
         }
         glassesMicOpened = kotlinx.coroutines.CompletableDeferred()
@@ -276,6 +283,7 @@ internal class GeminiLiveAudioIo(
     /**
      * Mute the headset mic while Gemini's reply plays: HeyCyan's headset link has no working echo
      * cancellation, so Gemini heard itself and answered its own voice (field test 2026-12-01).
+     * MoYoung's phone microphone is gated like their glasses microphone: media replies give it no echo reference.
      * Debug builds: `debug.cyanbridge.live_echo_gate` = 1 forces it on, 0 off.
      */
     fun headsetEchoGate(): Boolean {
@@ -286,7 +294,7 @@ internal class GeminiLiveAudioIo(
         return when (override) {
             "1" -> true
             "0" -> false
-            else -> DeviceProfileStore.selectedClass(appContext) == DeviceClass.HEY_CYAN
+            else -> DeviceProfileStore.selectedClass(appContext) == DeviceClass.HEY_CYAN || inputRoute() == GeminiLiveInput.PHONE_MIC
         }
     }
 
@@ -321,7 +329,9 @@ internal class GeminiLiveAudioIo(
     @Synchronized
     fun startPhoneInput(keepRunning: () -> Boolean, onPcm: (ByteArray) -> Unit, onError: (String) -> Unit = onCaptureError) {
         configureAudioRoute()
-        startPlayback(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+        startPlayback(
+            if (inputRoute() == GeminiLiveInput.PHONE_MIC) AudioAttributes.USAGE_MEDIA else AudioAttributes.USAGE_VOICE_COMMUNICATION,
+        )
         val owner = session
         val newRecorder = try {
             checkNotNull(owner) { "Live audio session is not open" }.openRecorder(
@@ -502,7 +512,11 @@ internal class GeminiLiveAudioIo(
     }
 
     private fun openSession(): AudioSessionHandle? {
-        val route = AudioRoutePolicy.forDevice(AudioRoutePreference.COMMUNICATION_BLUETOOTH_PREFERRED, deviceAudio())
+        sessionImageMode = GeminiLiveVisionPreferences.imageDelaySeconds(appContext)
+        // PHONE_MIC leaves routing alone: the phone's microphone, replies on the current media output.
+        val wanted = if (inputRoute() == GeminiLiveInput.PHONE_MIC) AudioRoutePreference.SYSTEM_DEFAULT
+            else AudioRoutePreference.COMMUNICATION_BLUETOOTH_PREFERRED
+        val route = AudioRoutePolicy.forDevice(wanted, deviceAudio())
         return when (
             val grant = AudioSessionCoordinator.open(appContext, AudioSessionRequest.Conversation(TAG, route), sessionListener)
         ) {
@@ -518,6 +532,7 @@ internal class GeminiLiveAudioIo(
     fun endSession() {
         val ended = synchronized(this) { session.also { session = null } }
         liveAudioRouteConfigured = false
+        sessionImageMode = null
         ended?.close()
     }
 

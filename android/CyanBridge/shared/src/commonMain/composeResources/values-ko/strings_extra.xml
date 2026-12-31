@@ -335,6 +335,9 @@
     <string name="dashboard_wearing_detection">착용 감지</string>
     <string name="dashboard_enabled_on_glasses">안경에서 사용 설정됨</string>
     <string name="dashboard_disabled_on_glasses">안경에서 사용 중지됨</string>
+    <string name="dashboard_voice_wake_up">호출어</string>
+    <string name="dashboard_voice_wake_up_restarts">변경하면 안경이 다시 시작됩니다.</string>
+    <string name="dashboard_glasses_live_description">안경 카메라 화면을 안경의 자체 Wi-Fi로 보여줍니다. 소리는 나지 않습니다.</string>
     <string name="dashboard_load_settings_state">설정을 로드하여 현재 상태 읽기</string>
     <string name="dashboard_ai_assistant">AI 어시스턴트</string>
     <string name="dashboard_phone_assistant">휴대전화 어시스턴트</string>
@@ -380,7 +383,7 @@
     <string name="dashboard_quality_detailed_warning_cancel">Cancel</string>
     <string name="dashboard_test_image">AI 이미지 설명 테스트</string>
     <string name="dashboard_ai_wake_word_route">호출어 동작</string>
-    <string name="dashboard_ai_wake_word_route_description">HeyCyan 및 Eyevue 안경에서 AI 호출어가 감지되면 시작할 기능:</string>
+    <string name="dashboard_ai_wake_word_route_description">AI 호출어가 감지되면 시작할 기능:</string>
     <string name="dashboard_ai_wake_word_voice">음성 질문</string>
     <string name="dashboard_ai_wake_word_image">이미지 질문</string>
     <string name="dashboard_ai_wake_word_image_warning_title">HeyCyan에서 이미지 질문을 사용하시겠습니까?</string>
@@ -528,6 +531,7 @@
     <string name="dashboard_heycyan_live_description">Wi-Fi Direct로 HeyCyan 실시간 미리보기를 시작하고 LibVLC로 안경 카메라를 재생합니다.</string>
     <string name="dashboard_live_image_delay">Gemini Live 이미지 새로고침</string>
     <string name="dashboard_live_image_delay_description">처음에만: 첫 이미지. 말할 때마다: 말을 시작할 때 새 사진. 라이브 동영상: 안경이 동영상을 스트리밍하고 말을 시작할 때 Gemini가 최신 프레임을 받습니다(사진 지연 없음).</string>
+    <string name="dashboard_live_image_video_phone_mic">이 안경은 동영상 중에 마이크가 꺼집니다. 라이브 동영상에서는 휴대전화에 대고 말하세요.</string>
     <string name="dashboard_live_image_only_first">처음에만</string>
     <string name="dashboard_live_image_every_turn">말할 때마다</string>
     <string name="dashboard_live_image_video">라이브 동영상</string>

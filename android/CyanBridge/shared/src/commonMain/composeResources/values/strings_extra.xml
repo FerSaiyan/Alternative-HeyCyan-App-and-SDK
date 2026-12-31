@@ -400,6 +400,9 @@
     <string name="dashboard_wearing_detection">Wearing detection</string>
     <string name="dashboard_enabled_on_glasses">Enabled on the glasses</string>
     <string name="dashboard_disabled_on_glasses">Disabled on the glasses</string>
+    <string name="dashboard_voice_wake_up">Wake word</string>
+    <string name="dashboard_voice_wake_up_restarts">Changing this restarts the glasses.</string>
+    <string name="dashboard_glasses_live_description">The picture from the glasses' camera, over their own Wi-Fi. No sound.</string>
     <string name="dashboard_load_settings_state">Load settings to read its current state</string>
     <string name="dashboard_ai_assistant">AI assistant</string>
     <string name="dashboard_phone_assistant">Phone Assistant</string>
@@ -417,6 +420,7 @@
     <string name="no_local_model_later">Later</string>
     <string name="dashboard_live_image_delay">Gemini Live image refresh</string>
     <string name="dashboard_live_image_delay_description">Only first: the opening image. Every speech turn: a new photo when you start speaking. Live video: the glasses stream video and Gemini gets the newest frame when you start speaking (no photo delay).</string>
+    <string name="dashboard_live_image_video_phone_mic">These glasses turn their microphone off during video: with Live video, talk into the phone.</string>
     <string name="dashboard_live_image_only_first">Only first</string>
     <string name="dashboard_live_image_every_turn">Every speech turn</string>
     <string name="dashboard_live_image_video">Live video</string>
@@ -456,7 +460,7 @@
     <string name="dashboard_transport_permission_feature_default">This feature</string>
     <string name="dashboard_transport_permission_confirm">Grant permission</string>
     <string name="dashboard_ai_wake_word_route">Wake-word action</string>
-    <string name="dashboard_ai_wake_word_route_description">For HeyCyan and Eyevue glasses, the AI wake-word activation starts:</string>
+    <string name="dashboard_ai_wake_word_route_description">The AI wake word starts:</string>
     <string name="dashboard_ai_wake_word_voice">Voice question</string>
     <string name="dashboard_ai_wake_word_image">Image question</string>
     <string name="dashboard_ai_wake_word_image_warning_title">Use image questions for HeyCyan?</string>

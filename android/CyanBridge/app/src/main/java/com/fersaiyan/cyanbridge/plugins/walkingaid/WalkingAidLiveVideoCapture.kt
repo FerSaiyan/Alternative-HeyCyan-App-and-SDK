@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueLivePreviewManager
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueManager
 import com.fersaiyan.cyanbridge.devices.mentra.MentraLivePreviewManager
+import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620Manager
+import com.fersaiyan.cyanbridge.devices.moyoung.moyoungLivePreview
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsLivePreviewManager
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager
 import com.fersaiyan.cyanbridge.media.rtsp.GlassesLiveConnection
@@ -72,6 +74,9 @@ internal class WalkingAidLiveVideoCapture(
     private val tuneBudsFactory: () -> LibVlcLivePreviewManager = {
         TuneBudsLivePreviewManager(context, TuneBudsManager.getInstance(context))
     },
+    private val moyoungFactory: () -> LibVlcLivePreviewManager = {
+        moyoungLivePreview(context, MoyoungW620Manager.getInstance(context))
+    },
     /** Gemini Live: closes the glasses' video while Gemini speaks; no frames are expected then. */
     private val quietVideo: QuietVideo? = null,
 ) {
@@ -105,6 +110,7 @@ internal class WalkingAidLiveVideoCapture(
                 WalkingAidVideoMode.META_VIDEO -> collectMeta(deliver)
                 WalkingAidVideoMode.MENTRA_VIDEO -> collectVlc(mentraFactory, "Mentra Live", deliver)
                 WalkingAidVideoMode.TUNEBUDS_VIDEO -> collectVlc(tuneBudsFactory, "TuneBuds", deliver)
+                WalkingAidVideoMode.MOYOUNG_VIDEO -> collectVlc(moyoungFactory, "MoYoung", deliver)
                 WalkingAidVideoMode.PERIODIC_PHOTOS -> error("Select a live video source")
             }
         } catch (timeout: TimeoutCancellationException) {
@@ -187,7 +193,7 @@ internal class WalkingAidLiveVideoCapture(
         }
     }
 
-    /** Glasses whose video plays through the shared LibVLC preview (Mentra Live, TuneBuds). */
+    /** Glasses whose video plays through the shared LibVLC preview (Mentra Live, TuneBuds, MoYoung). */
     private suspend fun collectVlc(
         factory: () -> LibVlcLivePreviewManager,
         deviceName: String,

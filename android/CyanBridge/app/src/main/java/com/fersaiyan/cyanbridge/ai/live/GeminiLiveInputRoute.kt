@@ -11,8 +11,11 @@ enum class GeminiLiveInput {
     /** PCM streamed by the glasses' SDK (Mentra and the other vendor-PCM families). */
     VENDOR_PCM,
 
-    /** The glasses' own BLE Opus microphone (EyeVue, HeyCyan): no SCO, reply audio over A2DP. */
+    /** The glasses' own BLE Opus microphone (EyeVue, HeyCyan, MoYoung): no SCO, reply audio over A2DP. */
     GLASSES_BLE_MIC,
+
+    /** The phone's own microphone, reply audio over A2DP (MoYoung while they stream live video). */
+    PHONE_MIC,
 }
 
 object GeminiLiveInputRoute {
@@ -21,13 +24,17 @@ object GeminiLiveInputRoute {
      * voice out, so the user can interrupt, and per-turn photos stay fast on the tuned BLE link.
      * The glasses' own BLE Opus mic (no echo cancellation, stops between sentences) is opt-in:
      * [override] (debug builds, `debug.cyanbridge.live_mic`) forces `ble` or `sco` for EyeVue and
-     * HeyCyan in every mode.
+     * HeyCyan in every mode. MoYoung glasses use their own stream unless [override] is `sco`: their headset
+     * microphone was silent on the tested phone. They refuse that stream while they stream video, so in live
+     * video mode Live listens on the phone.
      */
     fun select(deviceClass: DeviceClass, visionMode: Int, vendorPcm: Boolean, override: String = ""): GeminiLiveInput {
         val bleCapable = deviceClass == DeviceClass.EYEVUE || deviceClass == DeviceClass.HEY_CYAN ||
             deviceClass == DeviceClass.TUNEBUDS
         return when {
             vendorPcm -> GeminiLiveInput.VENDOR_PCM
+            deviceClass == DeviceClass.MOYOUNG_W620 && override != "sco" ->
+                if (visionMode == GeminiLiveVisionPreferences.LIVE_VIDEO) GeminiLiveInput.PHONE_MIC else GeminiLiveInput.GLASSES_BLE_MIC
             bleCapable && override == "sco" -> GeminiLiveInput.PHONE_HEADSET
             bleCapable && override == "ble" -> GeminiLiveInput.GLASSES_BLE_MIC
             else -> GeminiLiveInput.PHONE_HEADSET

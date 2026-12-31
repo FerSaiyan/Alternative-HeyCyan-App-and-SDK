@@ -2,6 +2,9 @@ package com.fersaiyan.cyanbridge.ai.live
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
+import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
+import com.fersaiyan.cyanbridge.shared.devices.DeviceProfile
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -17,6 +20,7 @@ class GeminiLiveVisionPreferencesTest {
     @After
     fun clearPreferences() {
         context.getSharedPreferences("gemini_live", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("device_profile", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     @Test
@@ -24,6 +28,15 @@ class GeminiLiveVisionPreferencesTest {
         val mode = GeminiLiveVisionPreferences.imageDelaySeconds(context)
         assertEquals(true, mode in GeminiLiveVisionPreferences.delayOptionsSeconds)
         assertEquals(0L, GeminiLiveVisionPreferences.automaticRefreshIntervalMs(context))
+    }
+
+    @Test
+    fun `MoYoung glasses get live video only when picked`() {
+        val moyoung = DeviceClass.MOYOUNG_W620
+        DeviceProfileStore.saveLastSelected(context, DeviceProfile("00:11:22:33:44:55", "Test", moyoung, moyoung, false))
+        assertEquals(2, GeminiLiveVisionPreferences.imageDelaySeconds(context))
+        GeminiLiveVisionPreferences.setImageDelaySeconds(context, 3)
+        assertEquals(3, GeminiLiveVisionPreferences.imageDelaySeconds(context))
     }
 
     @Test

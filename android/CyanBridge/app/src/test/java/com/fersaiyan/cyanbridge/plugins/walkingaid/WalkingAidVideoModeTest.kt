@@ -21,6 +21,7 @@ class WalkingAidVideoModeTest {
             assertEquals(device == DeviceClass.META_RAYBAN, WalkingAidVideoMode.META_VIDEO.supports(device, 34))
             assertEquals(device == DeviceClass.EYEVUE, WalkingAidVideoMode.EYEVUE_VIDEO.supports(device, 34))
             assertEquals(device == DeviceClass.MENTRA_LIVE, WalkingAidVideoMode.MENTRA_VIDEO.supports(device, 34))
+            assertEquals(device == DeviceClass.MOYOUNG_W620, WalkingAidVideoMode.MOYOUNG_VIDEO.supports(device, 34))
         }
         assertFalse(WalkingAidVideoMode.MENTRA_VIDEO.supports(DeviceClass.MENTRA_LIVE, 28))
         assertFalse(WalkingAidVideoMode.EYEVUE_VIDEO.supports(DeviceClass.EYEVUE, 28))

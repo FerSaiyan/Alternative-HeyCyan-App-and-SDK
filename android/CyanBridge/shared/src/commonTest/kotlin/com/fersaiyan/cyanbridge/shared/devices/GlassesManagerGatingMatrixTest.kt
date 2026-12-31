@@ -50,6 +50,8 @@ class GlassesManagerGatingMatrixTest {
         ),
         DeviceClass.MOYOUNG_W620 to setOf(
             Action.MEETING_CAPTURE,
+            Action.CAPTURE_SETTINGS,
+            Action.AI_WAKE_WORD_ROUTING,
             Action.MOYOUNG_CONTROLS,
             Action.STATUS_BATTERY,
             Action.STATUS_STORAGE,

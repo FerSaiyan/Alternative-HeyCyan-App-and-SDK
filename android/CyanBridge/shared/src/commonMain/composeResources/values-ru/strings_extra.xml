@@ -335,6 +335,9 @@
     <string name="dashboard_wearing_detection">Определение ношения</string>
     <string name="dashboard_enabled_on_glasses">Включено на очках</string>
     <string name="dashboard_disabled_on_glasses">Отключено на очках</string>
+    <string name="dashboard_voice_wake_up">Слово активации</string>
+    <string name="dashboard_voice_wake_up_restarts">При изменении очки перезагружаются.</string>
+    <string name="dashboard_glasses_live_description">Изображение с камеры очков по их собственной сети Wi-Fi. Без звука.</string>
     <string name="dashboard_load_settings_state">Загрузите настройки, чтобы прочитать текущее состояние</string>
     <string name="dashboard_ai_assistant">ИИ-ассистент</string>
     <string name="dashboard_phone_assistant">Ассистент телефона</string>
@@ -380,7 +383,7 @@
     <string name="dashboard_quality_detailed_warning_cancel">Cancel</string>
     <string name="dashboard_test_image">Проверить описание изображения ИИ</string>
     <string name="dashboard_ai_wake_word_route">Действие фразы активации</string>
-    <string name="dashboard_ai_wake_word_route_description">На очках HeyCyan и Eyevue активация фразой запускает:</string>
+    <string name="dashboard_ai_wake_word_route_description">Активация фразой запускает:</string>
     <string name="dashboard_ai_wake_word_voice">Голосовой вопрос</string>
     <string name="dashboard_ai_wake_word_image">Вопрос по изображению</string>
     <string name="dashboard_ai_wake_word_image_warning_title">Использовать вопросы по изображению для HeyCyan?</string>
@@ -528,6 +531,7 @@
     <string name="dashboard_heycyan_live_description">Запускает просмотр HeyCyan в реальном времени по Wi-Fi Direct и воспроизводит изображение камеры очков через LibVLC.</string>
     <string name="dashboard_live_image_delay">Обновление изображения в Gemini Live</string>
     <string name="dashboard_live_image_delay_description">Только первое: начальное изображение. Каждая реплика: новое фото, когда вы начинаете говорить. Живое видео: очки передают видео, и Gemini получает самый свежий кадр, когда вы начинаете говорить (без задержки на фото).</string>
+    <string name="dashboard_live_image_video_phone_mic">Во время видео эти очки отключают микрофон: в режиме живого видео говорите в телефон.</string>
     <string name="dashboard_live_image_only_first">Только первое</string>
     <string name="dashboard_live_image_every_turn">Каждая реплика</string>
     <string name="dashboard_live_image_video">Живое видео</string>

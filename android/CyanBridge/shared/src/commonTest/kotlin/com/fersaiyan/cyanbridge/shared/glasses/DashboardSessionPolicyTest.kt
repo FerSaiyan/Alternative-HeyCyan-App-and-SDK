@@ -23,6 +23,7 @@ class DashboardSessionPolicyTest {
         GlassesDashboardAction.SetLiveVideoQuality(null),
         GlassesDashboardAction.RefreshRecordingSettings,
         GlassesDashboardAction.SetWearingDetection(true),
+        GlassesDashboardAction.SetVoiceWakeUp(false),
         GlassesDashboardAction.SetVideoRecordingDuration(30),
         GlassesDashboardAction.SetAudioRecordingDuration(1_800),
         GlassesDashboardAction.TestVoiceQuestion,
@@ -141,6 +142,7 @@ class DashboardSessionPolicyTest {
         is GlassesDashboardAction.SetLiveVideoQuality,
         GlassesDashboardAction.RefreshRecordingSettings,
         is GlassesDashboardAction.SetWearingDetection,
+        is GlassesDashboardAction.SetVoiceWakeUp,
         is GlassesDashboardAction.SetVideoRecordingDuration,
         is GlassesDashboardAction.SetAudioRecordingDuration,
         GlassesDashboardAction.TestVoiceQuestion,
@@ -205,7 +207,7 @@ class DashboardSessionPolicyTest {
     @Test
     fun everyDashboardActionIsListedOnce() {
         allActions.forEach(::requireListed)
-        assertEquals(75, allActions.size)
+        assertEquals(76, allActions.size)
         assertEquals(allActions.size, allActions.map { it.name() }.toSet().size)
     }
 

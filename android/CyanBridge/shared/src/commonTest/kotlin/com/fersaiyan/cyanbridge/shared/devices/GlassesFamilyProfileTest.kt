@@ -41,18 +41,14 @@ class GlassesFamilyProfileTest {
             "Selected device profile (Earbuds / Audio-only glasses) has no camera.",
             GlassesFamilyProfiles.genericAudio.cameraUnavailableReason,
         )
-        assertEquals(
-            "Walking Aid is not available for MoYoung / W620 yet.",
-            GlassesFamilyProfiles.moyoungW620.cameraUnavailableReason,
-        )
-        listOf(GlassesFamilyProfiles.heyCyan, GlassesFamilyProfiles.eyevue, GlassesFamilyProfiles.unknown)
+        listOf(GlassesFamilyProfiles.heyCyan, GlassesFamilyProfiles.eyevue, GlassesFamilyProfiles.moyoungW620, GlassesFamilyProfiles.unknown)
             .forEach { assertNull(it.cameraUnavailableReason) }
     }
 
     @Test
     fun capabilityOwnersMatchTheShippedHandlers() {
         assertEquals(
-            setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.TUNEBUDS, DeviceClass.MENTRA_LIVE),
+            setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.TUNEBUDS, DeviceClass.MENTRA_LIVE, DeviceClass.MOYOUNG_W620),
             classesWith(GlassesCapability.LIVE_PREVIEW),
         )
         assertEquals(setOf(DeviceClass.MENTRA_LIVE), classesWith(GlassesCapability.LIVE_BROADCAST))
@@ -62,12 +58,12 @@ class GlassesFamilyProfileTest {
             ),
             classesWith(GlassesCapability.AI_PHOTO_CAPTURE),
         )
-        assertEquals(setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE), classesWith(GlassesCapability.WAKE_WORD))
+        assertEquals(setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.MOYOUNG_W620), classesWith(GlassesCapability.WAKE_WORD))
         assertEquals(
             setOf(DeviceClass.HEY_CYAN, DeviceClass.TUNEBUDS),
             classesWith(GlassesCapability.IMAGE_QUALITY_SELECTION),
         )
-        assertEquals(setOf(DeviceClass.EYEVUE), classesWith(GlassesCapability.WEARING_DETECTION))
+        assertEquals(setOf(DeviceClass.EYEVUE, DeviceClass.MOYOUNG_W620), classesWith(GlassesCapability.WEARING_DETECTION))
         assertEquals(setOf(DeviceClass.HEY_CYAN), classesWith(GlassesCapability.WIFI_ADB_DEBUG))
         assertEquals(
             setOf(

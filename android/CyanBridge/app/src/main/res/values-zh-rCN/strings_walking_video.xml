@@ -6,6 +6,7 @@
     <string name="walking_aid_meta_video">Meta Ray-Ban 连续视频</string>
     <string name="walking_aid_mentra_video">Mentra Live 连续视频</string>
     <string name="walking_aid_tunebuds_video">TuneBuds 连续视频</string>
+    <string name="walking_aid_moyoung_video">MoYoung / W620 连续视频</string>
     <string name="walking_aid_video_source_help">选择摄像头来源，然后启用 Walking Aid。更换来源前请先停止 Walking Aid。实时视频会在本地对最新画面运行 YOLO；拍照间隔仅适用于定时拍照。</string>
     <string name="walking_aid_meta_setup_title">设置 Meta 眼镜摄像头</string>
     <string name="walking_aid_meta_setup_message">请连接眼镜，注册 CyanBridge，并在 Meta 设置中授权摄像头。然后返回这里并启用 Walking Aid。</string>

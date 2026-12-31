@@ -1,6 +1,8 @@
 package com.fersaiyan.cyanbridge.ai.live
 
 import android.content.Context
+import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
+import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.prefs.AssistantPrefs
 import com.fersaiyan.cyanbridge.shared.prefs.get
 import com.fersaiyan.cyanbridge.shared.prefs.isSet
@@ -19,6 +21,8 @@ object GeminiLiveVisionPreferences {
         val pref = AssistantPrefs.GeminiLive.imageDelaySeconds
         // Only the dashboard selector writes this key, so an unset key means the user never chose.
         val stored = if (pref.isSet(context)) pref[context] else null
+        // MoYoung glasses lose their microphone while they stream video, so there video has to be picked.
+        if (stored != LIVE_VIDEO && DeviceProfileStore.selectedClass(context) == DeviceClass.MOYOUNG_W620) return EVERY_TURN
         return resolve(stored)
     }
 
@@ -50,6 +54,6 @@ object GeminiLiveVisionPreferences {
     const val EVERY_TURN = 2
     const val LIVE_VIDEO = 3
 
-    /** Until the user picks a mode, for all glasses. Without a video stream they send a photo on each speech turn. */
+    /** Until the user picks a mode, for all glasses but MoYoung. Without a video stream they send a photo on each speech turn. */
     private const val DEFAULT_MODE = LIVE_VIDEO
 }

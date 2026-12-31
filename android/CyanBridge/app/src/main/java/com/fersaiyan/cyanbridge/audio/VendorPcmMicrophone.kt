@@ -11,6 +11,8 @@ import com.fersaiyan.cyanbridge.devices.memomind.MemoMindManager
 import com.fersaiyan.cyanbridge.devices.memomind.MemoMindMicrophone
 import com.fersaiyan.cyanbridge.devices.memomind.MemoMindOpusDecoder
 import com.fersaiyan.cyanbridge.devices.mentra.MentraLiveManager
+import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungMicrophone
+import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620Manager
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.devices.GlassesAudioInput
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
@@ -97,6 +99,8 @@ interface VendorPcmMicrophone {
                     ?.let { MemoMindOpusMicrophone(it.microphone) }
                 DeviceClass.EYEVUE -> if (eyevueHeadsetOverride()) null else
                     EyevueManager.instanceOrNull()?.takeIf { it.isConnected() }?.let(::EyevueBleMicrophone)
+                DeviceClass.MOYOUNG_W620 -> MoyoungW620Manager.getInstance(context)
+                    .takeIf { it.isHearing || it.isConnected() }?.let(::MoyoungMicrophone)
                 else -> null
             }
         }

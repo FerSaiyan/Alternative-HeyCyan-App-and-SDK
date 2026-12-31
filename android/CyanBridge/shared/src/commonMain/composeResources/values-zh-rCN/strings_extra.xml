@@ -335,6 +335,9 @@
     <string name="dashboard_wearing_detection">佩戴检测</string>
     <string name="dashboard_enabled_on_glasses">已在眼镜上启用</string>
     <string name="dashboard_disabled_on_glasses">已在眼镜上停用</string>
+    <string name="dashboard_voice_wake_up">唤醒词</string>
+    <string name="dashboard_voice_wake_up_restarts">更改后眼镜会重新启动。</string>
+    <string name="dashboard_glasses_live_description">通过眼镜自带的 Wi-Fi 显示眼镜摄像头画面。没有声音。</string>
     <string name="dashboard_load_settings_state">加载设置以读取当前状态</string>
     <string name="dashboard_ai_assistant">AI 助手</string>
     <string name="dashboard_phone_assistant">手机助手</string>
@@ -380,7 +383,7 @@
     <string name="dashboard_quality_detailed_warning_cancel">Cancel</string>
     <string name="dashboard_test_image">测试 AI 图像描述</string>
     <string name="dashboard_ai_wake_word_route">唤醒词操作</string>
-    <string name="dashboard_ai_wake_word_route_description">在 HeyCyan 和 Eyevue 眼镜上，AI 唤醒词启动：</string>
+    <string name="dashboard_ai_wake_word_route_description">AI 唤醒词启动：</string>
     <string name="dashboard_ai_wake_word_voice">语音提问</string>
     <string name="dashboard_ai_wake_word_image">图像提问</string>
     <string name="dashboard_ai_wake_word_image_warning_title">让 HeyCyan 使用图像提问？</string>
@@ -528,6 +531,7 @@
     <string name="dashboard_heycyan_live_description">通过 Wi-Fi Direct 启动 HeyCyan 实时预览，并使用 LibVLC 播放眼镜摄像头画面。</string>
     <string name="dashboard_live_image_delay">Gemini Live 图像刷新</string>
     <string name="dashboard_live_image_delay_description">仅第一张：开场图像。每次说话：开始说话时拍一张新照片。实时视频：眼镜传输视频，你开始说话时 Gemini 获取最新画面（无拍照延迟）。</string>
+    <string name="dashboard_live_image_video_phone_mic">这款眼镜在传输视频时会关闭麦克风：使用实时视频时，请对着手机说话。</string>
     <string name="dashboard_live_image_only_first">仅第一张</string>
     <string name="dashboard_live_image_every_turn">每次说话</string>
     <string name="dashboard_live_image_video">实时视频</string>

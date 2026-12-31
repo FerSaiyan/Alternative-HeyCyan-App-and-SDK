@@ -53,10 +53,15 @@ internal fun GlassesDashboardUiState.withIosFamilyGating(
         // "Live images": without the glasses' video, live video means a photo every 30 s.
         geminiLivePeriodicPhotos = device.liveVideo == null,
         showHeyCyanControls = heyCyan,
+        // The iPhone does not hear MoYoung glasses yet.
+        showAiWakeWordRouting = gated.showAiWakeWordRouting && family.deviceClass != DeviceClass.MOYOUNG_W620,
         // Only for models the iOS SDK drives; without notifications, which iOS keeps from apps.
         showMentraDisplayControls = gated.showMentraDisplayControls && device.showsDisplayPanel,
         showSdkCameraControls = device.showsCameraControls && device.camera != null && device.recording != null,
         showSyncTime = device.canSyncTime,
+        // The iPhone's SDK glasses do not record sound yet.
+        showSdkAudioRecording = false,
+        showSdkLivePreview = false,
         // The switch needs the state the glasses report; without it, it could not be used.
         showCaptureSettings = gated.showCaptureSettings && device.wearingDetection != null && wearingDetectionEnabled != null,
         showMediaSync = device.canSyncMedia && family.supports(GlassesCapability.MEDIA_SYNC),

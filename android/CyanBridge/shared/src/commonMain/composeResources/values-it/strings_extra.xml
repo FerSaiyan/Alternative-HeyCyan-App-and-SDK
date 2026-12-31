@@ -335,6 +335,9 @@
     <string name="dashboard_wearing_detection">Rilevamento indosso</string>
     <string name="dashboard_enabled_on_glasses">Abilitato sugli occhiali</string>
     <string name="dashboard_disabled_on_glasses">Disabilitato sugli occhiali</string>
+    <string name="dashboard_voice_wake_up">Parola di attivazione</string>
+    <string name="dashboard_voice_wake_up_restarts">Modificandola gli occhiali si riavviano.</string>
+    <string name="dashboard_glasses_live_description">L’immagine della fotocamera degli occhiali, tramite il loro Wi-Fi. Senza audio.</string>
     <string name="dashboard_load_settings_state">Carica le impostazioni per leggerne lo stato attuale</string>
     <string name="dashboard_ai_assistant">Assistente IA</string>
     <string name="dashboard_phone_assistant">Assistente telefono</string>
@@ -380,7 +383,7 @@
     <string name="dashboard_quality_detailed_warning_cancel">Cancel</string>
     <string name="dashboard_test_image">Prova descrizione immagine IA</string>
     <string name="dashboard_ai_wake_word_route">Azione della parola di attivazione</string>
-    <string name="dashboard_ai_wake_word_route_description">Sugli occhiali HeyCyan ed Eyevue, l attivazione tramite parola di attivazione avvia:</string>
+    <string name="dashboard_ai_wake_word_route_description">L attivazione tramite parola di attivazione avvia:</string>
     <string name="dashboard_ai_wake_word_voice">Domanda vocale</string>
     <string name="dashboard_ai_wake_word_image">Domanda sull immagine</string>
     <string name="dashboard_ai_wake_word_image_warning_title">Usare domande con immagini per HeyCyan?</string>
@@ -528,6 +531,7 @@
     <string name="dashboard_heycyan_live_description">Avvia l'anteprima in tempo reale HeyCyan tramite Wi-Fi Direct e riproduce la fotocamera degli occhiali con LibVLC.</string>
     <string name="dashboard_live_image_delay">Aggiornamento immagine Gemini Live</string>
     <string name="dashboard_live_image_delay_description">Solo la prima: l'immagine iniziale. Ogni turno di parlato: una nuova foto quando inizi a parlare. Video live: gli occhiali trasmettono video e Gemini riceve il fotogramma più recente quando inizi a parlare (nessun ritardo della foto).</string>
+    <string name="dashboard_live_image_video_phone_mic">Questi occhiali spengono il microfono durante il video: con Video live, parla nel telefono.</string>
     <string name="dashboard_live_image_only_first">Solo la prima</string>
     <string name="dashboard_live_image_every_turn">Ogni turno di parlato</string>
     <string name="dashboard_live_image_video">Video live</string>

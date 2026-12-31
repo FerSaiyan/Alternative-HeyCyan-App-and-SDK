@@ -6,6 +6,7 @@
     <string name="walking_aid_meta_video">Vidéo continue Meta Ray-Ban</string>
     <string name="walking_aid_mentra_video">Vidéo continue Mentra Live</string>
     <string name="walking_aid_tunebuds_video">Vidéo continue TuneBuds</string>
+    <string name="walking_aid_moyoung_video">Vidéo continue MoYoung / W620</string>
     <string name="walking_aid_video_source_help">Sélectionnez une source de caméra, puis activez Walking Aid. Arrêtez Walking Aid avant de changer de source. La vidéo en direct exécute YOLO en local sur la dernière image ; l\'intervalle entre les photos ne s\'applique qu\'aux photos périodiques.</string>
     <string name="walking_aid_meta_setup_title">Configurer la caméra des lunettes Meta</string>
     <string name="walking_aid_meta_setup_message">Connectez vos lunettes, enregistrez CyanBridge et autorisez la caméra dans la configuration Meta. Revenez ensuite ici et activez Walking Aid.</string>

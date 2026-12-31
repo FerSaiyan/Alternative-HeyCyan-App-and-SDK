@@ -325,7 +325,7 @@ class AudioQuestionRecorder(private val context: Context) {
         /** Starts the glasses stream; returns once it runs, throws when it cannot. */
         @Volatile private var keepFrom = 0L
 
-        suspend fun open() = microphone.open(TAG) { pcm ->
+        suspend fun open() = microphone.open(MICROPHONE_OWNER) { pcm ->
             if (keeping && SystemClock.elapsedRealtime() >= keepFrom && chunks.size < MAX_QUEUED_CHUNKS) chunks.offer(pcm)
         }
 
@@ -342,7 +342,7 @@ class AudioQuestionRecorder(private val context: Context) {
         internal fun poll(): ByteArray? = chunks.poll()
 
         override fun close() {
-            if (closed.compareAndSet(false, true)) microphone.close(TAG)
+            if (closed.compareAndSet(false, true)) microphone.close(MICROPHONE_OWNER)
         }
 
         private companion object {
@@ -365,6 +365,9 @@ class AudioQuestionRecorder(private val context: Context) {
         private const val SDK_GAP_AS_SILENCE_MS = 200L
         private const val HEADSET_FOLLOW_UP_GUARD_MS = 500L
         private const val TAG = "AudioQuestionRecorder"
+
+        /** Under which question recording opens a [VendorPcmMicrophone]. */
+        const val MICROPHONE_OWNER = "AudioQuestionRecorder"
         internal fun wavHeader(dataBytes: Int): ByteArray = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
             put("RIFF".toByteArray()); putInt(36 + dataBytes); put("WAVEfmt ".toByteArray())
             putInt(16); putShort(1); putShort(1); putInt(SAMPLE_RATE); putInt(SAMPLE_RATE * 2)

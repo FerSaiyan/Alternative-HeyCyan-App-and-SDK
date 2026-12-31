@@ -13,6 +13,7 @@ import com.fersaiyan.cyanbridge.bridge.core.OnboardRecording
 import com.fersaiyan.cyanbridge.bridge.core.RecordingSettingsControl
 import com.fersaiyan.cyanbridge.bridge.core.SdkFirmwareUpdate
 import com.fersaiyan.cyanbridge.bridge.core.VolumeReporting
+import com.fersaiyan.cyanbridge.bridge.core.VoiceWakeUpControl
 import com.fersaiyan.cyanbridge.bridge.core.WearingDetectionControl
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantGlassesHooks
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfile
@@ -42,6 +43,7 @@ interface GlassesDevice {
     val diagnostics: FeatureReportDiagnostics? get() = null
     val recordingSettings: RecordingSettingsControl? get() = null
     val wearingDetection: WearingDetectionControl? get() = null
+    val voiceWakeUp: VoiceWakeUpControl? get() = null
     val aiPhoto: AiPhotoCapture? get() = null
     val firmwareUpdate: SdkFirmwareUpdate? get() = null
 
@@ -124,6 +126,9 @@ object GlassesDeviceActions {
             }
             is GlassesDashboardAction.SetWearingDetection -> device.wearingDetection?.let { control ->
                 { control.setWearingDetection(action.enabled) }
+            }
+            is GlassesDashboardAction.SetVoiceWakeUp -> device.voiceWakeUp?.let { control ->
+                { control.setVoiceWakeUp(action.enabled) }
             }
             else -> null
         }

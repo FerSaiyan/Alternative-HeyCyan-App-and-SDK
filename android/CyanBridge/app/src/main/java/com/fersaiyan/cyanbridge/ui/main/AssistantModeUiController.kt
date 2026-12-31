@@ -9,6 +9,8 @@ import com.fersaiyan.cyanbridge.ai.image.ImageAutomationTarget
 import com.fersaiyan.cyanbridge.ai.live.GeminiLiveVisionPreferences
 import com.fersaiyan.cyanbridge.ai.questions.GlassesQuestions
 import com.fersaiyan.cyanbridge.ai.vision.ImageQuestionPreferences
+import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
+import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesAssistantMode
 
 /** The dashboard's assistant card: mode buttons, image-question settings and the test buttons' state. */
@@ -46,6 +48,7 @@ internal class AssistantModeUiController(
                 showGeminiLiveImageDelay = true,
                 showStartGeminiLive = true,
                 geminiLiveImageDelaySeconds = seconds,
+                geminiLiveVideoUsesPhoneMic = DeviceProfileStore.selectedClass(activity) == DeviceClass.MOYOUNG_W620,
             )
         }
     }

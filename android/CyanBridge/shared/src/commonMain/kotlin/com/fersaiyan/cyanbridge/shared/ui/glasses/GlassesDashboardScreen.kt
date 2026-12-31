@@ -354,6 +354,9 @@ fun GlassesDashboardScreen(
             if (state.showSdkCameraControls) {
                 item { GlassesAssistantControls(state, onAction) }
                 item { SdkCameraControls(state, onAction) }
+                if (state.showCaptureSettings) item { WearingDetectionControl(state, onAction) }
+                state.voiceWakeUpEnabled?.let { item { VoiceWakeUpControl(it, onAction) } }
+                if (state.showSdkLivePreview) item { LivePreviewControls(state, onAction, liveVideoSlot) }
             }
             if (state.showMetaRaybanControls) {
                 item { MetaRaybanControls(state.metaRayban, onAction) }
@@ -928,12 +931,24 @@ private fun CoreGlassesControls(
                 modifier = Modifier.fillMaxWidth().testTag("dashboard_controls_guide"),
             )
         }
+        LivePreviewControls(state, onAction, liveVideoSlot)
+    }
+}
+
+@Composable
+private fun LivePreviewControls(
+    state: GlassesDashboardUiState,
+    onAction: (GlassesDashboardAction) -> Unit,
+    liveVideoSlot: @Composable () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (state.livePreview.isAvailable) {
             Spacer(Modifier.height(8.dp))
             SectionTitle(
                 state.livePreview.title ?: when {
                     state.showEyevueControls -> stringResource(Res.string.dashboard_eye_vue_live_preview)
                     state.showTuneBudsControls -> stringResource(Res.string.dashboard_tunebuds_live_preview)
+                    state.showSdkLivePreview -> stringResource(Res.string.appearance_live_preview)
                     else -> stringResource(Res.string.dashboard_heycyan_live_preview)
                 },
             )
@@ -941,6 +956,7 @@ private fun CoreGlassesControls(
                 text = state.livePreview.description ?: when {
                     state.showEyevueControls -> stringResource(Res.string.dashboard_eye_vue_description)
                     state.showTuneBudsControls -> stringResource(Res.string.dashboard_tunebuds_live_description)
+                    state.showSdkLivePreview -> stringResource(Res.string.dashboard_glasses_live_description)
                     else -> stringResource(Res.string.dashboard_heycyan_live_description)
                 },
                 style = MaterialTheme.typography.bodySmall,
@@ -999,7 +1015,7 @@ private fun CoreGlassesControls(
     }
 }
 
-/** Photo, video, media count and sync of glasses behind an SDK (MoYoung; on iOS Mentra Live too), without audio files. */
+/** Photo, video, media count and sync of glasses behind an SDK (MoYoung; on iOS Mentra Live too); audio where the glasses record it. */
 @Composable
 private fun SdkCameraControls(
     state: GlassesDashboardUiState,
@@ -1016,6 +1032,13 @@ private fun SdkCameraControls(
             secondaryLabel = stringResource(if (state.isVideoRecording) Res.string.dashboard_stop else Res.string.dashboard_video),
             onSecondary = { onAction(GlassesDashboardAction.ToggleVideo) },
         )
+        if (state.showSdkAudioRecording) {
+            ActionButton(
+                label = stringResource(if (state.isAudioRecording) Res.string.dashboard_stop else Res.string.dashboard_audio),
+                onClick = { onAction(GlassesDashboardAction.StartAudioRecording) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         if (state.showMediaCount) {
             ActionButton(
                 label = stringResource(Res.string.dashboard_count),
@@ -1079,32 +1102,58 @@ private fun MediaControls(
 private fun WearingDetectionControl(
     state: GlassesDashboardUiState,
     onAction: (GlassesDashboardAction) -> Unit,
+) = GlassesSwitch(
+    title = stringResource(Res.string.dashboard_wearing_detection),
+    support = when (state.wearingDetectionEnabled) {
+        true -> stringResource(Res.string.dashboard_enabled_on_glasses)
+        false -> stringResource(Res.string.dashboard_disabled_on_glasses)
+        null -> stringResource(Res.string.dashboard_load_settings_state)
+    },
+    checked = state.wearingDetectionEnabled,
+    tag = "wearing_detection",
+    onChange = { onAction(GlassesDashboardAction.SetWearingDetection(it)) },
+)
+
+@Composable
+private fun VoiceWakeUpControl(
+    enabled: Boolean,
+    onAction: (GlassesDashboardAction) -> Unit,
+) = GlassesSwitch(
+    title = stringResource(Res.string.dashboard_voice_wake_up),
+    support = stringResource(Res.string.dashboard_voice_wake_up_restarts),
+    checked = enabled,
+    tag = "voice_wake_up",
+    onChange = { onAction(GlassesDashboardAction.SetVoiceWakeUp(it)) },
+)
+
+/** A setting stored on the glasses; [checked] is null until they told it. */
+@Composable
+private fun GlassesSwitch(
+    title: String,
+    support: String,
+    checked: Boolean?,
+    tag: String,
+    onChange: (Boolean) -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("wearing_detection_control"),
+            .testTag("${tag}_control"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(stringResource(Res.string.dashboard_wearing_detection), style = MaterialTheme.typography.titleSmall)
+            Text(title, style = MaterialTheme.typography.titleSmall)
             Text(
-                text = when (state.wearingDetectionEnabled) {
-                    true -> stringResource(Res.string.dashboard_enabled_on_glasses)
-                    false -> stringResource(Res.string.dashboard_disabled_on_glasses)
-                    null -> stringResource(Res.string.dashboard_load_settings_state)
-                },
+                text = support,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Switch(
-            checked = state.wearingDetectionEnabled == true,
-            enabled = state.wearingDetectionEnabled != null,
-            onCheckedChange = { enabled ->
-                onAction(GlassesDashboardAction.SetWearingDetection(enabled))
-            },
-            modifier = Modifier.testTag("wearing_detection_switch"),
+            checked = checked == true,
+            enabled = checked != null,
+            onCheckedChange = onChange,
+            modifier = Modifier.testTag("${tag}_switch"),
         )
     }
 }
@@ -1182,6 +1231,13 @@ private fun GlassesAssistantControls(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (state.geminiLiveVideoUsesPhoneMic) {
+                Text(
+                    text = stringResource(Res.string.dashboard_live_image_video_phone_mic),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             ConnectedChoiceRow {
                 listOf(
                     2 to stringResource(Res.string.dashboard_live_image_every_turn),

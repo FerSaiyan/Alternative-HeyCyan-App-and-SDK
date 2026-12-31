@@ -3,6 +3,7 @@ package com.fersaiyan.cyanbridge.shared.glasses
 import com.fersaiyan.cyanbridge.bridge.core.AiPhotoCapture
 import com.fersaiyan.cyanbridge.bridge.core.CameraCapture
 import com.fersaiyan.cyanbridge.bridge.core.DeviceInfoReporting
+import com.fersaiyan.cyanbridge.bridge.core.GlassesCapability
 import com.fersaiyan.cyanbridge.bridge.core.GlassesConnectionControl
 import com.fersaiyan.cyanbridge.bridge.core.MediaSyncTransport
 import com.fersaiyan.cyanbridge.bridge.core.OnboardRecording
@@ -57,6 +58,8 @@ class GlassesDashboardGatingTest {
                 showTuneBudsControls = Action.TUNEBUDS_CONTROLS in visible,
                 showSdkCameraControls = deviceClass == DeviceClass.MOYOUNG_W620,
                 showCaptureSettings = Action.CAPTURE_SETTINGS in visible,
+                showSdkAudioRecording = GlassesFamilyProfiles.forClass(deviceClass).supports(GlassesCapability.ONBOARD_AUDIO_RECORDING),
+                showSdkLivePreview = deviceClass == DeviceClass.MOYOUNG_W620,
                 showMediaSync = true,
                 showAiWakeWordRouting = Action.AI_WAKE_WORD_ROUTING in visible,
                 showAdvancedControls = Action.ADVANCED_CONTROLS in visible,
@@ -88,7 +91,8 @@ class GlassesDashboardGatingTest {
                     deviceClass == DeviceClass.HEY_CYAN ||
                     deviceClass == DeviceClass.EYEVUE ||
                     deviceClass == DeviceClass.TUNEBUDS ||
-                    deviceClass == DeviceClass.MENTRA_LIVE
+                    deviceClass == DeviceClass.MENTRA_LIVE ||
+                    deviceClass == DeviceClass.MOYOUNG_W620
                 ) {
                     live
                 } else {
@@ -186,7 +190,7 @@ class GlassesDashboardGatingTest {
             assertEquals(Action.TUNEBUDS_CONTROLS in visible, state.showTuneBudsControls, "TuneBuds panel for $deviceClass")
             assertEquals(Action.META_RAYBAN_CONTROLS in visible, state.showMetaRaybanControls, "Meta panel for $deviceClass")
             assertEquals(deviceClass == DeviceClass.MEMOMIND, state.showMemoMindControls, "MemoMind panel for $deviceClass")
-            assertEquals(Action.AI_WAKE_WORD_ROUTING in visible, state.showAiWakeWordRouting, "wake action for $deviceClass")
+            assertEquals(Action.AI_WAKE_WORD_ROUTING in visible && deviceClass != DeviceClass.MOYOUNG_W620, state.showAiWakeWordRouting, "wake action for $deviceClass")
             assertEquals(Action.ADVANCED_DEVICE_INFO in visible, state.showAdvancedDeviceInfo, "device info for $deviceClass")
             assertEquals(sample.deviceInfoLabel, state.deviceInfoLabel)
             assertEquals(LivePreviewUiState(), state.livePreview)
@@ -273,11 +277,14 @@ class GlassesDashboardGatingTest {
             listOf(moyoung.showSdkCameraControls, moyoung.showMediaSync, moyoung.showAdvancedControls, moyoung.showAdvancedDeviceInfo),
         )
         assertEquals("Firmware: 1", moyoung.deviceInfoLabel)
+        assertEquals(true, moyoung.showAiWakeWordRouting)
+        assertEquals(listOf(true, true), listOf(moyoung.showCaptureSettings, moyoung.showSdkAudioRecording))
+        assertEquals(listOf(true, true), listOf(moyoung.showSdkLivePreview, moyoung.livePreview.isAvailable))
         assertEquals(
-            listOf(false, false, false, false, false, false),
+            listOf(false, false, false),
             listOf(
-                moyoung.livePreview.isAvailable, moyoung.showAdvancedOta, moyoung.showAdvancedDeviceVolume,
-                moyoung.showAdvancedImageQuality, moyoung.showAiWakeWordRouting, moyoung.showCaptureSettings,
+                moyoung.showAdvancedOta, moyoung.showAdvancedDeviceVolume,
+                moyoung.showAdvancedImageQuality,
             ),
         )
         DeviceClass.entries.filter { it != DeviceClass.MOYOUNG_W620 }.forEach {

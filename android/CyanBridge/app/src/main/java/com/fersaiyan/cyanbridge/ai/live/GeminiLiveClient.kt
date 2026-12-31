@@ -1165,9 +1165,10 @@ class GeminiLiveClient(
                 if (com.fersaiyan.cyanbridge.devices.DeviceProfileStore.selectedClass(appContext) in setOf(
                         com.fersaiyan.cyanbridge.shared.devices.DeviceClass.HEY_CYAN,
                         com.fersaiyan.cyanbridge.shared.devices.DeviceClass.TUNEBUDS,
+                        com.fersaiyan.cyanbridge.shared.devices.DeviceClass.MOYOUNG_W620,
                     )
                 ) {
-                    // HeyCyan/TuneBuds mics have no echo cancellation either: same strict gate as the headset route.
+                    // HeyCyan/TuneBuds/MoYoung mics have no echo cancellation either: same strict gate as the headset route.
                     audio.echoGate.tailMs = HEADSET_ECHO_TAIL_MS
                     audio.echoGate.minBargeInRms = Double.MAX_VALUE
                 }
@@ -1177,7 +1178,7 @@ class GeminiLiveClient(
                 if (audio.captureEnabled.get() && session.active.get()) startPhoneCapture()
                 }
             }
-            GeminiLiveInput.PHONE_HEADSET -> startPhoneCapture().also { Log.d(TAG, "Live input: $input") }
+            GeminiLiveInput.PHONE_MIC, GeminiLiveInput.PHONE_HEADSET -> startPhoneCapture().also { Log.d(TAG, "Live input: $input") }
         }
     }
 
@@ -1197,7 +1198,7 @@ class GeminiLiveClient(
     private fun startCaptureBeforeSetup() {
         if (!session.active.get() || session.setupComplete.get() || !captureBeforeSetup) return
         if (!audio.hasRecordPermission()) return
-        if (!externalPcmInput && audio.inputRoute() != GeminiLiveInput.PHONE_HEADSET) return
+        if (!externalPcmInput && audio.inputRoute() !in setOf(GeminiLiveInput.PHONE_HEADSET, GeminiLiveInput.PHONE_MIC)) return
         if (!audio.captureEnabled.compareAndSet(false, true)) return
         applyDebugTuning()
         audio.requestAudioFocus()

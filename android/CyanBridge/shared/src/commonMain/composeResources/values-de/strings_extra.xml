@@ -362,6 +362,9 @@
     <string name="dashboard_wearing_detection">Trageerkennung</string>
     <string name="dashboard_enabled_on_glasses">Auf der Brille aktiviert</string>
     <string name="dashboard_disabled_on_glasses">Auf der Brille deaktiviert</string>
+    <string name="dashboard_voice_wake_up">Aktivierungswort</string>
+    <string name="dashboard_voice_wake_up_restarts">Beim Ändern startet die Brille neu.</string>
+    <string name="dashboard_glasses_live_description">Das Bild der Brillenkamera über das eigene WLAN der Brille. Ohne Ton.</string>
     <string name="dashboard_load_settings_state">Einstellungen laden, um den aktuellen Status zu lesen</string>
     <string name="dashboard_ai_assistant">KI-Assistent</string>
     <string name="dashboard_phone_assistant">Telefonassistent</string>
@@ -407,7 +410,7 @@
     <string name="dashboard_quality_detailed_warning_cancel">Cancel</string>
     <string name="dashboard_test_image">KI-Bildbeschreibung testen</string>
     <string name="dashboard_ai_wake_word_route">Aktion des Aktivierungsworts</string>
-    <string name="dashboard_ai_wake_word_route_description">Bei HeyCyan- und Eyevue-Brillen startet die KI-Aktivierung durch das Aktivierungswort:</string>
+    <string name="dashboard_ai_wake_word_route_description">Die KI-Aktivierung durch das Aktivierungswort startet:</string>
     <string name="dashboard_ai_wake_word_voice">Sprachfrage</string>
     <string name="dashboard_ai_wake_word_image">Bildfrage</string>
     <string name="dashboard_ai_wake_word_image_warning_title">Bildfragen für HeyCyan verwenden?</string>
@@ -528,6 +531,7 @@
     <string name="dashboard_heycyan_live_description">Startet die HeyCyan-Echtzeitvorschau über Wi-Fi Direct und spielt die Brillenkamera mit LibVLC ab.</string>
     <string name="dashboard_live_image_delay">Gemini-Live-Bildaktualisierung</string>
     <string name="dashboard_live_image_delay_description">Nur erstes: das Anfangsbild. Jede Äußerung: ein neues Foto, wenn Sie zu sprechen beginnen. Live-Video: Die Brille streamt Video und Gemini erhält den neuesten Frame, wenn Sie zu sprechen beginnen (keine Fotoverzögerung).</string>
+    <string name="dashboard_live_image_video_phone_mic">Diese Brille schaltet während des Videos ihr Mikrofon ab: Sprechen Sie bei Live-Video ins Telefon.</string>
     <string name="dashboard_live_image_only_first">Nur erstes</string>
     <string name="dashboard_live_image_every_turn">Jede Äußerung</string>
     <string name="dashboard_live_image_video">Live-Video</string>
