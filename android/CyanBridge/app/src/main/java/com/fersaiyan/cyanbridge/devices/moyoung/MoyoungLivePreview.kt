@@ -10,6 +10,7 @@ import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsLiveVideoView
 import com.fersaiyan.cyanbridge.media.rtsp.GlassesLiveConnection
 import com.fersaiyan.cyanbridge.media.rtsp.LibVlcLivePreviewManager
 import com.fersaiyan.cyanbridge.shared.glasses.InlineLiveVideo
+import com.fersaiyan.cyanbridge.ui.hasWifiP2pPermission
 import kotlinx.coroutines.flow.first
 import java.io.IOException
 
@@ -21,12 +22,27 @@ import java.io.IOException
 internal fun moyoungLivePreview(context: Context, manager: MoyoungW620Manager) = LibVlcLivePreviewManager(
     context,
     object : GlassesLiveConnection {
+        /** Set once the glasses are asked for their Wi-Fi: a refused start must not touch them. */
+        private var asked = false
+
         override suspend fun open(onStatus: (String, String) -> Unit): String {
+            // The dashboard checks these first; Gemini Live and Walking Aid come straight here.
+            if (!hasWifiP2pPermission(context)) {
+                throw IOException("Grant Nearby devices or Location permission before starting preview.")
+            }
+            if (manager.state.value.run { isVideoRecording || isAudioRecording }) {
+                throw IOException("Stop the recording before starting live preview.")
+            }
             onStatus("Connecting", "Asking the glasses for their Wi-Fi...")
+            asked = true
             return manager.openLiveView(moyoungWifi(context))
         }
 
-        override suspend fun close() = manager.closeLiveView()
+        override suspend fun close() {
+            if (!asked) return
+            asked = false
+            manager.closeLiveView()
+        }
 
         override suspend fun awaitFailure(): Throwable {
             manager.state.first { it.protocolState != "CONNECTED" }
