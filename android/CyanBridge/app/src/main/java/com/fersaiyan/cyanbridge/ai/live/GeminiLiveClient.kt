@@ -1198,7 +1198,7 @@ class GeminiLiveClient(
     private fun startCaptureBeforeSetup() {
         if (!session.active.get() || session.setupComplete.get() || !captureBeforeSetup) return
         if (!audio.hasRecordPermission()) return
-        if (!externalPcmInput && audio.inputRoute() != GeminiLiveInput.PHONE_HEADSET) return
+        if (!externalPcmInput && audio.inputRoute() !in setOf(GeminiLiveInput.PHONE_HEADSET, GeminiLiveInput.PHONE_MIC)) return
         if (!audio.captureEnabled.compareAndSet(false, true)) return
         applyDebugTuning()
         audio.requestAudioFocus()

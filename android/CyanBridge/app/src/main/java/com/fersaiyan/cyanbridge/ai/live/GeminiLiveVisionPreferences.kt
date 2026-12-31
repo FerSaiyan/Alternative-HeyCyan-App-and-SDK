@@ -22,7 +22,7 @@ object GeminiLiveVisionPreferences {
         // Only the dashboard selector writes this key, so an unset key means the user never chose.
         val stored = if (pref.isSet(context)) pref[context] else null
         // MoYoung glasses lose their microphone while they stream video, so there video has to be picked.
-        if (stored == null && DeviceProfileStore.selectedClass(context) == DeviceClass.MOYOUNG_W620) return EVERY_TURN
+        if (stored != LIVE_VIDEO && DeviceProfileStore.selectedClass(context) == DeviceClass.MOYOUNG_W620) return EVERY_TURN
         return resolve(stored)
     }
 

@@ -157,11 +157,14 @@ internal class GeminiLiveAudioIo(
         }.getOrDefault("")
     }
 
+    /** The image mode the audio session opened with: it picked the route, so a change waits for the next session. */
+    @Volatile private var sessionImageMode: Int? = null
+
     fun inputRoute(): GeminiLiveInput {
         val deviceClass = DeviceProfileStore.selectedClass(appContext)
         val route = GeminiLiveInputRoute.select(
             deviceClass,
-            GeminiLiveVisionPreferences.imageDelaySeconds(appContext),
+            sessionImageMode ?: GeminiLiveVisionPreferences.imageDelaySeconds(appContext),
             vendorPcm = usesVendorPcmInput(),
             override = liveMicOverride(),
         )
@@ -509,6 +512,7 @@ internal class GeminiLiveAudioIo(
     }
 
     private fun openSession(): AudioSessionHandle? {
+        sessionImageMode = GeminiLiveVisionPreferences.imageDelaySeconds(appContext)
         // PHONE_MIC leaves routing alone: the phone's microphone, replies on the current media output.
         val wanted = if (inputRoute() == GeminiLiveInput.PHONE_MIC) AudioRoutePreference.SYSTEM_DEFAULT
             else AudioRoutePreference.COMMUNICATION_BLUETOOTH_PREFERRED
@@ -528,6 +532,7 @@ internal class GeminiLiveAudioIo(
     fun endSession() {
         val ended = synchronized(this) { session.also { session = null } }
         liveAudioRouteConfigured = false
+        sessionImageMode = null
         ended?.close()
     }
 

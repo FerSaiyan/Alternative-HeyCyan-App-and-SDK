@@ -34,5 +34,12 @@ class GeminiLivePermissionGateTest {
         val screen = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         assertEquals(listOf(Manifest.permission.NEARBY_WIFI_DEVICES), asked(screen))
         assertEquals(emptyList<String>(), asked(null))
+
+        // MoYoung: only once live video is picked.
+        val moyoung = DeviceClass.MOYOUNG_W620
+        DeviceProfileStore.saveLastSelected(app, DeviceProfile("00:11:22:33:44:55", "Test", moyoung, moyoung, false))
+        assertEquals(emptyList<String>(), asked(screen))
+        GeminiLiveVisionPreferences.setImageDelaySeconds(app, GeminiLiveVisionPreferences.LIVE_VIDEO)
+        assertEquals(listOf(Manifest.permission.NEARBY_WIFI_DEVICES), asked(screen))
     }
 }
