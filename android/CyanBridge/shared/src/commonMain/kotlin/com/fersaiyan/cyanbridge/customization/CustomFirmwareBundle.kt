@@ -200,6 +200,7 @@ object CustomFirmwareBundleFormat {
             CustomizationFamily.TUNEBUDS -> require(
                 listOf(".fot", ".fota", ".bin").any { ble!!.name.endsWith(it, ignoreCase = true) },
             ) { "The TuneBuds image must be a .fot" }
+            CustomizationFamily.MOYOUNG -> throw IllegalArgumentException("There is no custom firmware for MoYoung glasses")
         }
         val baseModelCode = str("base_model_code") ?: str("device_model_code")
         val cameraFile = files["wifi"].takeIf { family == CustomizationFamily.EYEVUE }

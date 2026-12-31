@@ -524,6 +524,8 @@
     <string name="pro_reset_system_prompt">Anweisungen für den Assistenten zurücksetzen</string>
     <string name="dashboard_tunebuds_live_preview">TuneBuds-Live-Vorschau</string>
     <string name="dashboard_tunebuds_live_description">Verbindet die Brille mit einem Handy-Hotspot, spielt die Kamera mit LibVLC ab und teilt einen lokalen RTSP-Feed.</string>
+    <string name="dashboard_sdk_live_preview">Live-Kamera</string>
+    <string name="dashboard_sdk_live_description">Zeigt die Kamera der Brille auf diesem Handy. Ihr Handy fragt eventuell, ob es dem WLAN der Brille beitreten soll. Experimentell.</string>
     <string name="dashboard_heycyan_live_preview">HeyCyan-Live-Vorschau</string>
     <string name="dashboard_heycyan_live_description">Startet die HeyCyan-Echtzeitvorschau über Wi-Fi Direct und spielt die Brillenkamera mit LibVLC ab.</string>
     <string name="dashboard_live_image_delay">Gemini-Live-Bildaktualisierung</string>

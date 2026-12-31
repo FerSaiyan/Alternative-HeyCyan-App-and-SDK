@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moyoung_live_preview_busy">The glasses are busy. Stop the recording, sync or update first.</string>
+</resources>

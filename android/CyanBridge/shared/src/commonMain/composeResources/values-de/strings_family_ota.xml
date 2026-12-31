@@ -37,4 +37,6 @@
     <string name="family_ota_continue">Weiter</string>
     <string name="family_ota_dismiss">Schließen</string>
     <string name="family_ota_recovery">Wenn die Brille nicht mehr reagiert: lade sie auf, verbinde sie erneut in CyanBridge und installiere dieselbe Firmware noch einmal.</string>
+    <string name="family_ota_description_moyoung">Installiert die offizielle Firmware von MoYoung. Beim Prüfen werden die Versionen und die Bluetooth-Adresse Ihrer Brille an den Server von MoYoung gesendet. Experimentell.</string>
+    <string name="family_ota_confirm_moyoung">MoYoung bietet Firmware %1$s für diese Brille an. CyanBridge prüft den Download, aber dieses Update ist nicht auf jedem Modell erprobt.</string>
 </resources>

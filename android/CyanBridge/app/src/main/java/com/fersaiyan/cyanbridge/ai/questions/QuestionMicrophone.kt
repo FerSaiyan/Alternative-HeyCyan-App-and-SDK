@@ -630,6 +630,7 @@ internal class QuestionMicrophone(
             return when (selected?.selectedClass) {
                 DeviceClass.TUNEBUDS -> TuneBudsManager.getInstance(appContext).state.value.deviceName ?: selected.advertisedName
                 DeviceClass.EYEVUE -> EyevueManager.instanceOrNull()?.state?.value?.deviceName ?: selected.advertisedName
+                DeviceClass.MOYOUNG_W620 -> selected.advertisedName
                 else -> runCatching { DeviceManager.getInstance().deviceName }.getOrNull()
             }
         }

@@ -52,7 +52,7 @@ class GlassesFamilyProfileTest {
     @Test
     fun capabilityOwnersMatchTheShippedHandlers() {
         assertEquals(
-            setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.TUNEBUDS, DeviceClass.MENTRA_LIVE),
+            setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.TUNEBUDS, DeviceClass.MOYOUNG_W620, DeviceClass.MENTRA_LIVE),
             classesWith(GlassesCapability.LIVE_PREVIEW),
         )
         assertEquals(setOf(DeviceClass.MENTRA_LIVE), classesWith(GlassesCapability.LIVE_BROADCAST))
@@ -62,7 +62,7 @@ class GlassesFamilyProfileTest {
             ),
             classesWith(GlassesCapability.AI_PHOTO_CAPTURE),
         )
-        assertEquals(setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE), classesWith(GlassesCapability.WAKE_WORD))
+        assertEquals(setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.MOYOUNG_W620), classesWith(GlassesCapability.WAKE_WORD))
         assertEquals(
             setOf(DeviceClass.HEY_CYAN, DeviceClass.TUNEBUDS),
             classesWith(GlassesCapability.IMAGE_QUALITY_SELECTION),

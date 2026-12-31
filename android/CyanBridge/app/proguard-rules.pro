@@ -85,8 +85,8 @@
 # Optional dependencies that vendor SDKs reference but CyanBridge never shipped (the unminified
 # builds lacked them too, so runtime behaviour is unchanged).
 #   Mentra SDK: Expo modules, sherpa-onnx STT/TTS, Vuzix Ultralite, VAD, NanoHTTPD, Picasso, AVIF.
-#   MoYoung SDK: JieLi audio decode + OTA. Its licence library (com.android.mltcode) is called in normal use, so the app
-#   has a stand-in for it; without a -dontwarn here a missing class fails the build.
+#   MoYoung SDK: JieLi OTA. Its licence library (com.android.mltcode) and JieLi's audio decoder (jl_audio_decode) are
+#   called in normal use, so the app has stand-ins for them; without a -dontwarn here a missing class fails the build.
 -dontwarn expo.modules.**
 -dontwarn com.k2fsa.sherpa.**
 -dontwarn com.vuzix.ultralite.**

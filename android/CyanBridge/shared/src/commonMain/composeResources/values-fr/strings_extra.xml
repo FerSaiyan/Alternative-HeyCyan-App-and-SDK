@@ -524,6 +524,8 @@
     <string name="pro_reset_system_prompt">Réinitialiser les instructions de l'assistant</string>
     <string name="dashboard_tunebuds_live_preview">Aperçu en direct TuneBuds</string>
     <string name="dashboard_tunebuds_live_description">Connecte les lunettes à un point d'accès du téléphone, lit la caméra avec LibVLC et partage un flux RTSP local.</string>
+    <string name="dashboard_sdk_live_preview">Caméra en direct</string>
+    <string name="dashboard_sdk_live_description">Affiche la caméra des lunettes sur ce téléphone. Le téléphone peut demander à rejoindre le Wi-Fi des lunettes. Expérimental.</string>
     <string name="dashboard_heycyan_live_preview">Aperçu en direct HeyCyan</string>
     <string name="dashboard_heycyan_live_description">Démarre l'aperçu en temps réel HeyCyan via Wi-Fi Direct et lit la caméra des lunettes avec LibVLC.</string>
     <string name="dashboard_live_image_delay">Actualisation de l'image Gemini Live</string>

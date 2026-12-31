@@ -51,7 +51,9 @@ import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_confirm_of
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_confirm_title
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_continue
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_description_eyevue
+import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_description_moyoung
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_description_tunebuds
+import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_confirm_moyoung
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_dismiss
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_installed
 import com.fersaiyan.cyanbridge.shared.generated.resources.family_ota_install_file
@@ -113,6 +115,7 @@ internal fun FamilyOtaSection(
                 when (ota.family) {
                     CustomizationFamily.EYEVUE -> Res.string.family_ota_description_eyevue
                     CustomizationFamily.TUNEBUDS -> Res.string.family_ota_description_tunebuds
+                    CustomizationFamily.MOYOUNG -> Res.string.family_ota_description_moyoung
                     CustomizationFamily.HEYCYAN -> Res.string.ios_ota_description_heycyan
                 },
             ),
@@ -211,7 +214,7 @@ internal fun FamilyOtaSection(
                 secondaryStyle = ActionButtonStyle.Destructive,
                 secondaryEnabled = ota.canCancel,
             )
-            if (ota.installsHere) {
+            if (ota.installsFiles) {
                 ActionButton(
                     label = stringResource(Res.string.family_ota_install_file),
                     onClick = { pending = FamilyFirmwareCommand.INSTALL_FILE },
@@ -263,6 +266,8 @@ internal fun FamilyOtaSection(
                             ota.family == CustomizationFamily.HEYCYAN && command == FamilyFirmwareCommand.INSTALL_OFFICIAL ->
                                 stringResource(Res.string.ios_ota_confirm_heycyan, ota.offer?.version ?: unknown)
                             ota.family == CustomizationFamily.HEYCYAN -> stringResource(Res.string.family_ota_confirm_file_tunebuds)
+                            ota.family == CustomizationFamily.MOYOUNG ->
+                                stringResource(Res.string.family_ota_confirm_moyoung, ota.offer?.version ?: unknown)
                             command == FamilyFirmwareCommand.INSTALL_OFFICIAL ->
                                 stringResource(Res.string.family_ota_confirm_official, ota.offer?.version ?: unknown)
                             ota.family == CustomizationFamily.EYEVUE -> stringResource(Res.string.family_ota_confirm_file_eyevue)

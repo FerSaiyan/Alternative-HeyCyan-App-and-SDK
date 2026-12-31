@@ -212,6 +212,7 @@ class AndroidCustomizationPlatform(context: Context) : CustomizationPlatform {
         CustomizationFamily.HEYCYAN -> HeyCyanMicCapture
         CustomizationFamily.EYEVUE -> EyevueMicCapture(context)
         CustomizationFamily.TUNEBUDS -> TuneBudsMicCapture(context)
+        CustomizationFamily.MOYOUNG -> error(NO_MOYOUNG_BUILDS)
     }
 
     // ── Install ──
@@ -243,6 +244,7 @@ class AndroidCustomizationPlatform(context: Context) : CustomizationPlatform {
                 if (wifi == null) "Installing the Bluetooth part (your Wi-Fi firmware stays as it is). Follow the progress in the Glasses dashboard's firmware section."
                 else "Installing: the Wi-Fi part first, then Bluetooth. Follow the progress in the Glasses dashboard's firmware section."
             }
+            CustomizationFamily.MOYOUNG -> error(NO_MOYOUNG_BUILDS)
             CustomizationFamily.EYEVUE -> FirmwareUpdateService.run(context) { percent -> installEyevue(bundle, glasses, progress, percent) }
             CustomizationFamily.TUNEBUDS -> FirmwareUpdateService.run(context) { showPercent ->
                 val tuneBudsImage = bundle.requireBle().bytes
@@ -325,6 +327,7 @@ class AndroidCustomizationPlatform(context: Context) : CustomizationPlatform {
     }
 
     companion object {
+        private const val NO_MOYOUNG_BUILDS = "There is no custom firmware for MoYoung glasses"
         private const val MAX_DOCUMENT_BYTES = 96 * 1024 * 1024
 
         /** `[A-Za-z0-9._-]{1,128}` as the server requires, or null. */

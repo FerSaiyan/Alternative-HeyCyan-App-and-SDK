@@ -20,6 +20,11 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
     private var pendingRecording: SdkTextCallback?
     /// START_FILE_SYNC, until the glasses report where they serve their files.
     private var pendingFileSync: SdkTextCallback?
+    /// START_LIVE_VIDEO, until the glasses report the address of their video.
+    private var pendingLiveVideo: SdkTextCallback?
+    /// START_MICROPHONE was asked for; the glasses may answer that they are busy, once ([retriedMicrophone]).
+    private var microphoneWanted = false
+    private var retriedMicrophone = false
     private var connectedIdentifier = ""
     private var discovery: CRPGlassesDiscovery?
 
@@ -139,6 +144,31 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
             finishFileSync(success: false, value: "Stopped")
             sdk.setFileSyncModeExit()
             completion.onResult(success: true, value: "")
+        case SdkGlassesActions.shared.START_LIVE_VIDEO:
+            let wifi = argument.components(separatedBy: "\n")
+            finishLiveVideo(success: false, value: "Replaced by a new live video")
+            pendingLiveVideo = completion
+            sdk.setLiveStreamEnter(
+                wifiCtrl: CRPWifiCtrl(mode: .startAp, ssid: wifi[0], password: wifi.count > 1 ? wifi[1] : "", channel: 0)
+            )
+        case SdkGlassesActions.shared.STOP_LIVE_VIDEO:
+            finishLiveVideo(success: false, value: "Stopped")
+            sdk.setLiveStreamExit()
+            // Turns their Wi-Fi off, as after a file sync.
+            sdk.setFileSyncModeExit()
+            completion.onResult(success: true, value: "")
+        case SdkGlassesActions.shared.START_MICROPHONE:
+            microphoneWanted = true
+            retriedMicrophone = false
+            sdk.setAudioCtrl(model: CRPAudioCtrl(action: .audioDnsStreamStart))
+            completion.onResult(success: true, value: "")
+        case SdkGlassesActions.shared.STOP_MICROPHONE:
+            microphoneWanted = false
+            sdk.setAudioCtrl(model: CRPAudioCtrl(action: .audioDnsStreamStop))
+            completion.onResult(success: true, value: "")
+        case SdkGlassesActions.shared.EXIT_ASSISTANT:
+            sdk.exitAIReply()
+            completion.onResult(success: true, value: "")
         default:
             completion.onResult(success: false, value: "MoYoung glasses do not support \(action) on iOS")
         }
@@ -199,6 +229,26 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
         completion?.onResult(success: success, value: value)
     }
 
+    private func finishLiveVideo(success: Bool, value: String) {
+        let completion = pendingLiveVideo
+        pendingLiveVideo = nil
+        completion?.onResult(success: success, value: value)
+    }
+
+    /// The glasses only hear their wake word with this switch on (Android turns it on at every connection too).
+    private func turnOnVoiceWakeup() {
+        sdk.readVoiceWakeupState { [weak self] state in
+            guard state.type != .TypeOn else { return }
+            DispatchQueue.main.async { self?.sdk.setVoiceWakeup(state: CRPVoiceWakeUp(type: .TypeOn)) }
+        }
+    }
+
+    private func reportAssistantSpeech() {
+        DispatchQueue.main.async { [weak self] in
+            self?.listener?.onStatus(key: SdkGlassesStatus.shared.ASSISTANT_SPEECH, value: "true")
+        }
+    }
+
     private func finishConnect(success: Bool, message: String) {
         let completion = pendingConnect
         pendingConnect = nil
@@ -228,11 +278,14 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
                 self.syncTime()
                 self.sdk.readRunningStatus()
                 self.readWearingDetection()
+                self.turnOnVoiceWakeup()
                 self.listener?.onConnectionChanged(state: SdkConnectionState.shared.CONNECTED, label: "MoYoung / W620 connected")
                 self.finishConnect(success: true, message: self.connectedIdentifier)
             case .connecting, .syncing:
                 self.listener?.onConnectionChanged(state: SdkConnectionState.shared.CONNECTING, label: "Connecting to MoYoung / W620")
             case .unbind, .disconnected, .disconnecting, .syncError:
+                self.microphoneWanted = false
+                self.finishLiveVideo(success: false, value: "disconnected")
                 self.listener?.onConnectionChanged(state: SdkConnectionState.shared.DISCONNECTED, label: "MoYoung / W620 disconnected")
                 if state == .syncError { self.finishConnect(success: false, message: "MoYoung connection failed") }
             @unknown default:
@@ -245,19 +298,35 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
 
     func receiveOTA(state: CRPOTAState) {}
 
-    func receiveAudioState(_ state: CRPAudioCtrl) {}
+    func receiveAudioState(_ state: CRPAudioCtrl) {
+        if state.action == .audioStart { reportAssistantSpeech() }
+    }
 
-    func receiveAudioData(frameIndex: Int, data: Data) {}
+    /// What the user says to the glasses' own assistant. The phone answers instead, from the plain microphone.
+    func receiveAudioData(frameIndex: Int, data: Data) {
+        reportAssistantSpeech()
+    }
 
-    func receiveTranslateAudioData(frameIndex: Int, data: Data) {}
+    /// The SDK calls the plain microphone "translation".
+    func receiveTranslateAudioData(frameIndex: Int, data: Data) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.microphoneWanted else { return }
+            self.listener?.onMicrophoneAudio(data: data)
+        }
+    }
 
     func receiveActionResult(actionResult: CRPActionResult) {}
 
     func receiveFileBaseUrl(fileUrlBase: CRPFileUrlBase) {
         let url = fileUrlBase.urlBase
         // The same callback carries the live video address.
-        guard url.hasPrefix("http") else { return }
-        DispatchQueue.main.async { [weak self] in self?.finishFileSync(success: true, value: url) }
+        DispatchQueue.main.async { [weak self] in
+            if url.hasPrefix("http") {
+                self?.finishFileSync(success: true, value: url)
+            } else {
+                self?.finishLiveVideo(success: true, value: url)
+            }
+        }
     }
 
     func receiveAirecognitionImageData(data: Data) {
@@ -279,6 +348,13 @@ final class MoyoungGlassesBridge: NSObject, SdkGlassesBridge, CRPGlassesManagerD
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.finishFileSync(success: false, value: reason)
+            self.finishLiveVideo(success: false, value: reason)
+            if errorCode == .TaskConflict, self.microphoneWanted, !self.retriedMicrophone {
+                // A stream that was never closed; MoYoung's app closes and opens it again too.
+                self.retriedMicrophone = true
+                self.sdk.setAudioCtrl(model: CRPAudioCtrl(action: .audioDnsStreamStop))
+                self.sdk.setAudioCtrl(model: CRPAudioCtrl(action: .audioDnsStreamStart))
+            }
             self.finishRecording(success: false, value: reason)
             let photo = self.pendingPhoto
             self.pendingPhoto = nil

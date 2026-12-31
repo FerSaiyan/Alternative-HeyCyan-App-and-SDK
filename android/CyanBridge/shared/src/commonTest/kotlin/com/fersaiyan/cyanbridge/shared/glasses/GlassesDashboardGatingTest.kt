@@ -90,6 +90,7 @@ class GlassesDashboardGatingTest {
                     deviceClass == DeviceClass.HEY_CYAN ||
                     deviceClass == DeviceClass.EYEVUE ||
                     deviceClass == DeviceClass.TUNEBUDS ||
+                    deviceClass == DeviceClass.MOYOUNG_W620 ||
                     deviceClass == DeviceClass.MENTRA_LIVE
                 ) {
                     live
@@ -193,7 +194,8 @@ class GlassesDashboardGatingTest {
             assertEquals(sample.deviceInfoLabel, state.deviceInfoLabel)
             assertEquals(LivePreviewUiState(), state.livePreview)
             // Firmware: installed version and lookup for the three families, never an install while none is verified.
-            assertEquals(Action.ADVANCED_OTA in visible, state.showAdvancedOta, "firmware section for $deviceClass")
+            // MoYoung's updater runs on Android only.
+            assertEquals(Action.ADVANCED_OTA in visible && deviceClass != DeviceClass.MOYOUNG_W620, state.showAdvancedOta, "firmware section for $deviceClass")
             assertEquals(state.showAdvancedOta, state.familyOta != null, "never the HeyCyan file section for $deviceClass")
             assertEquals(false, state.familyOta?.installsHere ?: false, "no install for $deviceClass")
             assertEquals(
@@ -272,19 +274,18 @@ class GlassesDashboardGatingTest {
         )
         val moyoung = android(DeviceClass.MOYOUNG_W620)
         assertEquals(
-            listOf(true, true, true, true, true, true),
+            listOf(true, true, true, true, true, true, true, true, true),
             listOf(
+                moyoung.livePreview.isAvailable, moyoung.showAdvancedOta, moyoung.showAiWakeWordRouting,
                 moyoung.showSdkCameraControls, moyoung.showMediaSync, moyoung.showAdvancedControls, moyoung.showAdvancedDeviceInfo,
                 moyoung.showAudioRecording, moyoung.showCaptureSettings,
             ),
         )
         assertEquals("Firmware: 1", moyoung.deviceInfoLabel)
         assertEquals(
-            listOf(false, false, false, false, false),
-            listOf(
-                moyoung.livePreview.isAvailable, moyoung.showAdvancedOta, moyoung.showAdvancedDeviceVolume,
-                moyoung.showAdvancedImageQuality, moyoung.showAiWakeWordRouting,
-            ),
+            listOf(false, false, false),
+            // Only official firmware: MoYoung files name neither their model nor a checksum.
+            listOf(moyoung.showAdvancedDeviceVolume, moyoung.showAdvancedImageQuality, moyoung.familyOta?.installsFiles),
         )
         DeviceClass.entries.filter { it != DeviceClass.MOYOUNG_W620 }.forEach {
             assertEquals(false, android(it).showSdkCameraControls, "$it")

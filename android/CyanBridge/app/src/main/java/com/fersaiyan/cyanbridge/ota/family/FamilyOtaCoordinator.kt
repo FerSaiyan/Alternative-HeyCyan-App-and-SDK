@@ -18,6 +18,7 @@ import com.fersaiyan.cyanbridge.customization.CustomFirmwareBundleReader
 import com.fersaiyan.cyanbridge.customization.camera
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueCameraFirmwareInstaller
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueManager
+import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620Manager
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager
 import com.fersaiyan.cyanbridge.glasses.GlassesSession
 import com.fersaiyan.cyanbridge.glasses.GlassesSessionCoordinator
@@ -31,7 +32,6 @@ import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueBundlePart
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueBundleSequence
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevueCameraInstallCheck
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.EyevuePartOutcome
-import com.fersaiyan.cyanbridge.shared.devices.firmware.EyevueOtaOffer
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FamilyFirmwareRules
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FamilyGlassesFirmware
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FamilyOtaBlocker
@@ -50,6 +50,7 @@ import com.fersaiyan.cyanbridge.ota.FirmwareUpdateService
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesDashboardUiState
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesUpdateProblem
 import com.fersaiyan.cyanbridge.shared.glasses.updateCard
+import com.fersaiyan.cyanbridge.shared.ota.FoundFirmware
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -60,8 +61,8 @@ import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 
 /**
- * The dashboard firmware section for EyeVue and TuneBuds ([com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaUiState]):
- * "Update to the latest official firmware" (EyeVue's vendor server) and "Install a firmware file"
+ * The dashboard firmware section for EyeVue, TuneBuds and MoYoung ([com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaUiState]):
+ * "Update to the latest official firmware" (EyeVue's and MoYoung's vendor servers) and "Install a firmware file"
  * (a bare image or the Pro customization `.zip`). Every update holds the [GlassesSession.OTA]
  * lease, so media sync, live preview and other updates cannot start meanwhile, and refuses to
  * start while a voice question, Gemini Live or a recording uses the glasses audio.
@@ -73,6 +74,7 @@ internal class FamilyOtaCoordinator(
     installers: List<FamilyFirmwareInstaller> = listOf(
         EyevueFirmwareInstaller { EyevueManager.getInstance(activity) },
         TuneBudsFirmwareInstaller { TuneBudsManager.getInstance(activity) },
+        MoyoungFirmwareInstaller(activity.applicationContext) { MoyoungW620Manager.getInstance(activity) },
     ),
 ) {
     interface Host {
@@ -94,7 +96,7 @@ internal class FamilyOtaCoordinator(
     /** Held while the version is read quietly for display (no update running). */
     @Volatile
     private var readLease: GlassesSessionLease? = null
-    private var lastOffer: EyevueOtaOffer? = null
+    private var lastOffer: FoundFirmware? = null
     private var pendingPickFamily: CustomizationFamily? = null
     private var autoReadAttempts = 0
     private var nextAutoReadAtMs = 0L
@@ -202,42 +204,32 @@ internal class FamilyOtaCoordinator(
             val glasses = installer.readGlasses()
                 ?: throw UserFacing("The glasses did not report their firmware. Reconnect them and try again.")
             publish(installer, glasses)
-            val model = glasses.modelCode ?: throw UserFacing("The glasses did not report their model. Reconnect them and try again.")
-            val version = glasses.firmwareVersion ?: throw UserFacing("The glasses did not report their firmware version.")
-            val offer = EyevueOfficialClient.check(model, version)
+            val offer = installer.findUpdate(glasses)
             lastOffer = offer
             dispatch(
                 installer.family,
                 FamilyOtaEvent.CheckFinished(
                     offer?.let { FamilyOtaOffer(it.version, it.includesWifiPart) },
-                    detail = offer?.packageName?.let { "EyeVue package: $it" } ?: "Checked for $model, firmware $version.",
+                    detail = offer?.detail ?: "Checked for ${glasses.modelCode ?: installer.family.label}, firmware ${glasses.firmwareVersion}.",
                 ),
             )
         }
     }
 
     private fun installOfficial(installer: FamilyFirmwareInstaller) {
-        val offer = lastOffer ?: return
+        val offer = lastOffer?.takeIf { it.glasses.family == installer.family } ?: return
         if (!begin(installer, forInstall = true)) return
         dispatch(installer.family, FamilyOtaEvent.Preparing("Reading the glasses…"))
         run(installer) {
             val glasses = readGlassesForInstall(installer)
-            if (!offer.modelCode.equals(glasses.modelCode, ignoreCase = true)) {
+            if (offer.glasses.modelCode != glasses.modelCode || offer.glasses.firmwareVersion != glasses.firmwareVersion) {
                 throw UserFacing("Other glasses are connected now. Check for updates again.")
             }
             dispatch(installer.family, FamilyOtaEvent.Downloading(0))
-            val image = EyevueOfficialClient.download(offer) { percent ->
+            val candidate = installer.download(offer) { percent ->
                 dispatch(installer.family, FamilyOtaEvent.Downloading(percent))
             }
             dispatch(installer.family, FamilyOtaEvent.Validating)
-            val candidate = FirmwareCandidate(
-                family = installer.family,
-                fileName = offer.bleUrl.substringBefore('?').substringAfterLast('/'),
-                image = image,
-                sha256 = sha256Hex(image),
-                origin = FirmwareOrigin.OFFICIAL,
-                targetVersion = offer.version,
-            )
             installChecked(installer, candidate, glasses)
         }
     }
@@ -276,7 +268,7 @@ internal class FamilyOtaCoordinator(
                     "Installing ${candidate.origin} ${candidate.fileName} (${candidate.image.size} B, sha256 ${candidate.sha256}) " +
                         "on ${glasses.modelCode} ${glasses.firmwareVersion} -> ${check.targetVersion ?: "?"}",
                 )
-                val outcome = installer.install(candidate.image, check.targetVersion, glasses, { cancelRequested }) { event ->
+                val outcome = installer.install(candidate, check.targetVersion, glasses, { cancelRequested }) { event ->
                     dispatch(installer.family, event)
                 }
                 when (outcome) {
@@ -315,7 +307,7 @@ internal class FamilyOtaCoordinator(
                     when (val check = FamilyFirmwareRules.check(candidate, glasses)) {
                         is FirmwareCheck.Refused -> EyevuePartOutcome.Failed(check.reason)
                         is FirmwareCheck.Accepted -> when (
-                            val result = installer.install(candidate.image, check.targetVersion, glasses, { cancelRequested }) { event ->
+                            val result = installer.install(candidate, check.targetVersion, glasses, { cancelRequested }) { event ->
                                 dispatch(family, event)
                             }
                         ) {

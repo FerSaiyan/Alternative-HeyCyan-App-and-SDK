@@ -20,7 +20,10 @@ import kotlinx.serialization.json.put
 enum class CustomizationFamily(val wire: String, val label: String) {
     HEYCYAN("heycyan", "HeyCyan"),
     EYEVUE("eyevue", "EyeVue"),
-    TUNEBUDS("tunebuds", "TuneBuds");
+    TUNEBUDS("tunebuds", "TuneBuds"),
+
+    /** Official updates only: there are no custom builds for them. */
+    MOYOUNG("moyoung", "MoYoung");
 
     companion object {
         fun fromWire(value: String?): CustomizationFamily? = entries.firstOrNull { it.wire.equals(value?.trim(), ignoreCase = true) }

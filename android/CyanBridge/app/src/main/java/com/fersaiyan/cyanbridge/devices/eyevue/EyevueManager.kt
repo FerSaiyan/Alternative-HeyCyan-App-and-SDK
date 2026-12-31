@@ -88,7 +88,7 @@ sealed interface RcspInstallProgress {
  * drops (glasses off, out of range) it waits with Android's background connection plus a low-power
  * scan filtered to the glasses, instead of repeating direct attempts that time out. See [runLink].
  */
-class EyevueManager private constructor(context: Context) {
+class EyevueManager private constructor(context: Context) : com.fersaiyan.cyanbridge.audio.GlassesOpusStream {
     companion object {
         private const val TAG = "EyevueManager"
         private const val RCSP_IDLE_TIMEOUT_MS = 20_000L
@@ -188,7 +188,7 @@ class EyevueManager private constructor(context: Context) {
     @Volatile private var voiceRecognitionStop: Job? = null
 
     /** An AI photo is requested or streaming (see [EyevueGattClient.photoTransferActive]). */
-    val photoTransferActive: StateFlow<Boolean> get() = client.photoTransferActive
+    override val photoTransferActive: StateFlow<Boolean> get() = client.photoTransferActive
 
     /** The last AI photo had missing chunks (logged as `photo gap`); the image was still handed on. */
     val lastPhotoHadGap: Boolean get() = client.lastPhotoResult?.hasGap == true
@@ -716,7 +716,7 @@ class EyevueManager private constructor(context: Context) {
      * Opens the glasses-mic Opus stream; [listener] gets every 0x46 payload (N x 40-byte packets). [background]: a
      * recording during which the wake word still works.
      */
-    suspend fun startMicStream(background: Boolean = false, listener: (ByteArray) -> Unit): Boolean {
+    override suspend fun startMicStream(background: Boolean, listener: (ByteArray) -> Unit): Boolean {
         // A wake word's 0x56 written after this 0x57 would end the new stream.
         voiceRecognitionStop?.join()
         return micMutex.withLock {
@@ -729,12 +729,12 @@ class EyevueManager private constructor(context: Context) {
     }
 
     /** Sends 0x57 again for a stream [listener] still owns (the glasses stopped streaming on their own). */
-    suspend fun restartMicStream(listener: (ByteArray) -> Unit): Boolean = micMutex.withLock {
+    override suspend fun restartMicStream(listener: (ByteArray) -> Unit): Boolean = micMutex.withLock {
         listener in micListeners && sendMicStart("restart the glasses microphone")
     }
 
     /** Ends [listener]'s part (null: everyone's); the stream itself closes with the last one. */
-    suspend fun stopMicStream(listener: ((ByteArray) -> Unit)? = null) {
+    override suspend fun stopMicStream(listener: ((ByteArray) -> Unit)?) {
         micMutex.withLock {
             if (listener != null) {
                 if (listener !in micListeners) return@withLock

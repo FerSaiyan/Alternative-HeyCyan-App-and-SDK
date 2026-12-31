@@ -524,6 +524,8 @@
     <string name="pro_reset_system_prompt">어시스턴트 지침 초기화</string>
     <string name="dashboard_tunebuds_live_preview">TuneBuds 실시간 미리보기</string>
     <string name="dashboard_tunebuds_live_description">안경을 휴대전화 핫스팟에 연결하고, LibVLC로 카메라를 재생하며, 로컬 RTSP 피드를 공유합니다.</string>
+    <string name="dashboard_sdk_live_preview">라이브 카메라</string>
+    <string name="dashboard_sdk_live_description">안경 카메라를 이 휴대전화에 표시합니다. 휴대전화가 안경의 Wi-Fi에 연결할지 물을 수 있습니다. 실험적 기능입니다.</string>
     <string name="dashboard_heycyan_live_preview">HeyCyan 실시간 미리보기</string>
     <string name="dashboard_heycyan_live_description">Wi-Fi Direct로 HeyCyan 실시간 미리보기를 시작하고 LibVLC로 안경 카메라를 재생합니다.</string>
     <string name="dashboard_live_image_delay">Gemini Live 이미지 새로고침</string>

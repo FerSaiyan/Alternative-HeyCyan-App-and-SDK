@@ -10,6 +10,7 @@ import com.fersaiyan.cyanbridge.bridge.core.OnboardRecording
 import com.fersaiyan.cyanbridge.bridge.core.VolumeReporting
 import com.fersaiyan.cyanbridge.bridge.core.WearingDetectionControl
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantGlassesHooks
+import com.fersaiyan.cyanbridge.shared.audio.PacketMicrophone
 import com.fersaiyan.cyanbridge.shared.ble.IosBleManager
 import com.fersaiyan.cyanbridge.shared.ble.IosTuneBudsSession
 import com.fersaiyan.cyanbridge.shared.ble.SdkConnectionState
@@ -55,6 +56,7 @@ import com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationTracker
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungControlTexts
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungPhotoCheck
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungVersions
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungWake
 import com.fersaiyan.cyanbridge.shared.glasses.PrefsMetaRegistrationStore
 import com.fersaiyan.cyanbridge.shared.generated.resources.Res
 import com.fersaiyan.cyanbridge.shared.generated.resources.action_copy
@@ -147,6 +149,48 @@ internal class IosOtherGlasses(
         isSyncing = { mentraLive.sync.isRunning },
     )
 
+    private val moyoungLiveVideo = IosMoyoungLiveVideo(
+        bridge = { SdkGlassesRegistry.bridgeFor(DeviceClass.MOYOUNG_W620) },
+        isConnected = { deviceClass == DeviceClass.MOYOUNG_W620 && isSdkConnected },
+        isRecording = { host.dashboard.isVideoRecording || host.dashboard.isAudioRecording },
+        isSyncing = { moyoungSync.isRunning },
+    )
+
+    private val moyoungWake = MoyoungWake()
+    private var onMoyoungAudio: ((ByteArray) -> Unit)? = null
+
+    /** MoYoung's plain microphone, in EyeVue's 40-byte Opus packets. */
+    private val moyoungMicrophone = object : PacketMicrophone {
+        override val isAvailable: Boolean get() = deviceClass == DeviceClass.MOYOUNG_W620 && isSdkConnected
+
+        override val isPhotoPending: Boolean get() = metaPhotoPending
+
+        override suspend fun startBleMicrophone(onPacket: (ByteArray) -> Unit): Boolean {
+            val bridge = sdkBridge?.takeIf { isAvailable } ?: return false
+            onMoyoungAudio = onPacket
+            return bridge.awaitPerform(SdkGlassesActions.START_MICROPHONE).isSuccess
+        }
+
+        override suspend fun stopBleMicrophone() {
+            onMoyoungAudio = null
+            sdkBridge?.takeIf { isAvailable }?.awaitPerform(SdkGlassesActions.STOP_MICROPHONE)
+        }
+    }
+
+    private fun attachMoyoungMicrophone() {
+        if (moyoungMicrophone.isAvailable) {
+            IosGlassesVoiceStream.packetMicrophone = moyoungMicrophone
+        } else if (IosGlassesVoiceStream.packetMicrophone === moyoungMicrophone) {
+            IosGlassesVoiceStream.packetMicrophone = null
+        }
+    }
+
+    /** The glasses' own assistant woke up; the phone answers instead. */
+    private fun onMoyoungAssistant() {
+        if (!moyoungWake.isNew(platformElapsedRealtimeMillis()) || IosGlassesVoiceStream.isCapturing) return
+        host.onGlassesWake("moyoung") { sdkBridge?.awaitPerform(SdkGlassesActions.EXIT_ASSISTANT) }
+    }
+
     /** The SDK connection as a bridge state, for the Mentra display adapters. */
     private val sdkBridgeState = MutableStateFlow<GlassesBridgeState>(GlassesBridgeState.Disconnected)
 
@@ -196,6 +240,7 @@ internal class IosOtherGlasses(
                     it.copy(isVideoRecording = false, isAudioRecording = false, wearingDetectionEnabled = null)
                 }
                 readMoyoungVersions()
+                attachMoyoungMicrophone()
                 host.onSdkConnectionChanged(connected)
                 showPanel()
             }
@@ -232,7 +277,12 @@ internal class IosOtherGlasses(
             }
         }
 
+        override fun onMicrophoneAudio(data: NSData) {
+            onMoyoungAudio?.invoke(data.toKotlinBytes())
+        }
+
         override fun onStatus(key: String, value: String) {
+            if (key == SdkGlassesStatus.ASSISTANT_SPEECH) return onMoyoungAssistant()
             host.updateDashboard { state ->
                 val meta = state.metaRayban
                 when (key) {
@@ -287,6 +337,7 @@ internal class IosOtherGlasses(
         if (isSdkConnected) {
             isSdkConnected = false
             readMoyoungVersions()
+            attachMoyoungMicrophone()
             host.onSdkConnectionChanged(false)
         }
         this.deviceClass = deviceClass
@@ -522,7 +573,12 @@ internal class IosOtherGlasses(
         override val volume: VolumeReporting? get() = live?.volume
 
         override val liveVideo: com.fersaiyan.cyanbridge.shared.media.video.GlassesLiveVideoSource?
-            get() = mentraLiveVideo.takeIf { live != null && sdkBridge != null }
+            get() = when {
+                sdkBridge == null -> null
+                live != null -> mentraLiveVideo
+                isMoyoung -> moyoungLiveVideo
+                else -> null
+            }
 
         override val showsCameraControls: Boolean get() = (isMoyoung || live != null) && sdkBridge != null
 
@@ -595,14 +651,15 @@ internal class IosOtherGlasses(
 
         /**
          * SMART questions about the view take one photo. Meta's is taken after the user spoke, as on Android: its short
-         * camera video and the call microphone do not run together. Mentra Live and MoYoung send theirs over Bluetooth LE.
+         * camera video and the call microphone do not run together. Mentra Live sends its photo over Bluetooth LE; so does
+         * MoYoung, whose microphone uses the same link and waits for it, as EyeVue's.
          */
         private val hooks: IosQuestionPhotoHooks? = when (profile.deviceClass) {
             DeviceClass.META_RAYBAN, DeviceClass.MENTRA_LIVE, DeviceClass.MOYOUNG_W620 -> IosQuestionPhotoHooks(
                 takePhoto = {
                     takePhoto().onFailure { PlatformLogger.w(TAG, "Question photo failed: ${it.message}") }.getOrNull()
                 },
-                photoWhileListening = profile.deviceClass != DeviceClass.META_RAYBAN,
+                photoWhileListening = profile.deviceClass == DeviceClass.MENTRA_LIVE,
                 timeoutMs = QUESTION_PHOTO_TIMEOUT_MS,
             )
             else -> null

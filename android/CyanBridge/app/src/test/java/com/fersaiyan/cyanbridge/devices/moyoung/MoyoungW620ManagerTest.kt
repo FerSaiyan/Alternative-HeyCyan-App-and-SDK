@@ -33,11 +33,13 @@ class MoyoungW620ManagerTest {
     @Test
     fun `no frame of the glasses reaches a class the app does not have`() {
         MoyoungW620Manager.getInstance(ApplicationProvider.getApplicationContext())
-        // Translated speech (3, 6) needs a decoder the app does not have; the glasses only send it after startTranslation.
-        val translatedSpeech = 3 to 6
-        val missing = (1..4).flatMap { group -> (0..20).map { group to it } }.filter { it != translatedSpeech }.filter { (group, command) ->
-            linkageErrorFor(COMMAND_UUID, byteArrayOf('M'.code.toByte(), 'Y'.code.toByte(), 0, 0, group.toByte(), command.toByte()))
-        }
+        fun missing(group: Int, command: Int, body: ByteArray) = linkageErrorFor(
+            COMMAND_UUID,
+            byteArrayOf('M'.code.toByte(), 'Y'.code.toByte(), body.size.toByte(), 0, group.toByte(), command.toByte()) + body,
+        )
+        // Speech and the microphone carry Opus, which the SDK hands to a decoder; 4/7 are the states of a firmware update.
+        val bodies = listOf(ByteArray(0), byteArrayOf(8, 1), byteArrayOf(8, 2), byteArrayOf(8, 3), byteArrayOf(8, 1, 18, 40) + ByteArray(40) { 0x4B })
+        val missing = (1..4).flatMap { group -> (0..20).map { group to it } }.filter { (group, command) -> bodies.any { missing(group, command, it) } }
         assertEquals(emptyList<Pair<Int, Int>>(), missing)
         assertFalse(linkageErrorFor(LICENCE_UUID, byteArrayOf(1, 2, 3)))
     }

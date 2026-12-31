@@ -96,6 +96,9 @@ Dashboard dispatch was ported one-to-one. Families without their own transport s
 - Reconnect works, and Disconnect suppresses auto-reconnect.
 - Battery and media count are requested on selection.
 - Plugin SYNC and Tasker `data_download` start the MoYoung sync, which now goes through the family hook.
+- Live camera (Android and iPhone): Start joins the glasses' Wi-Fi and shows the picture, upright and with the right shape; Stop gives the phone its network back. Refused while the glasses record or sync.
+- Wake word and AI button: the phone answers (voice or image route), the glasses' own assistant ends, and one wake asks one question. A question listens through the glasses' Bluetooth LE microphone.
+- Android firmware: "Check" asks MoYoung's server only when tapped; an offer names a newer version of the same model. Try the install on a spare pair first: main chip (refused without a second firmware copy), then camera chip. iPhone shows no firmware section.
 - The transfer card Stop works, and closing the activity stops the sync.
 
 **Meta Ray-Ban**
@@ -510,7 +513,7 @@ Filter logcat with:
 
 Setup: Android 10 or newer, phone Wi-Fi on, Mentra Live connected and ready. For the broadcast, a server you control: for example MediaMTX on a laptop (`rtmp://<laptop-ip>:1935/live/test`, `srt://<laptop-ip>:8890?streamid=publish:live/test`) or YouTube/Twitch RTMP.
 
-1. **Gating.** With Mentra Live selected, the dashboard shows "Mentra Live camera" with Start live preview / Stop and a "Broadcast to my server" button. With HeyCyan, Eyevue and TuneBuds selected their live preview sections look exactly as before (no broadcast button). Meta, MYVU, MemoMind, MoYoung and audio-only show no live preview section. iOS shows none.
+1. **Gating.** With Mentra Live selected, the dashboard shows "Mentra Live camera" with Start live preview / Stop and a "Broadcast to my server" button. With HeyCyan, Eyevue and TuneBuds selected their live preview sections look exactly as before (no broadcast button). Meta, MYVU, MemoMind and audio-only show no live preview section. iOS shows none.
 2. **Preview over the hotspot** (glasses not on Wi-Fi). Start live preview; grant Nearby devices / Location if asked; accept Android's "connect to device" dialog. Expect `Glasses hotspot <ssid> at <ip> (openedByPreview=true)`, `GlassesNetSession` "Mentra Live live preview owns the glasses link", `Joined the glasses hotspot`, `RTMP ingest listening on <phone-ip>:1935`, `startStream rtmp://<phone-ip>:1935/live/****`, `Glasses publishing from /<glasses-ip>:…`, `Stream metadata width=… height=…`, `First keyframe received (avc1.…)`, `Player attached to the local stream`, then the LibVLC `video output ready: WxH`. Video shows in the card within about 5 s of the dialog. **Record:** the time from Start to video, the `Glasses streaming: WxH fps bps` line, and whether the glasses ever logged an error (especially a "no Wi-Fi" refusal in hotspot mode, which would block this route).
 3. **Latency.** Point the glasses at a phone stopwatch and photograph both screens. Expect roughly 0.5–1 s. Record it.
 4. **Preview on a shared Wi-Fi.** Connect the glasses to the phone's Wi-Fi (firmware update screen → Set up glasses Wi-Fi). Start the preview: expect `share a Wi-Fi network; no hotspot needed`, no hotspot dialog, and video.

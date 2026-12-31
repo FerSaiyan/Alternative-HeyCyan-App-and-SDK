@@ -433,6 +433,8 @@ internal class GlassesQuestions private constructor(context: Context) : Question
             "eyevue" -> EyevueManager.getInstance(appContext).stopVoiceRecognition()
             // The phone answers; close the AI chat the glasses opened on their wake word.
             "tunebuds" -> com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager.getInstance(appContext).closeAiChat()
+            // The phone answers; end the AI dialogue the glasses opened.
+            "moyoung" -> com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620Manager.getInstance(appContext).exitAiDialogue()
             else -> {
                 if (source == "heycyan") audioStop.onGlassesWoke()
                 stopGlassesAiAudio("$source wake-word route")

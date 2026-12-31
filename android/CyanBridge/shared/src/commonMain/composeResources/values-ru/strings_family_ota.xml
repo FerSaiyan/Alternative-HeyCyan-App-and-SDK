@@ -37,4 +37,6 @@
     <string name="family_ota_continue">Продолжить</string>
     <string name="family_ota_dismiss">Закрыть</string>
     <string name="family_ota_recovery">Если очки перестали отвечать: зарядите их, снова подключите в CyanBridge и ещё раз установите ту же прошивку.</string>
+    <string name="family_ota_description_moyoung">Устанавливает официальную прошивку MoYoung. При проверке версии и Bluetooth-адрес очков отправляются на сервер MoYoung. Экспериментальная функция.</string>
+    <string name="family_ota_confirm_moyoung">MoYoung предлагает прошивку %1$s для этих очков. CyanBridge проверяет загрузку, но это обновление проверено не на всех моделях.</string>
 </resources>

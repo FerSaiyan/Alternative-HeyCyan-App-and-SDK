@@ -56,7 +56,7 @@ internal class IosCustomizationPlatform : CustomizationPlatform {
             CustomizationFamily.EYEVUE -> detectEyevue(ota.eyevue)
             CustomizationFamily.HEYCYAN -> detectHeyCyan(ota.heyCyan)
             CustomizationFamily.TUNEBUDS -> detectTuneBuds(ota.tuneBuds)
-            null -> missing("Select and connect HeyCyan, EyeVue or TuneBuds glasses to customize them.")
+            CustomizationFamily.MOYOUNG, null -> missing("Select and connect HeyCyan, EyeVue or TuneBuds glasses to customize them.")
         }
     }
 

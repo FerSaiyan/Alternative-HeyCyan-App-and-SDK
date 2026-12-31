@@ -118,6 +118,12 @@ internal class DeviceConnectionCoordinator(
         }
     }
 
+    override fun onMoyoungWakeWord() {
+        if (connectionHost.isAiHijackEnabled) {
+            connectionHost.handleAiWakeWordActivation("moyoung")
+        }
+    }
+
     override fun onTuneBudsStateChanged(tuneBuds: TuneBudsState) {
         val storage = tuneBuds.storage?.let {
             "${it.usedMiB} MiB used / ${it.freeMiB} MiB free"

@@ -99,5 +99,6 @@ data class LiveVideoStreamProfile(
         val HEYCYAN = LiveVideoStreamProfile()
         val TUNEBUDS = LiveVideoStreamProfile(appendTrackControl = true)
         val MENTRA_LIVE = LiveVideoStreamProfile()
+        val MOYOUNG = LiveVideoStreamProfile(appendTrackControl = true)
     }
 }

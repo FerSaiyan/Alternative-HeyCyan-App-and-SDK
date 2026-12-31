@@ -2,6 +2,7 @@ package com.fersaiyan.cyanbridge.devices.eyevue
 
 import android.os.SystemClock
 import android.util.Log
+import com.fersaiyan.cyanbridge.audio.GlassesOpusStream
 import com.fersaiyan.cyanbridge.audio.VendorPcmMicrophone
 import com.fersaiyan.cyanbridge.devices.memomind.MemoMindOpusDecoder
 import com.fersaiyan.cyanbridge.shared.audio.OpusPacketDecoder
@@ -27,9 +28,12 @@ import java.io.IOException
  * stays free for an AI photo arriving at the same time. When no 0x46 frame arrives within
  * [FIRST_FRAME_TIMEOUT_MS] of 0x57, [open] throws and the caller falls back to the headset route.
  * While open, a stream that goes quiet for [STREAM_GAP_RESTART_MS] is asked to start again.
+ *
+ * MoYoung glasses send the same packets (their start is command 3/0, frames 3/6), so they use this class too.
  */
 internal class EyevueBleMicrophone(
-    private val manager: EyevueManager,
+    private val manager: GlassesOpusStream,
+    private val glasses: String = "EyeVue",
     private val newDecoder: () -> OpusPacketDecoder = ::MemoMindOpusDecoder,
 ) : VendorPcmMicrophone {
     override val sampleRateHz: Int = MemoMindOpusDecoder.SAMPLE_RATE
@@ -77,15 +81,15 @@ internal class EyevueBleMicrophone(
         val sentAt = SystemClock.elapsedRealtime()
         if (!manager.startMicStream(background = owner == com.fersaiyan.cyanbridge.audio.GlassesStreamPcmSource.OWNER, listener = current.listener)) {
             shutdown(current, sendStop = false)
-            throw IOException("Could not send the EyeVue microphone start")
+            throw IOException("Could not send the $glasses microphone start")
         }
         val firstAt = withTimeoutOrNull(FIRST_FRAME_TIMEOUT_MS) { current.firstFrameAt.await() }
         if (firstAt == null) {
-            Log.w(TAG, "No 0x46 microphone frame within $FIRST_FRAME_TIMEOUT_MS ms of 0x57; the question falls back to the headset (SCO) route")
+            Log.w(TAG, "No $glasses microphone frame within $FIRST_FRAME_TIMEOUT_MS ms of the start; the question falls back to the headset (SCO) route")
             shutdown(current, sendStop = true)
-            throw IOException("EyeVue sent no microphone audio within $FIRST_FRAME_TIMEOUT_MS ms")
+            throw IOException("$glasses sent no microphone audio within $FIRST_FRAME_TIMEOUT_MS ms")
         }
-        Log.i(TAG, "EyeVue BLE Opus microphone streaming: first 0x46 frame ${firstAt - sentAt} ms after 0x57")
+        Log.i(TAG, "$glasses BLE Opus microphone streaming: first frame ${firstAt - sentAt} ms after the start")
         current.keeper = scope.launch { keepStreaming(current) }
     }
 
@@ -97,7 +101,7 @@ internal class EyevueBleMicrophone(
             val now = SystemClock.elapsedRealtime()
             if (now - current.lastFrameAt < STREAM_GAP_RESTART_MS || now - lastRestartAt < RESTART_SPACING_MS) continue
             lastRestartAt = now
-            Log.w(TAG, "No 0x46 microphone frame for ${now - current.lastFrameAt} ms; sending 0x57 again")
+            Log.w(TAG, "No $glasses microphone frame for ${now - current.lastFrameAt} ms; starting it again")
             runCatching { manager.restartMicStream(current.listener) }
         }
     }

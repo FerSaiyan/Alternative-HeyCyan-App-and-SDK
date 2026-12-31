@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moyoung_live_preview_busy">Les lunettes sont occupées. Arrêtez d\'abord l\'enregistrement, la synchronisation ou la mise à jour.</string>
+</resources>

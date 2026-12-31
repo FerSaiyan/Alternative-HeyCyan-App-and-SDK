@@ -524,6 +524,8 @@
     <string name="pro_reset_system_prompt">Сбросить инструкции ассистента</string>
     <string name="dashboard_tunebuds_live_preview">Живой просмотр TuneBuds</string>
     <string name="dashboard_tunebuds_live_description">Подключает очки к точке доступа телефона, воспроизводит изображение камеры через LibVLC и предоставляет локальный поток RTSP.</string>
+    <string name="dashboard_sdk_live_preview">Камера в реальном времени</string>
+    <string name="dashboard_sdk_live_description">Показывает камеру очков на этом телефоне. Телефон может спросить, подключиться ли к сети Wi-Fi очков. Экспериментальная функция.</string>
     <string name="dashboard_heycyan_live_preview">Живой просмотр HeyCyan</string>
     <string name="dashboard_heycyan_live_description">Запускает просмотр HeyCyan в реальном времени по Wi-Fi Direct и воспроизводит изображение камеры очков через LibVLC.</string>
     <string name="dashboard_live_image_delay">Обновление изображения в Gemini Live</string>

@@ -113,7 +113,7 @@ class LiveVideoQualityTest {
         assertEquals(listOf("LivePreviewManager.kt"), users("LiveVideoQuality.newSession("))
         assertEquals(listOf("LivePreviewManager.kt"), users("videoControl = videoControl"))
         assertEquals(1, users("GlassesRtspRelay(").count { it == "LivePreviewManager.kt" })
-        assertEquals(setOf("LivePreviewManager.kt", "EyevueLiveConnection.kt", "TuneBudsLiveConnection.kt"), users("GlassesRtspRelay(").toSet())
+        assertEquals(setOf("LivePreviewManager.kt", "EyevueLiveConnection.kt", "TuneBudsLiveConnection.kt", "MoyoungLiveConnection.kt"), users("GlassesRtspRelay(").toSet())
         // The visible preview, and the capture that both features share.
         assertEquals(setOf("MainActivity.kt", "WalkingAidLiveVideoCapture.kt"), users(" LivePreviewManager(").toSet() + users(".LivePreviewManager(").toSet())
         assertEquals(setOf("GeminiLiveVisionController.kt", "WalkingAidService.kt"), users("WalkingAidLiveVideoCapture(").toSet())

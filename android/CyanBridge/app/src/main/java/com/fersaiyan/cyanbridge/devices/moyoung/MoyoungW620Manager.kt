@@ -2,9 +2,15 @@ package com.fersaiyan.cyanbridge.devices.moyoung
 
 import android.content.Context
 import android.util.Log
+import android.os.SystemClock
+import com.fersaiyan.cyanbridge.ai.questions.GlassesButtonQuestions
+import com.fersaiyan.cyanbridge.ai.questions.MoyoungQuestionPhoto
 import com.fersaiyan.cyanbridge.analytics.AnalyticsClient
+import com.fersaiyan.cyanbridge.audio.GlassesOpusStream
+import com.fersaiyan.cyanbridge.devices.eyevue.EyevueMicListeners
 import com.fersaiyan.cyanbridge.glasses.GlassesPhotoCapture
 import com.fersaiyan.cyanbridge.glasses.GlassesPhotoValidation
+import com.fersaiyan.cyanbridge.ota.OtaHttpServer
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungDownload
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungMediaFile
@@ -15,16 +21,21 @@ import com.fersaiyan.cyanbridge.shared.glasses.MoyoungSyncFolders
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungTransferPhone
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungTransferResult
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungVersions
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungWake
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungWifi
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungWifiRefusal
 import com.fersaiyan.cyanbridge.shared.glasses.storeKeptCopies
 import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
+import com.fersaiyan.cyanbridge.shared.prefs.MediaPrefs
 import com.fersaiyan.cyanbridge.shared.prefs.get
 import com.fersaiyan.cyanbridge.shared.prefs.set
 import com.moyoung.glasses.CRPBleClient
 import com.moyoung.glasses.conn.CRPBleConnection
 import com.moyoung.glasses.conn.CRPBleDevice
 import com.moyoung.glasses.conn.callback.CRPCommandCallback
+import com.moyoung.glasses.conn.listener.CRPAiDialogueListener
 import com.moyoung.glasses.conn.listener.CRPBleConnectionStateListener
+import com.moyoung.glasses.conn.listener.CRPOtaListener
 import com.moyoung.glasses.conn.listener.CRPWifiChangeListener
 import com.moyoung.glasses.conn.protos.TakePhoto
 import com.moyoung.glasses.conn.protos.VersionInfo
@@ -37,11 +48,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -55,11 +69,14 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.File
 import java.io.IOException
+import java.net.DatagramSocket
+import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resumeWithException
 
@@ -94,7 +111,7 @@ class MoyoungWifiRefusedException(val refusal: MoyoungWifiRefusal) : IOException
 class MoyoungNothingNewException : IOException("Nothing new on the glasses")
 
 /** Thin adapter around the published MoYoung Android SDK. */
-class MoyoungW620Manager private constructor(context: Context) {
+class MoyoungW620Manager private constructor(context: Context) : GlassesOpusStream {
     companion object {
         private const val TAG = "MoyoungW620"
         private const val WIFI_READY_TIMEOUT_MS = 30_000L
@@ -119,6 +136,18 @@ class MoyoungW620Manager private constructor(context: Context) {
         /** Right after a stop the glasses would still say that they record. */
         private const val STOPPED_AFTER_MS = 2_000L
 
+        /** The SDK example lets the glasses settle this long in file or live mode before Android's join prompt. */
+        private const val WIFI_SETTLE_MS = 5_000L
+
+        /** Speech frames of the glasses' AI dialogue closer together than this belong to the same wake. */
+
+        /** The microphone sends whole Opus packets of this size. */
+        private const val OPUS_PACKET_BYTES = 40
+
+        /** Where MoYoung's app serves a camera firmware to the glasses. */
+        private const val CAMERA_FIRMWARE_PORT = 8182
+        private const val CAMERA_FIRMWARE_SILENCE_MS = 120_000L
+
         @Volatile
         private var instance: MoyoungW620Manager? = null
 
@@ -133,6 +162,14 @@ class MoyoungW620Manager private constructor(context: Context) {
 
         internal fun rememberVersions(context: Context, address: String, versions: MoyoungVersions) {
             AppPrefs.DeviceProfile.moyoungVersions[versionsKey(address)][context] = versions.label
+        }
+
+        /** The Wi-Fi name and password the glasses open for this phone. */
+        fun wifiCredentials(context: Context): MoyoungWifiCredentials {
+            val prefs = MediaPrefs.MoyoungW620
+            val password = MoyoungWifi.password(prefs.fileWifiPassword[context])
+            prefs.fileWifiPassword[context] = password
+            return MoyoungWifiCredentials(ssid = prefs.fileWifiSsid[context], password = password)
         }
 
         private fun versionsKey(address: String) = address.trim().uppercase().replace(':', '_')
@@ -151,6 +188,9 @@ class MoyoungW620Manager private constructor(context: Context) {
     private val _state = MutableStateFlow(MoyoungW620State())
 
     @Volatile
+    private var batteryAnswer: CompletableDeferred<Int>? = null
+
+    @Volatile
     private var countAnswer: CompletableDeferred<Int>? = null
 
     @Volatile
@@ -163,6 +203,30 @@ class MoyoungW620Manager private constructor(context: Context) {
     private var connection: CRPBleConnection? = null
 
     val state: StateFlow<MoyoungW620State> = _state.asStateFlow()
+
+    private val _wakeWordEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** The glasses opened their AI dialogue: their wake word or AI button. */
+    val wakeWordEvents: SharedFlow<Unit> = _wakeWordEvents.asSharedFlow()
+    private val backgroundQuestionPhoto by lazy { MoyoungQuestionPhoto { this } }
+    private val micMutex = Mutex()
+    private val micListeners = EyevueMicListeners()
+
+    private val wake = MoyoungWake()
+
+    /** True while the phone is on the Wi-Fi of a live video; false once either side ended it. */
+    private val _liveRunning = MutableStateFlow(false)
+    val liveRunning: StateFlow<Boolean> = _liveRunning.asStateFlow()
+
+    /** The glasses confirmed live mode; when they then leave it, the video is over. */
+    @Volatile
+    private var liveConfirmed = false
+
+    @Volatile
+    private var liveWanted = false
+
+    private val _photoTransferActive = MutableStateFlow(false)
+    override val photoTransferActive: StateFlow<Boolean> = _photoTransferActive.asStateFlow()
 
     init {
         com.fersaiyan.cyanbridge.glasses.GlassesLinkState.follow(com.fersaiyan.cyanbridge.glasses.GlassesLinkState.Source.MOYOUNG, _state.map { it.protocolState == "CONNECTED" })
@@ -313,12 +377,14 @@ class MoyoungW620Manager private constructor(context: Context) {
         val active = connectedOrNull() ?: throw IOException("Connect MoYoung / W620 glasses first")
         val answer = CompletableDeferred<ByteArray>().also { aiPhotoAnswer = it }
         try {
+            _photoTransferActive.value = true
             active.takePhoto(TakePhoto.PhotoMode.ModeAIRecognition)
             val jpeg = withTimeoutOrNull(AI_PHOTO_TIMEOUT_MS) { answer.await() }
                 ?: throw IOException("The glasses did not send a photo")
             GlassesPhotoValidation.requireJpeg(jpeg)
         } finally {
             aiPhotoAnswer = null
+            _photoTransferActive.value = false
         }
     }
 
@@ -330,6 +396,13 @@ class MoyoungW620Manager private constructor(context: Context) {
 
     fun stopMediaSync() {
         runCatching { connection?.disableWifi() }
+    }
+
+    /** The battery level the glasses report now; null when they did not say. */
+    suspend fun readBattery(): Int? {
+        val answer = CompletableDeferred<Int>().also { batteryAnswer = it }
+        requestBattery()
+        return withTimeoutOrNull(COUNT_TIMEOUT_MS) { answer.await() }
     }
 
     /** How many files the glasses list; null when they did not say. */
@@ -360,35 +433,165 @@ class MoyoungW620Manager private constructor(context: Context) {
         if (activeConnection == null || folder == null) throw IOException("Connect MoYoung / W620 glasses before syncing media")
 
         try {
-            coroutineScope {
-                val wifiReady = async(start = CoroutineStart.UNDISPATCHED) {
-                    withTimeoutOrNull(WIFI_READY_TIMEOUT_MS) {
-                        wifiStateEvents.filter { it.type == CRPWifiType.FILE }.first().state
-                    }
-                }
-                activeConnection.enableWifi(
-                    CRPWifiType.FILE,
-                    wifiCredentials.ssid,
-                    wifiCredentials.password,
-                )
-                refusal(wifiReady.await())?.let { throw MoyoungWifiRefusedException(it) }
-
-                // The SDK example waits for file-sync mode to settle before requesting Android's join prompt.
-                delay(5_000L)
-                val wifiConnected = async(start = CoroutineStart.UNDISPATCHED) {
-                    withTimeout(WIFI_CONNECTION_TIMEOUT_MS) {
-                        wifiConnectionEvents.filter { it }.first()
-                    }
-                }
-                activeConnection.connectWifi()
-                wifiConnected.await()
+            val baseUrl = openWifi(activeConnection, CRPWifiType.FILE) {
+                activeConnection.enableWifi(CRPWifiType.FILE, wifiCredentials.ssid, wifiCredentials.password)
             }
-
-            val baseUrl = com.moyoung.x.e.c().a() ?: throw MoyoungWifiRefusedException(MoyoungWifiRefusal.NOT_STARTED)
             MoyoungMediaTransfer(syncFolders(store, onProgress).phone(folder), ::isPhoto).run(baseUrl, mediaConfig(baseUrl), ::isMedia)
         } finally {
             runCatching { activeConnection.disableWifi() }
         }
+    }
+
+    /**
+     * Lets the glasses open their Wi-Fi in [type] with [enable], joins it (hotspot or Wi-Fi Direct, as the SDK chose) and
+     * returns the address the glasses gave. The caller ends it with `disableWifi`.
+     */
+    private suspend fun openWifi(active: CRPBleConnection, type: CRPWifiType, enable: () -> Unit): String {
+        coroutineScope {
+            val wifiReady = async(start = CoroutineStart.UNDISPATCHED) {
+                withTimeoutOrNull(WIFI_READY_TIMEOUT_MS) { wifiStateEvents.filter { it.type == type }.first().state }
+            }
+            enable()
+            refusal(wifiReady.await())?.let { throw MoyoungWifiRefusedException(it) }
+            delay(WIFI_SETTLE_MS)
+            val wifiConnected = async(start = CoroutineStart.UNDISPATCHED) {
+                withTimeout(WIFI_CONNECTION_TIMEOUT_MS) { wifiConnectionEvents.filter { it }.first() }
+            }
+            active.connectWifi()
+            wifiConnected.await()
+        }
+        return com.moyoung.x.e.c().a() ?: throw MoyoungWifiRefusedException(MoyoungWifiRefusal.NOT_STARTED)
+    }
+
+    // ── Live video ──
+
+    /** Starts the glasses' live video, joins their Wi-Fi and returns its RTSP address. End it with [closeLive]. */
+    suspend fun openLive(wifiCredentials: MoyoungWifiCredentials): String = mediaMutex.withLock {
+        val active = connectedOrNull() ?: throw IOException("Connect MoYoung / W620 glasses first")
+        liveConfirmed = false
+        liveWanted = true
+        openWifi(active, CRPWifiType.LIVE) {
+            active.enableWifi(CRPWifiType.LIVE, wifiCredentials.ssid, wifiCredentials.password)
+        }.also { _liveRunning.value = true }
+    }
+
+    /** Ends the live video and the glasses' Wi-Fi, in the order of MoYoung's example. */
+    fun closeLive() {
+        liveWanted = false
+        liveConfirmed = false
+        _liveRunning.value = false
+        connection?.let { active ->
+            runCatching { active.stopLive() }
+            runCatching { active.disableWifi() }
+        }
+    }
+
+    // ── Microphone and wake word ──
+
+    override suspend fun startMicStream(background: Boolean, listener: (ByteArray) -> Unit): Boolean = micMutex.withLock {
+        val active = connectedOrNull() ?: return@withLock false
+        micListeners.add(listener, background)
+        active.setTranslationListener(::onMicAudio)
+        startMic(active).also { started -> if (!started) micListeners.remove(listener) }
+    }
+
+    override suspend fun restartMicStream(listener: (ByteArray) -> Unit): Boolean = micMutex.withLock {
+        val active = connectedOrNull()
+        active != null && listener in micListeners && startMic(active)
+    }
+
+    override suspend fun stopMicStream(listener: ((ByteArray) -> Unit)?) = micMutex.withLock {
+        if (listener != null) {
+            if (listener !in micListeners) return@withLock
+            micListeners.remove(listener)
+            if (!micListeners.isEmpty) return@withLock
+        }
+        micListeners.clear()
+        connectedOrNull()?.stopTranslation()
+        Unit
+    }
+
+    /** The SDK calls the glasses' plain microphone stream "translation". */
+    private suspend fun startMic(active: CRPBleConnection): Boolean {
+        micListeners.onStartSent()
+        return accepted("microphone") { active.startTranslation(it) }
+    }
+
+    private fun onMicAudio(payload: ByteArray?) {
+        when {
+            payload == null || payload.isEmpty() -> Unit
+            payload.size % OPUS_PACKET_BYTES == 0 -> micListeners.receive(payload)
+            else -> Log.w(TAG, "Microphone frame of ${payload.size} bytes is not made of $OPUS_PACKET_BYTES-byte packets; dropped")
+        }
+    }
+
+    /** The phone answers a wake: the glasses need not listen any longer. */
+    fun exitAiDialogue() {
+        connectedOrNull()?.exitAIDialogue()
+    }
+
+    /** One wake sends many frames, some still after [exitAiDialogue]. */
+    private fun onDialogueSpeech() {
+        if (!wake.isNew(SystemClock.elapsedRealtime()) || !micListeners.isWakeWord()) return
+        Log.i(TAG, "MoYoung wake word or AI button opened a dialogue")
+        _wakeWordEvents.tryEmit(Unit)
+        // Without the main screen (its collector is gone): the background question path; no-op otherwise.
+        GlassesButtonQuestions.onWake(appContext, DeviceClass.MOYOUNG_W620, "moyoung") { backgroundQuestionPhoto }
+    }
+
+    // ── Camera chip firmware ──
+
+    /**
+     * Lets the camera chip fetch [file] from this phone over its own Wi-Fi and install it. MoYoung's app cannot stop this
+     * either. Returns null when the glasses said they installed it, else why not.
+     */
+    suspend fun installCameraFirmware(file: File, onProgress: (percent: Int) -> Unit): String? = mediaMutex.withLock {
+        val active = connectedOrNull() ?: throw IOException("Connect MoYoung / W620 glasses first")
+        val server = OtaHttpServer(CAMERA_FIRMWARE_PORT)
+        try {
+            val baseUrl = openWifi(active, CRPWifiType.OTA) { active.enableWifi(CRPWifiType.OTA) }
+            val glasses = baseUrl.toHttpUrlOrNull()?.host ?: throw IOException("The glasses did not say where they are")
+            val phone = withContext(Dispatchers.IO) { phoneAddressTowards(glasses).also { server.start(file, it) } }
+            // The SDK forgets its listener before it reports a failure, so silence has to count as one.
+            val events = Channel<Int>(Channel.CONFLATED)
+            active.resumeAllWinnerOta(object : CRPOtaListener {
+                override fun onDownloadStarting() = Unit
+                override fun onDownloadComplete() = Unit
+                override fun onProgressStarting() = Unit
+                override fun onProgressChanged(percent: Int) { events.trySend(percent.coerceIn(0, 99)) }
+                override fun onCompleted() { events.trySend(100) }
+                override fun onAborted() { events.trySend(-1) }
+                override fun onError(type: Int, message: String?) { events.trySend(-1) }
+            })
+            withContext(NonCancellable) {
+                onProgress(0)
+                val url = "http://$phone:$CAMERA_FIRMWARE_PORT/${file.name}"
+                if (!accepted("camera firmware") { sendCameraFirmwareAddress(url, file, it) }) {
+                    return@withContext "The glasses refused the camera firmware."
+                }
+                while (true) {
+                    when (val percent = withTimeoutOrNull(CAMERA_FIRMWARE_SILENCE_MS) { events.receive() }) {
+                        null, -1 -> return@withContext "The glasses stopped reporting the camera update."
+                        100 -> return@withContext null
+                        else -> onProgress(percent)
+                    }
+                }
+                @Suppress("UNREACHABLE_CODE") null
+            }
+        } finally {
+            server.stop()
+            runCatching { active.disableWifi() }
+        }
+    }
+
+    /** The SDK only offers this together with its own file server, whose library the app does not have. */
+    private fun sendCameraFirmwareAddress(url: String, file: File, answer: CRPCommandCallback) =
+        com.moyoung.i.d.c().a(com.moyoung.d.e.a(url, file), com.moyoung.j.a.a.valueOf("HIGH"), answer)
+
+    /** This phone's address on the network that leads to [host]; sends nothing. */
+    private fun phoneAddressTowards(host: String): String = DatagramSocket().use { socket ->
+        socket.connect(InetAddress.getByName(host), 80)
+        socket.localAddress.hostAddress ?: throw IOException("The phone has no address on the glasses' Wi-Fi")
     }
 
     private fun refusal(state: Int?): MoyoungWifiRefusal? = when (state) {
@@ -410,6 +613,8 @@ class MoyoungW620Manager private constructor(context: Context) {
                 }
                 else -> {
                     GlassesPhotoCapture.invalidate(DeviceClass.MOYOUNG_W620)
+                    _liveRunning.value = false
+                    micListeners.clear()
                     _state.value = _state.value.copy(
                         connectionLabel = "MoYoung / W620 disconnected",
                         protocolState = "DISCONNECTED",
@@ -426,6 +631,7 @@ class MoyoungW620Manager private constructor(context: Context) {
                 isCharging = battery.charging,
                 lastError = null,
             )
+            batteryAnswer?.complete(battery.lvl.coerceIn(0, 100))
         }
         activeConnection.setMediaFileChangeListener { files ->
             if (files != null) {
@@ -440,8 +646,20 @@ class MoyoungW620Manager private constructor(context: Context) {
         }
         activeConnection.setFeatureActiveStateListener { status ->
             _state.value = _state.value.copy(isVideoRecording = status.videoRecording, isAudioRecording = status.audioRecording)
+            if (status.livingMode) {
+                liveConfirmed = liveWanted
+            } else if (liveConfirmed) {
+                liveConfirmed = false
+                _liveRunning.value = false
+            }
         }
-        // Not setAiDialogueListener: it needs JieLi's audio decoder, which the app does not have, and would crash.
+        activeConnection.setAiDialogueListener(object : CRPAiDialogueListener {
+            override fun onDialogueStart() = onDialogueSpeech()
+            override fun onDialogueAudioChange(opus: ByteArray?) = onDialogueSpeech()
+            override fun onDialogueImageChange(photo: File) = onAiPhoto(photo)
+            override fun onDialogueStop(canceled: Boolean) = Unit
+        })
+        // After the dialogue listener, which takes the photos over when it is first set.
         com.moyoung.g.b.a().a { photo: File -> onAiPhoto(photo) }
         activeConnection.setWifiListener(object : CRPWifiChangeListener {
             override fun onWifiStateChange(type: CRPWifiType, state: Int) {
@@ -451,6 +669,7 @@ class MoyoungW620Manager private constructor(context: Context) {
 
             override fun onWifiConnectionStateChanged(connected: Boolean) {
                 Log.i(TAG, "Wi-Fi connected=$connected")
+                if (!connected) _liveRunning.value = false
                 wifiConnectionEvents.tryEmit(connected)
             }
 
@@ -478,6 +697,8 @@ class MoyoungW620Manager private constructor(context: Context) {
         activeConnection.queryNewMediaFile()
         activeConnection.queryFeatureActiveState()
         queryWearingDetection(activeConnection)
+        // Like EyeVue: without it the glasses do not listen for their wake word.
+        activeConnection.queryVoiceWakeUpState { on -> if (!on) activeConnection.sendVoiceWakeUpState(true) }
         reportVersions()
     }
 

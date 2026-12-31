@@ -524,6 +524,8 @@
     <string name="pro_reset_system_prompt">Ripristina istruzioni dell'assistente</string>
     <string name="dashboard_tunebuds_live_preview">Anteprima live TuneBuds</string>
     <string name="dashboard_tunebuds_live_description">Connette gli occhiali a un hotspot del telefono, riproduce la fotocamera con LibVLC e condivide un feed RTSP locale.</string>
+    <string name="dashboard_sdk_live_preview">Fotocamera live</string>
+    <string name="dashboard_sdk_live_description">Mostra la fotocamera degli occhiali su questo telefono. Il telefono può chiedere di collegarsi al Wi-Fi degli occhiali. Sperimentale.</string>
     <string name="dashboard_heycyan_live_preview">Anteprima live HeyCyan</string>
     <string name="dashboard_heycyan_live_description">Avvia l'anteprima in tempo reale HeyCyan tramite Wi-Fi Direct e riproduce la fotocamera degli occhiali con LibVLC.</string>
     <string name="dashboard_live_image_delay">Aggiornamento immagine Gemini Live</string>

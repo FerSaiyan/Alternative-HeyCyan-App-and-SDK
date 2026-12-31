@@ -37,4 +37,6 @@
     <string name="family_ota_continue">继续</string>
     <string name="family_ota_dismiss">关闭</string>
     <string name="family_ota_recovery">如果眼镜没有响应：先充电，在 CyanBridge 中重新连接，然后再次安装同一固件。</string>
+    <string name="family_ota_description_moyoung">安装 MoYoung 官方固件。检查时会将眼镜的版本和蓝牙地址发送到 MoYoung 的服务器。实验性功能。</string>
+    <string name="family_ota_confirm_moyoung">MoYoung 为这副眼镜提供固件 %1$s。CyanBridge 会校验下载内容，但此更新尚未在所有型号上得到验证。</string>
 </resources>

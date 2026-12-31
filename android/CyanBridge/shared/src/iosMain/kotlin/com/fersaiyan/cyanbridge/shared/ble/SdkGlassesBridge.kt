@@ -49,6 +49,9 @@ interface SdkGlassesListener {
     /** A hardware button or gesture, e.g. "press", "long_press". */
     fun onButton(gesture: String)
 
+    /** MoYoung: 40-byte Opus packets of the glasses' microphone, after [SdkGlassesActions.START_MICROPHONE]. */
+    fun onMicrophoneAudio(data: NSData)
+
     /** A status value for the dashboard, keyed by [SdkGlassesStatus]. */
     fun onStatus(key: String, value: String)
 }
@@ -80,6 +83,17 @@ object SdkGlassesActions {
     /** MoYoung: enter file-sync mode; the value is the glasses' media base URL. */
     const val START_FILE_SYNC = "start_file_sync"
     const val STOP_FILE_SYNC = "stop_file_sync"
+
+    /** MoYoung: live video with the Wi-Fi name and password in the argument (two lines); the value is its RTSP address. */
+    const val START_LIVE_VIDEO = "start_live_video"
+    const val STOP_LIVE_VIDEO = "stop_live_video"
+
+    /** MoYoung: the glasses' microphone, which arrives in [SdkGlassesListener.onMicrophoneAudio]. */
+    const val START_MICROPHONE = "start_microphone"
+    const val STOP_MICROPHONE = "stop_microphone"
+
+    /** MoYoung: ends the glasses' own assistant after [SdkGlassesStatus.ASSISTANT_SPEECH]. */
+    const val EXIT_ASSISTANT = "exit_assistant"
 
     /** MoYoung: the identifier of the connected glasses, as [SdkGlassesBridge.connect] answers it. */
     const val GLASSES_IDENTIFIER = "glasses_identifier"
@@ -149,6 +163,9 @@ object SdkGlassesStatus {
 
     /** MoYoung: "true" when the wear sensor is on. */
     const val WEARING_DETECTION = "wearing_detection"
+
+    /** MoYoung: the wake word or the AI button started the glasses' own assistant, or it sent more speech. */
+    const val ASSISTANT_SPEECH = "assistant_speech"
 
     const val META_REGISTRATION = "meta_registration"
     const val META_DEVICE_NAME = "meta_device_name"

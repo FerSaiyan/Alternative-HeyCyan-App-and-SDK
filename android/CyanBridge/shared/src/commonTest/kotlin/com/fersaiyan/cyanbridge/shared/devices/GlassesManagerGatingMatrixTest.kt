@@ -52,10 +52,12 @@ class GlassesManagerGatingMatrixTest {
             Action.MEETING_CAPTURE,
             Action.MOYOUNG_CONTROLS,
             Action.CAPTURE_SETTINGS,
+            Action.AI_WAKE_WORD_ROUTING,
             Action.STATUS_BATTERY,
             Action.STATUS_STORAGE,
             Action.ADVANCED_CONTROLS,
             Action.ADVANCED_DEVICE_INFO,
+            Action.ADVANCED_OTA,
         ),
         DeviceClass.META_RAYBAN to setOf(
             Action.MEETING_CAPTURE,

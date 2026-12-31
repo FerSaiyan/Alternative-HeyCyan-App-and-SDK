@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moyoung_live_preview_busy">안경이 사용 중입니다. 먼저 녹화, 동기화 또는 업데이트를 중지하세요.</string>
+</resources>

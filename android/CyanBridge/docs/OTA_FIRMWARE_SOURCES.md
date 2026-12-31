@@ -96,3 +96,43 @@ firmware; the camera (Wi-Fi) chip keeps its firmware.
   while media sync, live preview, another update (the `GlassesSession.OTA` lease) or a voice question,
   Gemini Live or a recording (`AudioSessionCoordinator`) runs. **Cancel:** before the transfer always; during
   it only where the glasses keep their firmware (EyeVue dual-bank via E4, TuneBuds always: it resumes).
+
+## MoYoung And HeyCyan Update Servers Compared
+
+Read from the vendor apps and the MoYoung SDK 0.0.7 (`com.moyoung.*` in `app/libs`). CyanBridge did not call
+these servers while this was written, so status codes and limits below are what the apps handle, not what a
+server was seen to answer.
+
+| | HeyCyan | MoYoung (W620 and other `MOY-…` glasses, Da Echo app) |
+|---|---|---|
+| Check | `POST https://www.qlifesnap.com/glasses/app-update/last-ota` | `POST https://altair.moyoung.com/api/v1/firmware/check-upgrade` |
+| Requests | One per chip (Bluetooth `hardwareVersion`, then the `WIFI…` one) | One for all chips |
+| Sent | Hardware and firmware version of one chip, app and phone data | `mac`, `fw1_ver` (JieLi main chip), `fw2_ver` (AllWinner camera chip); Da Echo also sends `fw3_ver` (audio) |
+| Sign-in | `token` header of a signed-in account. Newer app versions send encrypted bodies through `hwapi1.qcwxwire.com` | None in the SDK. Da Echo first does an encrypted handshake and sends an `Authorization` token |
+| Answer | Codes `0`, `401`, `46001` (nothing newer), `60001` | `firmware_ver`, `firmware_file`, `firmware_md5`, `firmware_size`, `firmware_num`, `has_upgrade`, `type` |
+| Which chip | The one that was asked for | `firmware_num`: `1` main chip, `2` camera chip |
+| File check | SHA-256 | MD5 and size |
+| Files on | `api2.qcwxkjvip.com/download/ota`, `qcwxwatchface.oss-cn-hangzhou.aliyuncs.com/ota` | The URL in the answer |
+| Install, main chip | JieLi DFU through the vendor `DfuHandle` | JieLi RCSP over GATT service `AE00`, the protocol EyeVue uses |
+| Install, camera chip | Phone serves the `.swu` over Wi-Fi Direct | Phone serves the file over the glasses' Wi-Fi and sends its URL (commands 4/8 and 4/5) |
+
+The MoYoung check sends the glasses' Bluetooth address to MoYoung. CyanBridge must never do that on its own:
+only after the user asks for it, with a note that says so. MoYoung firmware has no published signature, so an
+MD5 from the same server proves a complete download, not who made the file.
+
+### What CyanBridge Does For MoYoung (Android)
+
+Section "Firmware" on the dashboard, `ota/family/MoyoungFirmwareInstaller.kt` with the rules in
+`shared/.../devices/firmware/MoyoungOfficialFirmware.kt`. Written from the SDK; no real glasses and no real server answer
+have been tried yet.
+
+- The server is asked only when the user taps the check. The section says what is sent.
+- The request is CyanBridge's own: the SDK 0.0.7 in `app/libs` renames the fields of the answer, so its own check cannot
+  read them.
+- Offered: only a newer version of the same model (`MOY-A253` of `MOY-A253-0.0.8`), over HTTPS, with MD5 and size, for
+  chip `1` or `2`. Files picked by the user are refused; they name neither a model nor a checksum.
+- Main chip: `EyevueRcspUpdate` over a second Bluetooth connection (`JieliRcspGattLink`). Glasses that report no second
+  firmware copy are refused, because a broken transfer would leave them without firmware.
+- Camera chip: the glasses open their Wi-Fi and fetch the file from the phone's `OtaHttpServer`.
+- Success is only reported once the restarted glasses name the new version. At least 50 % battery is needed.
+- iPhone: no MoYoung updates.

@@ -524,6 +524,8 @@
     <string name="pro_reset_system_prompt">重置助手指令</string>
     <string name="dashboard_tunebuds_live_preview">TuneBuds 实时预览</string>
     <string name="dashboard_tunebuds_live_description">将眼镜连接到手机热点，使用 LibVLC 播放摄像头画面，并共享本地 RTSP 视频流。</string>
+    <string name="dashboard_sdk_live_preview">实时摄像头</string>
+    <string name="dashboard_sdk_live_description">在此手机上显示眼镜摄像头画面。手机可能会询问是否加入眼镜的 Wi-Fi。实验性功能。</string>
     <string name="dashboard_heycyan_live_preview">HeyCyan 实时预览</string>
     <string name="dashboard_heycyan_live_description">通过 Wi-Fi Direct 启动 HeyCyan 实时预览，并使用 LibVLC 播放眼镜摄像头画面。</string>
     <string name="dashboard_live_image_delay">Gemini Live 图像刷新</string>

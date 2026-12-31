@@ -37,4 +37,6 @@
     <string name="family_ota_continue">Continuar</string>
     <string name="family_ota_dismiss">Cerrar</string>
     <string name="family_ota_recovery">Si las gafas dejan de responder: cárgalas, vuelve a conectarlas en CyanBridge e instala de nuevo el mismo firmware.</string>
+    <string name="family_ota_description_moyoung">Instala el firmware oficial de MoYoung. Al buscar, se envían al servidor de MoYoung las versiones y la dirección Bluetooth de tus gafas. Experimental.</string>
+    <string name="family_ota_confirm_moyoung">MoYoung ofrece el firmware %1$s para estas gafas. CyanBridge comprueba la descarga, pero esta actualización no está probada en todos los modelos.</string>
 </resources>

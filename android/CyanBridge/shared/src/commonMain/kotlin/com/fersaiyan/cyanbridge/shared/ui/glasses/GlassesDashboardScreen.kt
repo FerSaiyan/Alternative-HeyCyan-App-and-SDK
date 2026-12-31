@@ -353,7 +353,7 @@ fun GlassesDashboardScreen(
             }
             if (state.showSdkCameraControls) {
                 item { GlassesAssistantControls(state, onAction) }
-                item { SdkCameraControls(state, onAction) }
+                item { SdkCameraControls(state, onAction, liveVideoSlot) }
             }
             if (state.showMetaRaybanControls) {
                 item { MetaRaybanControls(state.metaRayban, onAction) }
@@ -928,73 +928,85 @@ private fun CoreGlassesControls(
                 modifier = Modifier.fillMaxWidth().testTag("dashboard_controls_guide"),
             )
         }
-        if (state.livePreview.isAvailable) {
-            Spacer(Modifier.height(8.dp))
-            SectionTitle(
-                state.livePreview.title ?: when {
-                    state.showEyevueControls -> stringResource(Res.string.dashboard_eye_vue_live_preview)
-                    state.showTuneBudsControls -> stringResource(Res.string.dashboard_tunebuds_live_preview)
-                    else -> stringResource(Res.string.dashboard_heycyan_live_preview)
-                },
-            )
+        LivePreviewSection(state, onAction, liveVideoSlot)
+    }
+}
+
+/** Live video of the glasses' camera, for the families that have it. */
+@Composable
+private fun LivePreviewSection(
+    state: GlassesDashboardUiState,
+    onAction: (GlassesDashboardAction) -> Unit,
+    liveVideoSlot: @Composable () -> Unit,
+) {
+    if (state.livePreview.isAvailable) {
+        Spacer(Modifier.height(8.dp))
+        SectionTitle(
+            state.livePreview.title ?: when {
+                state.showEyevueControls -> stringResource(Res.string.dashboard_eye_vue_live_preview)
+                state.showTuneBudsControls -> stringResource(Res.string.dashboard_tunebuds_live_preview)
+                state.showSdkCameraControls -> stringResource(Res.string.dashboard_sdk_live_preview)
+                else -> stringResource(Res.string.dashboard_heycyan_live_preview)
+            },
+        )
+        Text(
+            text = state.livePreview.description ?: when {
+                state.showEyevueControls -> stringResource(Res.string.dashboard_eye_vue_description)
+                state.showTuneBudsControls -> stringResource(Res.string.dashboard_tunebuds_live_description)
+                state.showSdkCameraControls -> stringResource(Res.string.dashboard_sdk_live_description)
+                else -> stringResource(Res.string.dashboard_heycyan_live_description)
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (state.livePreview.stateLabel != "Idle") {
             Text(
-                text = state.livePreview.description ?: when {
-                    state.showEyevueControls -> stringResource(Res.string.dashboard_eye_vue_description)
-                    state.showTuneBudsControls -> stringResource(Res.string.dashboard_tunebuds_live_description)
-                    else -> stringResource(Res.string.dashboard_heycyan_live_description)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = stringResource(Res.string.dashboard_status, state.livePreview.stateLabel),
+                style = MaterialTheme.typography.bodyMedium,
             )
-            if (state.livePreview.stateLabel != "Idle") {
+            if (state.livePreview.detail.isNotBlank()) {
                 Text(
-                    text = stringResource(Res.string.dashboard_status, state.livePreview.stateLabel),
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = state.livePreview.detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = state.livePreview.detailMaxLines,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                if (state.livePreview.detail.isNotBlank()) {
-                    Text(
-                        text = state.livePreview.detail,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = state.livePreview.detailMaxLines,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
-            ActionRow(
-                primaryLabel = if (state.livePreview.isScanning) {
-                    stringResource(Res.string.dashboard_connecting)
-                } else {
-                    stringResource(Res.string.dashboard_start_live_preview)
-                },
-                onPrimary = { onAction(GlassesDashboardAction.StartLivePreview) },
-                primaryEnabled = state.livePreview.canStart && !state.livePreview.isScanning,
-                primaryStyle = ActionButtonStyle.Primary,
-                secondaryLabel = stringResource(Res.string.dashboard_stop),
-                onSecondary = { onAction(GlassesDashboardAction.StopLivePreview) },
-                secondaryEnabled = state.livePreview.canStop,
-                secondaryStyle = ActionButtonStyle.Destructive,
+        }
+        ActionRow(
+            primaryLabel = if (state.livePreview.isScanning) {
+                stringResource(Res.string.dashboard_connecting)
+            } else {
+                stringResource(Res.string.dashboard_start_live_preview)
+            },
+            onPrimary = { onAction(GlassesDashboardAction.StartLivePreview) },
+            primaryEnabled = state.livePreview.canStart && !state.livePreview.isScanning,
+            primaryStyle = ActionButtonStyle.Primary,
+            secondaryLabel = stringResource(Res.string.dashboard_stop),
+            onSecondary = { onAction(GlassesDashboardAction.StopLivePreview) },
+            secondaryEnabled = state.livePreview.canStop,
+            secondaryStyle = ActionButtonStyle.Destructive,
+        )
+        // Supported glasses render live video inline; transport and
+        // orientation remain device-specific in the Android host.
+        if ((state.showEyevueControls || state.showHeyCyanControls || state.showTuneBudsControls) &&
+            state.livePreview.isPlaying &&
+            state.livePreview.streamUrl != null
+        ) {
+            liveVideoSlot()
+        } else if (state.livePreview.isPlaying) {
+            state.livePreview.inlineVideo?.Content()
+        }
+        state.livePreview.quality?.let { quality ->
+            LiveStreamQualityCard(quality, onSelect = { onAction(GlassesDashboardAction.SetLiveVideoQuality(it)) })
+        }
+        state.livePreview.broadcastLabel?.let { label ->
+            ActionButton(
+                label = label,
+                onClick = { onAction(GlassesDashboardAction.OpenLiveBroadcast) },
+                modifier = Modifier.fillMaxWidth().testTag("live_broadcast"),
             )
-            // Supported glasses render live video inline; transport and
-            // orientation remain device-specific in the Android host.
-            if ((state.showEyevueControls || state.showHeyCyanControls || state.showTuneBudsControls) &&
-                state.livePreview.isPlaying &&
-                state.livePreview.streamUrl != null
-            ) {
-                liveVideoSlot()
-            } else if (state.livePreview.isPlaying) {
-                state.livePreview.inlineVideo?.Content()
-            }
-            state.livePreview.quality?.let { quality ->
-                LiveStreamQualityCard(quality, onSelect = { onAction(GlassesDashboardAction.SetLiveVideoQuality(it)) })
-            }
-            state.livePreview.broadcastLabel?.let { label ->
-                ActionButton(
-                    label = label,
-                    onClick = { onAction(GlassesDashboardAction.OpenLiveBroadcast) },
-                    modifier = Modifier.fillMaxWidth().testTag("live_broadcast"),
-                )
-            }
         }
     }
 }
@@ -1004,6 +1016,7 @@ private fun CoreGlassesControls(
 private fun SdkCameraControls(
     state: GlassesDashboardUiState,
     onAction: (GlassesDashboardAction) -> Unit,
+    liveVideoSlot: @Composable () -> Unit,
 ) {
     Column(
         modifier = Modifier.testTag("sdk_camera_controls"),
@@ -1023,6 +1036,7 @@ private fun SdkCameraControls(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+        LivePreviewSection(state, onAction, liveVideoSlot)
     }
 }
 

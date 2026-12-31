@@ -72,6 +72,7 @@ data class FamilyOtaUiState(
     /** HeyCyan shows here on the iPhone only: CyanBridge's own update for it is looked up the same way. */
     val officialUpdates: Boolean
         get() = family == CustomizationFamily.HEYCYAN || FamilyFirmwareRules.hasOfficialUpdates(family)
+    val installsFiles: Boolean get() = installsHere && FamilyFirmwareRules.takesFiles(family)
     val minBatteryPercent: Int get() = FamilyFirmwareRules.minBatteryPercent(family)
     val isRunning: Boolean get() = stage in FamilyOtaMachine.RUNNING
     val canStart: Boolean get() = !isRunning && blockers.isEmpty()
@@ -87,6 +88,7 @@ data class FamilyOtaUiState(
         fun familyOf(deviceClass: DeviceClass): CustomizationFamily? = when (deviceClass) {
             DeviceClass.EYEVUE -> CustomizationFamily.EYEVUE
             DeviceClass.TUNEBUDS -> CustomizationFamily.TUNEBUDS
+            DeviceClass.MOYOUNG_W620 -> CustomizationFamily.MOYOUNG
             else -> null
         }
     }

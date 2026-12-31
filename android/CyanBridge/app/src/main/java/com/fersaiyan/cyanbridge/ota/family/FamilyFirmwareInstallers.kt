@@ -6,17 +6,22 @@ import com.fersaiyan.cyanbridge.devices.eyevue.RcspInstallProgress
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager
 import com.fersaiyan.cyanbridge.shared.customization.CustomizationFamily
 import com.fersaiyan.cyanbridge.shared.devices.eyevue.JieliRcsp
+import com.fersaiyan.cyanbridge.shared.devices.firmware.EyevueOtaOffer
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FamilyFirmwareRules
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FamilyGlassesFirmware
+import com.fersaiyan.cyanbridge.shared.devices.firmware.FirmwareCandidate
+import com.fersaiyan.cyanbridge.shared.devices.firmware.FirmwareOrigin
 import com.fersaiyan.cyanbridge.shared.devices.tunebuds.TuneBudsFota
 import com.fersaiyan.cyanbridge.shared.glasses.FamilyOtaEvent
+import com.fersaiyan.cyanbridge.shared.ota.FoundFirmware
+import java.io.IOException
+import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.security.MessageDigest
 
 /** How an install ended. */
 internal sealed interface InstallOutcome {
@@ -42,12 +47,19 @@ internal interface FamilyFirmwareInstaller {
     /** Reads model, firmware version and battery from the glasses; null when they do not answer. */
     suspend fun readGlasses(): FamilyGlassesFirmware?
 
+    /** The newer firmware the vendor's server offers for [glasses]; null when there is none ([FamilyFirmwareRules.hasOfficialUpdates]). */
+    suspend fun findUpdate(glasses: FamilyGlassesFirmware): FoundFirmware? = null
+
+    /** The verified image of [found]. */
+    suspend fun download(found: FoundFirmware, onProgress: (Int?) -> Unit): FirmwareCandidate =
+        throw UnsupportedOperationException("$family has no official updates")
+
     /**
-     * Sends [image]. [cancelRequested] is polled; the installer stops only while stopping keeps
+     * Sends [candidate]. [cancelRequested] is polled; the installer stops only while stopping keeps
      * the installed firmware intact. Progress goes to [onEvent].
      */
     suspend fun install(
-        image: ByteArray,
+        candidate: FirmwareCandidate,
         targetVersion: String?,
         glasses: FamilyGlassesFirmware,
         cancelRequested: () -> Boolean,
@@ -91,15 +103,35 @@ internal class EyevueFirmwareInstaller(private val manager: () -> EyevueManager)
         return FamilyGlassesFirmware(family, model, version, battery, eyevue.identity())
     }
 
+    override suspend fun findUpdate(glasses: FamilyGlassesFirmware): FoundFirmware? {
+        val model = glasses.modelCode ?: throw IOException("The glasses did not report their model. Reconnect them and try again.")
+        val version = glasses.firmwareVersion ?: throw IOException("The glasses did not report their firmware version.")
+        val offer = EyevueOfficialClient.check(model, version) ?: return null
+        return FoundFirmware(offer.version, glasses, offer.includesWifiPart, detail = "EyeVue package: ${offer.packageName}", offer = offer)
+    }
+
+    override suspend fun download(found: FoundFirmware, onProgress: (Int?) -> Unit): FirmwareCandidate {
+        val offer = found.offer as EyevueOtaOffer
+        val image = EyevueOfficialClient.download(offer, onProgress)
+        return FirmwareCandidate(
+            family = family,
+            fileName = offer.bleUrl.substringBefore('?').substringAfterLast('/'),
+            image = image,
+            sha256 = MessageDigest.getInstance("SHA-256").digest(image).joinToString("") { "%02x".format(it) },
+            origin = FirmwareOrigin.OFFICIAL,
+            targetVersion = offer.version,
+        )
+    }
+
     override suspend fun install(
-        image: ByteArray,
+        candidate: FirmwareCandidate,
         targetVersion: String?,
         glasses: FamilyGlassesFirmware,
         cancelRequested: () -> Boolean,
         onEvent: (FamilyOtaEvent) -> Unit,
     ): InstallOutcome {
         onEvent(FamilyOtaEvent.Installing(null, cancelable = true, detail = "Starting the update on the glasses…"))
-        val result = manager().installRcspFirmware(image, cancelRequested) { progress ->
+        val result = manager().installRcspFirmware(candidate.image, cancelRequested) { progress ->
             when (progress) {
                 is RcspInstallProgress.Sending -> onEvent(
                     FamilyOtaEvent.Installing(progress.percent, progress.cancelable, "Sending the firmware to the glasses…"),
@@ -153,12 +185,13 @@ internal class TuneBudsFirmwareInstaller(private val manager: () -> TuneBudsMana
     }
 
     override suspend fun install(
-        image: ByteArray,
+        candidate: FirmwareCandidate,
         targetVersion: String?,
         glasses: FamilyGlassesFirmware,
         cancelRequested: () -> Boolean,
         onEvent: (FamilyOtaEvent) -> Unit,
     ): InstallOutcome = coroutineScope {
+        val image = candidate.image
         val md5 = MessageDigest.getInstance("MD5").digest(image).copyOf(4)
         val version = TuneBudsFota.versionCode(targetVersion ?: glasses.firmwareVersion ?: "0")
         onEvent(FamilyOtaEvent.Installing(null, cancelable = true, detail = "Sending the firmware to the glasses…"))

@@ -39,7 +39,8 @@ internal fun GlassesDashboardUiState.withIosFamilyGating(
     val volume = gated.showAdvancedDeviceVolume && device.volume != null
     val imageQuality = gated.showAdvancedImageQuality && device.imageQualityChoices.size > 1
     val developerTools = gated.showAdvancedDeveloperTools && device.diagnostics != null
-    val firmwareFamily = FamilyOtaUiState.familyOf(family.deviceClass)
+    // MoYoung's updater runs on Android only.
+    val firmwareFamily = FamilyOtaUiState.familyOf(family.deviceClass)?.takeIf { it != CustomizationFamily.MOYOUNG }
         ?: CustomizationFamily.HEYCYAN.takeIf { family.deviceClass == DeviceClass.HEY_CYAN }
     val firmwareSection = firmwareFamily?.takeIf { gated.showAdvancedOta }?.let { wanted ->
         (familyOta?.takeIf { it.family == wanted } ?: FamilyOtaUiState(wanted)).copy(

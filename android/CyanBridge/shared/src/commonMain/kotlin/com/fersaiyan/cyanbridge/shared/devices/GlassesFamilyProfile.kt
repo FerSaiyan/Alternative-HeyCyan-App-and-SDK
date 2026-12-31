@@ -215,11 +215,18 @@ object GlassesFamilyProfiles {
             GlassesCapability.DEVICE_INFO,
             GlassesCapability.TIME_SYNC,
             GlassesCapability.WEARING_DETECTION,
+            GlassesCapability.LIVE_PREVIEW,
+            GlassesCapability.WAKE_WORD,
+            GlassesCapability.FIRMWARE_UPDATE,
+            GlassesCapability.MICROPHONE_AUDIO,
+            GlassesCapability.SPEAKER_AUDIO,
         ),
-        // Audio recording and wearing detection follow MoYoung's SDK example and its Da Echo app; they were not tried on
-        // real glasses yet. The wake word and the glasses' microphone need JieLi's audio decoder, which the app does not
-        // have, and the SDK has no volume command.
+        // Audio recording, wearing detection, live video, the wake word, the microphone and the firmware update follow
+        // MoYoung's SDK, its example and its Da Echo app; they were not tried on real glasses yet. The SDK has no volume
+        // command.
         controlPanel = GlassesControlPanel.MOYOUNG,
+        // Questions record the glasses' BLE Opus stream (3/0, frames 3/6), like EyeVue's; the headset is the fallback.
+        audio = bluetoothHeadsetAudio.copy(questionInput = GlassesAudioInput.VENDOR_PCM_STREAM),
         heyCyanSdkControlsRejection = HeyCyanSdkControlsRejection(
             familyName = "MoYoung / W620",
             hint = "Use the dashboard controls instead.",

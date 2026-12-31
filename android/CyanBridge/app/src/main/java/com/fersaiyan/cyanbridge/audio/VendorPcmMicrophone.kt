@@ -96,7 +96,9 @@ interface VendorPcmMicrophone {
                     ?.takeIf { it.ready.value && it.session.recordingAvailable }
                     ?.let { MemoMindOpusMicrophone(it.microphone) }
                 DeviceClass.EYEVUE -> if (eyevueHeadsetOverride()) null else
-                    EyevueManager.instanceOrNull()?.takeIf { it.isConnected() }?.let(::EyevueBleMicrophone)
+                    EyevueManager.instanceOrNull()?.takeIf { it.isConnected() }?.let { EyevueBleMicrophone(it) }
+                DeviceClass.MOYOUNG_W620 -> com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620Manager.getInstance(context)
+                    .takeIf { it.isConnected() }?.let { EyevueBleMicrophone(it, glasses = "MoYoung") }
                 else -> null
             }
         }

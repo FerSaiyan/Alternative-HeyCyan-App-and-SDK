@@ -524,6 +524,8 @@
     <string name="pro_reset_system_prompt">Restablecer instrucciones del asistente</string>
     <string name="dashboard_tunebuds_live_preview">Vista previa en vivo de TuneBuds</string>
     <string name="dashboard_tunebuds_live_description">Conecta las gafas a un punto de acceso del teléfono, reproduce la cámara con LibVLC y comparte una señal RTSP local.</string>
+    <string name="dashboard_sdk_live_preview">Cámara en directo</string>
+    <string name="dashboard_sdk_live_description">Muestra la cámara de las gafas en este teléfono. Puede que el teléfono pida unirse a la red Wi-Fi de las gafas. Experimental.</string>
     <string name="dashboard_heycyan_live_preview">Vista previa en vivo de HeyCyan</string>
     <string name="dashboard_heycyan_live_description">Inicia la vista previa en tiempo real de HeyCyan por Wi-Fi Direct y reproduce la cámara de las gafas con LibVLC.</string>
     <string name="dashboard_live_image_delay">Actualización de imagen de Gemini Live</string>

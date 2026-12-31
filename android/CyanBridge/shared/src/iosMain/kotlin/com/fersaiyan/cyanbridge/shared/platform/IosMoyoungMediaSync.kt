@@ -44,6 +44,21 @@ import platform.Foundation.NSFileSystemFreeSize
 import platform.Foundation.NSNumber
 import platform.UIKit.UIApplication
 
+/** The name and password MoYoung glasses open their access point with, which this phone chooses. */
+internal fun moyoungWifiCredentials(): Pair<String, String> {
+    val prefs = MediaPrefs.MoyoungW620
+    val password = MoyoungWifi.password(prefs.fileWifiPassword.get())
+    prefs.fileWifiPassword.set(password)
+    return prefs.fileWifiSsid.get() to password
+}
+
+/** Why the glasses did not open their Wi-Fi, from the [reason] MoyoungGlassesBridge.swift names their error codes with. */
+internal fun moyoungRefusal(reason: String?): MoyoungWifiRefusal = when (reason) {
+    "low battery" -> MoyoungWifiRefusal.LOW_BATTERY
+    "busy" -> MoyoungWifiRefusal.BUSY
+    else -> MoyoungWifiRefusal.NOT_STARTED
+}
+
 /**
  * "Sync data" for MoYoung / W620 glasses (Android: MoyoungW620Manager.downloadMedia): the vendor SDK makes them open an
  * access point with the name and password the phone chooses, then they report where they serve `media.config` and the
@@ -69,8 +84,10 @@ internal class IosMoyoungMediaSync(
     /** Downloaded files that are not stored yet, and the notes of [MoyoungMediaTransfer], in a folder per pair of glasses. */
     private val workDirectory get() = PlatformFilePaths.dataDirectory() + "/MoyoungSync"
 
+    val isRunning: Boolean get() = job?.isCompleted == false
+
     fun start() {
-        if (job?.isCompleted == false) return
+        if (isRunning) return
         dismissJob?.cancel()
         job = scope.launch { run() }
     }
@@ -108,7 +125,7 @@ internal class IosMoyoungMediaSync(
             if (storedEarlier > 0) showResult(kept, null) else card(MoyoungSyncTexts.nothingNew(), finished = true)
             return
         }
-        val (ssid, password) = wifi()
+        val (ssid, password) = moyoungWifiCredentials()
         val folder = MoyoungSyncFolders.nameFor(glasses.awaitPerform(SdkGlassesActions.GLASSES_IDENTIFIER).getOrNull())
         if (folder == null) {
             DiagnosticEvents.info(DiagnosticSubsystem.SYNC, "moyoung sync ended", mapOf("stage" to "unknown_glasses", "copied" to storedEarlier.toString()))
@@ -172,14 +189,6 @@ internal class IosMoyoungMediaSync(
         glasses.awaitPerform(SdkGlassesActions.MEDIA_COUNT).getOrNull()?.toIntOrNull()
     }
 
-    /** The access point's name and password, which this phone chooses. */
-    private fun wifi(): Pair<String, String> {
-        val prefs = MediaPrefs.MoyoungW620
-        val password = MoyoungWifi.password(prefs.fileWifiPassword.get())
-        prefs.fileWifiPassword.set(password)
-        return prefs.fileWifiSsid.get() to password
-    }
-
     /** Starts the access point, joins it and returns the address of the files. */
     private suspend fun openFileServer(glasses: SdkGlassesBridge, ssid: String, password: String): String = coroutineScope {
         card(getString(Res.string.ios_heycyan_moyoung_starting))
@@ -201,12 +210,7 @@ internal class IosMoyoungMediaSync(
 
     private suspend fun refused(reason: String?): SyncFailed {
         PlatformLogger.w(TAG, "MoYoung file sync not started: $reason")
-        val refusal = when (reason) {
-            // As MoyoungGlassesBridge.swift names the glasses' error codes.
-            "low battery" -> MoyoungWifiRefusal.LOW_BATTERY
-            "busy" -> MoyoungWifiRefusal.BUSY
-            else -> MoyoungWifiRefusal.NOT_STARTED
-        }
+        val refusal = moyoungRefusal(reason)
         return SyncFailed(MoyoungSyncTexts.refusal(refusal), "wifi_${refusal.name.lowercase()}")
     }
 

@@ -5,7 +5,7 @@ import com.fersaiyan.cyanbridge.shared.devices.GlassesIdentity
 
 /** Where an EyeVue/TuneBuds firmware image came from. */
 enum class FirmwareOrigin {
-    /** The vendor's update server (EyeVue). */
+    /** The vendor's update server (EyeVue, MoYoung). */
     OFFICIAL,
 
     /** A bare `.ufw` / `.fot` the user picked. */
@@ -40,6 +40,8 @@ class FirmwareCandidate(
     val baseFirmwareVersion: String? = null,
     /** The version the image installs, when its source states it. */
     val targetVersion: String? = null,
+    /** MoYoung: for the camera chip instead of the main chip. */
+    val cameraChip: Boolean = false,
 )
 
 /** The outcome of [FamilyFirmwareRules.check]. */
@@ -79,7 +81,11 @@ object FamilyFirmwareRules {
     fun minBatteryPercent(family: CustomizationFamily): Int = FirmwareBatteryRule.MIN_PERCENT
 
     /** Whether the family's vendor update server is used for "Update to the latest official firmware". */
-    fun hasOfficialUpdates(family: CustomizationFamily): Boolean = family == CustomizationFamily.EYEVUE
+    fun hasOfficialUpdates(family: CustomizationFamily): Boolean =
+        family == CustomizationFamily.EYEVUE || family == CustomizationFamily.MOYOUNG
+
+    /** Whether a firmware file the user picked can be installed. MoYoung files name neither their model nor a checksum. */
+    fun takesFiles(family: CustomizationFamily): Boolean = family != CustomizationFamily.MOYOUNG
 
     /** EyeVue BLE images the vendor published (sha256 of the files on its OSS bucket). */
     val knownEyevueImages: List<KnownFirmwareImage> = listOf(
@@ -125,6 +131,7 @@ object FamilyFirmwareRules {
             when (candidate.family) {
                 CustomizationFamily.EYEVUE -> checkEyevue(candidate, glasses)
                 CustomizationFamily.TUNEBUDS -> checkTuneBuds(candidate)
+                CustomizationFamily.MOYOUNG -> checkMoyoung(candidate, glasses)
                 CustomizationFamily.HEYCYAN -> FirmwareCheck.Refused("HeyCyan firmware is installed from the HeyCyan update options.")
             }
         } catch (error: FirmwareFileException) {
@@ -170,6 +177,16 @@ object FamilyFirmwareRules {
             )
         }
         return FirmwareCheck.Accepted(candidate.targetVersion, notNewer = false)
+    }
+
+    private fun checkMoyoung(candidate: FirmwareCandidate, glasses: FamilyGlassesFirmware): FirmwareCheck {
+        val target = candidate.targetVersion
+        if (candidate.origin != FirmwareOrigin.OFFICIAL || target == null) {
+            return FirmwareCheck.Refused("CyanBridge installs only firmware from MoYoung's update server on these glasses.")
+        }
+        val installed = if (candidate.cameraChip) glasses.identity?.cameraVersion else glasses.firmwareVersion
+        MoyoungOfficialFirmware.refusal(target, installed)?.let { return FirmwareCheck.Refused(it) }
+        return FirmwareCheck.Accepted(target, notNewer = false)
     }
 
     private fun isNotNewer(target: String?, current: String?): Boolean =

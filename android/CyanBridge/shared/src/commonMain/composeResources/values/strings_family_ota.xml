@@ -37,4 +37,6 @@
     <string name="family_ota_continue">Continue</string>
     <string name="family_ota_dismiss">Dismiss</string>
     <string name="family_ota_recovery">If the glasses stop responding: charge them, reconnect them in CyanBridge and install the same firmware again.</string>
+    <string name="family_ota_description_moyoung">Installs MoYoung's official firmware. Checking sends the versions and the Bluetooth address of your glasses to MoYoung's server. Experimental.</string>
+    <string name="family_ota_confirm_moyoung">MoYoung offers firmware %1$s for these glasses. CyanBridge checks the download, but this update has not been proven on every model.</string>
 </resources>
