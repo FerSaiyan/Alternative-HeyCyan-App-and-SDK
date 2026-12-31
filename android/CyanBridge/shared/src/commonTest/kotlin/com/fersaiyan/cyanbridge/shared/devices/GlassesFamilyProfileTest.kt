@@ -41,11 +41,7 @@ class GlassesFamilyProfileTest {
             "Selected device profile (Earbuds / Audio-only glasses) has no camera.",
             GlassesFamilyProfiles.genericAudio.cameraUnavailableReason,
         )
-        assertEquals(
-            "Walking Aid is not available for MoYoung / W620 yet.",
-            GlassesFamilyProfiles.moyoungW620.cameraUnavailableReason,
-        )
-        listOf(GlassesFamilyProfiles.heyCyan, GlassesFamilyProfiles.eyevue, GlassesFamilyProfiles.unknown)
+        listOf(GlassesFamilyProfiles.heyCyan, GlassesFamilyProfiles.eyevue, GlassesFamilyProfiles.moyoungW620, GlassesFamilyProfiles.unknown)
             .forEach { assertNull(it.cameraUnavailableReason) }
     }
 

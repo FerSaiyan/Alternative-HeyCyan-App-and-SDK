@@ -231,7 +231,6 @@ object GlassesFamilyProfiles {
             familyName = "MoYoung / W620",
             hint = "Use the dashboard controls instead.",
         ),
-        cameraUnavailableReason = "Walking Aid is not available for MoYoung / W620 yet.",
         unsupportedNativePlugins = mapOf(
             NativePluginIds.AUTO_AUDIO to "Auto Audio records HeyCyan onboard files and is unavailable for MoYoung / W620.",
         ),

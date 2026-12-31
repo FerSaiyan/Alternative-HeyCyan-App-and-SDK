@@ -113,8 +113,6 @@ class GeminiLivePermissionGateActivity : AppCompatActivity() {
         private fun asksForVideo(context: Context): Boolean =
             (context as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true &&
                 GeminiLiveVisionPreferences.liveVideoEnabled(context) &&
-                DeviceProfileStore.selectedClass(context) in setOf(
-                    DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.TUNEBUDS, DeviceClass.MOYOUNG_W620,
-                )
+                DeviceProfileStore.selectedClass(context) in setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.TUNEBUDS)
     }
 }

@@ -188,7 +188,9 @@ object NativePluginSupport {
 
     /** Glasses classes with a camera the camera plugins (Walking Aid) can use; the Plugins cards and voice tags agree. */
     fun hasPluginCamera(selectedClass: DeviceClass?): Boolean =
-        selectedClass in setOf(DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.META_RAYBAN, DeviceClass.UNKNOWN)
+        selectedClass in setOf(
+            DeviceClass.HEY_CYAN, DeviceClass.EYEVUE, DeviceClass.MOYOUNG_W620, DeviceClass.META_RAYBAN, DeviceClass.UNKNOWN,
+        )
 
     /** Whether [pluginId] can run with [selectedClass] (null: nothing selected yet, treated as unknown glasses). */
     fun supported(selectedClass: DeviceClass?, pluginId: String): Boolean {

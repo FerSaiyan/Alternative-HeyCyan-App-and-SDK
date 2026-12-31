@@ -511,7 +511,6 @@ private class AndroidCommunityPluginsPlatform(private val context: Context) : Co
             DeviceClass.MEIZU_MYVU -> "Unavailable for Meizu MYVU: device has no camera."
             DeviceClass.MEMOMIND -> context.getString(R.string.memomind_no_camera)
             DeviceClass.GENERIC_AUDIO -> "Unavailable for Earbuds / Audio-only glasses: device has no camera."
-            DeviceClass.MOYOUNG_W620 -> "Not available for MoYoung / W620 yet."
             else -> null
         }
 

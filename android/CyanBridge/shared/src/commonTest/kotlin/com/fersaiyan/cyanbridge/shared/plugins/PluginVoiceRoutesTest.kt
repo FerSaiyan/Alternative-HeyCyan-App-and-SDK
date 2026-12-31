@@ -98,6 +98,7 @@ class PluginVoiceRoutesTest {
     fun walkingAidNeedsACameraThePluginsCanUse() {
         assertTrue(NativePluginSupport.supported(DeviceClass.HEY_CYAN, NativePluginIds.WALKING_AID))
         assertTrue(NativePluginSupport.supported(DeviceClass.EYEVUE, NativePluginIds.WALKING_AID))
+        assertTrue(NativePluginSupport.supported(DeviceClass.MOYOUNG_W620, NativePluginIds.WALKING_AID))
         assertTrue(NativePluginSupport.supported(null, NativePluginIds.WALKING_AID))
         assertFalse(NativePluginSupport.supported(DeviceClass.MEMOMIND, NativePluginIds.WALKING_AID))
         assertTrue(NativePluginSupport.supported(DeviceClass.MEMOMIND, NativePluginIds.LIVE_CAPTION_RELAY))
