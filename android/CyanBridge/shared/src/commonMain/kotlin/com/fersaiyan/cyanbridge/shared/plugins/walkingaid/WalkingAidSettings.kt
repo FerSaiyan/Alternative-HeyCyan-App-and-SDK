@@ -12,7 +12,7 @@ enum class WalkingAidMode {
 }
 
 enum class WalkingAidVideoMode {
-    PERIODIC_PHOTOS, HEYCYAN_VIDEO, EYEVUE_VIDEO, META_VIDEO, MENTRA_VIDEO, TUNEBUDS_VIDEO;
+    PERIODIC_PHOTOS, HEYCYAN_VIDEO, EYEVUE_VIDEO, META_VIDEO, MENTRA_VIDEO, TUNEBUDS_VIDEO, MOYOUNG_VIDEO;
 
     fun supports(device: DeviceClass, sdk: Int): Boolean = when (this) {
         PERIODIC_PHOTOS -> true
@@ -23,6 +23,7 @@ enum class WalkingAidVideoMode {
         MENTRA_VIDEO -> device == DeviceClass.MENTRA_LIVE && sdk >= 29
         // The glasses join the phone's local-only hotspot (Android 8+).
         TUNEBUDS_VIDEO -> device == DeviceClass.TUNEBUDS && sdk >= 26
+        MOYOUNG_VIDEO -> device == DeviceClass.MOYOUNG_W620
     }
 
     /** Live video over the glasses' own Wi-Fi, which needs the nearby Wi-Fi devices permission. */

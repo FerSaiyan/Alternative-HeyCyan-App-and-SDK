@@ -35,6 +35,8 @@ internal fun moyoungLivePreview(context: Context, manager: MoyoungW620Manager) =
     },
     deviceName = "MoYoung", tag = "MoyoungLive",
     networkCachingMs = 300, fileCachingMs = 300, liveCachingMs = 300, lowLatency = true,
+    // Upright as sent: the official app's player never rotates it.
+    frameRotationDegrees = 0f,
 )
 
 /** The live picture inside the glasses screen; TuneBuds' view only keeps the stream's own orientation. */

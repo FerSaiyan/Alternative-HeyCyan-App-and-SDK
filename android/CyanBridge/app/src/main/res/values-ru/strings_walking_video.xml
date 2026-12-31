@@ -6,6 +6,7 @@
     <string name="walking_aid_meta_video">Непрерывное видео Meta Ray-Ban</string>
     <string name="walking_aid_mentra_video">Непрерывное видео Mentra Live</string>
     <string name="walking_aid_tunebuds_video">Непрерывное видео TuneBuds</string>
+    <string name="walking_aid_moyoung_video">Непрерывное видео MoYoung / W620</string>
     <string name="walking_aid_video_source_help">Выберите источник камеры, затем включите «Помощник ходьбы». Перед сменой источника остановите «Помощник ходьбы». Живое видео обрабатывается YOLO локально по последнему кадру; интервал фото относится только к периодическим фото.</string>
     <string name="walking_aid_meta_setup_title">Настройка камеры очков Meta</string>
     <string name="walking_aid_meta_setup_message">Подключите очки, зарегистрируйте CyanBridge и разрешите доступ к камере в настройке Meta. Затем вернитесь сюда и включите «Помощник ходьбы».</string>

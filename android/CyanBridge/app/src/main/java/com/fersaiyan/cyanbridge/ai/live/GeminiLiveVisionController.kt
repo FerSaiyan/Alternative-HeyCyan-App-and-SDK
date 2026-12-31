@@ -168,7 +168,8 @@ class GeminiLiveVisionController(
             userSpeaking = speaking
             videoPause.onSpeech(speaking)
             updateVideoPause()
-            if (photoAtSpeechEnd()) {
+            // While video runs no photo interrupts the mic, so a frame goes at the start of speech as usual.
+            if ((streamJob == null || streamFailed) && photoAtSpeechEnd()) {
                 // HeyCyan over its own mic: the glasses drop mic audio while a photo transfers, so the
                 // still is taken once the user stops talking. The turn is held from the end of speech;
                 // speech that resumes within the debounce cancels the photo and keeps streaming.
@@ -176,7 +177,7 @@ class GeminiLiveVisionController(
                     endPhotoJob?.cancel()
                     endPhotoJob = null
                     if (!captureInProgress.get()) client.releaseAudioAfterVisualContext()
-                } else if (changedToSilent && streamJob == null &&
+                } else if (changedToSilent &&
                     capabilities.mode == GeminiLiveVisionCapabilities.Mode.OPPORTUNISTIC_STILL
                 ) {
                     client.deferAudioForVisualContext()
@@ -255,6 +256,7 @@ class GeminiLiveVisionController(
             DeviceClass.EYEVUE -> WalkingAidVideoMode.EYEVUE_VIDEO
             DeviceClass.MENTRA_LIVE -> WalkingAidVideoMode.MENTRA_VIDEO
             DeviceClass.TUNEBUDS -> WalkingAidVideoMode.TUNEBUDS_VIDEO
+            DeviceClass.MOYOUNG_W620 -> WalkingAidVideoMode.MOYOUNG_VIDEO
             else -> null // Meta keeps its DAT stream path (LIVE_FRAMES); others fall back to stills.
         }
     }

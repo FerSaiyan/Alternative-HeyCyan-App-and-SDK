@@ -5,6 +5,7 @@
     <string name="walking_aid_meta_video">Meta Ray-Ban continuous video</string>
     <string name="walking_aid_mentra_video">Mentra Live continuous video</string>
     <string name="walking_aid_tunebuds_video">TuneBuds continuous video</string>
+    <string name="walking_aid_moyoung_video">MoYoung / W620 continuous video</string>
     <string name="walking_aid_video_source_help">Select a camera source, then enable Walking Aid. Stop Walking Aid before changing sources. Live video runs YOLO locally on the latest frame; the photo interval applies only to periodic photos.</string>
     <string name="walking_aid_meta_setup_title">Set up Meta glasses camera</string>
     <string name="walking_aid_meta_setup_message">Connect your glasses, register CyanBridge, and authorize the camera in Meta setup. Then return here and enable Walking Aid.</string>

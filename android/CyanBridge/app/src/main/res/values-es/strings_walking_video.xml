@@ -6,6 +6,7 @@
     <string name="walking_aid_meta_video">Meta-Ray-Ban-Dauervideo</string>
     <string name="walking_aid_mentra_video">Mentra-Live-Dauervideo</string>
     <string name="walking_aid_tunebuds_video">TuneBuds-Dauervideo</string>
+    <string name="walking_aid_moyoung_video">Vídeo continuo MoYoung / W620</string>
     <string name="walking_aid_video_source_help">Wählen Sie eine Kameraquelle und aktivieren Sie dann Walking Aid. Beenden Sie Walking Aid, bevor Sie die Quelle wechseln. Live-Video führt YOLO lokal auf dem neuesten Frame aus; das Fotointervall gilt nur für regelmäßige Fotos.</string>
     <string name="walking_aid_meta_setup_title">Meta-Brillenkamera einrichten</string>
     <string name="walking_aid_meta_setup_message">Verbinden Sie Ihre Brille, registrieren Sie CyanBridge und autorisieren Sie die Kamera in der Meta-Einrichtung. Kehren Sie dann hierher zurück und aktivieren Sie Walking Aid.</string>

@@ -957,6 +957,8 @@ class WalkingAidService : Service() {
         com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager.getInstance(this).isConnected()
     } else if (DeviceProfileStore.selectedClass(this) == com.fersaiyan.cyanbridge.shared.devices.DeviceClass.MENTRA_LIVE) {
         com.fersaiyan.cyanbridge.devices.mentra.MentraLiveManager.instanceOrNull()?.ready == true
+    } else if (DeviceProfileStore.selectedClass(this) == com.fersaiyan.cyanbridge.shared.devices.DeviceClass.MOYOUNG_W620) {
+        com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620Manager.getInstance(this).isConnected()
     } else BleOperateManager.getInstance().isConnected
 
     /** Save only analyzed frames, keeping video history and cloud/Q&A attachments bounded. */
