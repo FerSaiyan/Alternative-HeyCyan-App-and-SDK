@@ -190,6 +190,9 @@ object AppPrefs {
         /** HeyCyan camera chip version last read from these glasses (`*` = normalized MAC; reader: glasses/HeyCyanCameraVersions). */
         val cameraFirmware = stringFamily("camera_fw_*", "")
 
+        /** MoYoung versions last read from these glasses, as MoyoungVersions.label (`*` = normalized MAC; reader: devices/moyoung/MoyoungW620Manager). */
+        val moyoungVersions = stringFamily("moyoung_versions_*", "")
+
         /**
          * The controls walkthrough was offered for these glasses and answered or dismissed, so it is not
          * offered again (`*` = normalized MAC; reader: glasses/guide/GlassesControlsGuideService).

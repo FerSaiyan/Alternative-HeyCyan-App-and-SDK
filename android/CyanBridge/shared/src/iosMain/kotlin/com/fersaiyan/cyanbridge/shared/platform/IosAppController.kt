@@ -1488,6 +1488,7 @@ internal class IosAppController {
                 "ble_name" to (bleManager.connectedDeviceName ?: selectedName),
                 "ble_firmware" to (firmwareVersion() ?: runCatching { bleManager.requestFirmwareVersion() }.getOrNull()),
                 "ble_hardware" to heyCyan.bleVersions?.first?.takeIf { selectedDeviceClass == DeviceClass.HEY_CYAN },
+                "wifi_firmware" to selectedDevice.reportedCameraFirmware,
             ),
             aqcMode = selectedDeviceClass == DeviceClass.HEY_CYAN && IosAqcMode.isEnabled(identifier),
         )

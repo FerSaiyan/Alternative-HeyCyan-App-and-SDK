@@ -53,6 +53,7 @@ import com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationPhase
 import com.fersaiyan.cyanbridge.shared.glasses.MetaRegistrationTracker
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungControlTexts
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungPhotoCheck
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungVersions
 import com.fersaiyan.cyanbridge.shared.glasses.PrefsMetaRegistrationStore
 import com.fersaiyan.cyanbridge.shared.generated.resources.Res
 import com.fersaiyan.cyanbridge.shared.generated.resources.action_copy
@@ -72,6 +73,7 @@ import com.fersaiyan.cyanbridge.shared.generated.resources.ios_other_photo_to_ga
 import com.fersaiyan.cyanbridge.shared.generated.resources.meta_setup_dev_mode_lost
 import org.jetbrains.compose.resources.getString
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import platform.Foundation.NSData
@@ -190,6 +192,7 @@ internal class IosOtherGlasses(
                 isSdkConnected = connected
                 if (!connected) mentraLive.onDisconnected()
                 if (!connected && deviceClass == DeviceClass.MOYOUNG_W620) host.updateDashboard { it.copy(isVideoRecording = false) }
+                readMoyoungVersions()
                 host.onSdkConnectionChanged(connected)
                 showPanel()
             }
@@ -278,6 +281,7 @@ internal class IosOtherGlasses(
         }
         if (isSdkConnected) {
             isSdkConnected = false
+            readMoyoungVersions()
             host.onSdkConnectionChanged(false)
         }
         this.deviceClass = deviceClass
@@ -301,6 +305,22 @@ internal class IosOtherGlasses(
                     )
                 }
             }
+        }
+    }
+
+    /** Of the connected MoYoung glasses, for the usage census and support reports. */
+    private var moyoungVersions: MoyoungVersions? = null
+    private var moyoungVersionsJob: Job? = null
+
+    /** The connection came up or went down: forgets the versions, and asks for them again when MoYoung glasses are there. */
+    private fun readMoyoungVersions() {
+        moyoungVersionsJob?.cancel()
+        moyoungVersions = null
+        if (!isSdkConnected || deviceClass != DeviceClass.MOYOUNG_W620) return
+        val bridge = sdkBridge ?: return
+        moyoungVersionsJob = scope.launch {
+            delay(MOYOUNG_VERSIONS_DELAY_MS)
+            moyoungVersions = bridge.awaitPerform(SdkGlassesActions.VERSION).getOrNull()?.let(MoyoungVersions::parse)
         }
     }
 
@@ -392,6 +412,8 @@ internal class IosOtherGlasses(
             override fun disconnect() = disconnectSdk()
         }
         override val isLinked: Boolean get() = isSdkConnected
+        override val reportedFirmware: String? get() = moyoungVersions?.firmware?.takeIf { isMoyoung }
+        override val reportedCameraFirmware: String? get() = moyoungVersions?.camera?.takeIf { isMoyoung }
         override val aiPhotoUnavailableMessage: String
             get() = missingSdkMessage() ?: IMAGE_QUESTION_NEEDS_GLASSES
 
@@ -735,6 +757,7 @@ internal class IosOtherGlasses(
 
         /** Opening Meta's session, or a photo over Bluetooth LE, can take most of it; the questions wait as long. */
         private const val QUESTION_PHOTO_TIMEOUT_MS = 45_000L
+        private const val MOYOUNG_VERSIONS_DELAY_MS = 4_000L // The connect-time reads come first; the census waits 15 s.
         val SDK_CLASSES = setOf(DeviceClass.MOYOUNG_W620, DeviceClass.META_RAYBAN) +
             MentraSdkModel.entries.map { it.deviceClass }
         const val MEIZU_UNSUPPORTED =

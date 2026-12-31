@@ -29,6 +29,9 @@ internal interface IosGlassesDevice : GlassesDevice {
     /** The glasses' firmware as they reported it on this connection, for support reports and the usage census. */
     val reportedFirmware: String? get() = null
 
+    /** The camera chip's firmware, for families that report it apart from [reportedFirmware] (MoYoung). */
+    val reportedCameraFirmware: String? get() = null
+
     /** The dashboard's live preview, for every family that provides [liveVideo]. */
     override val livePreview: LivePreviewTransport? get() = liveVideo?.let(IosGlassesLiveVideo::previewTransport)
 

@@ -6,8 +6,11 @@ import android.util.Log
 import com.fersaiyan.cyanbridge.BuildConfig
 import com.fersaiyan.cyanbridge.agent.ProSubscriptionServerPrefs
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
+import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620Manager
 import com.fersaiyan.cyanbridge.glasses.GlassesWifiChipInfo
 import com.fersaiyan.cyanbridge.shared.analytics.SyncCensus
+import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
+import com.fersaiyan.cyanbridge.shared.devices.DeviceProfile
 import com.fersaiyan.cyanbridge.shared.devices.firmware.FirmwareCensus
 import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs.GlassesCensus
 import com.fersaiyan.cyanbridge.shared.prefs.edit
@@ -122,12 +125,14 @@ object AnalyticsClient {
      * and BLE/Wi-Fi firmware. Opt-out respected ([AnalyticsPreferences.isSharingEnabled]); deduped by
      * content hash and sent at most once per UTC day, like the heartbeat. No MAC, email or name.
      * See docs/GLASSES_CENSUS.md on the website.
+     *
+     * The website replaces the whole snapshot, so it carries the last known firmware also while the glasses are away.
      */
     fun recordGlassesSnapshot(context: Context) {
         val appContext = context.applicationContext
         if (!AnalyticsPreferences.isSharingEnabled(appContext)) return
         val profile = DeviceProfileStore.loadLastSelected(appContext) ?: return
-        val app = runCatching { MyApplication.getInstance() }.getOrNull()
+        val versions = censusVersions(appContext, profile)
 
         val snapshot = JSONObject()
             .put("family", profile.selectedClass.name)
@@ -135,10 +140,10 @@ object AnalyticsClient {
             .put("detected_class", profile.detectedClass.name)
             .put("aqc_mode", DeviceProfileStore.isAqcMode(appContext, profile.macAddress))
             .putOpt("ble_name", profile.advertisedName.cleanField())
-            .putOpt("ble_firmware", app?.firmwareVersion.cleanField())
-            .putOpt("ble_hardware", app?.hardwareVersion.cleanField())
-            .putOpt("wifi_firmware", GlassesWifiChipInfo.firmwareVersion.cleanField())
-            .putOpt("wifi_hardware", GlassesWifiChipInfo.hardwareVersion.cleanField())
+            .putOpt("ble_firmware", versions.bleFirmware.cleanField())
+            .putOpt("ble_hardware", versions.bleHardware.cleanField())
+            .putOpt("wifi_firmware", versions.wifiFirmware.cleanField())
+            .putOpt("wifi_hardware", versions.wifiHardware.cleanField())
 
         val today = utcDay()
         val hash = snapshot.toString().hashCode().toString()
@@ -166,6 +171,31 @@ object AnalyticsClient {
                 glassesSnapshotInFlight.set(false)
             }
         }
+    }
+
+    internal data class CensusVersions(
+        val bleFirmware: String?,
+        val bleHardware: String?,
+        val wifiFirmware: String?,
+        val wifiHardware: String?,
+    )
+
+    /**
+     * MoYoung glasses report a main and a camera firmware and no hardware version. The app-wide versions come from
+     * HeyCyan glasses and would name the wrong firmware for them.
+     */
+    internal fun censusVersions(context: Context, profile: DeviceProfile): CensusVersions {
+        if (profile.selectedClass == DeviceClass.MOYOUNG_W620) {
+            val known = MoyoungW620Manager.knownVersions(context, profile.macAddress)
+            return CensusVersions(known?.firmware, null, known?.camera, null)
+        }
+        val app = runCatching { MyApplication.getInstance() }.getOrNull()
+        return CensusVersions(
+            app?.firmwareVersion,
+            app?.hardwareVersion,
+            GlassesWifiChipInfo.firmwareVersion,
+            GlassesWifiChipInfo.hardwareVersion,
+        )
     }
 
     /**

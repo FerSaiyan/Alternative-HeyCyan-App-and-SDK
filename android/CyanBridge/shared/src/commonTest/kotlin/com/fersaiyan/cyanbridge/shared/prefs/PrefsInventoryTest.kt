@@ -96,6 +96,7 @@ class PrefsInventoryTest {
         device_profile/hotspot_join_approved_* BOOLEAN false
         device_profile/fw_offer_snooze_* LONG 0
         device_profile/camera_fw_* STRING ""
+        device_profile/moyoung_versions_* STRING ""
         device_profile/controls_guide_offered_* BOOLEAN false
         device_profile/fw_update_awaiting_reconnect STRING ""
         version_check/last_version_check_time LONG 0

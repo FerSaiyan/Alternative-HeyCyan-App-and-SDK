@@ -2,6 +2,7 @@ package com.fersaiyan.cyanbridge.devices.moyoung
 
 import android.content.Context
 import android.util.Log
+import com.fersaiyan.cyanbridge.analytics.AnalyticsClient
 import com.fersaiyan.cyanbridge.glasses.GlassesPhotoCapture
 import com.fersaiyan.cyanbridge.glasses.GlassesPhotoValidation
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
@@ -13,8 +14,12 @@ import com.fersaiyan.cyanbridge.shared.glasses.MoyoungPhotoCheck
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungSyncFolders
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungTransferPhone
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungTransferResult
+import com.fersaiyan.cyanbridge.shared.glasses.MoyoungVersions
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungWifiRefusal
 import com.fersaiyan.cyanbridge.shared.glasses.storeKeptCopies
+import com.fersaiyan.cyanbridge.shared.prefs.AppPrefs
+import com.fersaiyan.cyanbridge.shared.prefs.get
+import com.fersaiyan.cyanbridge.shared.prefs.set
 import com.moyoung.glasses.CRPBleClient
 import com.moyoung.glasses.conn.CRPBleConnection
 import com.moyoung.glasses.conn.CRPBleDevice
@@ -25,8 +30,12 @@ import com.moyoung.glasses.conn.protos.TakePhoto
 import com.moyoung.glasses.conn.protos.VersionInfo
 import com.moyoung.glasses.conn.type.CRPWifiType
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -37,6 +46,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -95,6 +105,7 @@ class MoyoungW620Manager private constructor(context: Context) {
         private const val PROBE_TIMEOUT_MS = 15_000L
         private const val ANSWER_TIMEOUT_MS = 5_000L
         private const val AI_PHOTO_TIMEOUT_MS = 45_000L
+        private const val VERSIONS_DELAY_MS = 4_000L // The connect-time reads come first.
 
         /** Longest video when the glasses do not tell their own setting. */
         private const val DEFAULT_VIDEO_SECONDS = 15
@@ -106,6 +117,16 @@ class MoyoungW620Manager private constructor(context: Context) {
             instance ?: synchronized(this) {
                 instance ?: MoyoungW620Manager(context.applicationContext).also { instance = it }
             }
+
+        /** The versions last read from this pair, also while it is not connected; null when never read. */
+        fun knownVersions(context: Context, address: String): MoyoungVersions? =
+            MoyoungVersions.parse(AppPrefs.DeviceProfile.moyoungVersions[versionsKey(address)][context])
+
+        internal fun rememberVersions(context: Context, address: String, versions: MoyoungVersions) {
+            AppPrefs.DeviceProfile.moyoungVersions[versionsKey(address)][context] = versions.label
+        }
+
+        private fun versionsKey(address: String) = address.trim().uppercase().replace(':', '_')
     }
 
     private data class WifiStateEvent(val type: CRPWifiType, val state: Int)
@@ -113,6 +134,9 @@ class MoyoungW620Manager private constructor(context: Context) {
     private val appContext = context.applicationContext
     private val client = CRPBleClient.create(appContext)
     private val mediaMutex = Mutex()
+    private val versionsMutex = Mutex()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var versionsJob: Job? = null
     private val wifiStateEvents = MutableSharedFlow<WifiStateEvent>(extraBufferCapacity = 8)
     private val wifiConnectionEvents = MutableSharedFlow<Boolean>(extraBufferCapacity = 8)
     private val _state = MutableStateFlow(MoyoungW620State())
@@ -228,14 +252,21 @@ class MoyoungW620Manager private constructor(context: Context) {
 
     /** Reads the versions of both chips into [state]; null when not connected or without an answer. */
     suspend fun readVersions(): String? {
-        val active = connectedOrNull() ?: return null
-        suspend fun version(type: VersionInfo.VersionType) =
-            answerOf<String> { answer -> active.queryDeviceVersion(type) { answer.complete(it.ver) } }
-        val firmware = version(VersionInfo.VersionType.VerFirmware) ?: return null
-        val camera = version(VersionInfo.VersionType.VerFirmware1)
-        val text = "Firmware: $firmware" + camera?.takeIf { it.isNotBlank() }?.let { "\nCamera: $it" }.orEmpty()
+        val text = askVersions()?.label ?: return null
         _state.value = _state.value.copy(versions = text)
         return text
+    }
+
+    /** Asks both chips and remembers the answer for this pair. One at a time: the SDK keeps a single version callback. */
+    private suspend fun askVersions(): MoyoungVersions? = versionsMutex.withLock {
+        // Together, so that the versions belong to the glasses this connection talks to.
+        val (active, address) = synchronized(this) { connectedOrNull() to _state.value.deviceAddress }
+        if (active == null || address == null) return@withLock null
+        suspend fun version(type: VersionInfo.VersionType) =
+            answerOf<String> { answer -> active.queryDeviceVersion(type) { answer.complete(it.ver) } }
+        val firmware = version(VersionInfo.VersionType.VerFirmware) ?: return@withLock null
+        MoyoungVersions.of(firmware, version(VersionInfo.VersionType.VerFirmware1))
+            ?.also { rememberVersions(appContext, address, it) }
     }
 
     /** False when not connected. */
@@ -408,6 +439,17 @@ class MoyoungW620Manager private constructor(context: Context) {
         activeConnection.queryBattery()
         activeConnection.queryNewMediaFile()
         activeConnection.queryFeatureActiveState()
+        reportVersions()
+    }
+
+    /** The anonymous glasses census was already sent when the app opened, before the glasses connected. */
+    @Synchronized
+    private fun reportVersions() {
+        versionsJob?.cancel()
+        versionsJob = scope.launch {
+            delay(VERSIONS_DELAY_MS)
+            if (askVersions() != null) AnalyticsClient.recordGlassesSnapshot(appContext)
+        }
     }
 
     /** With an empty list the glasses close the connection without an answer. */
