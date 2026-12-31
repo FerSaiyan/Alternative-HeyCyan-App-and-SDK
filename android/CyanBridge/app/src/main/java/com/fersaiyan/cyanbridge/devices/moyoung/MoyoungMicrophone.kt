@@ -15,8 +15,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 
 /**
- * The glasses' own microphone, open only after their wake word: they then stream blocks of four 40-byte Opus packets
- * (16 kHz mono, 20 ms each) until the phone ends the dialogue, at most 10 s past the phone's "start". One instance per recording.
+ * The glasses' own microphone, sent as blocks of four 40-byte Opus packets (16 kHz mono, 20 ms each). After the wake
+ * word it is the dialogue's stream, at most 10 s past the phone's "start"; otherwise, the SDK's "translation" stream,
+ * which runs until closed. One instance per recording.
  */
 internal class MoyoungMicrophone(private val manager: MoyoungW620Manager) : VendorPcmMicrophone {
     override val sampleRateHz: Int = MemoMindOpusDecoder.SAMPLE_RATE
@@ -28,14 +29,17 @@ internal class MoyoungMicrophone(private val manager: MoyoungW620Manager) : Vend
 
     private var opened = false
 
+    private var listener: ((ByteArray) -> Unit)? = null
+
     /** The glasses send no audio while their photo transfers: the cue waits for it, or the first words are lost. */
     override suspend fun awaitQuietLink() {
         QuestionPhotoTransfers.awaitIdle(PHOTO_WAIT_CAP_MS)
     }
 
     override suspend fun open(owner: String, onPcm: (ByteArray) -> Unit) {
-        // One dialogue, one recording: a meeting that reopens after silence moves to the phone's microphone.
-        if (opened || !manager.isHearing) throw IOException("The glasses are not sending their microphone")
+        // One dialogue, one recording: a meeting that reopens after silence takes the other stream.
+        val dialogue = !opened && manager.isHearing
+        if (!dialogue && !manager.isConnected()) throw IOException("The glasses are not sending their microphone")
         opened = true
         val decoder = MemoMindOpusDecoder().apply { start() }
         CoroutineScope(Dispatchers.IO).launch {
@@ -52,9 +56,18 @@ internal class MoyoungMicrophone(private val manager: MoyoungW620Manager) : Vend
             }
         }
         val first = CompletableDeferred<Unit>()
-        manager.listenToVoice { if (blocks.trySend(it).isSuccess) first.complete(Unit) }
-        // Just after the glasses stop on their own, another microphone records instead.
-        if (withTimeoutOrNull(FIRST_BLOCK_MS) { first.await() } == null) {
+        val heard: (ByteArray) -> Unit = { if (blocks.trySend(it).isSuccess) first.complete(Unit) }
+        listener = heard
+        val sending = if (dialogue) {
+            manager.listenToVoice(heard)
+            true
+        } else {
+            // A dialogue that fell silent is still open on the glasses.
+            manager.endVoice()
+            manager.openMicrophone(heard)
+        }
+        // Without audio (the glasses stopped on their own, or refused), another microphone records instead.
+        if (!sending || withTimeoutOrNull(FIRST_BLOCK_MS) { first.await() } == null) {
             close(owner)
             throw IOException("The glasses are not sending their microphone")
         }
@@ -62,6 +75,7 @@ internal class MoyoungMicrophone(private val manager: MoyoungW620Manager) : Vend
 
     override fun close(owner: String) {
         manager.endVoice()
+        listener?.let(manager::closeMicrophone)
         blocks.close()
     }
 
@@ -71,7 +85,7 @@ internal class MoyoungMicrophone(private val manager: MoyoungW620Manager) : Vend
         /** The glasses stop 10 s after the wake word unless told to start, and recording starts it. */
         const val PHOTO_WAIT_CAP_MS = 6_000L
 
-        /** Blocks arrive every 80 ms. */
-        const val FIRST_BLOCK_MS = 1_000L
+        /** Blocks arrive every 80 ms; the first one about 0.6 s after the start command (BV300). */
+        const val FIRST_BLOCK_MS = 2_000L
     }
 }

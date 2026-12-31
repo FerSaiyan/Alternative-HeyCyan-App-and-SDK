@@ -1165,9 +1165,10 @@ class GeminiLiveClient(
                 if (com.fersaiyan.cyanbridge.devices.DeviceProfileStore.selectedClass(appContext) in setOf(
                         com.fersaiyan.cyanbridge.shared.devices.DeviceClass.HEY_CYAN,
                         com.fersaiyan.cyanbridge.shared.devices.DeviceClass.TUNEBUDS,
+                        com.fersaiyan.cyanbridge.shared.devices.DeviceClass.MOYOUNG_W620,
                     )
                 ) {
-                    // HeyCyan/TuneBuds mics have no echo cancellation either: same strict gate as the headset route.
+                    // HeyCyan/TuneBuds/MoYoung mics have no echo cancellation either: same strict gate as the headset route.
                     audio.echoGate.tailMs = HEADSET_ECHO_TAIL_MS
                     audio.echoGate.minBargeInRms = Double.MAX_VALUE
                 }

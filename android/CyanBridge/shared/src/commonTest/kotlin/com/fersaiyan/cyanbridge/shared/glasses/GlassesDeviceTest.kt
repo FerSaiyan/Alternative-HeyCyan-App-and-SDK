@@ -5,6 +5,7 @@ import com.fersaiyan.cyanbridge.bridge.core.CameraCapture
 import com.fersaiyan.cyanbridge.bridge.core.GlassesConnectionControl
 import com.fersaiyan.cyanbridge.bridge.core.MediaSyncTransport
 import com.fersaiyan.cyanbridge.bridge.core.RecordingSettingsControl
+import com.fersaiyan.cyanbridge.bridge.core.VoiceWakeUpControl
 import com.fersaiyan.cyanbridge.bridge.core.WearingDetectionControl
 import com.fersaiyan.cyanbridge.shared.assistant.AssistantGlassesHooks
 import com.fersaiyan.cyanbridge.shared.devices.GlassesFamilyProfiles
@@ -39,6 +40,7 @@ class GlassesDeviceTest {
             override fun setRecordingDuration(isAudio: Boolean, seconds: Int) { calls += "limit:$isAudio:$seconds" }
         }
         override val wearingDetection = WearingDetectionControl { calls += "wear:$it" }
+        override val voiceWakeUp = VoiceWakeUpControl { calls += "wake:$it" }
     }
 
     @Test
@@ -56,11 +58,12 @@ class GlassesDeviceTest {
             GlassesDashboardAction.SetVideoRecordingDuration(30),
             GlassesDashboardAction.SetAudioRecordingDuration(60),
             GlassesDashboardAction.SetWearingDetection(true),
+            GlassesDashboardAction.SetVoiceWakeUp(false),
         ).forEach { assertTrue(device.handle(it), "$it") }
         assertEquals(
             listOf(
                 "scan", "reconnect", "disconnect", "photo", "count", "sync", "stop-sync", "battery",
-                "limits", "limit:false:30", "limit:true:60", "wear:true",
+                "limits", "limit:false:30", "limit:true:60", "wear:true", "wake:false",
             ),
             calls,
         )

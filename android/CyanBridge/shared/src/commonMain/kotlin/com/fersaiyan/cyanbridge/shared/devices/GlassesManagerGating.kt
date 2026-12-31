@@ -81,6 +81,7 @@ object GlassesManagerGating {
         GlassesCapability.FIRMWARE_UPDATE to Action.ADVANCED_OTA,
         GlassesCapability.SDK_FIRMWARE_UPDATE to Action.ADVANCED_SDK_FIRMWARE_UPDATE,
         GlassesCapability.RECORDING_SETTINGS to Action.CAPTURE_SETTINGS,
+        GlassesCapability.WEARING_DETECTION to Action.CAPTURE_SETTINGS,
         GlassesCapability.WAKE_WORD to Action.AI_WAKE_WORD_ROUTING,
         GlassesCapability.WIFI_ADB_DEBUG to Action.WIFI_ADB_DEBUG,
     )
@@ -127,7 +128,8 @@ object GlassesManagerGating {
         GlassesDashboardAction.RequestVolume -> GlassesCapability.VOLUME_STATUS
         GlassesDashboardAction.OpenSdkFirmwareUpdate -> GlassesCapability.SDK_FIRMWARE_UPDATE
         is GlassesDashboardAction.SelectImageThumbnailQuality -> GlassesCapability.IMAGE_QUALITY_SELECTION
-        is GlassesDashboardAction.SetAiWakeWordRoute -> GlassesCapability.WAKE_WORD
+        is GlassesDashboardAction.SetAiWakeWordRoute,
+        is GlassesDashboardAction.SetVoiceWakeUp -> GlassesCapability.WAKE_WORD
         GlassesDashboardAction.RefreshRecordingSettings,
         is GlassesDashboardAction.SetVideoRecordingDuration,
         is GlassesDashboardAction.SetAudioRecordingDuration -> GlassesCapability.RECORDING_SETTINGS

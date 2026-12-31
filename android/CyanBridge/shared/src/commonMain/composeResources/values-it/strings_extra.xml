@@ -335,6 +335,9 @@
     <string name="dashboard_wearing_detection">Rilevamento indosso</string>
     <string name="dashboard_enabled_on_glasses">Abilitato sugli occhiali</string>
     <string name="dashboard_disabled_on_glasses">Disabilitato sugli occhiali</string>
+    <string name="dashboard_voice_wake_up">Parola di attivazione</string>
+    <string name="dashboard_voice_wake_up_restarts">Modificandola gli occhiali si riavviano.</string>
+    <string name="dashboard_glasses_live_description">L’immagine della fotocamera degli occhiali, tramite il loro Wi-Fi. Senza audio.</string>
     <string name="dashboard_load_settings_state">Carica le impostazioni per leggerne lo stato attuale</string>
     <string name="dashboard_ai_assistant">Assistente IA</string>
     <string name="dashboard_phone_assistant">Assistente telefono</string>

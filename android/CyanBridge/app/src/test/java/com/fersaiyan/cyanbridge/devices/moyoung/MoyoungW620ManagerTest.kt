@@ -65,9 +65,9 @@ class MoyoungW620ManagerTest {
         assertArrayEquals(block, heard.single())
     }
 
-    /** A meeting reopens its stream after silence: that must fail, so that it moves to the phone's microphone. */
+    /** Without glasses the recording must fail, so that it moves to the phone's microphone. */
     @Test
-    fun `the glasses microphone opens only while they send it`() {
+    fun `the glasses microphone needs connected glasses`() {
         val manager = MoyoungW620Manager.getInstance(ApplicationProvider.getApplicationContext())
         val refused = assertThrows(IOException::class.java) { runBlocking { MoyoungMicrophone(manager).open("test") {} } }
         assertEquals("The glasses are not sending their microphone", refused.message)

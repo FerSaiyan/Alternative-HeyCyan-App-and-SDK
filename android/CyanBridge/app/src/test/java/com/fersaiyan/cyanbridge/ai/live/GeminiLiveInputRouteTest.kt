@@ -20,6 +20,12 @@ class GeminiLiveInputRouteTest {
     }
 
     @Test
+    fun `MoYoung Live listens through the glasses' stream unless told to use the headset`() {
+        assertEquals(GeminiLiveInput.GLASSES_BLE_MIC, GeminiLiveInputRoute.select(DeviceClass.MOYOUNG_W620, 2, vendorPcm = false))
+        assertEquals(GeminiLiveInput.PHONE_HEADSET, GeminiLiveInputRoute.select(DeviceClass.MOYOUNG_W620, 2, vendorPcm = false, override = "sco"))
+    }
+
+    @Test
     fun `live video is the default only until the user chooses`() {
         assertEquals(3, GeminiLiveVisionPreferences.resolve(null))
         assertEquals(3, GeminiLiveVisionPreferences.resolve(0))

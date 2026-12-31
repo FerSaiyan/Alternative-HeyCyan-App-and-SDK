@@ -335,6 +335,9 @@
     <string name="dashboard_wearing_detection">Deteccion de uso</string>
     <string name="dashboard_enabled_on_glasses">Activado en las gafas</string>
     <string name="dashboard_disabled_on_glasses">Desactivado en las gafas</string>
+    <string name="dashboard_voice_wake_up">Palabra de activación</string>
+    <string name="dashboard_voice_wake_up_restarts">Al cambiarlo, las gafas se reinician.</string>
+    <string name="dashboard_glasses_live_description">La imagen de la cámara de las gafas, por su propio wifi. Sin sonido.</string>
     <string name="dashboard_load_settings_state">Carga los ajustes para leer su estado actual</string>
     <string name="dashboard_ai_assistant">Asistente de IA</string>
     <string name="dashboard_phone_assistant">Asistente del telefono</string>

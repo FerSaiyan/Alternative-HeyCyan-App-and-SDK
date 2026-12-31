@@ -171,6 +171,9 @@ internal class DeviceConnectionCoordinator(
                 batteryPercent = moyoung.batteryPercent,
                 storageLabel = counts,
                 isVideoRecording = moyoung.isVideoRecording,
+                isAudioRecording = moyoung.isAudioRecording,
+                wearingDetectionEnabled = moyoung.wearingDetectionEnabled,
+                voiceWakeUpEnabled = moyoung.voiceWakeUpEnabled,
                 deviceInfoLabel = moyoung.versions,
                 transfer = state.transfer.copy(countsLabel = counts),
             )
@@ -207,6 +210,10 @@ internal class DeviceConnectionCoordinator(
             ),
         )
         connectionHost.showTuneBudsLivePlayer(if (lp.isPlaying) manager.getPlayer() else null)
+    }
+
+    override fun onMoyoungLivePreviewStateChanged() {
+        dashboardState = dashboardState.copy(livePreview = glasses.selected().dashboardLivePreview() ?: return)
     }
 
     fun updateConnectionStatus(connected: Boolean) {

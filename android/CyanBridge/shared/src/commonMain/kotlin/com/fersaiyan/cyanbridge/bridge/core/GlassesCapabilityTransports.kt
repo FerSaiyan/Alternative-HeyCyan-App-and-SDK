@@ -83,6 +83,11 @@ interface RecordingSettingsControl {
     fun setRecordingDuration(isAudio: Boolean, seconds: Int)
 }
 
+/** The glasses' own wake word on or off. */
+fun interface VoiceWakeUpControl {
+    fun setVoiceWakeUp(enabled: Boolean)
+}
+
 /** Wear sensor that pauses capture when the glasses are taken off. */
 fun interface WearingDetectionControl {
     fun setWearingDetection(enabled: Boolean)

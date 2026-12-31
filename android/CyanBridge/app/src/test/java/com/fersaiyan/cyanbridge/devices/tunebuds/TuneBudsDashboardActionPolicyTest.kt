@@ -49,6 +49,7 @@ class TuneBudsDashboardActionPolicyTest {
             GlassesDashboardAction.SetAiWakeWordRoute(AiWakeWordRoute.IMAGE_QUESTION),
             GlassesDashboardAction.RefreshRecordingSettings,
             GlassesDashboardAction.SetWearingDetection(true),
+            GlassesDashboardAction.SetVoiceWakeUp(true),
             GlassesDashboardAction.SetVideoRecordingDuration(60),
             GlassesDashboardAction.SetAudioRecordingDuration(3_600),
             GlassesDashboardAction.RequestVolume,

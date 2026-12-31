@@ -10,6 +10,7 @@ import com.fersaiyan.cyanbridge.devices.eyevue.EyevueMediaType
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueWifiTransport
 import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungNothingNewException
 import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620Manager
+import com.fersaiyan.cyanbridge.devices.moyoung.moyoungWifi
 import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungWifiCredentials
 import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungWifiRefusedException
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsLocalHotspot
@@ -22,10 +23,6 @@ import com.fersaiyan.cyanbridge.shared.diagnostics.DiagnosticSubsystem
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesSyncFlow
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungSyncTexts
 import com.fersaiyan.cyanbridge.shared.glasses.MoyoungTransferResult
-import com.fersaiyan.cyanbridge.shared.glasses.MoyoungWifi
-import com.fersaiyan.cyanbridge.shared.prefs.MediaPrefs
-import com.fersaiyan.cyanbridge.shared.prefs.get
-import com.fersaiyan.cyanbridge.shared.prefs.set
 import com.fersaiyan.cyanbridge.ui.dialog.ExpressiveDialogs
 import com.fersaiyan.cyanbridge.ui.hasBluetooth
 import com.fersaiyan.cyanbridge.ui.hasWifiP2pPermission
@@ -334,7 +331,7 @@ internal class VendorMediaSyncController(
                 listed != 0 -> {
                     // The sync is a job of its own.
                     moyoungMediaJob = null
-                    beginMoyoungW620MediaSync(manager, moyoungWifi())
+                    beginMoyoungW620MediaSync(manager, moyoungWifi(activity))
                 }
                 storedNow > 0 -> showMoyoungMessage(moyoungComplete(storedNow))
                 else -> showMoyoungMessage(MoyoungSyncTexts.nothingNew())
@@ -356,14 +353,6 @@ internal class VendorMediaSyncController(
             else -> VendorMediaType.AUDIO
         }
         return mediaLibrary.importVendorMediaFile(file, VendorMediaItem(file.name, type))
-    }
-
-    /** The Wi-Fi name and password the glasses open for this phone. */
-    private fun moyoungWifi(): MoyoungWifiCredentials {
-        val prefs = MediaPrefs.MoyoungW620
-        val password = MoyoungWifi.password(prefs.fileWifiPassword[activity])
-        prefs.fileWifiPassword[activity] = password
-        return MoyoungWifiCredentials(ssid = prefs.fileWifiSsid[activity], password = password)
     }
 
     private fun beginMoyoungW620MediaSync(

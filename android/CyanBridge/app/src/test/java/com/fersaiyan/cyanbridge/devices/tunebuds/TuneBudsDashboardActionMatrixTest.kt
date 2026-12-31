@@ -55,6 +55,7 @@ class TuneBudsDashboardActionMatrixTest {
         GlassesDashboardAction.SetAiWakeWordRoute(AiWakeWordRoute.VOICE_QUESTION),
         GlassesDashboardAction.RefreshRecordingSettings,
         GlassesDashboardAction.SetWearingDetection(false),
+        GlassesDashboardAction.SetVoiceWakeUp(false),
         GlassesDashboardAction.SetVideoRecordingDuration(30),
         GlassesDashboardAction.SetAudioRecordingDuration(30),
         GlassesDashboardAction.RequestVolume,
@@ -92,7 +93,7 @@ class TuneBudsDashboardActionMatrixTest {
     @Test
     fun everyDashboardActionTypeIsCovered() {
         val covered = (allowed + rejected).map { it::class }.toSet()
-        assertEquals(68, covered.size)
+        assertEquals(69, covered.size)
     }
 
     @Test

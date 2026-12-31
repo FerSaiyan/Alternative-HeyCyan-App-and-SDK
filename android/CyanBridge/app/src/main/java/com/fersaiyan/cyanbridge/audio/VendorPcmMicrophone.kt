@@ -99,8 +99,8 @@ interface VendorPcmMicrophone {
                     ?.let { MemoMindOpusMicrophone(it.microphone) }
                 DeviceClass.EYEVUE -> if (eyevueHeadsetOverride()) null else
                     EyevueManager.instanceOrNull()?.takeIf { it.isConnected() }?.let(::EyevueBleMicrophone)
-                // Only after the wake word; a question from a button records on the headset route.
-                DeviceClass.MOYOUNG_W620 -> MoyoungW620Manager.getInstance(context).takeIf { it.isHearing }?.let(::MoyoungMicrophone)
+                DeviceClass.MOYOUNG_W620 -> MoyoungW620Manager.getInstance(context)
+                    .takeIf { it.isHearing || it.isConnected() }?.let(::MoyoungMicrophone)
                 else -> null
             }
         }

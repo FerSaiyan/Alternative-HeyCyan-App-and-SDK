@@ -214,9 +214,12 @@ object GlassesFamilyProfiles {
             GlassesCapability.DEVICE_INFO,
             GlassesCapability.TIME_SYNC,
             GlassesCapability.WAKE_WORD,
+            GlassesCapability.ONBOARD_AUDIO_RECORDING,
+            GlassesCapability.WEARING_DETECTION,
+            GlassesCapability.LIVE_PREVIEW,
         ),
-        // Only what the real firmware was seen doing. Audio files, live video, the recording limit, the volume and
-        // the glasses' buttons wait for a test on real glasses.
+        // Only what the real firmware was seen doing. The recording limit, the volume and the glasses'
+        // buttons wait for a test on real glasses.
         controlPanel = GlassesControlPanel.MOYOUNG,
         // After the wake word a question records from the glasses' own microphone, which they send over Bluetooth LE.
         audio = GlassesAudioProfile(

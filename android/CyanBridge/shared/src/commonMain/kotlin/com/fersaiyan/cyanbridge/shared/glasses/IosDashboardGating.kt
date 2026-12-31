@@ -59,6 +59,9 @@ internal fun GlassesDashboardUiState.withIosFamilyGating(
         showMentraDisplayControls = gated.showMentraDisplayControls && device.showsDisplayPanel,
         showSdkCameraControls = device.showsCameraControls && device.camera != null && device.recording != null,
         showSyncTime = device.canSyncTime,
+        // The iPhone's SDK glasses do not record sound yet.
+        showSdkAudioRecording = false,
+        showSdkLivePreview = false,
         // The switch needs the state the glasses report; without it, it could not be used.
         showCaptureSettings = gated.showCaptureSettings && device.wearingDetection != null && wearingDetectionEnabled != null,
         showMediaSync = device.canSyncMedia && family.supports(GlassesCapability.MEDIA_SYNC),

@@ -40,6 +40,12 @@ data class GlassesDashboardUiState(
     /** iOS: the third Live image choice is a photo every 30 s (no glasses video), not live video. */
     val geminiLivePeriodicPhotos: Boolean = false,
     val wearingDetectionEnabled: Boolean? = null,
+    /** The glasses' wake word switch; null hides it. */
+    val voiceWakeUpEnabled: Boolean? = null,
+    /** The "Audio" button of the SDK camera controls. */
+    val showSdkAudioRecording: Boolean = false,
+    /** The live preview in the SDK glasses' panel (MoYoung on Android). */
+    val showSdkLivePreview: Boolean = false,
     val videoRecordingDurationSeconds: Int? = null,
     val videoRecordingDurationOptionsSeconds: List<Int> = emptyList(),
     val audioRecordingDurationSeconds: Int? = null,
@@ -433,6 +439,8 @@ fun GlassesDashboardUiState.withFamilyGating(
         showTuneBudsControls = model.isVisible(Action.TUNEBUDS_CONTROLS),
         showSdkCameraControls = model.isVisible(Action.MOYOUNG_CONTROLS),
         showCaptureSettings = model.isVisible(Action.CAPTURE_SETTINGS),
+        showSdkAudioRecording = family.supports(GlassesCapability.ONBOARD_AUDIO_RECORDING),
+        showSdkLivePreview = model.isVisible(Action.MOYOUNG_CONTROLS) && family.supports(GlassesCapability.LIVE_PREVIEW),
         showMediaSync = true,
         showAiWakeWordRouting = model.isVisible(Action.AI_WAKE_WORD_ROUTING),
         showAdvancedControls = model.isVisible(Action.ADVANCED_CONTROLS),
@@ -503,6 +511,7 @@ sealed interface GlassesDashboardAction {
     data class SetGeminiLiveImageDelay(val seconds: Int) : GlassesDashboardAction
     data object RefreshRecordingSettings : GlassesDashboardAction
     data class SetWearingDetection(val enabled: Boolean) : GlassesDashboardAction
+    data class SetVoiceWakeUp(val enabled: Boolean) : GlassesDashboardAction
     data class SetVideoRecordingDuration(val seconds: Int) : GlassesDashboardAction
     data class SetAudioRecordingDuration(val seconds: Int) : GlassesDashboardAction
     data object TestVoiceQuestion : GlassesDashboardAction

@@ -30,6 +30,8 @@ import com.fersaiyan.cyanbridge.audio.VendorPcmMicrophone
 import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueManager
 import com.fersaiyan.cyanbridge.devices.mentra.MentraLiveManager
+import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungMicrophone
+import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620Manager
 import com.fersaiyan.cyanbridge.shared.audio.AudioRoutePolicy
 import com.fersaiyan.cyanbridge.shared.audio.AudioRoutePreference
 import com.fersaiyan.cyanbridge.shared.audio.AudioSessionRequest
@@ -167,6 +169,7 @@ internal class GeminiLiveAudioIo(
             DeviceClass.EYEVUE -> EyevueManager.instanceOrNull()?.isConnected() == true
             DeviceClass.HEY_CYAN -> com.oudmon.ble.base.bluetooth.BleOperateManager.getInstance().isConnected
             DeviceClass.TUNEBUDS -> com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager.getInstance(appContext).isConnected()
+            DeviceClass.MOYOUNG_W620 -> MoyoungW620Manager.getInstance(appContext).isConnected()
             else -> false
         }
         val chosen = if (route == GeminiLiveInput.GLASSES_BLE_MIC && !connected) GeminiLiveInput.PHONE_HEADSET else route
@@ -185,6 +188,7 @@ internal class GeminiLiveAudioIo(
             DeviceClass.TUNEBUDS -> com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsSppMicrophone(
                 com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsManager.getInstance(appContext),
             )
+            DeviceClass.MOYOUNG_W620 -> MoyoungMicrophone(MoyoungW620Manager.getInstance(appContext))
             else -> EyevueBleMicrophone(EyevueManager.instanceOrNull() ?: return onUnavailable())
         }
         glassesMicOpened = kotlinx.coroutines.CompletableDeferred()

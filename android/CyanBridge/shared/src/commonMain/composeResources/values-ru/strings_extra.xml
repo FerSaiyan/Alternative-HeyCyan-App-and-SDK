@@ -335,6 +335,9 @@
     <string name="dashboard_wearing_detection">Определение ношения</string>
     <string name="dashboard_enabled_on_glasses">Включено на очках</string>
     <string name="dashboard_disabled_on_glasses">Отключено на очках</string>
+    <string name="dashboard_voice_wake_up">Слово активации</string>
+    <string name="dashboard_voice_wake_up_restarts">При изменении очки перезагружаются.</string>
+    <string name="dashboard_glasses_live_description">Изображение с камеры очков по их собственной сети Wi-Fi. Без звука.</string>
     <string name="dashboard_load_settings_state">Загрузите настройки, чтобы прочитать текущее состояние</string>
     <string name="dashboard_ai_assistant">ИИ-ассистент</string>
     <string name="dashboard_phone_assistant">Ассистент телефона</string>

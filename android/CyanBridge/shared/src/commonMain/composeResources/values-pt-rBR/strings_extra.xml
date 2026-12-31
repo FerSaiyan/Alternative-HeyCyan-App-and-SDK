@@ -335,6 +335,9 @@
     <string name="dashboard_wearing_detection">Detecção de uso</string>
     <string name="dashboard_enabled_on_glasses">Ativado nos óculos</string>
     <string name="dashboard_disabled_on_glasses">Desativado nos óculos</string>
+    <string name="dashboard_voice_wake_up">Palavra de ativação</string>
+    <string name="dashboard_voice_wake_up_restarts">Alterar isso reinicia os óculos.</string>
+    <string name="dashboard_glasses_live_description">A imagem da câmera dos óculos, pelo Wi-Fi deles. Sem som.</string>
     <string name="dashboard_load_settings_state">Carregue as configurações para ler o estado atual</string>
     <string name="dashboard_ai_assistant">Assistente de IA</string>
     <string name="dashboard_phone_assistant">Assistente do telefone</string>

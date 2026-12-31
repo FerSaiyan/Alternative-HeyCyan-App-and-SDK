@@ -362,6 +362,9 @@
     <string name="dashboard_wearing_detection">Trageerkennung</string>
     <string name="dashboard_enabled_on_glasses">Auf der Brille aktiviert</string>
     <string name="dashboard_disabled_on_glasses">Auf der Brille deaktiviert</string>
+    <string name="dashboard_voice_wake_up">Aktivierungswort</string>
+    <string name="dashboard_voice_wake_up_restarts">Beim Ändern startet die Brille neu.</string>
+    <string name="dashboard_glasses_live_description">Das Bild der Brillenkamera über das eigene WLAN der Brille. Ohne Ton.</string>
     <string name="dashboard_load_settings_state">Einstellungen laden, um den aktuellen Status zu lesen</string>
     <string name="dashboard_ai_assistant">KI-Assistent</string>
     <string name="dashboard_phone_assistant">Telefonassistent</string>

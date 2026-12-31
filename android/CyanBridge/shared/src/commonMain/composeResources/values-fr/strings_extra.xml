@@ -335,6 +335,9 @@
     <string name="dashboard_wearing_detection">Detection du port</string>
     <string name="dashboard_enabled_on_glasses">Active sur les lunettes</string>
     <string name="dashboard_disabled_on_glasses">Desactive sur les lunettes</string>
+    <string name="dashboard_voice_wake_up">Mot d’activation</string>
+    <string name="dashboard_voice_wake_up_restarts">Le changer redémarre les lunettes.</string>
+    <string name="dashboard_glasses_live_description">L’image de la caméra des lunettes, via leur propre Wi-Fi. Sans le son.</string>
     <string name="dashboard_load_settings_state">Chargez les parametres pour lire leur etat actuel</string>
     <string name="dashboard_ai_assistant">Assistant IA</string>
     <string name="dashboard_phone_assistant">Assistant du telephone</string>

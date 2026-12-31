@@ -2,6 +2,8 @@ package com.fersaiyan.cyanbridge.ui.main
 
 import android.content.BroadcastReceiver
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
 import com.fersaiyan.cyanbridge.devices.eyevue.EyevueLivePreviewManager
@@ -11,6 +13,8 @@ import com.fersaiyan.cyanbridge.devices.meizumyvu.MeizuMyvuFailure
 import com.fersaiyan.cyanbridge.devices.meizumyvu.MeizuMyvuManager
 import com.fersaiyan.cyanbridge.devices.memomind.MemoMindManager
 import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620Manager
+import com.fersaiyan.cyanbridge.devices.moyoung.moyoungLivePreview
+import com.fersaiyan.cyanbridge.media.rtsp.LibVlcLivePreviewManager
 import com.fersaiyan.cyanbridge.devices.moyoung.MoyoungW620State
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsLiveForegroundService
 import com.fersaiyan.cyanbridge.devices.tunebuds.TuneBudsLivePreviewManager
@@ -54,6 +58,7 @@ internal class DeviceManagerRegistry(
         fun onMoyoungW620WakeWord()
         fun onEyevueLivePreviewStateChanged(manager: EyevueLivePreviewManager, lp: LivePreviewState)
         fun onTuneBudsLivePreviewStateChanged(manager: TuneBudsLivePreviewManager, lp: LivePreviewState)
+        fun onMoyoungLivePreviewStateChanged()
     }
 
     var metaRaybanManager: com.fersaiyan.cyanbridge.devices.metarayban.MetaRaybanManager? = null
@@ -221,6 +226,22 @@ internal class DeviceManagerRegistry(
             androidx.core.content.ContextCompat.registerReceiver(activity, receiver,
                 android.content.IntentFilter(TuneBudsLiveForegroundService.ACTION_TUNEBUDS_LIVE_STOP),
                 androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        }
+
+    var moyoungLivePreviewManager: LibVlcLivePreviewManager? = null
+        private set
+
+    fun getOrCreateMoyoungLivePreviewManager(): LibVlcLivePreviewManager =
+        moyoungLivePreviewManager ?: moyoungLivePreview(activity, getOrCreateMoyoungW620Manager()).also { manager ->
+            moyoungLivePreviewManager = manager
+            activity.lifecycleScope.launch {
+                manager.uiState.collect {
+                    if (isSelected(DeviceClass.MOYOUNG_W620)) listener().onMoyoungLivePreviewStateChanged()
+                }
+            }
+            activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
+                override fun onDestroy(owner: LifecycleOwner) = manager.release()
+            })
         }
 
     fun getOrCreateMoyoungW620Manager(): MoyoungW620Manager =
